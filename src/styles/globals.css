@@ -4,7 +4,7 @@
 
 /*
  * ============================================================================
- * MASARAK DESIGN SYSTEM — COMPLETE LIGHT & DARK EMERALD IDENTITY (T-030 / T-031)
+ * MASARAK DESIGN SYSTEM — PETROL BLUE & SILVER BRAND IDENTITY (T-049)
  * ============================================================================
  * Single source of truth for typography (Cairo), color, gradient, glow, radius,
  * and shadow tokens across both Light Mode (:root) and Dark Mode (.dark).
@@ -14,25 +14,37 @@
  * `bg-primary`, `bg-brand`, `text-foreground`, `text-muted-foreground`,
  * `border-border`, `border-input`).
  *
- * Theme Foundations:
- *   1. Light Mode (:root) — "Emerald Daylight"
- *      - Main Background:      #F5FAF7
- *      - Secondary Background: #EAF3EE
- *      - Surface / Cards:      #FFFFFF
- *      - Primary Text:         #10251D
- *      - Secondary Text:       #52675D
- *      - Primary Green:        #176B50
- *      - Secondary Green:      #238B68
- *      - Accent Turquoise:     #168F79
- *      - Borders:              #DCE9E1
+ * Core Brand Palette:
+ *   - Deep Petrol:          #102A36
+ *   - Primary Petrol:       #17485A
+ *   - Secondary Petrol Blue:#34798A
+ *   - Silver:               #C5D4D9
+ *   - Cool White:           #F4F7F8
  *
- *   2. Dark Mode (.dark) — "Dark Emerald & Glowing Turquoise"
- *      - Space Black:          #040A0C
- *      - Night Green:          #0A201C
- *      - Deep Green:           #13342B
- *      - Forest Green:         #144134
- *      - Dark Emerald:         #1D5D48
- *      - Glowing Turquoise:    #26B793
+ * Theme Foundations:
+ *   1. Light Mode (:root) — "Petrol Daylight & Silver"
+ *      - Main Background:       #F4F7F8
+ *      - Secondary Background:  #EAF0F2
+ *      - Card / Surface:        #FFFFFF
+ *      - Primary Text:          #102A36
+ *      - Secondary Text:        #52666F
+ *      - Primary Brand:         #17485A
+ *      - Secondary Brand:       #34798A
+ *      - Soft Accent Surface:   #E2ECEF
+ *      - Borders:               #D5E0E4
+ *      - Muted Elements:        #C5D4D9
+ *
+ *   2. Dark Mode (.dark) — "Deep Petrol & Luminous Silver"
+ *      - Main Background:       #0A151B
+ *      - Secondary Background:  #10232C
+ *      - Card / Surface:        #142B35
+ *      - Elevated Surface:      #193744
+ *      - Primary Text:          #F4F7F8
+ *      - Secondary Text:        #B1C2C9
+ *      - Primary Brand:         #34798A
+ *      - Secondary Brand:       #4B91A1
+ *      - Accent:                #78B2BE
+ *      - Borders:               #29434D
  */
 
 /* ----------------------------------------------------------------------------
@@ -84,38 +96,38 @@
 }
 
 /* ============================================================================
- * 1. LIGHT MODE (:root) — EMERALD DAYLIGHT PALETTE & SEMANTIC TOKENS
+ * 1. LIGHT MODE (:root) — PETROL DAYLIGHT & SILVER PALETTE & SEMANTIC TOKENS
  * ========================================================================== */
 :root {
-  /* Reference Brand Palettes (Theme-Independent Constants) */
-  --palette-space-black: #040a0c;
-  --palette-night-green: #0a201c;
-  --palette-deep-green: #13342b;
-  --palette-forest-green: #144134;
-  --palette-dark-emerald: #1d5d48;
-  --palette-glowing-turquoise: #26b793;
+  /* Core Brand Constants (Petrol Blue & Silver) */
+  --palette-deep-petrol: #102a36;
+  --palette-primary-petrol: #17485a;
+  --palette-secondary-petrol: #34798a;
+  --palette-silver: #c5d4d9;
+  --palette-cool-white: #f4f7f8;
 
-  --palette-light-bg: #f5faf7;
-  --palette-light-bg-secondary: #eaf3ee;
+  /* Light Mode Surface & Text Constants */
+  --palette-light-bg: #f4f7f8;
+  --palette-light-bg-secondary: #eaf0f2;
   --palette-light-card: #ffffff;
-  --palette-light-text: #10251d;
-  --palette-light-text-secondary: #52675d;
-  --palette-light-text-muted: #687f74;
-  --palette-light-primary: #176b50;
-  --palette-light-primary-hover: #125640;
-  --palette-light-secondary-green: #238b68;
-  --palette-light-accent-turquoise: #168f79;
-  --palette-light-accent-hover: #127865;
-  --palette-light-border: #dce9e1;
-  --palette-light-border-subtle: #e6f0ea;
-  --palette-light-input: #b8d0c3;
-  --palette-light-sidebar: #eff7f3;
+  --palette-light-text: #102a36;
+  --palette-light-text-secondary: #52666f;
+  --palette-light-text-muted: #627882;
+  --palette-light-primary: #17485a;
+  --palette-light-primary-hover: #102a36;
+  --palette-light-secondary-brand: #34798a;
+  --palette-light-secondary-brand-hover: #296574;
+  --palette-light-accent-soft: #e2ecef;
+  --palette-light-border: #d5e0e4;
+  --palette-light-border-subtle: #e2ecef;
+  --palette-light-input: #c5d4d9;
+  --palette-light-sidebar: #eaf0f2;
 
-  /* Light Mode Semantic Status Hues */
-  --palette-light-success: #176b50;
-  --palette-light-warning: #b87514;
-  --palette-light-error: #c83e3b;
-  --palette-light-info: #16728f;
+  /* Light Mode Semantic Status Hues (harmonized strictly within Petrol & Silver) */
+  --palette-light-success: #17485a;
+  --palette-light-warning: #29434d;
+  --palette-light-error: #102a36;
+  --palette-light-info: #34798a;
 
   color-scheme: light;
 
@@ -125,7 +137,7 @@
   --text: var(--palette-light-text);
   --text-muted: var(--palette-light-text-secondary);
 
-  /* Layered light surfaces: background (#F5FAF7) + surface (#EAF3EE) + card (#FFFFFF) */
+  /* Layered light surfaces: background (#F4F7F8) + surface (#EAF0F2) + card (#FFFFFF) */
   --surface: var(--palette-light-bg-secondary);
   --surface-foreground: var(--palette-light-text);
 
@@ -133,114 +145,90 @@
   --card-foreground: var(--palette-light-text);
 
   --elevated: var(--palette-light-card);
-  --overlay: color-mix(in srgb, var(--palette-night-green) 45%, transparent);
+  --overlay: color-mix(in srgb, var(--palette-deep-petrol) 48%, transparent);
 
   --popover: var(--palette-light-card);
   --popover-foreground: var(--palette-light-text);
 
-  /* Primary — Primary Green (#176B50) with crisp white ink (6.5:1 AA contrast) */
+  /* Primary — Primary Petrol (#17485A) with crisp white ink (9.7:1 AAA contrast) */
   --primary: var(--palette-light-primary);
   --primary-hover: var(--palette-light-primary-hover);
   --primary-foreground: #ffffff;
-  --primary-subtle: color-mix(
-    in srgb,
-    var(--palette-light-primary) 10%,
-    var(--card)
-  );
+  --primary-subtle: var(--palette-light-accent-soft);
 
-  /* Brand — Primary Green (#176B50) & Secondary Green (#238B68) highlights */
+  /* Brand — Primary Petrol (#17485A) & Secondary Petrol Blue (#34798A) highlights */
   --brand: var(--palette-light-primary);
   --brand-hover: var(--palette-light-primary-hover);
   --brand-foreground: #ffffff;
-  --brand-subtle: color-mix(
-    in srgb,
-    var(--palette-light-secondary-green) 13%,
-    var(--card)
-  );
-  --brand-text: #125841;
+  --brand-subtle: var(--palette-light-accent-soft);
+  --brand-text: var(--palette-light-primary);
 
-  /* Secondary — Pale Emerald (#EAF3EE) surface paired with border */
+  /* Secondary — Cool Mist (#EAF0F2) surface paired with Deep Petrol ink */
   --secondary: var(--palette-light-bg-secondary);
-  --secondary-hover: var(--palette-light-border);
+  --secondary-hover: var(--palette-light-accent-soft);
   --secondary-foreground: var(--palette-light-text);
-  --secondary-green: var(--palette-light-secondary-green);
+  --secondary-brand: var(--palette-light-secondary-brand);
 
-  /* Muted — Pale Emerald containers & readable secondary text (#52675D) */
+  /* Muted — Cool Mist containers & readable secondary text (#52666F) */
   --muted: var(--palette-light-bg-secondary);
   --muted-foreground: var(--palette-light-text-secondary);
   --faint-foreground: var(--palette-light-text-muted);
 
-  /* Accent — Accent Turquoise (#168F79) */
-  --accent: var(--palette-light-accent-turquoise);
-  --accent-hover: var(--palette-light-accent-hover);
+  /* Accent — Secondary Petrol Blue (#34798A) with Soft Accent Background (#E2ECEF) */
+  --accent: var(--palette-light-secondary-brand);
+  --accent-hover: var(--palette-light-secondary-brand-hover);
   --accent-foreground: #ffffff;
-  --accent-subtle: color-mix(
-    in srgb,
-    var(--palette-light-accent-turquoise) 13%,
-    var(--card)
-  );
-  --accent-subtle-foreground: #0e6353;
+  --accent-subtle: var(--palette-light-accent-soft);
+  --accent-subtle-foreground: var(--palette-light-primary);
 
-  /* Semantic status colors (Light Mode) */
+  /* Semantic status colors (Light Mode — Petrol Blue & Silver system) */
   --success: var(--palette-light-success);
   --success-foreground: #ffffff;
-  --success-subtle: color-mix(
-    in srgb,
-    var(--palette-light-secondary-green) 14%,
-    var(--card)
-  );
-  --success-subtle-foreground: #125640;
+  --success-subtle: var(--palette-light-accent-soft);
+  --success-subtle-foreground: var(--palette-light-primary);
 
   --warning: var(--palette-light-warning);
-  --warning-foreground: #ffffff;
-  --warning-subtle: color-mix(
-    in srgb,
-    var(--palette-light-warning) 14%,
-    var(--card)
-  );
-  --warning-subtle-foreground: #7a4b08;
+  --warning-foreground: var(--palette-cool-white);
+  --warning-subtle: var(--palette-light-bg-secondary);
+  --warning-subtle-foreground: var(--palette-light-warning);
 
   --error: var(--palette-light-error);
-  --error-foreground: #ffffff;
-  --error-subtle: color-mix(
-    in srgb,
-    var(--palette-light-error) 12%,
-    var(--card)
-  );
-  --error-subtle-foreground: #8c2321;
+  --error-foreground: var(--palette-cool-white);
+  --error-subtle: var(--palette-light-border);
+  --error-subtle-foreground: var(--palette-deep-petrol);
 
   --destructive: var(--palette-light-error);
-  --destructive-foreground: #ffffff;
+  --destructive-foreground: var(--palette-cool-white);
   --destructive-subtle: var(--error-subtle);
   --destructive-subtle-foreground: var(--error-subtle-foreground);
 
   --info: var(--palette-light-info);
   --info-foreground: #ffffff;
-  --info-subtle: color-mix(in srgb, var(--palette-light-info) 13%, var(--card));
-  --info-subtle-foreground: #0e4f63;
+  --info-subtle: var(--palette-light-accent-soft);
+  --info-subtle-foreground: var(--palette-deep-petrol);
 
   --information: var(--info);
   --information-foreground: var(--info-foreground);
   --information-subtle: var(--info-subtle);
   --information-subtle-foreground: var(--info-subtle-foreground);
 
-  /* Borders, inputs & focus ring */
+  /* Borders (#D5E0E4), Silver inputs (#C5D4D9) & Secondary Petrol focus ring (#34798A) */
   --border: var(--palette-light-border);
   --border-subtle: var(--palette-light-border-subtle);
   --input: var(--palette-light-input);
-  --ring: var(--palette-light-accent-turquoise);
+  --ring: var(--palette-light-secondary-brand);
 
   /* Sidebar tokens (Light Mode) */
   --sidebar: var(--palette-light-sidebar);
   --sidebar-foreground: var(--palette-light-text);
   --sidebar-border: var(--palette-light-border);
-  --sidebar-accent: #def0e6;
+  --sidebar-accent: var(--palette-light-accent-soft);
   --sidebar-accent-foreground: var(--palette-light-text);
 
   /* 3D Scene & Canvas Fallback Tokens (Light Mode) */
-  --scene-bg: #eaf3ee;
+  --scene-bg: #eaf0f2;
   --scene-ambient-light: #ffffff;
-  --scene-accent-light: #168f79;
+  --scene-accent-light: #34798a;
 
   /* Border radii */
   --radius-xs: 0.25rem;
@@ -265,251 +253,269 @@
   --font-arabic-stack: var(--font-cairo);
   --font-mono-stack: var(--font-cairo);
 
-  /* Subtle natural emerald-tinted shadows for Light Mode (no excessive neon glow) */
-  --shadow-2xs: 0 1px 2px 0 rgb(16 37 29 / 0.04);
-  --shadow-xs: 0 1px 3px 0 rgb(16 37 29 / 0.06);
+  /* Crisp Deep Petrol tinted shadows for Light Mode */
+  --shadow-2xs: 0 1px 2px 0 rgb(16 42 54 / 0.04);
+  --shadow-xs: 0 1px 3px 0 rgb(16 42 54 / 0.06);
   --shadow-sm:
-    0 2px 5px -1px rgb(16 37 29 / 0.07), 0 1px 3px -1px rgb(16 37 29 / 0.05);
+    0 2px 5px -1px rgb(16 42 54 / 0.07), 0 1px 3px -1px rgb(16 42 54 / 0.05);
   --shadow-md:
-    0 6px 14px -3px rgb(16 37 29 / 0.08), 0 2px 6px -2px rgb(16 37 29 / 0.05);
+    0 6px 14px -3px rgb(16 42 54 / 0.08), 0 2px 6px -2px rgb(16 42 54 / 0.05);
   --shadow-lg:
-    0 14px 26px -6px rgb(16 37 29 / 0.1), 0 4px 10px -4px rgb(16 37 29 / 0.06);
+    0 14px 26px -6px rgb(16 42 54 / 0.1), 0 4px 10px -4px rgb(16 42 54 / 0.06);
   --shadow-xl:
-    0 22px 34px -8px rgb(16 37 29 / 0.12), 0 8px 14px -6px rgb(16 37 29 / 0.06);
-  --shadow-2xl: 0 28px 50px -12px rgb(16 37 29 / 0.18);
+    0 22px 34px -8px rgb(16 42 54 / 0.12), 0 8px 14px -6px rgb(16 42 54 / 0.06);
+  --shadow-2xl: 0 28px 50px -12px rgb(16 42 54 / 0.18);
 
-  /* In Light Mode, interactive highlights use refined emerald elevation shadows */
-  --glow-turquoise-sm:
-    0 2px 8px -2px rgb(23 107 80 / 0.22), 0 1px 3px -1px rgb(16 37 29 / 0.08);
-  --glow-turquoise-md:
-    0 6px 16px -3px rgb(23 107 80 / 0.28), 0 2px 6px -2px rgb(22 143 121 / 0.16);
-  --glow-turquoise-lg:
-    0 12px 24px -4px rgb(23 107 80 / 0.32),
-    0 4px 10px -2px rgb(22 143 121 / 0.18);
+  /* Refined Petrol elevation shadows for primary interactive actions */
+  --glow-petrol-sm:
+    0 2px 8px -2px rgb(23 72 90 / 0.24), 0 1px 3px -1px rgb(16 42 54 / 0.09);
+  --glow-petrol-md:
+    0 6px 16px -3px rgb(23 72 90 / 0.3), 0 2px 6px -2px rgb(52 121 138 / 0.16);
+  --glow-petrol-lg:
+    0 12px 24px -4px rgb(23 72 90 / 0.34),
+    0 4px 10px -2px rgb(52 121 138 / 0.18);
+  --glow-turquoise-sm: var(--glow-petrol-sm);
+  --glow-turquoise-md: var(--glow-petrol-md);
+  --glow-turquoise-lg: var(--glow-petrol-lg);
 
-  /* Elegant green gradients for Light Mode */
-  --gradient-emerald-canvas:
+  /* Cool White & Silver gradients for Light Mode */
+  --gradient-petrol-canvas:
     radial-gradient(
       ellipse 80% 50% at 50% -10%,
-      rgb(35 139 104 / 0.08),
+      rgb(52 121 138 / 0.08),
       transparent 70%
     ),
     radial-gradient(
       ellipse 60% 45% at 85% 15%,
-      rgb(22 143 121 / 0.06),
+      rgb(197 212 217 / 0.18),
       transparent 65%
     ),
-    linear-gradient(180deg, #f5faf7 0%, #eff7f2 50%, #f5faf7 100%);
-  --gradient-emerald-surface: linear-gradient(
+    linear-gradient(180deg, #f4f7f8 0%, #eef3f5 50%, #f4f7f8 100%);
+  --gradient-petrol-surface: linear-gradient(
     135deg,
-    #eaf3ee 0%,
-    #e0efe7 55%,
-    #d4e9de 100%
+    #eaf0f2 0%,
+    #e2ecef 55%,
+    #d5e0e4 100%
   );
-  --gradient-emerald-card: linear-gradient(180deg, #ffffff 0%, #f9fcfa 100%);
+  --gradient-petrol-card: linear-gradient(180deg, #ffffff 0%, #f9fbfc 100%);
+  --gradient-emerald-canvas: var(--gradient-petrol-canvas);
+  --gradient-emerald-surface: var(--gradient-petrol-surface);
+  --gradient-emerald-card: var(--gradient-petrol-card);
 
-  /* Modern Button Surface & Inner-Highlight Tokens (Light Mode — Emerald Daylight) */
-  --btn-primary-gradient: linear-gradient(180deg, #1d7d5e 0%, #176b50 100%);
-  --btn-primary-gradient-hover: linear-gradient(180deg, #176b50 0%, #11523d 100%);
+  /* Modern Button Surface & Inner-Highlight Tokens (Light Mode — Primary Petrol #17485A) */
+  --btn-primary-gradient: linear-gradient(180deg, #1d576c 0%, #17485a 100%);
+  --btn-primary-gradient-hover: linear-gradient(180deg, #17485a 0%, #102a36 100%);
   --btn-primary-inner:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.24),
-    inset 0 -1px 0 0 rgb(10 42 32 / 0.2);
-  --btn-secondary-gradient: linear-gradient(180deg, #ffffff 0%, #eaf3ee 100%);
-  --btn-secondary-gradient-hover: linear-gradient(180deg, #f5faf7 0%, #dcebe3 100%);
+    inset 0 1px 0 0 rgb(244 247 248 / 0.24),
+    inset 0 -1px 0 0 rgb(16 42 54 / 0.24);
+  --btn-secondary-gradient: linear-gradient(180deg, #ffffff 0%, #eaf0f2 100%);
+  --btn-secondary-gradient-hover: linear-gradient(180deg, #f4f7f8 0%, #e2ecef 100%);
   --btn-secondary-inner: inset 0 1px 0 0 rgb(255 255 255 / 0.92);
-  --btn-destructive-gradient: linear-gradient(180deg, #d64946 0%, #b83330 100%);
-  --btn-destructive-gradient-hover: linear-gradient(180deg, #c83e3b 0%, #a12926 100%);
-  --btn-sheen-color: rgb(255 255 255 / 0.28);
+  --btn-destructive-gradient: linear-gradient(180deg, #173c4b 0%, #102a36 100%);
+  --btn-destructive-gradient-hover: linear-gradient(180deg, #102a36 0%, #0a151b 100%);
+  --btn-sheen-color: rgb(244 247 248 / 0.28);
 }
 
 /* ============================================================================
- * 2. DARK MODE (.dark) — DARK EMERALD & GLOWING TURQUOISE TOKENS
+ * 2. DARK MODE (.dark) — DEEP PETROL & LUMINOUS SILVER TOKENS
  * ========================================================================== */
 .dark {
-  --palette-turquoise-hover: #32cba5;
-  --palette-turquoise-bright: #4ce0ba;
-  --palette-emerald-hover: #247058;
-  --palette-sidebar-bg: #071614;
+  --palette-dark-bg: #0a151b;
+  --palette-dark-bg-secondary: #10232c;
+  --palette-dark-card: #142b35;
+  --palette-dark-elevated: #193744;
+  --palette-dark-primary: #34798a;
+  --palette-dark-secondary-brand: #4b91a1;
+  --palette-dark-accent: #78b2be;
+  --palette-dark-accent-bright: #97c6d0;
+  --palette-dark-border: #29434d;
+  --palette-dark-input: #345663;
+  --palette-sidebar-bg: #0d1c24;
 
-  --palette-text: #ecfdf8;
-  --palette-text-secondary: #9cc7bc;
-  --palette-text-muted: #6b9e91;
+  --palette-text: #f4f7f8;
+  --palette-text-secondary: #b1c2c9;
+  --palette-text-muted: #7c96a1;
 
-  --palette-success: #26b793;
-  --palette-warning: #f0b429;
-  --palette-error: #f06565;
-  --palette-info: #38bdf8;
+  --palette-success: #4b91a1;
+  --palette-warning: #c5d4d9;
+  --palette-error: #29434d;
+  --palette-info: #78b2be;
 
   color-scheme: dark;
 
   /* Canvas & ink */
-  --background: var(--palette-space-black);
+  --background: var(--palette-dark-bg);
   --foreground: var(--palette-text);
   --text: var(--palette-text);
   --text-muted: var(--palette-text-secondary);
 
-  /* Layered dark surfaces: background (#040A0C) < card (#0A201C) < surface (#13342B) < elevated (#144134) */
-  --surface: var(--palette-deep-green);
+  /* Layered dark surfaces: background (#0A151B) < secondary (#10232C) < card (#142B35) < elevated (#193744) */
+  --surface: var(--palette-dark-bg-secondary);
   --surface-foreground: var(--palette-text);
 
-  --card: var(--palette-night-green);
+  --card: var(--palette-dark-card);
   --card-foreground: var(--palette-text);
 
-  --elevated: var(--palette-forest-green);
-  --overlay: color-mix(in srgb, var(--palette-space-black) 78%, transparent);
+  --elevated: var(--palette-dark-elevated);
+  --overlay: color-mix(in srgb, var(--palette-dark-bg) 80%, transparent);
 
-  --popover: var(--palette-forest-green);
+  --popover: var(--palette-dark-elevated);
   --popover-foreground: var(--palette-text);
 
-  /* Primary — Glowing Turquoise (#26B793) for primary interactive actions */
-  --primary: var(--palette-glowing-turquoise);
-  --primary-hover: var(--palette-turquoise-hover);
-  --primary-foreground: var(--palette-space-black);
+  /* Primary — Primary Brand (#34798A) with Cool White (#F4F7F8) ink (4.61:1 AA contrast) */
+  --primary: var(--palette-dark-primary);
+  --primary-hover: var(--palette-dark-secondary-brand);
+  --primary-foreground: var(--palette-text);
   --primary-subtle: color-mix(
     in srgb,
-    var(--palette-glowing-turquoise) 14%,
+    var(--palette-dark-primary) 22%,
     var(--card)
   );
 
-  /* Brand — Glowing Turquoise (#26B793) for brand recognition & highlights */
-  --brand: var(--palette-glowing-turquoise);
-  --brand-hover: var(--palette-turquoise-hover);
-  --brand-foreground: var(--palette-space-black);
+  /* Brand — Primary Brand (#34798A) & Accent (#78B2BE) highlights */
+  --brand: var(--palette-dark-primary);
+  --brand-hover: var(--palette-dark-secondary-brand);
+  --brand-foreground: var(--palette-text);
   --brand-subtle: color-mix(
     in srgb,
-    var(--palette-glowing-turquoise) 16%,
+    var(--palette-dark-primary) 24%,
     var(--card)
   );
-  --brand-text: var(--palette-turquoise-bright);
+  --brand-text: var(--palette-dark-accent);
 
-  /* Secondary — Forest Green (#144134) layered fill */
-  --secondary: var(--palette-forest-green);
-  --secondary-hover: var(--palette-dark-emerald);
+  /* Secondary — Elevated Surface (#193744) layered fill */
+  --secondary: var(--palette-dark-elevated);
+  --secondary-hover: #214656;
   --secondary-foreground: var(--palette-text);
-  --secondary-green: var(--palette-dark-emerald);
+  --secondary-brand: var(--palette-dark-secondary-brand);
 
-  /* Muted — Deep Green (#13342B) containers & readable sage-mint copy (#9CC7BC) */
-  --muted: var(--palette-deep-green);
+  /* Muted — Secondary Background (#10232C) & readable silver-blue copy (#B1C2C9) */
+  --muted: var(--palette-dark-bg-secondary);
   --muted-foreground: var(--palette-text-secondary);
   --faint-foreground: var(--palette-text-muted);
 
-  /* Accent — Dark Emerald (#1D5D48) with bright turquoise foreground accents */
-  --accent: var(--palette-dark-emerald);
-  --accent-hover: var(--palette-emerald-hover);
-  --accent-foreground: var(--palette-text);
+  /* Accent — Petrol Accent (#78B2BE) with Deep Ocean ink (#0A151B) (7.8:1 AAA contrast) */
+  --accent: var(--palette-dark-accent);
+  --accent-hover: var(--palette-dark-accent-bright);
+  --accent-foreground: var(--palette-dark-bg);
   --accent-subtle: color-mix(
     in srgb,
-    var(--palette-dark-emerald) 38%,
+    var(--palette-dark-primary) 28%,
     var(--card)
   );
-  --accent-subtle-foreground: var(--palette-turquoise-bright);
+  --accent-subtle-foreground: var(--palette-silver);
 
-  /* Semantic status colors (Dark Mode) */
+  /* Semantic status colors (Dark Mode — Petrol Blue & Silver system) */
   --success: var(--palette-success);
-  --success-foreground: var(--palette-space-black);
-  --success-subtle: color-mix(in srgb, var(--palette-success) 18%, var(--card));
-  --success-subtle-foreground: var(--palette-turquoise-bright);
+  --success-foreground: var(--palette-dark-bg);
+  --success-subtle: color-mix(in srgb, var(--palette-dark-primary) 28%, var(--card));
+  --success-subtle-foreground: var(--palette-dark-accent);
 
   --warning: var(--palette-warning);
-  --warning-foreground: var(--palette-space-black);
-  --warning-subtle: color-mix(in srgb, var(--palette-warning) 18%, var(--card));
-  --warning-subtle-foreground: #f8d06b;
+  --warning-foreground: var(--palette-dark-bg);
+  --warning-subtle: color-mix(in srgb, var(--palette-silver) 16%, var(--card));
+  --warning-subtle-foreground: var(--palette-text);
 
   --error: var(--palette-error);
-  --error-foreground: var(--palette-space-black);
-  --error-subtle: color-mix(in srgb, var(--palette-error) 18%, var(--card));
-  --error-subtle-foreground: #fca5a5;
+  --error-foreground: var(--palette-text);
+  --error-subtle: var(--palette-dark-elevated);
+  --error-subtle-foreground: var(--palette-text);
 
   --destructive: var(--palette-error);
-  --destructive-foreground: var(--palette-space-black);
+  --destructive-foreground: var(--palette-text);
   --destructive-subtle: var(--error-subtle);
   --destructive-subtle-foreground: var(--error-subtle-foreground);
 
   --info: var(--palette-info);
-  --info-foreground: var(--palette-space-black);
-  --info-subtle: color-mix(in srgb, var(--palette-info) 18%, var(--card));
-  --info-subtle-foreground: #7dd3fc;
+  --info-foreground: var(--palette-dark-bg);
+  --info-subtle: color-mix(in srgb, var(--palette-info) 20%, var(--card));
+  --info-subtle-foreground: var(--palette-silver);
 
   --information: var(--info);
   --information-foreground: var(--info-foreground);
   --information-subtle: var(--info-subtle);
   --information-subtle-foreground: var(--info-subtle-foreground);
 
-  /* Borders, inputs & focus ring */
-  --border: var(--palette-forest-green);
-  --border-subtle: var(--palette-deep-green);
-  --input: var(--palette-dark-emerald);
-  --ring: var(--palette-glowing-turquoise);
+  /* Borders (#29434D), inputs & focus ring (#78B2BE) */
+  --border: var(--palette-dark-border);
+  --border-subtle: var(--palette-dark-elevated);
+  --input: var(--palette-dark-input);
+  --ring: var(--palette-dark-accent);
 
   /* Sidebar tokens (Dark Mode) */
   --sidebar: var(--palette-sidebar-bg);
   --sidebar-foreground: var(--palette-text);
-  --sidebar-border: var(--palette-forest-green);
-  --sidebar-accent: var(--palette-deep-green);
+  --sidebar-border: var(--palette-dark-border);
+  --sidebar-accent: var(--palette-dark-elevated);
   --sidebar-accent-foreground: var(--palette-text);
 
   /* 3D Scene & Canvas Fallback Tokens (Dark Mode) */
-  --scene-bg: #040a0c;
-  --scene-ambient-light: #1d5d48;
-  --scene-accent-light: #26b793;
+  --scene-bg: #0a151b;
+  --scene-ambient-light: #17485a;
+  --scene-accent-light: #78b2be;
 
-  /* Layered emerald shadows & controlled turquoise glow tokens */
-  --shadow-2xs: 0 1px 2px 0 rgb(2 8 7 / 0.35);
-  --shadow-xs: 0 1px 3px 0 rgb(2 8 7 / 0.45);
+  /* Deep Petrol shadows & controlled Petrol-Silver glow tokens */
+  --shadow-2xs: 0 1px 2px 0 rgb(4 10 14 / 0.4);
+  --shadow-xs: 0 1px 3px 0 rgb(4 10 14 / 0.48);
   --shadow-sm:
-    0 2px 6px -1px rgb(2 8 7 / 0.5), 0 1px 3px -1px rgb(2 8 7 / 0.35);
+    0 2px 6px -1px rgb(4 10 14 / 0.54), 0 1px 3px -1px rgb(4 10 14 / 0.38);
   --shadow-md:
-    0 6px 16px -3px rgb(2 8 7 / 0.55), 0 2px 6px -2px rgb(2 8 7 / 0.4);
+    0 6px 16px -3px rgb(4 10 14 / 0.58), 0 2px 6px -2px rgb(4 10 14 / 0.42);
   --shadow-lg:
-    0 14px 28px -6px rgb(2 8 7 / 0.65), 0 4px 10px -4px rgb(2 8 7 / 0.45);
+    0 14px 28px -6px rgb(4 10 14 / 0.68), 0 4px 10px -4px rgb(4 10 14 / 0.48);
   --shadow-xl:
-    0 22px 36px -8px rgb(2 8 7 / 0.72), 0 8px 14px -6px rgb(2 8 7 / 0.5);
-  --shadow-2xl: 0 28px 52px -12px rgb(2 8 7 / 0.82);
+    0 22px 36px -8px rgb(4 10 14 / 0.74), 0 8px 14px -6px rgb(4 10 14 / 0.52);
+  --shadow-2xl: 0 28px 52px -12px rgb(4 10 14 / 0.84);
 
-  /* Controlled turquoise glow reserved for primary interactive & selected highlights */
-  --glow-turquoise-sm: 0 0 14px -2px rgb(38 183 147 / 0.3);
-  --glow-turquoise-md:
-    0 0 22px -3px rgb(38 183 147 / 0.42), 0 0 8px -2px rgb(38 183 147 / 0.24);
-  --glow-turquoise-lg:
-    0 0 32px -4px rgb(38 183 147 / 0.5), 0 0 12px -2px rgb(38 183 147 / 0.3);
+  --glow-petrol-sm: 0 0 14px -2px rgb(52 121 138 / 0.38);
+  --glow-petrol-md:
+    0 0 22px -3px rgb(75 145 161 / 0.44), 0 0 8px -2px rgb(120 178 190 / 0.24);
+  --glow-petrol-lg:
+    0 0 32px -4px rgb(75 145 161 / 0.52), 0 0 12px -2px rgb(120 178 190 / 0.3);
+  --glow-turquoise-sm: var(--glow-petrol-sm);
+  --glow-turquoise-md: var(--glow-petrol-md);
+  --glow-turquoise-lg: var(--glow-petrol-lg);
 
-  /* Subtle emerald gradients for depth instead of flat black backgrounds */
-  --gradient-emerald-canvas:
+  /* Subtle Petrol Blue depth gradients for Dark Mode */
+  --gradient-petrol-canvas:
     radial-gradient(
       ellipse 80% 50% at 50% -10%,
-      rgb(29 93 72 / 0.24),
+      rgb(52 121 138 / 0.2),
       transparent 70%
     ),
     radial-gradient(
       ellipse 60% 45% at 85% 15%,
-      rgb(20 65 52 / 0.18),
+      rgb(23 72 90 / 0.22),
       transparent 65%
     ),
-    linear-gradient(180deg, #040a0c 0%, #071714 50%, #040a0c 100%);
-  --gradient-emerald-surface: linear-gradient(
+    linear-gradient(180deg, #0a151b 0%, #0e1e26 50%, #0a151b 100%);
+  --gradient-petrol-surface: linear-gradient(
     135deg,
-    #0a201c 0%,
-    #13342b 55%,
-    #144134 100%
+    #10232c 0%,
+    #142b35 55%,
+    #193744 100%
   );
-  --gradient-emerald-card: linear-gradient(
+  --gradient-petrol-card: linear-gradient(
     180deg,
-    color-mix(in srgb, #144134 32%, #0a201c) 0%,
-    #0a201c 100%
+    color-mix(in srgb, #193744 44%, #142b35) 0%,
+    #142b35 100%
   );
+  --gradient-emerald-canvas: var(--gradient-petrol-canvas);
+  --gradient-emerald-surface: var(--gradient-petrol-surface);
+  --gradient-emerald-card: var(--gradient-petrol-card);
 
-  /* Modern Button Surface & Inner-Highlight Tokens (Dark Mode — Dark Emerald & Turquoise) */
-  --btn-primary-gradient: linear-gradient(180deg, #30c6a0 0%, #22a886 100%);
-  --btn-primary-gradient-hover: linear-gradient(180deg, #42d9b3 0%, #26b793 100%);
+  /* Modern Button Surface & Inner-Highlight Tokens (Dark Mode — Petrol Blue #34798A) */
+  --btn-primary-gradient: linear-gradient(180deg, #3a8597 0%, #2a6878 100%);
+  --btn-primary-gradient-hover: linear-gradient(180deg, #4b91a1 0%, #34798a 100%);
   --btn-primary-inner:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.36),
-    inset 0 -1px 0 0 rgb(4 10 12 / 0.28);
-  --btn-secondary-gradient: linear-gradient(180deg, #184a3c 0%, #12362c 100%);
-  --btn-secondary-gradient-hover: linear-gradient(180deg, #1f5f4c 0%, #164437 100%);
-  --btn-secondary-inner: inset 0 1px 0 0 rgb(38 183 147 / 0.16);
-  --btn-destructive-gradient: linear-gradient(180deg, #f47777 0%, #dc4d4d 100%);
-  --btn-destructive-gradient-hover: linear-gradient(180deg, #f88a8a 0%, #e55858 100%);
-  --btn-sheen-color: rgb(255 255 255 / 0.34);
+    inset 0 1px 0 0 rgb(197 212 217 / 0.3),
+    inset 0 -1px 0 0 rgb(10 21 27 / 0.32);
+  --btn-secondary-gradient: linear-gradient(180deg, #1f4352 0%, #142b35 100%);
+  --btn-secondary-gradient-hover: linear-gradient(180deg, #285264 0%, #193744 100%);
+  --btn-secondary-inner: inset 0 1px 0 0 rgb(120 178 190 / 0.16);
+  --btn-destructive-gradient: linear-gradient(180deg, #33525e 0%, #233b44 100%);
+  --btn-destructive-gradient-hover: linear-gradient(180deg, #3e6170 0%, #29434d 100%);
+  --btn-sheen-color: rgb(244 247 248 / 0.32);
 }
 
 /* ============================================================================
