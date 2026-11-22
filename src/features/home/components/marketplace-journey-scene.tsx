@@ -398,6 +398,7 @@ export function MarketplaceJourneyScene({
 
   // Refs for zero-allocation frame updates
   const rigRef = React.useRef<THREE.Group>(null);
+  const outerParallaxRef = React.useRef<THREE.Group>(null);
   const coreGroupRef = React.useRef<THREE.Group>(null);
   const innerCoreMatRef = React.useRef<THREE.MeshStandardMaterial>(null);
   const filamentMatRef = React.useRef<THREE.LineBasicMaterial>(null);
@@ -664,7 +665,23 @@ export function MarketplaceJourneyScene({
           palette.coreEmissiveIntensity * s.coreGlow + pulse;
       }
 
-      // 4. Three Intersecting Emerald Orbital Pathways ("المسارات")
+      // 3B. Secondary deep parallax plane (outer architectural Petrol-Silver ring)
+      if (outerParallaxRef.current) {
+        const px = pointerRef.current?.x ?? 0;
+        const py = pointerRef.current?.y ?? 0;
+        const depthY = -s.progress * 1.15 + py * 0.14;
+        const depthX = -s.rigXNorm * 0.65 - px * 0.18;
+        outerParallaxRef.current.position.set(depthX, depthY, -2.35);
+        outerParallaxRef.current.rotation.set(
+          0.32 + s.progress * 0.45,
+          -s.scrollOrbitAngle * 0.22 + px * 0.08,
+          s.scrollOrbitAngle * 0.12,
+        );
+        const outerScale = 1 + s.disciplineSpread * 0.12 - s.networkCluster * 0.08;
+        outerParallaxRef.current.scale.setScalar(outerScale);
+      }
+
+      // 4. Three Intersecting Orbital Pathways ("المسارات")
       // Smoothly tilt from hero diagonals -> expanded showcase -> aligned horizontal workflow rail -> CTA halo
       if (ringPrimaryRef.current) {
         const xBase = THREE.MathUtils.lerp(Math.PI * 0.36, Math.PI * 0.48, s.workflowAlign);
@@ -866,6 +883,7 @@ export function MarketplaceJourneyScene({
       activeSatellites,
       filamentGeometry,
       palette,
+      pointerRef,
       prefersReducedMotion,
       rtlSign,
       viewport.width,
@@ -1184,7 +1202,7 @@ export function MarketplaceJourneyScene({
           />
         ))}
 
-        {/* Restrained Atmospheric Emerald Depth Points */}
+        {/* Restrained Atmospheric Petrol-Silver Depth Points */}
         <points ref={particlesRef} geometry={particleGeometry}>
           <pointsMaterial
             size={isDark ? 0.08 : 0.07}
@@ -1199,6 +1217,47 @@ export function MarketplaceJourneyScene({
           />
         </points>
       </group>
+
+      {/* Secondary Deep Parallax Plane: Architectural Outer Network Ring (Desktop & Tablet Tiers) */}
+      {profile.tier !== "low" ? (
+        <group ref={outerParallaxRef} position={[0, 0, -2.35]}>
+          <mesh rotation={[Math.PI * 0.42, 0.2, 0]}>
+            <torusGeometry args={[3.45, 0.011, 6, ringTubularSegments]} />
+            <meshBasicMaterial
+              color={palette.edgeColor}
+              transparent
+              opacity={isDark ? 0.22 : 0.28}
+            />
+          </mesh>
+          <mesh rotation={[-Math.PI * 0.28, -0.35, 0.22]}>
+            <torusGeometry args={[2.95, 0.008, 6, ringTubularSegments]} />
+            <meshBasicMaterial
+              color={palette.primaryRing}
+              transparent
+              opacity={isDark ? 0.16 : 0.2}
+            />
+          </mesh>
+          {[0, 1, 2, 3, 4, 5].map((idx) => {
+            const angle = (idx / 6) * Math.PI * 2;
+            const x = Math.cos(angle) * 3.45;
+            const y = Math.sin(angle) * 1.45;
+            const z = Math.sin(angle) * 2.15;
+            return (
+              <mesh
+                key={`outer-node-${idx}`}
+                position={[x, y, z]}
+                geometry={geometries.satelliteNode}
+                material={
+                  idx % 2 === 0
+                    ? sharedMaterials.accent
+                    : sharedMaterials.emerald
+                }
+                scale={0.055}
+              />
+            );
+          })}
+        </group>
+      ) : null}
     </>
   );
 }

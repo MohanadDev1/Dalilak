@@ -13,14 +13,11 @@ export interface HeroVisualStageProps {
 }
 
 /**
- * Hero visual framing window coordinated with the single persistent
- * `<HomepageScrollExperience>` 3D stage (T-045).
+ * Centered Hero visual backdrop coordinated with `<HomepageScrollExperience>`.
  *
- * - Reserves the dedicated non-overlapping visual zone beside the Hero headline
- *   and CTAs so the live 3D Marketplace Constellation frames cleanly on load.
- * - Renders `<HeroVisualFallback>` during SSR hydration and whenever WebGL is
- *   unavailable, cross-fading it smoothly away once the live 3D canvas is ready
- *   (avoiding any duplicate WebGL canvas or layout shift).
+ * - Renders `<HeroVisualFallback>` gracefully during SSR hydration or whenever
+ *   WebGL is unavailable, cross-fading cleanly once the live 3D canvas is ready
+ *   (zero duplicate WebGL context and zero layout shift).
  */
 export function HeroVisualStage({ className }: HeroVisualStageProps) {
   const { status } = useHomepage3DStatus();
@@ -32,24 +29,15 @@ export function HeroVisualStage({ className }: HeroVisualStageProps) {
       data-hero-visual-stage="true"
       data-canvas-status={status}
       className={cn(
-        "pointer-events-none relative mx-auto h-[250px] w-full max-w-[380px] overflow-hidden select-none sm:h-[310px] sm:max-w-[440px] lg:h-[460px] lg:max-w-none xl:h-[510px]",
+        "pointer-events-none relative mx-auto h-[340px] w-full max-w-[520px] overflow-hidden select-none sm:h-[420px] sm:max-w-[640px] lg:h-[520px] lg:max-w-[760px]",
         className,
       )}
     >
-      {/* Restrained atmospheric emerald aura localized softly behind the Hero Nexus window */}
-      <div
-        className="pointer-events-none absolute inset-4 rounded-full opacity-60 blur-3xl dark:opacity-75"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--scene-accent-light) 22%, transparent) 0%, color-mix(in srgb, var(--scene-ambient-light) 14%, transparent) 44%, transparent 74%)",
-        }}
-      />
-
       {/* Seamless SSR placeholder & non-WebGL static fallback */}
       <div
         className={cn(
           "relative z-10 h-full w-full transition-opacity duration-500 motion-reduce:transition-none",
-          isLiveCanvasReady ? "opacity-0" : "opacity-100",
+          isLiveCanvasReady ? "opacity-0" : "opacity-35 dark:opacity-45",
         )}
       >
         <HeroVisualFallback isLoading={status === "loading"} />

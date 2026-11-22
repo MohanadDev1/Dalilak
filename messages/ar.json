@@ -2034,6 +2034,23 @@
       "becomeProviderCta": "تفعيل ملف مقدم خدمة",
       "manageProviderCta": "فتح مساحة مقدم الخدمة",
       "joinPlatformCta": "انضم كمقدم خدمة"
+    },
+    "showcase": {
+      "regionLabel": "نماذج حية من خدمات ومختصي مسارك",
+      "serviceTag": "خدمة منشورة",
+      "providerTag": "مختص في مسارك",
+      "portfolioTag": "عمل من المعرض",
+      "verifiedBadge": "موثّق",
+      "availableBadge": "متاح الآن",
+      "viewService": "عرض الخدمة",
+      "viewProfile": "عرض الملف",
+      "viewWork": "استعراض العمل",
+      "previousSlide": "البطاقة السابقة",
+      "nextSlide": "البطاقة التالية",
+      "goToSlide": "الانتقال إلى البطاقة {index}",
+      "pauseAutoplay": "إيقاف التحريك التلقائي",
+      "resumeAutoplay": "استئناف التحريك التلقائي",
+      "yearsExp": "{years} سنوات خبرة"
     }
   },
   "ContactActions": {

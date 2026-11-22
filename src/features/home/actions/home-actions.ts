@@ -11,19 +11,101 @@ import type { SearchSuggestionChip } from "@/features/search/types";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
+  ProviderDeliveryPreference,
   ProviderProfileRow,
   PublicProfileViewRow,
   ReviewRow,
+  ServicePricingModel,
+  ServiceRow,
 } from "@/types";
+
+export interface HomeShowcaseServiceCard {
+  kind: "service";
+  id: string;
+  slug: string;
+  titleAr: string;
+  titleEn: string | null;
+  descriptionAr: string;
+  descriptionEn: string | null;
+  coverImageUrl: string | null;
+  pricingModel: ServicePricingModel;
+  priceAmount: number | null;
+  currencyCode: string;
+  pricingUnit: string | null;
+  deliveryType: ProviderDeliveryPreference;
+  city: string | null;
+  categoryNameAr: string | null;
+  categoryNameEn: string | null;
+  providerDisplayName: string;
+  providerAvatarUrl: string | null;
+  providerIsVerified: boolean;
+  providerRating: number | null;
+  providerReviewCount: number;
+}
+
+export interface HomeShowcaseProviderCard {
+  kind: "provider";
+  id: string;
+  slug: string;
+  displayName: string;
+  avatarUrl: string | null;
+  headlineAr: string | null;
+  headlineEn: string | null;
+  primarySpecialization: string | null;
+  categoryNameAr: string | null;
+  categoryNameEn: string | null;
+  city: string | null;
+  area: string | null;
+  yearsOfExperience: number;
+  isVerified: boolean;
+  isAvailable: boolean;
+  skills: readonly string[];
+  rating: number | null;
+  reviewCount: number;
+}
+
+export interface HomeShowcasePortfolioCard {
+  kind: "portfolio";
+  id: string;
+  title: string;
+  description: string | null;
+  imageUrl: string;
+  providerSlug: string;
+  providerDisplayName: string;
+  providerAvatarUrl: string | null;
+  providerIsVerified: boolean;
+  categoryNameAr: string | null;
+  categoryNameEn: string | null;
+}
+
+export type HomeShowcaseCardItem =
+  | HomeShowcaseServiceCard
+  | HomeShowcaseProviderCard
+  | HomeShowcasePortfolioCard;
 
 export interface HomeLandingData {
   categories: readonly CategoryWithSubcategories[];
   searchSuggestions: readonly SearchSuggestionChip[];
   featuredProviders: readonly PublicProviderProfileViewModel[];
+  showcaseItems: readonly HomeShowcaseCardItem[];
 }
 
 const MAX_FEATURED_PROVIDERS = 6;
 const FEATURED_PROVIDERS_POOL_LIMIT = 24;
+const MAX_SHOWCASE_ITEMS = 9;
+
+interface RawPortfolioShowcaseRow {
+  id: string;
+  provider_id: string;
+  title?: string | null;
+  title_ar?: string | null;
+  description?: string | null;
+  description_ar?: string | null;
+  image_url?: string | null;
+  cover_image_url?: string | null;
+  is_published: boolean;
+  created_at: string;
+}
 
 /**
  * Fetches real published provider profiles (`is_published = true`) using only
@@ -65,7 +147,9 @@ export async function getFeaturedProvidersAction(): Promise<
         .from("public_profiles")
         .select("id, avatar_url, city, area")
         .in("id", userIds)
-        .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url" | "city" | "area">>>(),
+        .returns<
+          Array<Pick<PublicProfileViewRow, "id" | "avatar_url" | "city" | "area">>
+        >(),
       supabase
         .from("reviews")
         .select("provider_id, rating")
@@ -162,8 +246,7 @@ export async function getFeaturedProvidersAction(): Promise<
           rating,
           reviewCount,
         };
-      },
-    );
+      });
 
     // Prioritize verified, available, reviewed, and experienced real providers
     viewModels.sort((a, b) => {
@@ -193,8 +276,239 @@ export async function getFeaturedProvidersAction(): Promise<
 }
 
 /**
+ * Assembles a balanced showcase carousel of genuine published Masarak services,
+ * featured specialists, and published portfolio items across active categories.
+ * Strictly returns only real database records (never fabricates items or ratings).
+ */
+async function buildHomepageShowcaseItems(
+  categories: readonly CategoryWithSubcategories[],
+  featuredProviders: readonly PublicProviderProfileViewModel[],
+): Promise<readonly HomeShowcaseCardItem[]> {
+  if (!isSupabaseConfigured()) {
+    return [];
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const providerById = new Map<string, PublicProviderProfileViewModel>();
+    for (const provider of featuredProviders) {
+      providerById.set(provider.id, provider);
+    }
+
+    const categoryById = new Map<
+      string,
+      { nameAr: string; nameEn: string }
+    >();
+    for (const cat of categories) {
+      categoryById.set(cat.id, { nameAr: cat.nameAr, nameEn: cat.nameEn });
+      categoryById.set(cat.slug, { nameAr: cat.nameAr, nameEn: cat.nameEn });
+    }
+
+    const [servicesRes, portfolioRes] = await Promise.all([
+      supabase
+        .from("services")
+        .select(
+          "id, provider_id, category_id, slug, title_ar, title_en, description_ar, description_en, pricing_model, price_amount, currency_code, pricing_unit, delivery_mode, delivery_type, city, cover_image_url, status, is_active, created_at",
+        )
+        .eq("status", "published")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(16)
+        .returns<ServiceRow[]>(),
+      supabase
+        .from("portfolio_items")
+        .select("*")
+        .eq("is_published", true)
+        .order("created_at", { ascending: false })
+        .limit(6)
+        .returns<RawPortfolioShowcaseRow[]>(),
+    ]);
+
+    // Select diverse published services (preferring 1 per category first, then filling remaining)
+    const publishedServices = (servicesRes.data ?? []).filter((svc) =>
+      providerById.has(svc.provider_id),
+    );
+    const pickedServices: HomeShowcaseServiceCard[] = [];
+    const seenCategories = new Set<string>();
+    const remainingServices: ServiceRow[] = [];
+
+    for (const svc of publishedServices) {
+      if (!seenCategories.has(svc.category_id) && pickedServices.length < 5) {
+        seenCategories.add(svc.category_id);
+        const prov = providerById.get(svc.provider_id);
+        if (!prov) continue;
+        const cat = categoryById.get(svc.category_id);
+        const resolvedDeliveryType: ProviderDeliveryPreference =
+          svc.delivery_type ??
+          (svc.delivery_mode === "remote"
+            ? "remote"
+            : svc.delivery_mode === "onsite"
+              ? "in_person"
+              : "both");
+        pickedServices.push({
+          kind: "service",
+          id: svc.id,
+          slug: svc.slug,
+          titleAr: svc.title_ar,
+          titleEn: svc.title_en,
+          descriptionAr: svc.description_ar,
+          descriptionEn: svc.description_en,
+          coverImageUrl: svc.cover_image_url ?? null,
+          pricingModel: svc.pricing_model,
+          priceAmount:
+            svc.price_amount !== null && svc.price_amount !== undefined
+              ? Number(svc.price_amount)
+              : null,
+          currencyCode: svc.currency_code?.trim() || "YER",
+          pricingUnit: svc.pricing_unit ?? null,
+          deliveryType: resolvedDeliveryType,
+          city: svc.city ?? prov.city ?? null,
+          categoryNameAr: cat?.nameAr ?? null,
+          categoryNameEn: cat?.nameEn ?? null,
+          providerDisplayName: prov.displayName,
+          providerAvatarUrl: prov.avatarUrl,
+          providerIsVerified: prov.verificationStatus === "verified",
+          providerRating: prov.rating,
+          providerReviewCount: prov.reviewCount,
+        });
+      } else {
+        remainingServices.push(svc);
+      }
+    }
+
+    // Build provider showcase cards from top featured providers
+    const providerCards: HomeShowcaseProviderCard[] = featuredProviders
+      .slice(0, 3)
+      .map((p) => ({
+        kind: "provider",
+        id: p.id,
+        slug: p.slug,
+        displayName: p.displayName,
+        avatarUrl: p.avatarUrl,
+        headlineAr: p.headlineAr,
+        headlineEn: p.headlineEn,
+        primarySpecialization: p.primarySpecialization,
+        categoryNameAr: p.primaryCategory?.nameAr ?? null,
+        categoryNameEn: p.primaryCategory?.nameEn ?? null,
+        city: p.city,
+        area: p.area,
+        yearsOfExperience: p.yearsOfExperience,
+        isVerified: p.verificationStatus === "verified",
+        isAvailable: p.isAvailable,
+        skills: p.skills.slice(0, 3),
+        rating: p.rating,
+        reviewCount: p.reviewCount,
+      }));
+
+    // Build portfolio highlight cards (deduplicating by provider so variety stays high)
+    const portfolioCards: HomeShowcasePortfolioCard[] = [];
+    const seenPortfolioProviders = new Set<string>();
+    for (const row of portfolioRes.data ?? []) {
+      if (portfolioCards.length >= 2) break;
+      const prov = providerById.get(row.provider_id);
+      const imageUrl = row.image_url ?? row.cover_image_url ?? "";
+      const title = row.title ?? row.title_ar ?? "";
+      if (!prov || !imageUrl || !title) continue;
+      if (seenPortfolioProviders.has(row.provider_id)) continue;
+      seenPortfolioProviders.add(row.provider_id);
+
+      portfolioCards.push({
+        kind: "portfolio",
+        id: row.id,
+        title,
+        description: row.description ?? row.description_ar ?? null,
+        imageUrl,
+        providerSlug: prov.slug,
+        providerDisplayName: prov.displayName,
+        providerAvatarUrl: prov.avatarUrl,
+        providerIsVerified: prov.verificationStatus === "verified",
+        categoryNameAr: prov.primaryCategory?.nameAr ?? null,
+        categoryNameEn: prov.primaryCategory?.nameEn ?? null,
+      });
+    }
+
+    // Interleave service -> provider -> service -> portfolio for an engaging, balanced showcase deck
+    const interleaved: HomeShowcaseCardItem[] = [];
+    let sIdx = 0;
+    let pIdx = 0;
+    let fIdx = 0;
+
+    while (
+      interleaved.length < MAX_SHOWCASE_ITEMS &&
+      (sIdx < pickedServices.length ||
+        pIdx < providerCards.length ||
+        fIdx < portfolioCards.length)
+    ) {
+      if (sIdx < pickedServices.length) {
+        const item = pickedServices[sIdx++];
+        if (item) interleaved.push(item);
+      }
+      if (interleaved.length < MAX_SHOWCASE_ITEMS && pIdx < providerCards.length) {
+        const item = providerCards[pIdx++];
+        if (item) interleaved.push(item);
+      }
+      if (interleaved.length < MAX_SHOWCASE_ITEMS && sIdx < pickedServices.length) {
+        const item = pickedServices[sIdx++];
+        if (item) interleaved.push(item);
+      }
+      if (interleaved.length < MAX_SHOWCASE_ITEMS && fIdx < portfolioCards.length) {
+        const item = portfolioCards[fIdx++];
+        if (item) interleaved.push(item);
+      }
+    }
+
+    // If very few providers/portfolios exist, top up from remaining real published services
+    for (const svc of remainingServices) {
+      if (interleaved.length >= MAX_SHOWCASE_ITEMS) break;
+      const prov = providerById.get(svc.provider_id);
+      if (!prov) continue;
+      const cat = categoryById.get(svc.category_id);
+      const resolvedDeliveryType: ProviderDeliveryPreference =
+        svc.delivery_type ??
+        (svc.delivery_mode === "remote"
+          ? "remote"
+          : svc.delivery_mode === "onsite"
+            ? "in_person"
+            : "both");
+      interleaved.push({
+        kind: "service",
+        id: svc.id,
+        slug: svc.slug,
+        titleAr: svc.title_ar,
+        titleEn: svc.title_en,
+        descriptionAr: svc.description_ar,
+        descriptionEn: svc.description_en,
+        coverImageUrl: svc.cover_image_url ?? null,
+        pricingModel: svc.pricing_model,
+        priceAmount:
+          svc.price_amount !== null && svc.price_amount !== undefined
+            ? Number(svc.price_amount)
+            : null,
+        currencyCode: svc.currency_code?.trim() || "YER",
+        pricingUnit: svc.pricing_unit ?? null,
+        deliveryType: resolvedDeliveryType,
+        city: svc.city ?? prov.city ?? null,
+        categoryNameAr: cat?.nameAr ?? null,
+        categoryNameEn: cat?.nameEn ?? null,
+        providerDisplayName: prov.displayName,
+        providerAvatarUrl: prov.avatarUrl,
+        providerIsVerified: prov.verificationStatus === "verified",
+        providerRating: prov.rating,
+        providerReviewCount: prov.reviewCount,
+      });
+    }
+
+    return interleaved;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Loads genuine public marketplace data for the landing page:
- * active categories, category-derived search suggestions, and published providers.
+ * active categories, category-derived search suggestions, published providers,
+ * and balanced real showcase cards (services, providers, portfolios).
  */
 export async function getHomeLandingDataAction(): Promise<HomeLandingData> {
   const [categories, featuredProviders] = await Promise.all([
@@ -202,11 +516,15 @@ export async function getHomeLandingDataAction(): Promise<HomeLandingData> {
     getFeaturedProvidersAction(),
   ]);
 
-  const searchSuggestions = buildSearchSuggestionChips(categories, 6);
+  const [searchSuggestions, showcaseItems] = await Promise.all([
+    Promise.resolve(buildSearchSuggestionChips(categories, 6)),
+    buildHomepageShowcaseItems(categories, featuredProviders),
+  ]);
 
   return {
     categories,
     searchSuggestions,
     featuredProviders,
+    showcaseItems,
   };
 }

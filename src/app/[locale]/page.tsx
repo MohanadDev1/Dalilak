@@ -7,6 +7,7 @@ import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
 import { CallToAction } from "@/features/home/components/call-to-action";
 import { CategorySection } from "@/features/home/components/category-section";
 import { FeaturedProviders } from "@/features/home/components/featured-providers";
+import { FloatingShowcaseCarousel } from "@/features/home/components/floating-showcase-carousel";
 import { HeroSection } from "@/features/home/components/hero-section";
 import { HomepageScrollExperience } from "@/features/home/components/homepage-scroll-experience";
 import { HowItWorks } from "@/features/home/components/how-it-works";
@@ -94,6 +95,11 @@ export default async function HomePage({ params }: HomePageProps) {
           locale={resolvedLocale}
           isAuthenticated={isAuthenticated}
           hasProviderProfile={hasProviderProfile}
+        />
+
+        <FloatingShowcaseCarousel
+          items={landingData.showcaseItems}
+          locale={resolvedLocale}
         />
 
         <CategorySection

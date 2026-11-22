@@ -2034,6 +2034,23 @@
       "becomeProviderCta": "Activate Provider Profile",
       "manageProviderCta": "Open Provider Workspace",
       "joinPlatformCta": "Join as a Provider"
+    },
+    "showcase": {
+      "regionLabel": "Live Masarak services, specialists, and portfolio highlights",
+      "serviceTag": "Published Service",
+      "providerTag": "Masarak Specialist",
+      "portfolioTag": "Portfolio Highlight",
+      "verifiedBadge": "Verified",
+      "availableBadge": "Available",
+      "viewService": "View Service",
+      "viewProfile": "View Profile",
+      "viewWork": "View Portfolio",
+      "previousSlide": "Previous card",
+      "nextSlide": "Next card",
+      "goToSlide": "Go to card {index}",
+      "pauseAutoplay": "Pause automatic motion",
+      "resumeAutoplay": "Resume automatic motion",
+      "yearsExp": "{years} yrs exp"
     }
   },
   "ContactActions": {

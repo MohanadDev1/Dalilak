@@ -117,9 +117,9 @@ export function HomepageScrollExperience({
     const s = scrollStateRef.current;
     const isHeroProgress = s.progress < 0.08;
     const themeOpacityFactor =
-      !isHeroProgress && theme === "light" ? 0.65 : 1;
+      theme === "light" ? (isHeroProgress ? 0.78 : 0.58) : 1;
     layer.style.opacity = Math.max(
-      0.18,
+      0.16,
       Math.min(1, s.stageOpacity * themeOpacityFactor),
     ).toFixed(3);
   }, [theme]);
@@ -249,12 +249,15 @@ export function HomepageScrollExperience({
       ) => {
         const layer = stageLayerRef.current;
         if (!layer) return;
-        // Keep Hero crisp at full opacity; subtly soften Light Mode backdrop behind text sections for effortless readability
+        // Keep Hero crisp while softening Light Mode backdrop subtly so text remains effortless to read
         const isHeroProgress = state.progress < 0.08;
-        const themeOpacityFactor =
-          !isHeroProgress && isLightModeRef.current ? 0.65 : 1;
+        const themeOpacityFactor = isLightModeRef.current
+          ? isHeroProgress
+            ? 0.78
+            : 0.58
+          : 1;
         const effectiveOpacity = Math.max(
-          0.18,
+          0.16,
           Math.min(1, state.stageOpacity * themeOpacityFactor),
         );
         layer.style.opacity = effectiveOpacity.toFixed(3);
@@ -282,6 +285,59 @@ export function HomepageScrollExperience({
         const initial = createInitialScrollSceneState(isRtl, isCompact);
         Object.assign(scrollStateRef.current, initial);
         syncStageDomMeta(initial, "hero");
+
+        // Hero composition scroll-out & Floating Showcase Card Deck settling choreography
+        // (strictly on outer GSAP wrappers — zero conflict with inner Motion card interactions)
+        const heroEl = wrapperEl.querySelector<HTMLElement>(
+          '[data-home-chapter="hero"]',
+        );
+        const heroContentEl = wrapperEl.querySelector<HTMLElement>(
+          "[data-gsap-hero-content]",
+        );
+        if (heroEl && heroContentEl) {
+          gsap.fromTo(
+            heroContentEl,
+            { y: 0, scale: 1, opacity: 1 },
+            {
+              y: isDesktop ? -28 : -14,
+              scale: isDesktop ? 0.975 : 0.99,
+              opacity: isDesktop ? 0.48 : 0.72,
+              ease: "none",
+              scrollTrigger: {
+                trigger: heroEl,
+                start: "top top",
+                end: "bottom top",
+                scrub: isDesktop ? 0.35 : 0.2,
+                invalidateOnRefresh: true,
+              },
+            },
+          );
+        }
+
+        const floatingDeckEl = wrapperEl.querySelector<HTMLElement>(
+          "[data-gsap-floating-deck]",
+        );
+        if (floatingDeckEl) {
+          gsap.fromTo(
+            floatingDeckEl,
+            {
+              y: isDesktop ? -16 : -8,
+              scale: isDesktop ? 1.015 : 1,
+            },
+            {
+              y: 0,
+              scale: 1,
+              ease: "none",
+              scrollTrigger: {
+                trigger: floatingDeckEl,
+                start: "top 86%",
+                end: "top 22%",
+                scrub: isDesktop ? 0.4 : 0.25,
+                invalidateOnRefresh: true,
+              },
+            },
+          );
+        }
 
         // Compute exact normalized scroll thresholds from actual DOM section positions
         const viewportH =
