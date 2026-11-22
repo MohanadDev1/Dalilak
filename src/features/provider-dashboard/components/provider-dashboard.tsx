@@ -1,0 +1,345 @@
+"use client";
+
+import * as React from "react";
+import {
+  AlertCircle,
+  Briefcase,
+  ExternalLink,
+  MapPin,
+  RefreshCw,
+  UserCheck,
+  UserPen,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Alert,
+  AlertDescription,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Heading,
+  Text,
+} from "@/components/ui";
+import {
+  markAllNotificationsAsReadAction,
+  markNotificationAsReadAction,
+} from "@/features/notifications/actions/notification-actions";
+import { getProfileInitials } from "@/features/users/utils";
+import { ROUTES } from "@/lib/constants";
+import { Link, useRouter } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
+import type { Locale } from "@/types";
+import { getProviderDashboardDataAction } from "../actions/dashboard-actions";
+import type { ProviderDashboardData } from "../lib/dashboard-data";
+import { ProfileCompletion } from "./profile-completion";
+import { ProviderQuickActions } from "./provider-quick-actions";
+import { ProviderStats } from "./provider-stats";
+import { RecentRequests } from "./recent-requests";
+import { ServiceOverview } from "./service-overview";
+
+export interface ProviderDashboardProps {
+  initialData: ProviderDashboardData;
+  locale?: Locale;
+}
+
+export function ProviderDashboard({
+  initialData,
+  locale = "ar",
+}: ProviderDashboardProps) {
+  const tDash = useTranslations("ProviderDashboard");
+  const router = useRouter();
+
+  const [data, setData] = React.useState<ProviderDashboardData>(initialData);
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [isMarkingAll, setIsMarkingAll] = React.useState(false);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setData(initialData);
+  }, [initialData]);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    setErrorMessage(null);
+
+    try {
+      const result = await getProviderDashboardDataAction(locale);
+      if (result.success) {
+        setData(result.data);
+      } else {
+        setErrorMessage(result.error.message);
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    setData((prev) => {
+      const target = prev.recentNotifications.find(
+        (n) => n.id === notificationId,
+      );
+      const wasUnread = target && !target.is_read;
+
+      return {
+        ...prev,
+        recentNotifications: prev.recentNotifications.map((n) =>
+          n.id === notificationId ? { ...n, is_read: true } : n,
+        ),
+        unreadNotificationsCount: wasUnread
+          ? Math.max(0, prev.unreadNotificationsCount - 1)
+          : prev.unreadNotificationsCount,
+      };
+    });
+
+    const res = await markNotificationAsReadAction(notificationId, locale);
+    if (!res.success) {
+      void handleRefresh();
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (isMarkingAll || data.unreadNotificationsCount === 0) return;
+    setIsMarkingAll(true);
+
+    setData((prev) => ({
+      ...prev,
+      recentNotifications: prev.recentNotifications.map((n) => ({
+        ...n,
+        is_read: true,
+      })),
+      unreadNotificationsCount: 0,
+    }));
+
+    try {
+      const res = await markAllNotificationsAsReadAction(locale);
+      if (!res.success) {
+        await handleRefresh();
+      }
+    } finally {
+      setIsMarkingAll(false);
+    }
+  };
+
+  const handleNotificationNavigate = (
+    href: string,
+    notificationId: string,
+    isRead: boolean,
+  ) => {
+    if (!isRead) {
+      void handleMarkNotificationRead(notificationId);
+    }
+    router.push(href);
+  };
+
+  // Onboarding state when user has not created a provider profile yet
+  if (!data.hasProviderProfile || !data.provider) {
+    return (
+      <Card className="relative mx-auto max-w-xl overflow-hidden border border-brand/30 bg-emerald-card-gradient p-10 text-center shadow-xs">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-brand/70 to-transparent"
+        />
+        <CardContent className="space-y-4 pt-2">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-brand/30 bg-brand-subtle text-brand-text">
+            <UserCheck className="size-7" aria-hidden="true" />
+          </div>
+          <Heading variant="section" as="h1" className="text-xl font-bold">
+            {tDash("onboardingRequiredTitle")}
+          </Heading>
+          <Text variant="muted" className="text-xs leading-relaxed sm:text-sm">
+            {tDash("onboardingRequiredDesc")}
+          </Text>
+          <div className="pt-2">
+            <Button
+              asChild
+              className="gap-2 bg-brand text-brand-foreground shadow-xs hover:bg-brand/90"
+            >
+              <Link href={ROUTES.provider.profile}>
+                <Briefcase className="size-4" />
+                <span>{tDash("setupProviderButton")}</span>
+              </Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const { provider } = data;
+  const headline =
+    (locale === "ar"
+      ? provider.headline_ar || provider.headline_en
+      : provider.headline_en || provider.headline_ar) ||
+    tDash("defaultHeadline");
+
+  const locationText = [provider.city, provider.area]
+    .filter(Boolean)
+    .join(" — ");
+
+  return (
+    <div className="space-y-8">
+      {errorMessage && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Top Row: Provider Identity Header + Profile Completion */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="relative overflow-hidden border border-brand/25 bg-emerald-card-gradient shadow-xs lg:col-span-7">
+          <div
+            aria-hidden="true"
+            className="h-0.5 w-full bg-gradient-to-r from-transparent via-brand/70 to-transparent"
+          />
+          <CardContent className="flex h-full flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 items-start gap-4 sm:items-center">
+              <Avatar size="lg" className="shrink-0 ring-2 ring-brand/30">
+                {provider.avatar_url && (
+                  <AvatarImage
+                    src={provider.avatar_url}
+                    alt={provider.display_name}
+                  />
+                )}
+                <AvatarFallback className="bg-brand-subtle text-base font-bold text-brand-text">
+                  {getProfileInitials(provider.display_name)}
+                </AvatarFallback>
+              </Avatar>
+
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Heading
+                    variant="page"
+                    as="h1"
+                    className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+                  >
+                    {tDash("welcomeTitle", { name: provider.display_name })}
+                  </Heading>
+
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-[11px]",
+                      provider.is_available
+                        ? "border-success/40 bg-success-subtle text-success-subtle-foreground"
+                        : "border-border bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {provider.is_available
+                      ? tDash("availableBadge")
+                      : tDash("unavailableBadge")}
+                  </Badge>
+                </div>
+
+                <Text
+                  variant="muted"
+                  className="line-clamp-2 text-xs font-medium leading-relaxed sm:text-sm"
+                >
+                  {headline}
+                </Text>
+
+                {locationText && (
+                  <div className="inline-flex items-center gap-1.5 pt-0.5 text-xs text-muted-foreground">
+                    <MapPin className="size-3.5 shrink-0 text-brand-text" />
+                    <span>{locationText}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-stretch gap-2 sm:flex-col sm:items-end">
+              <Button
+                asChild
+                size="sm"
+                className="gap-1.5 bg-brand text-brand-foreground shadow-xs hover:bg-brand/90"
+              >
+                <Link href={`${ROUTES.providers}/${provider.slug}`}>
+                  <ExternalLink className="size-3.5" />
+                  <span>{tDash("viewPublicProfile")}</span>
+                </Link>
+              </Button>
+
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="gap-1.5 border-border/90 hover:border-brand/35"
+              >
+                <Link href={ROUTES.provider.profile}>
+                  <UserPen className="size-3.5" />
+                  <span>{tDash("editProviderProfile")}</span>
+                </Link>
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isRefreshing}
+                onClick={handleRefresh}
+                className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw
+                  className={cn("size-3.5", isRefreshing && "animate-spin")}
+                />
+                <span>
+                  {isRefreshing
+                    ? tDash("refreshing")
+                    : tDash("refreshDashboard")}
+                </span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="lg:col-span-5">
+          <ProfileCompletion completion={data.profileCompletion} />
+        </div>
+      </div>
+
+      {/* Workspace Statistics */}
+      <ProviderStats stats={data.stats} isLoading={isRefreshing} />
+
+      {/* Main Content Grid: Recent Requests & Services Overview + Quick Actions & Notifications */}
+      <div className="grid gap-6 lg:grid-cols-12 items-start">
+        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+          <RecentRequests
+            requests={data.recentRequests}
+            locale={locale}
+            isLoading={isRefreshing}
+          />
+
+          <ServiceOverview
+            services={data.services}
+            publishedCount={data.stats.publishedServicesCount}
+            totalCount={data.stats.totalServicesCount}
+            locale={locale}
+            isLoading={isRefreshing}
+          />
+        </div>
+
+        <div className="lg:col-span-5 xl:col-span-4">
+          <ProviderQuickActions
+            providerSlug={provider.slug}
+            publishedPortfolioCount={data.stats.publishedPortfolioCount}
+            recentNotifications={data.recentNotifications}
+            unreadNotificationsCount={data.unreadNotificationsCount}
+            locale={locale}
+            isLoadingNotifications={isRefreshing}
+            isMarkingAllNotifications={isMarkingAll}
+            onMarkNotificationRead={handleMarkNotificationRead}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+            onNotificationNavigate={handleNotificationNavigate}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

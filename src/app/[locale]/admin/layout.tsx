@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+
+import { AdminLayout } from "@/features/admin/components/admin-layout";
+import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
+import { isValidLocale } from "@/lib/i18n/routing";
+import type { Locale } from "@/types";
+
+interface AdminRouteLayoutProps {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: Omit<AdminRouteLayoutProps, "children">): Promise<Metadata> {
+  const { locale } = await params;
+  const resolvedLocale: Locale = isValidLocale(locale) ? (locale as Locale) : "ar";
+  const tAdmin = await getTranslations({
+    locale: resolvedLocale,
+    namespace: "Admin",
+  });
+
+  return {
+    title: {
+      default: tAdmin("title"),
+      template: `%s | ${tAdmin("title")}`,
+    },
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
+
+export default async function AdminRootLayout({
+  children,
+  params,
+}: AdminRouteLayoutProps) {
+  const { locale } = await params;
+  const resolvedLocale: Locale = isValidLocale(locale) ? (locale as Locale) : "ar";
+  setRequestLocale(resolvedLocale);
+
+  // Server-side strict authorization enforcement:
+  // - Rejects unauthenticated visits -> redirects to login
+  // - Rejects non-admin visits -> redirects to customer workspace
+  const adminContext = await requireAdminUser(resolvedLocale, "/admin/dashboard");
+
+  return <AdminLayout admin={adminContext}>{children}</AdminLayout>;
+}

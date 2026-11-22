@@ -1,0 +1,152 @@
+"use server";
+
+import { getTranslations } from "next-intl/server";
+
+import { getCurrentAuthUser } from "@/features/authentication";
+import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
+import { getCustomerRequests } from "@/features/requests/actions/request-actions";
+import { DEFAULT_LOCALE } from "@/lib/constants";
+import { isSupabaseConfigured } from "@/lib/env";
+import { isValidLocale } from "@/lib/i18n/routing";
+import { createSupabaseServerClient } from "@/lib/supabase";
+import type { ActionResult, Locale, ProfileRow } from "@/types";
+import {
+  calculateCustomerRequestStats,
+  calculateProfileCompletion,
+  RECENT_NOTIFICATIONS_LIMIT,
+  RECENT_REQUESTS_LIMIT,
+  type CustomerDashboardData,
+  type CustomerProfileSummary,
+} from "../lib/dashboard-data";
+
+function resolveSafeLocale(locale?: string): Locale {
+  return locale && isValidLocale(locale) ? (locale as Locale) : DEFAULT_LOCALE;
+}
+
+/**
+ * Server Action: Fetches the authenticated customer's complete dashboard dataset,
+ * including profile details, completion progress, request statistics, recent requests,
+ * and recent notifications.
+ */
+export async function getCustomerDashboardDataAction(
+  localeInput?: Locale,
+): Promise<ActionResult<CustomerDashboardData>> {
+  const locale = resolveSafeLocale(localeInput);
+  const tDash = await getTranslations({
+    locale,
+    namespace: "CustomerDashboard",
+  });
+
+  const user = await getCurrentAuthUser();
+  if (!user) {
+    return {
+      success: false,
+      error: {
+        code: "DASHBOARD_UNAUTHORIZED",
+        message: tDash("feedback.unauthorizedError"),
+      },
+    };
+  }
+
+  const fallbackName =
+    (typeof user.user_metadata?.full_name === "string" &&
+      user.user_metadata.full_name.trim()) ||
+    user.email?.split("@")[0] ||
+    tDash("welcomeFallbackName");
+
+  if (!isSupabaseConfigured()) {
+    const fallbackProfile: CustomerProfileSummary = {
+      id: user.id,
+      full_name: fallbackName,
+      email: user.email ?? null,
+      avatar_url: null,
+      bio: null,
+      city: null,
+      area: null,
+      phone: null,
+    };
+
+    return {
+      success: true,
+      data: {
+        profile: fallbackProfile,
+        profileCompletion: calculateProfileCompletion(fallbackProfile),
+        stats: calculateCustomerRequestStats([]),
+        recentRequests: [],
+        recentNotifications: [],
+        unreadNotificationsCount: 0,
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const [profileRes, allRequests, notificationsRes] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, avatar_url, bio, city, area, phone, created_at")
+        .eq("id", user.id)
+        .maybeSingle<
+          Pick<
+            ProfileRow,
+            | "id"
+            | "full_name"
+            | "avatar_url"
+            | "bio"
+            | "city"
+            | "area"
+            | "phone"
+            | "created_at"
+          >
+        >(),
+      getCustomerRequests("all"),
+      getUserNotificationsAction(RECENT_NOTIFICATIONS_LIMIT, locale),
+    ]);
+
+    const profileRow = profileRes.data;
+
+    const profile: CustomerProfileSummary = {
+      id: user.id,
+      full_name: profileRow?.full_name?.trim() || fallbackName,
+      email: user.email ?? null,
+      avatar_url: profileRow?.avatar_url ?? null,
+      bio: profileRow?.bio ?? null,
+      city: profileRow?.city ?? null,
+      area: profileRow?.area ?? null,
+      phone: profileRow?.phone ?? null,
+      created_at: profileRow?.created_at,
+    };
+
+    const profileCompletion = calculateProfileCompletion(profile);
+    const stats = calculateCustomerRequestStats(allRequests);
+    const recentRequests = allRequests.slice(0, RECENT_REQUESTS_LIMIT);
+
+    const recentNotifications = notificationsRes.success
+      ? notificationsRes.data.notifications
+      : [];
+    const unreadNotificationsCount = notificationsRes.success
+      ? notificationsRes.data.unreadCount
+      : 0;
+
+    return {
+      success: true,
+      data: {
+        profile,
+        profileCompletion,
+        stats,
+        recentRequests,
+        recentNotifications,
+        unreadNotificationsCount,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: "DASHBOARD_LOAD_FAILED",
+        message: tDash("feedback.loadError"),
+      },
+    };
+  }
+}

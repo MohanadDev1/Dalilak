@@ -1,0 +1,306 @@
+"use client";
+
+import * as React from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  Briefcase,
+  ExternalLink,
+  FileText,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  Shield,
+  ShieldCheck,
+  Star,
+  Users,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Button,
+  Separator,
+} from "@/components/ui";
+import { ROUTES } from "@/lib/constants";
+import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
+import {
+  MOTION_DURATION,
+  MOTION_EASING,
+  REDUCED_MOTION_TRANSITION,
+} from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import type { AdminUserContext } from "@/types";
+import { ADMIN_NAV_SECTIONS } from "../constants";
+
+export interface AdminSidebarProps {
+  admin: AdminUserContext;
+  isOpen?: boolean;
+  onClose?: () => void;
+  className?: string;
+}
+
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  LayoutDashboard,
+  Users,
+  Layers,
+  ShieldCheck,
+  Briefcase,
+  FileText,
+  Star,
+  Settings,
+};
+
+function getInitials(name?: string | null): string {
+  if (!name || !name.trim()) return "AD";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return parts[0]?.slice(0, 2).toUpperCase() ?? "AD";
+  }
+  return `${parts[0]?.[0] ?? ""}${parts[parts.length - 1]?.[0] ?? ""}`.toUpperCase();
+}
+
+export function AdminSidebar({
+  admin,
+  isOpen = false,
+  onClose,
+  className,
+}: AdminSidebarProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const tAdmin = useTranslations("Admin");
+  const tCommon = useTranslations("Common");
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
+
+  const displayName = admin.fullName || admin.email.split("@")[0] || "Admin";
+  const initials = getInitials(displayName);
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      const { createSupabaseBrowserClient } = await import(
+        "@/lib/supabase/browser"
+      );
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+      router.push(ROUTES.auth.login);
+      router.refresh();
+    } catch {
+      router.push(ROUTES.auth.login);
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
+  const isActiveLink = (href: string) => {
+    if (href === "/admin/dashboard") {
+      return pathname === "/admin" || pathname === "/admin/dashboard";
+    }
+    return pathname.startsWith(href);
+  };
+
+  return (
+    <>
+      {/* Mobile Backdrop */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="admin-sidebar-backdrop"
+            role="presentation"
+            onClick={onClose}
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+            transition={
+              prefersReducedMotion
+                ? REDUCED_MOTION_TRANSITION
+                : { duration: MOTION_DURATION.fast, ease: MOTION_EASING.standard }
+            }
+            className="fixed inset-0 z-40 bg-background/80 backdrop-blur-xs md:hidden"
+          />
+        )}
+      </AnimatePresence>
+
+      <aside
+        className={cn(
+          "fixed inset-y-0 start-0 z-50 flex w-72 flex-col border-e border-sidebar-border/90 bg-sidebar/98 text-sidebar-foreground transition-transform duration-300 ease-out md:static md:translate-x-0",
+          isOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full md:translate-x-0",
+          className,
+        )}
+      >
+        {/* Subtle Admin Security Top Hairline */}
+        <div
+          aria-hidden="true"
+          className="h-0.5 w-full bg-gradient-to-r from-transparent via-primary/75 to-transparent"
+        />
+
+        {/* Brand / Admin Header */}
+        <div className="flex h-16 items-center justify-between border-b border-sidebar-border/80 px-5">
+          <Link
+            href="/admin/dashboard"
+            onClick={onClose}
+            className="flex items-center gap-3 transition-opacity hover:opacity-90"
+          >
+            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs ring-1 ring-brand/35">
+              <Shield className="size-5" />
+            </div>
+            <div className="flex flex-col">
+              <span className="font-heading text-base font-bold leading-tight tracking-tight text-sidebar-foreground">
+                {tCommon("appName")}
+              </span>
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {tAdmin("title")}
+              </span>
+            </div>
+          </Link>
+          <Badge
+            variant="outline"
+            className="border-primary/40 bg-primary/15 text-[10px] font-semibold text-primary"
+          >
+            {tAdmin("securityBadge")}
+          </Badge>
+        </div>
+
+        {/* Navigation Sections */}
+        <div className="flex-1 overflow-y-auto px-3 py-4" data-lenis-prevent="">
+          <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+            {tAdmin("sections.core")}
+          </div>
+
+          <nav className="space-y-1">
+            {ADMIN_NAV_SECTIONS.map((item) => {
+              const Icon = ICON_MAP[item.iconName] ?? LayoutDashboard;
+              const active = isActiveLink(item.href);
+
+              if (item.isComingSoon) {
+                return (
+                  <div
+                    key={item.id}
+                    className="group relative flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                    title={
+                      item.descriptionKey ? tAdmin(item.descriptionKey as never) : ""
+                    }
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon className="size-4 shrink-0 text-sidebar-foreground/50 group-hover:text-sidebar-foreground" />
+                      <span>{tAdmin(item.titleKey as never)}</span>
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground"
+                    >
+                      {tAdmin("modulesCard.comingSoon")}
+                    </Badge>
+                  </div>
+                );
+              }
+
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  onClick={onClose}
+                  className={cn(
+                    "relative flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
+                    active
+                      ? "font-semibold text-sidebar-accent-foreground"
+                      : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
+                  )}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId={
+                        prefersReducedMotion ? undefined : "admin-sidebar-active"
+                      }
+                      transition={
+                        prefersReducedMotion
+                          ? REDUCED_MOTION_TRANSITION
+                          : { duration: 0.22, ease: MOTION_EASING.standard }
+                      }
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-lg border border-brand/30 bg-sidebar-accent shadow-xs"
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center gap-3">
+                    <Icon
+                      className={cn(
+                        "size-4 shrink-0 transition-colors duration-150",
+                        active ? "text-brand-text" : "text-sidebar-foreground/60",
+                      )}
+                    />
+                    <span>{tAdmin(item.titleKey as never)}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <Separator className="my-5 bg-sidebar-border" />
+
+          {/* Quick Platform Switchers */}
+          <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+            {tAdmin("sections.system")}
+          </div>
+          <div className="space-y-1">
+            <Link
+              href={ROUTES.customer.root}
+              className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+            >
+              <span>{tAdmin("backToCustomer")}</span>
+              <ExternalLink className="size-3.5 opacity-60" />
+            </Link>
+            <Link
+              href={ROUTES.home}
+              className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+            >
+              <span>{tAdmin("backToMarketplace")}</span>
+              <ExternalLink className="size-3.5 opacity-60" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Admin Footer & Profile */}
+        <div className="border-t border-sidebar-border p-3">
+          <div className="flex items-center gap-3 rounded-lg bg-sidebar-accent/30 p-2.5">
+            <Avatar className="size-9 border border-border">
+              {admin.avatarUrl ? (
+                <AvatarImage src={admin.avatarUrl} alt={displayName} />
+              ) : null}
+              <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-xs font-semibold text-sidebar-foreground">
+                {displayName}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className="size-3 text-primary" />
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {admin.role.toUpperCase()}
+                </span>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleSignOut}
+              disabled={isSigningOut}
+              aria-label={tAdmin("signOut")}
+              title={tAdmin("signOut")}
+              className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+            >
+              <LogOut className="size-4" />
+            </Button>
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}

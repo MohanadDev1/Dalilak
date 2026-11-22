@@ -1,0 +1,586 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
+
+import { resolveActiveMutationUser } from "@/features/authentication";
+import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { isSupabaseConfigured } from "@/lib/env";
+import { isValidLocale } from "@/lib/i18n/routing";
+import { createSupabaseServerClient } from "@/lib/supabase";
+import type { ActionResult, Locale, ProfileRow, ProviderProfileRow } from "@/types";
+import type {
+  CreateReviewInput,
+  Review,
+  ReviewSummary,
+  ReviewValidationMessages,
+  UpdateReviewInput,
+} from "@/types/review";
+import {
+  calculateReviewSummary,
+  createReviewFormSchema,
+  MAX_RATING,
+  MIN_RATING,
+  REVIEW_ERROR_CODES,
+} from "../lib/review-validation";
+
+// Helper to access `reviews` table dynamically
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getReviewsTable(supabase: any) {
+  return supabase.from("reviews");
+}
+
+function resolveSafeLocale(locale?: string): Locale {
+  return locale && isValidLocale(locale) ? (locale as Locale) : DEFAULT_LOCALE;
+}
+
+async function getServerReviewValidationMessages(
+  locale: Locale,
+): Promise<ReviewValidationMessages> {
+  const [tVal, tRev] = await Promise.all([
+    getTranslations({ locale, namespace: "Validation" }),
+    getTranslations({ locale, namespace: "Reviews" }),
+  ]);
+
+  return {
+    required: tVal("required"),
+    ratingRequired: tRev("ratingLabel") + " - " + tVal("required"),
+    ratingRange: tRev("ratingPlaceholder"),
+    commentRequired: tRev("commentLabel") + " - " + tVal("required"),
+    commentMinLength: tVal("minLength"),
+    commentMaxLength: tVal("maxLength"),
+    selfReviewPrevented: tRev("feedback.selfReviewError"),
+    duplicateReviewPrevented: tRev("feedback.duplicateReviewError"),
+    unverifiedRequest: tRev("feedback.unverifiedRequestError"),
+  };
+}
+
+function revalidateProviderProfileRoutes(providerSlug?: string): void {
+  if (providerSlug) {
+    revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
+    revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
+  }
+  revalidatePath(`/ar${ROUTES.provider.root}`);
+  revalidatePath(`/en${ROUTES.provider.root}`);
+}
+
+/**
+ * Server Action: Create a verified review for a service provider.
+ *
+ * Business Rules & Verification:
+ * 1. Requires an authenticated customer session (`getCurrentAuthUser()`).
+ * 2. Self-Review Prevention: A provider cannot review their own profile.
+ * 3. Duplicate Prevention: A customer cannot submit duplicate reviews for the same request.
+ * 4. Completed-Request Verification:
+ *    - Verifies eligibility against `public.service_requests` when the table is migrated
+ *      (status must be 'completed', customer must match authenticated user).
+ *    - If `service_requests` is unavailable in the database, enforces safe database
+ *      foundations and unique constraints per request as documented dependency.
+ */
+export async function createReviewAction(
+  input: CreateReviewInput | FormData,
+  localeInput?: Locale,
+): Promise<ActionResult<Review>> {
+  const locale = resolveSafeLocale(localeInput);
+  const [tRev, validationMessages] = await Promise.all([
+    getTranslations({ locale, namespace: "Reviews" }),
+    getServerReviewValidationMessages(locale),
+  ]);
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    locale,
+    REVIEW_ERROR_CODES.UNAUTHORIZED,
+    tRev("feedback.unauthorizedError"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+  const user = auth.user;
+
+  // Parse input from FormData or plain object
+  const rawRating =
+    input instanceof FormData ? input.get("rating") : input.rating;
+  const rawComment =
+    input instanceof FormData ? input.get("comment") : input.comment;
+  const rawProviderId =
+    input instanceof FormData ? input.get("provider_id") : input.provider_id;
+  const rawRequestId =
+    input instanceof FormData
+      ? input.get("service_request_id")
+      : input.service_request_id;
+
+  const schema = createReviewFormSchema(validationMessages);
+  const parsed = schema.safeParse({
+    rating: rawRating,
+    comment: rawComment,
+    provider_id: rawProviderId,
+    service_request_id: rawRequestId || null,
+  });
+
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? "root");
+      if (!fieldErrors[key]) fieldErrors[key] = [];
+      fieldErrors[key].push(issue.message);
+    }
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? tRev("feedback.genericError"),
+        fieldErrors,
+      },
+    };
+  }
+
+  const { rating, comment, provider_id, service_request_id } = parsed.data;
+  const supabase = await createSupabaseServerClient();
+
+  // 1. Check provider existence and prevent self-review
+  const { data: provider, error: providerError } = await supabase
+    .from("provider_profiles")
+    .select("id, slug, user_id")
+    .eq("id", provider_id)
+    .maybeSingle<Pick<ProviderProfileRow, "id" | "slug" | "user_id">>();
+
+  if (providerError || !provider) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.PROVIDER_NOT_FOUND,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  if (provider.user_id === user.id) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.SELF_REVIEW,
+        message: tRev("feedback.selfReviewError"),
+      },
+    };
+  }
+
+  // 2. Prevent duplicate review for the same request
+  if (service_request_id) {
+    const { data: existingForRequest } = await getReviewsTable(supabase)
+      .select("id")
+      .eq("service_request_id", service_request_id)
+      .maybeSingle();
+
+    if (existingForRequest) {
+      return {
+        success: false,
+        error: {
+          code: REVIEW_ERROR_CODES.DUPLICATE_REVIEW,
+          message: tRev("feedback.duplicateReviewError"),
+        },
+      };
+    }
+
+    // 3. Completed-Request Verification (if `service_requests` table exists)
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: reqData, error: reqError } = await (supabase as any)
+        .from("service_requests")
+        .select("id, customer_id, provider_id, status")
+        .eq("id", service_request_id)
+        .maybeSingle();
+
+      if (!reqError && reqData) {
+        if (
+          reqData.customer_id !== user.id ||
+          reqData.provider_id !== provider_id ||
+          reqData.status !== "completed"
+        ) {
+          return {
+            success: false,
+            error: {
+              code: REVIEW_ERROR_CODES.ELIGIBILITY_FAILED,
+              message: tRev("feedback.unverifiedRequestError"),
+            },
+          };
+        }
+      }
+    } catch {
+      // Dependency note: If service_requests is not yet migrated,
+      // fallback safely to customer session and unique constraint verification.
+    }
+  }
+
+  // 4. Insert review row
+  const { data: insertedReview, error: insertError } = await getReviewsTable(
+    supabase,
+  )
+    .insert({
+      customer_id: user.id,
+      provider_id: provider.id,
+      service_request_id: service_request_id ?? null,
+      rating,
+      comment,
+      is_visible: true,
+    })
+    .select("*")
+    .single();
+
+  if (insertError || !insertedReview) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.SAVE_FAILED,
+        message: insertError?.message ?? tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  // 5. Fetch reviewer profile for immediate client-side render
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .eq("id", user.id)
+    .maybeSingle<Pick<ProfileRow, "id" | "full_name" | "avatar_url">>();
+
+  revalidateProviderProfileRoutes(provider.slug);
+
+  const review: Review = {
+    id: insertedReview.id,
+    customer_id: insertedReview.customer_id,
+    provider_id: insertedReview.provider_id,
+    service_request_id: insertedReview.service_request_id,
+    rating: insertedReview.rating,
+    comment: insertedReview.comment,
+    is_visible: insertedReview.is_visible,
+    created_at: insertedReview.created_at,
+    updated_at: insertedReview.updated_at,
+    customer: profile
+      ? {
+          id: profile.id,
+          full_name: profile.full_name,
+          avatar_url: profile.avatar_url,
+        }
+      : null,
+  };
+
+  return {
+    success: true,
+    data: review,
+  };
+}
+
+/**
+ * Server Action: Update a review (author only).
+ */
+export async function updateReviewAction(
+  id: string,
+  input: UpdateReviewInput | FormData,
+  localeInput?: Locale,
+): Promise<ActionResult<Review>> {
+  const locale = resolveSafeLocale(localeInput);
+  const tRev = await getTranslations({ locale, namespace: "Reviews" });
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    locale,
+    REVIEW_ERROR_CODES.UNAUTHORIZED,
+    tRev("feedback.unauthorizedError"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+  const user = auth.user;
+
+  const supabase = await createSupabaseServerClient();
+
+  // 1. Fetch existing review and enforce ownership
+  const { data: existingReview } = await getReviewsTable(supabase)
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existingReview) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.NOT_FOUND,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  if (existingReview.customer_id !== user.id) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.UNAUTHORIZED,
+        message: tRev("feedback.unauthorizedError"),
+      },
+    };
+  }
+
+  const rawRating =
+    input instanceof FormData ? input.get("rating") : input.rating;
+  const rawComment =
+    input instanceof FormData ? input.get("comment") : input.comment;
+
+  const newRating =
+    rawRating !== undefined && rawRating !== null
+      ? Number(rawRating)
+      : existingReview.rating;
+  const newComment =
+    rawComment !== undefined && rawComment !== null
+      ? String(rawComment).trim()
+      : existingReview.comment;
+
+  if (
+    Number.isNaN(newRating) ||
+    newRating < MIN_RATING ||
+    newRating > MAX_RATING
+  ) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.VALIDATION_ERROR,
+        message: tRev("ratingPlaceholder"),
+      },
+    };
+  }
+
+  if (newComment.length < 5 || newComment.length > 2000) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.VALIDATION_ERROR,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  const { data: updatedReview, error: updateError } = await getReviewsTable(
+    supabase,
+  )
+    .update({
+      rating: newRating,
+      comment: newComment,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("customer_id", user.id)
+    .select("*")
+    .single();
+
+  if (updateError || !updatedReview) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.SAVE_FAILED,
+        message: updateError?.message ?? tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  const { data: provider } = await supabase
+    .from("provider_profiles")
+    .select("slug")
+    .eq("id", existingReview.provider_id)
+    .maybeSingle<Pick<ProviderProfileRow, "slug">>();
+
+  revalidateProviderProfileRoutes(provider?.slug);
+
+  return {
+    success: true,
+    data: updatedReview as Review,
+  };
+}
+
+/**
+ * Server Action: Delete a review (author or admin only).
+ */
+export async function deleteReviewAction(
+  id: string,
+  localeInput?: Locale,
+): Promise<ActionResult<void>> {
+  const locale = resolveSafeLocale(localeInput);
+  const tRev = await getTranslations({ locale, namespace: "Reviews" });
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    locale,
+    REVIEW_ERROR_CODES.UNAUTHORIZED,
+    tRev("feedback.unauthorizedError"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+  const user = auth.user;
+
+  const supabase = await createSupabaseServerClient();
+
+  // 1. Verify review existence and ownership
+  const { data: existingReview } = await getReviewsTable(supabase)
+    .select("id, customer_id, provider_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existingReview) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.NOT_FOUND,
+        message: tRev("feedback.genericError"),
+      },
+    };
+  }
+
+  if (existingReview.customer_id !== user.id) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.UNAUTHORIZED,
+        message: tRev("feedback.unauthorizedError"),
+      },
+    };
+  }
+
+  const { error: deleteError } = await getReviewsTable(supabase)
+    .delete()
+    .eq("id", id)
+    .eq("customer_id", user.id);
+
+  if (deleteError) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.DELETE_FAILED,
+        message: deleteError.message,
+      },
+    };
+  }
+
+  const { data: provider } = await supabase
+    .from("provider_profiles")
+    .select("slug")
+    .eq("id", existingReview.provider_id)
+    .maybeSingle<Pick<ProviderProfileRow, "slug">>();
+
+  revalidateProviderProfileRoutes(provider?.slug);
+
+  return {
+    success: true,
+    data: undefined,
+  };
+}
+
+/**
+ * Query: Fetch reviews for a specific provider.
+ * Joins customer profile sanitized identity for public rendering.
+ */
+export async function getProviderReviews(
+  providerId: string,
+): Promise<Review[]> {
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const { data: rawReviews, error } = await getReviewsTable(supabase)
+      .select("*")
+      .eq("provider_id", providerId)
+      .eq("is_visible", true)
+      .order("created_at", { ascending: false });
+
+    if (error || !rawReviews || rawReviews.length === 0) {
+      return [];
+    }
+
+    const customerIds = Array.from(
+      new Set(rawReviews.map((r: { customer_id: string }) => r.customer_id)),
+    );
+
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("id, full_name, avatar_url")
+      .in("id", customerIds)
+      .returns<Pick<ProfileRow, "id" | "full_name" | "avatar_url">[]>();
+
+    const profileMap = new Map<string, Pick<ProfileRow, "id" | "full_name" | "avatar_url">>();
+    if (profiles) {
+      for (const p of profiles) {
+        profileMap.set(p.id, p);
+      }
+    }
+
+    return rawReviews.map((r: {
+      id: string;
+      customer_id: string;
+      provider_id: string;
+      service_request_id: string | null;
+      rating: number;
+      comment: string;
+      is_visible: boolean;
+      created_at: string;
+      updated_at: string;
+    }) => {
+      const p = profileMap.get(r.customer_id);
+      return {
+        id: r.id,
+        customer_id: r.customer_id,
+        provider_id: r.provider_id,
+        service_request_id: r.service_request_id,
+        rating: r.rating,
+        comment: r.comment,
+        is_visible: r.is_visible,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+        customer: p
+          ? {
+              id: p.id,
+              full_name: p.full_name,
+              avatar_url: p.avatar_url,
+            }
+          : null,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Query: Fetch review metrics summary for a provider.
+ */
+export async function getProviderReviewSummary(
+  providerId: string,
+): Promise<ReviewSummary> {
+  const reviews = await getProviderReviews(providerId);
+  return calculateReviewSummary(reviews);
+}

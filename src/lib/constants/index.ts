@@ -1,0 +1,86 @@
+import type { Direction, Locale } from "@/types";
+
+/**
+ * Application-wide immutable constants.
+ * Feature-specific constants belong inside `src/features/<feature>/constants.ts`.
+ */
+
+export const SUPPORTED_LOCALES: readonly Locale[] = ["ar", "en"] as const;
+
+export const DEFAULT_LOCALE: Locale = "ar";
+
+export const LOCALE_DIRECTIONS: Readonly<Record<Locale, Direction>> = {
+  ar: "rtl",
+  en: "ltr",
+} as const;
+
+export const DEFAULT_PAGE_SIZE = 12;
+export const MAX_PAGE_SIZE = 50;
+
+/**
+ * Centralized top-level application route paths.
+ * Route groups `(public)`, `(auth)`, `(customer)`, `(provider)`, and `(admin)`
+ * organize layouts and access boundaries without polluting URL segments.
+ */
+export const ROUTES = {
+  home: "/",
+  search: "/search",
+  categories: "/categories",
+  providers: "/providers",
+  services: "/services",
+  auth: {
+    login: "/login",
+    register: "/register",
+    forgotPassword: "/forgot-password",
+    resetPassword: "/reset-password",
+    callback: "/auth/callback",
+    signIn: "/login",
+    signUp: "/register",
+  },
+  customer: {
+    root: "/account",
+    requests: "/customer/requests",
+    favorites: "/account/favorites",
+    profile: "/profile",
+    profileEdit: "/profile/edit",
+  },
+  profile: {
+    root: "/profile",
+    edit: "/profile/edit",
+  },
+  provider: {
+    root: "/workspace",
+    profile: "/workspace/profile",
+    services: "/provider/services",
+    serviceNew: "/provider/services/new",
+    portfolio: "/provider/portfolio",
+    requests: "/provider/requests",
+    reviews: "/workspace/reviews",
+  },
+  admin: {
+    root: "/admin",
+  },
+} as const;
+
+/**
+ * Route prefixes (without locale prefix) that require an authenticated user session.
+ */
+export const PROTECTED_ROUTE_PREFIXES: readonly string[] = [
+  ROUTES.customer.root,
+  "/customer",
+  ROUTES.profile.root,
+  ROUTES.provider.root,
+  "/provider",
+  ROUTES.admin.root,
+  "/dashboard",
+] as const;
+
+/**
+ * Auth route paths (without locale prefix) meant exclusively for unauthenticated guests.
+ * Authenticated users visiting these paths are redirected to their account workspace.
+ */
+export const GUEST_ONLY_AUTH_ROUTES: readonly string[] = [
+  ROUTES.auth.login,
+  ROUTES.auth.register,
+  ROUTES.auth.forgotPassword,
+] as const;

@@ -1,0 +1,144 @@
+"use client";
+
+import * as React from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Compass,
+  Inbox,
+  Search,
+  UserPen,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Text,
+} from "@/components/ui";
+import { NotificationList } from "@/features/notifications/components/notification-list";
+import { ROUTES } from "@/lib/constants";
+import { Link } from "@/lib/i18n/navigation";
+import type { Locale } from "@/types";
+import type { NotificationItem } from "@/types/notification";
+
+export interface QuickActionsProps {
+  recentNotifications: NotificationItem[];
+  unreadNotificationsCount: number;
+  locale?: Locale;
+  isLoadingNotifications?: boolean;
+  isMarkingAllNotifications?: boolean;
+  onMarkNotificationRead?: (notificationId: string) => void;
+  onMarkAllNotificationsRead?: () => void;
+  onNotificationNavigate?: (
+    href: string,
+    notificationId: string,
+    isRead: boolean,
+  ) => void;
+}
+
+export function QuickActions({
+  recentNotifications,
+  unreadNotificationsCount,
+  locale = "ar",
+  isLoadingNotifications = false,
+  isMarkingAllNotifications = false,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onNotificationNavigate,
+}: QuickActionsProps) {
+  const tDash = useTranslations("CustomerDashboard");
+  const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
+
+  const actions = [
+    {
+      key: "discoverProviders",
+      href: ROUTES.providers,
+      title: tDash("quickActions.discoverProvidersTitle"),
+      description: tDash("quickActions.discoverProvidersDesc"),
+      icon: Compass,
+    },
+    {
+      key: "browseServices",
+      href: ROUTES.services,
+      title: tDash("quickActions.browseServicesTitle"),
+      description: tDash("quickActions.browseServicesDesc"),
+      icon: Search,
+    },
+    {
+      key: "myRequests",
+      href: "/customer/requests",
+      title: tDash("quickActions.myRequestsTitle"),
+      description: tDash("quickActions.myRequestsDesc"),
+      icon: Inbox,
+    },
+    {
+      key: "editProfile",
+      href: ROUTES.customer.profileEdit,
+      title: tDash("quickActions.editProfileTitle"),
+      description: tDash("quickActions.editProfileDesc"),
+      icon: UserPen,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Quick Navigation Card */}
+      <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-semibold text-foreground">
+            {tDash("quickActions.title")}
+          </CardTitle>
+          <Text variant="muted" className="text-xs">
+            {tDash("quickActions.subtitle")}
+          </Text>
+        </CardHeader>
+
+        <CardContent className="grid gap-2.5 pt-1">
+          {actions.map((action) => {
+            const Icon = action.icon;
+            return (
+              <Link
+                key={action.key}
+                href={action.href}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface/65 p-3.5 transition-[background-color,border-color] duration-150 hover:border-brand/35 hover:bg-brand-subtle/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text transition-colors duration-150 group-hover:border-brand/40 group-hover:bg-primary group-hover:text-primary-foreground">
+                    <Icon className="size-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="block truncate text-xs font-semibold text-foreground">
+                      {action.title}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      {action.description}
+                    </span>
+                  </div>
+                </div>
+
+                <ForwardIcon className="size-4 shrink-0 text-muted-foreground transition-colors duration-150 group-hover:text-brand-text" />
+              </Link>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      {/* Recent Notifications Panel */}
+      <Card className="overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs">
+        <NotificationList
+          notifications={recentNotifications}
+          unreadCount={unreadNotificationsCount}
+          locale={locale}
+          isLoading={isLoadingNotifications}
+          isMarkingAll={isMarkingAllNotifications}
+          onMarkAsRead={onMarkNotificationRead}
+          onMarkAllAsRead={onMarkAllNotificationsRead}
+          onNavigate={onNotificationNavigate}
+        />
+      </Card>
+    </div>
+  );
+}

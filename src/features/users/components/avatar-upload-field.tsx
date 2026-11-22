@@ -1,0 +1,146 @@
+"use client";
+
+import * as React from "react";
+import { AlertCircle, Camera, CheckCircle2, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Alert,
+  AlertDescription,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Button,
+  Text,
+} from "@/components/ui";
+import type { Locale } from "@/types";
+import { ALLOWED_AVATAR_MIME_TYPES } from "../constants";
+import { useAvatarUpload } from "../hooks/use-avatar-upload";
+import { getProfileInitials } from "../utils";
+
+export interface AvatarUploadFieldProps {
+  locale: Locale;
+  fullName: string;
+  initialAvatarUrl: string | null;
+  disabled?: boolean;
+  onAvatarChange?: (newAvatarUrl: string | null) => void;
+}
+
+export function AvatarUploadField({
+  locale,
+  fullName,
+  initialAvatarUrl,
+  disabled = false,
+  onAvatarChange,
+}: AvatarUploadFieldProps) {
+  const tProfile = useTranslations("UserProfile");
+  const tValidation = useTranslations("Validation");
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const {
+    avatarUrl,
+    isUploading,
+    isRemoving,
+    error,
+    successMessage,
+    handleFileSelect,
+    handleRemoveAvatar,
+  } = useAvatarUpload({
+    locale,
+    initialAvatarUrl,
+    messages: {
+      avatarInvalidType: tValidation("avatarInvalidType"),
+      avatarTooLarge: tValidation("avatarTooLarge"),
+      uploadSuccess: tProfile("avatar.uploadSuccess"),
+      removeSuccess: tProfile("avatar.removeSuccess"),
+    },
+    onAvatarChange,
+  });
+
+  const initials = getProfileInitials(fullName);
+  const isBusy = disabled || isUploading || isRemoving;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+        <Avatar size="xl" className="size-20 text-xl ring-2 ring-border">
+          {avatarUrl ? (
+            <AvatarImage src={avatarUrl} alt={fullName} />
+          ) : null}
+          <AvatarFallback>{initials}</AvatarFallback>
+        </Avatar>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={ALLOWED_AVATAR_MIME_TYPES.join(",")}
+              onChange={handleFileSelect}
+              disabled={isBusy}
+              className="sr-only"
+              aria-label={tProfile("avatar.uploadButton")}
+            />
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              isLoading={isUploading}
+              disabled={isBusy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {!isUploading && <Camera className="size-4" aria-hidden="true" />}
+              <span>
+                {isUploading
+                  ? tProfile("avatar.uploadingButton")
+                  : tProfile("avatar.uploadButton")}
+              </span>
+            </Button>
+
+            {avatarUrl && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                isLoading={isRemoving}
+                disabled={isBusy}
+                onClick={handleRemoveAvatar}
+              >
+                {!isRemoving && (
+                  <Trash2
+                    className="size-4 text-destructive"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>
+                  {isRemoving
+                    ? tProfile("avatar.removingButton")
+                    : tProfile("avatar.removeButton")}
+                </span>
+              </Button>
+            )}
+          </div>
+
+          <Text variant="muted" className="text-xs">
+            {tProfile("avatar.allowedFormatsHint")}
+          </Text>
+        </div>
+      </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {successMessage && (
+        <Alert variant="success">
+          <CheckCircle2 aria-hidden="true" />
+          <AlertDescription>{successMessage}</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  );
+}

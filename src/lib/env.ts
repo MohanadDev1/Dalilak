@@ -1,0 +1,109 @@
+/**
+ * Typed and validated access to environment variables.
+ *
+ * SECURITY RULES:
+ * 1. Only `NEXT_PUBLIC_*` variables may be accessed in browser/client components.
+ * 2. `SUPABASE_SERVICE_ROLE_KEY` bypasses Row Level Security (RLS) and MUST NEVER
+ *    be prefixed with `NEXT_PUBLIC_` or imported into client-side bundles.
+ */
+const DEFAULT_SITE_URL = "http://localhost:3000";
+
+const PLACEHOLDER_VALUES = new Set([
+  "your-anon-key-here",
+  "your-supabase-url-here",
+  "your-service-role-key-here",
+  "changeme",
+]);
+
+if (process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) {
+  throw new Error(
+    "Security Violation: SUPABASE_SERVICE_ROLE_KEY must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
+function normalizeUrl(rawUrl: string | undefined, fallback: string): string {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  return trimmed.replace(/\/+$/, "");
+}
+
+export const env = {
+  NEXT_PUBLIC_SITE_URL: normalizeUrl(
+    process.env.NEXT_PUBLIC_SITE_URL,
+    DEFAULT_SITE_URL,
+  ),
+  NEXT_PUBLIC_SUPABASE_URL: (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: (
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
+  ).trim(),
+} as const;
+
+export class SupabaseConfigurationError extends Error {
+  public readonly code = "SUPABASE_NOT_CONFIGURED";
+
+  constructor(
+    message = "Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY) are not configured. Copy .env.example to .env.local and provide valid project credentials.",
+  ) {
+    super(message);
+    this.name = "SupabaseConfigurationError";
+  }
+}
+
+/**
+ * Checks whether valid public Supabase credentials are present in the environment.
+ */
+export function isSupabaseConfigured(): boolean {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    return false;
+  }
+
+  if (
+    PLACEHOLDER_VALUES.has(url.toLowerCase()) ||
+    PLACEHOLDER_VALUES.has(anonKey.toLowerCase())
+  ) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns validated public Supabase credentials (`url` and `anonKey`).
+ * Throws `SupabaseConfigurationError` if credentials are missing or invalid.
+ */
+export function getSupabasePublicConfig(): { url: string; anonKey: string } {
+  if (!isSupabaseConfigured()) {
+    throw new SupabaseConfigurationError();
+  }
+
+  return {
+    url: env.NEXT_PUBLIC_SUPABASE_URL,
+    anonKey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  };
+}
+
+/**
+ * Server-only environment helper. Throws immediately if invoked in a browser environment.
+ */
+export function getServerServiceRoleKey(): string {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getServerServiceRoleKey() cannot be called in client-side code.",
+    );
+  }
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+  if (!key || PLACEHOLDER_VALUES.has(key.toLowerCase())) {
+    throw new Error("Missing server-only SUPABASE_SERVICE_ROLE_KEY.");
+  }
+  return key;
+}

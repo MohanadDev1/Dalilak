@@ -1,0 +1,78 @@
+export type CategoryIconName =
+  | "GraduationCap"
+  | "Code"
+  | "BookOpen"
+  | "Palette"
+  | "Briefcase"
+  | "Smartphone"
+  | "Globe"
+  | "Layout"
+  | "BarChart3"
+  | "Cpu"
+  | "Compass"
+  | "Lightbulb"
+  | "ClipboardCheck"
+  | "Film"
+  | "Camera"
+  | "PenTool"
+  | "Languages"
+  | "Calculator"
+  | "FileSpreadsheet"
+  | "UserCheck"
+  | "Presentation"
+  | "LifeBuoy"
+  | "Layers";
+
+export interface SubcategoryItem {
+  id: string;
+  categoryId: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string | null;
+  descriptionEn: string | null;
+  iconName: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface CategoryItem {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string | null;
+  descriptionEn: string | null;
+  iconName: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface CategoryWithSubcategories extends CategoryItem {
+  subcategories: readonly SubcategoryItem[];
+}
+
+export interface CategoryProviderPreviewItem {
+  id: string;
+  slug: string;
+  displayName: string;
+  avatarUrl: string | null;
+  headlineAr: string | null;
+  headlineEn: string | null;
+  primarySpecialization: string | null;
+  city: string | null;
+  area: string | null;
+  yearsOfExperience: number;
+  isAvailable: boolean;
+  isVerified: boolean;
+}
+
+export interface CategoryDetailViewModel {
+  category: CategoryWithSubcategories;
+  allCategories: readonly CategoryItem[];
+  providers: readonly CategoryProviderPreviewItem[];
+}
+
+export type CategoryAdminActionResult<T = undefined> =
+  | { success: true; data: T }
+  | { success: false; error: string };

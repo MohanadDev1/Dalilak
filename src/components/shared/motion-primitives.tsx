@@ -1,0 +1,679 @@
+"use client";
+
+import * as React from "react";
+import { createPortal } from "react-dom";
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  type HTMLMotionProps,
+} from "motion/react";
+
+import {
+  createDirectionalRevealVariants,
+  createDrawerVariants,
+  createStaggerContainerVariants,
+  fadeUpVariants,
+  getCardInteractionProps,
+  getLayoutTransitionProps,
+  layoutContentVariants,
+  modalSurfaceVariants,
+  MOTION_DURATION,
+  MOTION_EASING,
+  MOTION_VIEWPORT,
+  overlayBackdropVariants,
+  pageTransitionVariants,
+  REDUCED_MOTION_TRANSITION,
+  resolveMotionVariants,
+  type DrawerSide,
+  type RevealDirection,
+} from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+export interface FadeInProps extends HTMLMotionProps<"div"> {
+  delay?: number;
+  duration?: number;
+  direction?: RevealDirection;
+  distance?: number;
+  isRtl?: boolean;
+  /**
+   * When `true`, reveals once the element enters the viewport (`MOTION_VIEWPORT`).
+   * Defaults to `false` so above-the-fold and SSR content renders immediately.
+   */
+  inView?: boolean;
+}
+
+/**
+ * 1 & 2. Subtle Fade & Directional Reveal (`FadeIn` / `DirectionalReveal`)
+ * Accessible entrance wrapper that fades and translates along the chosen axis
+ * (defaulting to an 8px upward reveal).
+ *
+ * Always preserves a consistent DOM element tree across SSR and hydration and
+ * pairs with `.motion-reduce-visible` so `prefers-reduced-motion: reduce`
+ * never leaves server-rendered `opacity: 0` inline styles stranded on the node,
+ * and never blocks keyboard `Tab` focus or screen readers.
+ */
+export function FadeIn({
+  children,
+  delay = 0,
+  duration = MOTION_DURATION.normal,
+  direction = "up",
+  distance = 8,
+  isRtl = false,
+  inView = false,
+  className,
+  ...props
+}: FadeInProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+
+  const variants = React.useMemo(
+    () =>
+      createDirectionalRevealVariants({
+        direction,
+        isRtl,
+        distance,
+        duration,
+        delay,
+        reducedMotion: prefersReducedMotion,
+      }),
+    [direction, isRtl, distance, duration, delay, prefersReducedMotion],
+  );
+
+  const shouldUseInView = inView && !prefersReducedMotion;
+
+  return (
+    <motion.div
+      variants={variants}
+      initial="hidden"
+      animate={shouldUseInView ? undefined : "visible"}
+      whileInView={shouldUseInView ? "visible" : undefined}
+      viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
+      exit="exit"
+      className={cn("motion-reduce-visible", className)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Semantic alias for directional vertical or horizontal fade-and-move reveals.
+ */
+export const DirectionalReveal = FadeIn;
+
+export interface StaggerContainerProps extends HTMLMotionProps<"div"> {
+  staggerChildren?: number;
+  delayChildren?: number;
+  inView?: boolean;
+}
+
+/**
+ * 3. Staggered Children (`StaggerContainer` & `StaggerItem`)
+ * Staggered list/grid container for cards and repeated items.
+ */
+export function StaggerContainer({
+  children,
+  staggerChildren = 0.04,
+  delayChildren = 0.02,
+  inView = false,
+  className,
+  ...props
+}: StaggerContainerProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+
+  const variants = React.useMemo(
+    () =>
+      createStaggerContainerVariants({
+        staggerChildren,
+        delayChildren,
+        reducedMotion: prefersReducedMotion,
+      }),
+    [staggerChildren, delayChildren, prefersReducedMotion],
+  );
+
+  const shouldUseInView = inView && !prefersReducedMotion;
+
+  return (
+    <motion.div
+      variants={variants}
+      initial={prefersReducedMotion ? "visible" : "hidden"}
+      animate={shouldUseInView ? undefined : "visible"}
+      whileInView={shouldUseInView ? "visible" : undefined}
+      viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
+      className={cn("motion-reduce-visible", className)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export interface StaggerItemProps extends HTMLMotionProps<"div"> {
+  direction?: RevealDirection;
+  distance?: number;
+  isRtl?: boolean;
+}
+
+/**
+ * Child item inside a `StaggerContainer`.
+ */
+export function StaggerItem({
+  children,
+  direction,
+  distance = 8,
+  isRtl = false,
+  className,
+  ...props
+}: StaggerItemProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+
+  const itemVariants = React.useMemo(() => {
+    if (prefersReducedMotion) return undefined;
+    if (!direction) return fadeUpVariants;
+    return createDirectionalRevealVariants({
+      direction,
+      distance,
+      isRtl,
+      reducedMotion: false,
+    });
+  }, [prefersReducedMotion, direction, distance, isRtl]);
+
+  return (
+    <motion.div
+      variants={itemVariants}
+      className={cn("motion-reduce-visible", className)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * 4. Modal, Overlay & Drawer Entry/Exit (`ModalPresence`, `DrawerPresence`)
+ * Reusable presence wrappers for floating dialogs, sheets, and drawers.
+ * Uses GPU-composited opacity + transform without interfering with focus management.
+ */
+export interface ModalPresenceProps extends HTMLMotionProps<"div"> {
+  isOpen?: boolean;
+  variant?: "surface" | "backdrop";
+}
+
+export function ModalPresence({
+  isOpen = true,
+  variant = "surface",
+  children,
+  className,
+  ...props
+}: ModalPresenceProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const activeVariants = React.useMemo(
+    () =>
+      resolveMotionVariants(
+        variant === "backdrop" ? overlayBackdropVariants : modalSurfaceVariants,
+        prefersReducedMotion,
+      ),
+    [variant, prefersReducedMotion],
+  );
+
+  return (
+    <AnimatePresence>
+      {isOpen ? (
+        <motion.div
+          variants={activeVariants}
+          initial={prefersReducedMotion ? false : "hidden"}
+          animate="visible"
+          exit="exit"
+          className={cn("motion-reduce-visible", className)}
+          {...props}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+export interface DrawerPresenceProps extends HTMLMotionProps<"div"> {
+  isOpen: boolean;
+  side?: DrawerSide;
+  isRtl?: boolean;
+  onBackdropClick?: () => void;
+  backdropClassName?: string;
+}
+
+/**
+ * RTL/LTR-aware slide-over drawer with synchronized backdrop fade and panel
+ * transform transition. Preserves ARIA dialog semantics and keyboard dismissal.
+ */
+export function DrawerPresence({
+  isOpen,
+  side = "start",
+  isRtl = false,
+  onBackdropClick,
+  backdropClassName,
+  children,
+  className,
+  ...props
+}: DrawerPresenceProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [isClient, setIsClient] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  // Lock background page scroll while drawer is open and restore cleanly on close/unmount
+  React.useEffect(() => {
+    if (!isOpen || typeof document === "undefined") {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
+
+  const backdropVariants = React.useMemo(
+    () => resolveMotionVariants(overlayBackdropVariants, prefersReducedMotion),
+    [prefersReducedMotion],
+  );
+
+  const panelVariants = React.useMemo(
+    () =>
+      createDrawerVariants({
+        side,
+        isRtl,
+        reducedMotion: prefersReducedMotion,
+      }),
+    [side, isRtl, prefersReducedMotion],
+  );
+
+  if (!isClient) {
+    return null;
+  }
+
+  return createPortal(
+    <AnimatePresence>
+      {isOpen ? (
+        <div
+          dir={isRtl ? "rtl" : "ltr"}
+          className={cn(
+            "fixed inset-0 z-50 flex",
+            side === "end" && "justify-end",
+          )}
+        >
+          <motion.div
+            variants={backdropVariants}
+            initial={prefersReducedMotion ? false : "hidden"}
+            animate="visible"
+            exit="exit"
+            onClick={onBackdropClick}
+            aria-hidden="true"
+            className={cn(
+              "fixed inset-0 bg-overlay backdrop-blur-xs",
+              backdropClassName,
+            )}
+          />
+          <motion.div
+            variants={panelVariants}
+            initial={prefersReducedMotion ? false : "hidden"}
+            animate="visible"
+            exit="exit"
+            data-lenis-prevent=""
+            className={cn("relative z-50 motion-reduce-visible", className)}
+            {...props}
+          >
+            {children}
+          </motion.div>
+        </div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+/**
+ * 5. Card Hover & Press (`HoverLift`)
+ * Interactive card wrapper providing a restrained 2px hover elevation lift
+ * and subtle 0.995 tactile press feedback using `transform` only.
+ */
+export function HoverLift({
+  children,
+  className,
+  ...props
+}: HTMLMotionProps<"div">) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const interactionProps = getCardInteractionProps(prefersReducedMotion);
+
+  return (
+    <motion.div
+      {...interactionProps}
+      className={cn(className)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export interface InteractiveCardSurfaceProps extends HTMLMotionProps<"div"> {
+  /** Maximum subtle 3D tilt angle in degrees on fine-pointer hover devices (default `2.4`). */
+  maxTilt?: number;
+  /** Disable 3D tilt while retaining hover lift & press feedback. */
+  enableTilt?: boolean;
+}
+
+const CARD_TILT_SPRING = {
+  stiffness: 280,
+  damping: 24,
+  mass: 0.5,
+} as const;
+
+/**
+ * 5b. Pointer-Aware Card Depth & Subtle 3D Tilt (`InteractiveCardSurface`)
+ * Upgrades discovery, category, service, and provider cards with:
+ * - Restrained hover lift & tactile press via centralized Motion presets.
+ * - Subtle pointer-following 3D tilt (`±2.4°`) and radial emerald sheen ONLY on
+ *   desktop fine-pointer devices (`(hover: hover) and (pointer: fine)`).
+ * - Zero tilt overhead on touch devices (ensuring effortless mobile tapping)
+ *   and zero motion under `prefers-reduced-motion: reduce`.
+ */
+export function InteractiveCardSurface({
+  children,
+  maxTilt = 2.4,
+  enableTilt = true,
+  className,
+  style,
+  onPointerMove,
+  onPointerLeave,
+  ...props
+}: InteractiveCardSurfaceProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const [supportsHoverTilt, setSupportsHoverTilt] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!enableTilt || prefersReducedMotion || typeof window === "undefined") {
+      setSupportsHoverTilt(false);
+      return;
+    }
+
+    if (typeof window.matchMedia !== "function") {
+      setSupportsHoverTilt(false);
+      return;
+    }
+
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    setSupportsHoverTilt(mq.matches);
+
+    const handleChange = (event: MediaQueryListEvent) => {
+      setSupportsHoverTilt(event.matches);
+    };
+
+    mq.addEventListener("change", handleChange);
+    return () => {
+      mq.removeEventListener("change", handleChange);
+    };
+  }, [enableTilt, prefersReducedMotion]);
+
+  const rawRotateX = useMotionValue(0);
+  const rawRotateY = useMotionValue(0);
+  const rotateX = useSpring(rawRotateX, CARD_TILT_SPRING);
+  const rotateY = useSpring(rawRotateY, CARD_TILT_SPRING);
+
+  const interactionProps = getCardInteractionProps(prefersReducedMotion);
+
+  const handlePointerMove = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      onPointerMove?.(event);
+
+      if (
+        !supportsHoverTilt ||
+        prefersReducedMotion ||
+        event.pointerType !== "mouse"
+      ) {
+        return;
+      }
+
+      const el = event.currentTarget;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) {
+        return;
+      }
+
+      const px = (event.clientX - rect.left) / rect.width;
+      const py = (event.clientY - rect.top) / rect.height;
+
+      rawRotateY.set((px - 0.5) * maxTilt * 2);
+      rawRotateX.set((0.5 - py) * maxTilt * 2);
+
+      el.style.setProperty("--card-spot-x", `${(px * 100).toFixed(1)}%`);
+      el.style.setProperty("--card-spot-y", `${(py * 100).toFixed(1)}%`);
+    },
+    [maxTilt, onPointerMove, prefersReducedMotion, rawRotateX, rawRotateY, supportsHoverTilt],
+  );
+
+  const handlePointerLeave = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      onPointerLeave?.(event);
+      rawRotateX.set(0);
+      rawRotateY.set(0);
+    },
+    [onPointerLeave, rawRotateX, rawRotateY],
+  );
+
+  return (
+    <motion.div
+      {...interactionProps}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      style={
+        supportsHoverTilt && !prefersReducedMotion
+          ? {
+              transformPerspective: 920,
+              rotateX,
+              rotateY,
+              ...style,
+            }
+          : style
+      }
+      className={cn(
+        "group/card relative will-change-transform",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export interface StateTransitionProps {
+  /** Key identifying the current visual state (e.g. `"loading"`, `"empty"`, `"results:services"`). */
+  stateKey: string;
+  children: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * 5c. Non-Blocking Discovery State Transition (`StateTransition`)
+ * Smoothly crossfades between loading, empty, error, and filtered result-list
+ * views using `AnimatePresence mode="wait" initial={false}` so initial SSR
+ * results render instantaneously with zero delay.
+ */
+export function StateTransition({
+  stateKey,
+  children,
+  className,
+}: StateTransitionProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={stateKey}
+        initial={
+          prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }
+        }
+        animate={{ opacity: 1, y: 0 }}
+        exit={
+          prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }
+        }
+        transition={
+          prefersReducedMotion
+            ? REDUCED_MOTION_TRANSITION
+            : { duration: MOTION_DURATION.fast, ease: MOTION_EASING.standard }
+        }
+        className={cn("motion-reduce-visible", className)}
+      >
+        {children}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+export interface AnimatedNumberProps {
+  /** Real numeric value to display. Never fabricates or approximates when missing. */
+  value: number;
+  /** Optional locale string for number formatting (e.g., `"ar-YE"` or `"en-US"`). */
+  formatLocale?: string;
+  className?: string;
+}
+
+/**
+ * 5d. Truthful Numeric Settle (`AnimatedNumber`)
+ * Displays the exact real value on SSR and for screen readers (`aria-label`),
+ * with a fast, restrained 260ms ease-out settle on client updates only when
+ * `prefers-reduced-motion` is off. Never misrepresents `0` or missing data.
+ */
+export function AnimatedNumber({
+  value,
+  formatLocale,
+  className,
+}: AnimatedNumberProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [displayValue, setDisplayValue] = React.useState(safeValue);
+  const previousValueRef = React.useRef(safeValue);
+
+  React.useEffect(() => {
+    if (prefersReducedMotion || safeValue === 0) {
+      setDisplayValue(safeValue);
+      previousValueRef.current = safeValue;
+      return;
+    }
+
+    const fromValue =
+      previousValueRef.current === safeValue
+        ? Math.max(0, Math.round(safeValue * 0.65))
+        : previousValueRef.current;
+
+    if (fromValue === safeValue) {
+      setDisplayValue(safeValue);
+      return;
+    }
+
+    const controls = animate(fromValue, safeValue, {
+      duration: 0.26,
+      ease: MOTION_EASING.standard,
+      onUpdate: (latest) => {
+        setDisplayValue(Math.round(latest));
+      },
+      onComplete: () => {
+        setDisplayValue(safeValue);
+        previousValueRef.current = safeValue;
+      },
+    });
+
+    return () => {
+      controls.stop();
+      previousValueRef.current = safeValue;
+    };
+  }, [safeValue, prefersReducedMotion]);
+
+  const format = React.useCallback(
+    (num: number) =>
+      formatLocale ? num.toLocaleString(formatLocale) : num.toLocaleString(),
+    [formatLocale],
+  );
+
+  return (
+    <span
+      className={cn("font-numeric", className)}
+      aria-label={format(safeValue)}
+    >
+      {format(displayValue)}
+    </span>
+  );
+}
+
+/**
+ * 6. Page & View Transitions (`PageTransition`)
+ * Restrained top-level view transition wrapper that fades and settles content
+ * without interfering with document landmarks or keyboard focus order.
+ */
+export function PageTransition({
+  children,
+  className,
+  ...props
+}: HTMLMotionProps<"div">) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+
+  return (
+    <motion.div
+      variants={prefersReducedMotion ? undefined : pageTransitionVariants}
+      initial={prefersReducedMotion ? false : "hidden"}
+      animate="visible"
+      exit={prefersReducedMotion ? undefined : "exit"}
+      transition={
+        prefersReducedMotion ? REDUCED_MOTION_TRANSITION : undefined
+      }
+      className={cn("motion-reduce-visible", className)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * 7. Layout Transitions for Changing Content (`LayoutTransition`)
+ * Smoothly animates position/opacity changes when filter chips, search results,
+ * or tab contents update dynamically.
+ */
+export interface LayoutTransitionProps extends HTMLMotionProps<"div"> {
+  layoutMode?: boolean | "position" | "size" | "preserve-aspect";
+}
+
+export function LayoutTransition({
+  children,
+  layoutMode = "position",
+  className,
+  ...props
+}: LayoutTransitionProps) {
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const layoutProps = getLayoutTransitionProps(
+    prefersReducedMotion,
+    layoutMode,
+  );
+
+  return (
+    <motion.div
+      {...layoutProps}
+      variants={prefersReducedMotion ? undefined : layoutContentVariants}
+      initial={prefersReducedMotion ? false : "hidden"}
+      animate="visible"
+      exit={prefersReducedMotion ? undefined : "exit"}
+      className={cn("motion-reduce-visible", className)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}

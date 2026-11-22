@@ -1,0 +1,268 @@
+"use client";
+
+import * as React from "react";
+import {
+  ArrowRight,
+  Briefcase,
+  CheckCircle2,
+  MapPin,
+  Star,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import { InteractiveCardSurface } from "@/components/shared/motion-primitives";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Heading,
+  Text,
+} from "@/components/ui";
+import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { getProfileInitials } from "@/features/users/utils";
+import { ROUTES } from "@/lib/constants";
+import { Link } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
+import type { Locale } from "@/types";
+import type { PublicProviderProfileViewModel } from "../types";
+
+export interface ProviderCardProps {
+  provider: PublicProviderProfileViewModel;
+  locale: Locale;
+  className?: string;
+}
+
+/**
+ * Reusable Marketplace Provider Discovery Card (T-012, upgraded in T-038).
+ * Displays sanitized published specialist details, experience summary,
+ * verified status, and honest rating/review indicators without fabricating data.
+ */
+export function ProviderCard({
+  provider,
+  locale,
+  className,
+}: ProviderCardProps) {
+  const tProvider = useTranslations("ProviderProfile");
+
+  const initials = getProfileInitials(provider.displayName);
+
+  const headline =
+    locale === "ar"
+      ? provider.headlineAr || provider.headlineEn
+      : provider.headlineEn || provider.headlineAr;
+
+  const categoryName = provider.primaryCategory
+    ? locale === "ar"
+      ? provider.primaryCategory.nameAr
+      : provider.primaryCategory.nameEn
+    : null;
+
+  const locationDisplay = [provider.city, provider.area]
+    .filter(Boolean)
+    .join(" — ");
+
+  const hasReviews =
+    typeof provider.rating === "number" &&
+    provider.rating > 0 &&
+    typeof provider.reviewCount === "number" &&
+    provider.reviewCount > 0;
+
+  return (
+    <InteractiveCardSurface className={cn("h-full", className)}>
+      <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
+        {/* Subtle luminous emerald top rim on hover */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/55 to-transparent opacity-0 transition-opacity duration-200 group-hover/card:opacity-100"
+        />
+
+        {/* Subtle pointer-following emerald sheen (desktop hover only) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
+          style={{
+            background:
+              "radial-gradient(300px circle at var(--card-spot-x, 50%) var(--card-spot-y, 20%), color-mix(in srgb, var(--brand) 9%, transparent), transparent 65%)",
+          }}
+        />
+
+        <CardContent className="relative z-10 p-5 sm:p-6 space-y-4">
+          {/* Header Row: Avatar, Name, Verification, Specialization */}
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            <Avatar
+              size="lg"
+              className="ring-2 ring-border/80 transition-colors group-hover/card:ring-brand/45 shrink-0"
+            >
+              {provider.avatarUrl ? (
+                <AvatarImage
+                  src={provider.avatarUrl}
+                  alt={provider.displayName}
+                />
+              ) : null}
+              <AvatarFallback className="font-semibold">{initials}</AvatarFallback>
+            </Avatar>
+
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Heading
+                  variant="subsection"
+                  as="h2"
+                  className="text-base font-semibold truncate"
+                >
+                  <Link
+                    href={`${ROUTES.providers}/${provider.slug}`}
+                    className="inline-block py-0.5 text-foreground transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+                  >
+                    {provider.displayName}
+                  </Link>
+                </Heading>
+
+                {provider.verificationStatus === "verified" && (
+                  <Badge variant="success" className="text-[11px] gap-1">
+                    <CheckCircle2 className="size-3" aria-hidden="true" />
+                    <span>{tProvider("status.verified")}</span>
+                  </Badge>
+                )}
+              </div>
+
+              {/* Main Specialty & Category */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {provider.primarySpecialization && (
+                  <Text variant="muted" className="text-xs truncate font-medium">
+                    {provider.primarySpecialization}
+                  </Text>
+                )}
+                {categoryName && (
+                  <Badge
+                    variant="outline"
+                    className="border-brand/25 bg-brand-subtle/50 text-[11px] gap-1 font-normal text-brand-text"
+                  >
+                    <CategoryIcon
+                      iconName={provider.primaryCategory?.slug}
+                      className="size-3 text-brand"
+                    />
+                    <span>{categoryName}</span>
+                  </Badge>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Professional Headline */}
+          {headline && (
+            <Text className="text-sm line-clamp-2 text-foreground/95 leading-relaxed">
+              {headline}
+            </Text>
+          )}
+
+          {/* Location, Years of Experience & Rating/Reviews */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground pt-0.5">
+            {locationDisplay && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin
+                  className="size-3.5 text-brand shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate max-w-[170px]">{locationDisplay}</span>
+              </span>
+            )}
+
+            <span className="inline-flex items-center gap-1 font-numeric">
+              <Briefcase
+                className="size-3.5 text-brand shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                {tProvider("form.yearsOfExperienceUnit", {
+                  years: provider.yearsOfExperience,
+                })}
+              </span>
+            </span>
+
+            {/* Ratings & Reviews (Honest state without fabricated numbers) */}
+            {hasReviews ? (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-text font-numeric">
+                <Star
+                  className="size-3.5 fill-brand text-brand shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{provider.rating?.toFixed(1)}</span>
+                <span className="text-muted-foreground font-normal">
+                  ({provider.reviewCount})
+                </span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <Star
+                  className="size-3.5 text-muted-foreground/45 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-[11px]">
+                  {tProvider("directory.noReviewsYet")}
+                </span>
+              </span>
+            )}
+          </div>
+
+          {/* Experience Summary (if available) */}
+          {provider.experienceSummary && (
+            <div className="rounded-lg border border-border/75 bg-surface/55 p-3 text-xs text-muted-foreground space-y-1">
+              <span className="font-medium text-foreground block text-[11px]">
+                {tProvider("directory.experienceSummaryLabel")}
+              </span>
+              <p className="line-clamp-2 leading-relaxed">
+                {provider.experienceSummary}
+              </p>
+            </div>
+          )}
+
+          {/* Skills Badges */}
+          {provider.skills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {provider.skills.slice(0, 4).map((skill) => (
+                <Badge
+                  key={skill}
+                  variant="secondary"
+                  className="border border-border/60 bg-surface/85 text-[11px] font-normal text-foreground/90"
+                >
+                  {skill}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </CardContent>
+
+        {/* Card Footer: Availability Status & Comfortable Profile Link */}
+        <div className="relative z-10 px-5 sm:px-6 pb-4 pt-3 border-t border-border/70 bg-surface/35 flex items-center justify-between gap-2">
+          <Badge
+            variant={provider.isAvailable ? "brand" : "outline"}
+            className="text-[11px] font-medium"
+          >
+            {provider.isAvailable
+              ? tProvider("status.available")
+              : tProvider("status.unavailable")}
+          </Badge>
+
+          <Button
+            asChild
+            size="sm"
+            variant="ghost"
+            className="h-9 gap-1.5 px-3 text-foreground hover:bg-brand-subtle hover:text-brand-text"
+          >
+            <Link href={`${ROUTES.providers}/${provider.slug}`}>
+              <span>{tProvider("viewPublicProfileButton")}</span>
+              <ArrowRight
+                className="size-3.5 transition-transform duration-200 group-hover/card:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
+          </Button>
+        </div>
+      </Card>
+    </InteractiveCardSurface>
+  );
+}

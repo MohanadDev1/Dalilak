@@ -1,0 +1,682 @@
+"use client";
+
+import * as React from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Lock,
+  MapPin,
+  Save,
+  ShieldCheck,
+  User,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Controller, useForm } from "react-hook-form";
+
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Heading,
+  Input,
+  Label,
+  Separator,
+  Switch,
+  Text,
+  Textarea,
+} from "@/components/ui";
+import { ROUTES } from "@/lib/constants";
+import { Link, useRouter } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
+import type { Locale } from "@/types";
+import { updateUserProfileAction } from "../actions";
+import { MAX_BIO_LENGTH } from "../constants";
+import {
+  createUpdateUserProfileSchema,
+  type UpdateUserProfileFormValues,
+} from "../schemas";
+import type { CityCatalogItem, PersonalProfileViewModel } from "../types";
+import { calculateProfileCompletion } from "../utils";
+import { AvatarUploadField } from "./avatar-upload-field";
+import { ProfileCompletionCard } from "./profile-completion-card";
+
+export interface ProfileEditFormProps {
+  profile: PersonalProfileViewModel;
+  citiesCatalog: readonly CityCatalogItem[];
+  locale: Locale;
+}
+
+export function ProfileEditForm({
+  profile,
+  citiesCatalog,
+  locale,
+}: ProfileEditFormProps) {
+  const tProfile = useTranslations("UserProfile");
+  const tValidation = useTranslations("Validation");
+  const tCommon = useTranslations("Common");
+  const tAuth = useTranslations("Authentication");
+  const router = useRouter();
+
+  const [currentAvatarUrl, setCurrentAvatarUrl] = React.useState<string | null>(
+    profile.avatarUrl,
+  );
+  const [serverError, setServerError] = React.useState<string | null>(null);
+  const [isUpdateSuccess, setIsUpdateSuccess] = React.useState(false);
+
+  const schema = React.useMemo(
+    () =>
+      createUpdateUserProfileSchema({
+        required: tValidation("required"),
+        invalidEmail: tValidation("invalidEmail"),
+        fullNameMinLength: tValidation("fullNameMinLength"),
+        fullNameMaxLength: tValidation("fullNameMaxLength"),
+        bioMaxLength: tValidation("bioMaxLength"),
+        cityMinLength: tValidation("cityMinLength"),
+        cityMaxLength: tValidation("cityMaxLength"),
+        areaMinLength: tValidation("areaMinLength"),
+        areaMaxLength: tValidation("areaMaxLength"),
+        invalidPhone: tValidation("invalidPhone"),
+      }),
+    [tValidation],
+  );
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    watch,
+    setValue,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<UpdateUserProfileFormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      fullName: profile.fullName,
+      bio: profile.bio ?? "",
+      city: profile.city ?? "",
+      area: profile.area ?? "",
+      phone: profile.phone ?? "",
+      contactEmail: profile.contactEmail ?? "",
+      isPhoneVisible: profile.isPhoneVisible,
+      isEmailVisible: profile.isEmailVisible,
+      preferredLocale: profile.preferredLocale,
+    },
+  });
+
+  const watchedValues = watch();
+
+  const liveCompletion = React.useMemo(
+    () =>
+      calculateProfileCompletion({
+        fullName: watchedValues.fullName,
+        avatarUrl: currentAvatarUrl,
+        bio: watchedValues.bio,
+        city: watchedValues.city,
+        area: watchedValues.area,
+        phone: watchedValues.phone,
+        contactEmail: watchedValues.contactEmail,
+      }),
+    [
+      watchedValues.fullName,
+      currentAvatarUrl,
+      watchedValues.bio,
+      watchedValues.city,
+      watchedValues.area,
+      watchedValues.phone,
+      watchedValues.contactEmail,
+    ],
+  );
+
+  const selectedCityCatalog = React.useMemo(() => {
+    const trimmedCity = (watchedValues.city ?? "").trim().toLowerCase();
+    if (!trimmedCity) {
+      return undefined;
+    }
+    return citiesCatalog.find(
+      (item) =>
+        item.nameAr.toLowerCase() === trimmedCity ||
+        item.nameEn.toLowerCase() === trimmedCity ||
+        item.slug === trimmedCity,
+    );
+  }, [citiesCatalog, watchedValues.city]);
+
+  const onSubmit = async (values: UpdateUserProfileFormValues) => {
+    setServerError(null);
+    setIsUpdateSuccess(false);
+
+    const result = await updateUserProfileAction(values, locale, profile.id);
+
+    if (!result.success) {
+      if (result.error.fieldErrors) {
+        for (const [field, messages] of Object.entries(
+          result.error.fieldErrors,
+        )) {
+          const firstMsg = messages?.[0];
+          if (firstMsg && field in values) {
+            setError(field as keyof UpdateUserProfileFormValues, {
+              type: "server",
+              message: firstMsg,
+            });
+          }
+        }
+      } else {
+        setServerError(result.error.message);
+      }
+      return;
+    }
+
+    setIsUpdateSuccess(true);
+    router.refresh();
+  };
+
+  const bioLength = (watchedValues.bio ?? "").length;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="space-y-1">
+          <Heading variant="page">{tProfile("editPageTitle")}</Heading>
+          <Text variant="muted">{tProfile("editPageSubtitle")}</Text>
+        </div>
+
+        <Button asChild variant="outline" size="sm">
+          <Link href={ROUTES.profile.root}>
+            <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+            <span>{tProfile("backToProfileButton")}</span>
+          </Link>
+        </Button>
+      </div>
+
+      {/* Live Profile Completion Tracker */}
+      <ProfileCompletionCard completion={liveCompletion} />
+
+      {serverError && (
+        <Alert variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{serverError}</AlertDescription>
+        </Alert>
+      )}
+
+      {isUpdateSuccess && (
+        <Alert variant="success">
+          <CheckCircle2 aria-hidden="true" />
+          <AlertTitle>{tProfile("feedback.updateSuccessTitle")}</AlertTitle>
+          <AlertDescription>
+            {tProfile("feedback.updateSuccessDescription")}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* 1. Profile Picture Upload Section */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{tProfile("avatar.sectionTitle")}</CardTitle>
+          <CardDescription>{tProfile("avatar.sectionDesc")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AvatarUploadField
+            locale={locale}
+            fullName={watchedValues.fullName || profile.fullName}
+            initialAvatarUrl={profile.avatarUrl}
+            disabled={isSubmitting}
+            onAvatarChange={(newUrl) => setCurrentAvatarUrl(newUrl)}
+          />
+        </CardContent>
+      </Card>
+
+      {/* 2. Personal Information, Geographic Info, and Contact Privacy Form */}
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <User className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <CardTitle>{tProfile("sections.personalInfoTitle")}</CardTitle>
+                <CardDescription>
+                  {tProfile("sections.personalInfoDesc")}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="profile-full-name">
+                  {tAuth("fullNameLabel")}
+                </Label>
+                <Input
+                  id="profile-full-name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder={tAuth("fullNamePlaceholder")}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.fullName)}
+                  aria-describedby={
+                    errors.fullName ? "profile-full-name-error" : undefined
+                  }
+                  {...register("fullName")}
+                />
+                {errors.fullName && (
+                  <p
+                    id="profile-full-name-error"
+                    role="alert"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.fullName.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="profile-preferred-locale">
+                  {tProfile("preferredLanguageLabel")}
+                </Label>
+                <select
+                  id="profile-preferred-locale"
+                  disabled={isSubmitting}
+                  className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60"
+                  {...register("preferredLocale")}
+                >
+                  <option value="ar">{tCommon("locale.ar")}</option>
+                  <option value="en">{tCommon("locale.en")}</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="profile-bio">
+                  {tProfile("sections.bioLabel")}
+                </Label>
+                <span
+                  className={cn(
+                    "font-mono text-xs",
+                    bioLength > MAX_BIO_LENGTH
+                      ? "text-destructive font-semibold"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {bioLength} / {MAX_BIO_LENGTH}
+                </span>
+              </div>
+              <Textarea
+                id="profile-bio"
+                rows={4}
+                placeholder={tProfile("sections.bioPlaceholder")}
+                disabled={isSubmitting}
+                aria-invalid={Boolean(errors.bio)}
+                aria-describedby={
+                  errors.bio ? "profile-bio-error" : "profile-bio-hint"
+                }
+                {...register("bio")}
+              />
+              {errors.bio ? (
+                <p
+                  id="profile-bio-error"
+                  role="alert"
+                  className="text-xs font-medium text-destructive"
+                >
+                  {errors.bio.message}
+                </p>
+              ) : (
+                <p
+                  id="profile-bio-hint"
+                  className="text-xs text-muted-foreground"
+                >
+                  {tProfile("sections.bioHint")}
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Geographic Information */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <MapPin className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <CardTitle>{tProfile("sections.locationTitle")}</CardTitle>
+                <CardDescription>
+                  {tProfile("sections.locationDesc")}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2.5">
+                <Label htmlFor="profile-city">
+                  {tProfile("sections.cityLabel")}
+                </Label>
+                <Input
+                  id="profile-city"
+                  type="text"
+                  placeholder={tProfile("sections.cityPlaceholder")}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.city)}
+                  aria-describedby={
+                    errors.city ? "profile-city-error" : undefined
+                  }
+                  {...register("city")}
+                />
+                {errors.city && (
+                  <p
+                    id="profile-city-error"
+                    role="alert"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.city.message}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {citiesCatalog.map((cityItem) => {
+                    const displayLabel =
+                      locale === "ar" ? cityItem.nameAr : cityItem.nameEn;
+                    const isSelected =
+                      (watchedValues.city ?? "").trim() === displayLabel;
+                    return (
+                      <button
+                        key={cityItem.slug}
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() =>
+                          setValue("city", displayLabel, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          })
+                        }
+                        className={cn(
+                          "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-surface text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {displayLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <Label htmlFor="profile-area">
+                  {tProfile("sections.areaLabel")}
+                </Label>
+                <Input
+                  id="profile-area"
+                  type="text"
+                  placeholder={tProfile("sections.areaPlaceholder")}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.area)}
+                  aria-describedby={
+                    errors.area ? "profile-area-error" : "profile-area-hint"
+                  }
+                  {...register("area")}
+                />
+                {errors.area ? (
+                  <p
+                    id="profile-area-error"
+                    role="alert"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.area.message}
+                  </p>
+                ) : (
+                  <p
+                    id="profile-area-hint"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {tProfile("sections.areaHint")}
+                  </p>
+                )}
+
+                {selectedCityCatalog &&
+                  selectedCityCatalog.areas.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        {tProfile("sections.suggestedAreasLabel", {
+                          city:
+                            locale === "ar"
+                              ? selectedCityCatalog.nameAr
+                              : selectedCityCatalog.nameEn,
+                        })}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedCityCatalog.areas.map((areaItem) => {
+                          const areaLabel =
+                            locale === "ar"
+                              ? areaItem.nameAr
+                              : areaItem.nameEn;
+                          const isSelected =
+                            (watchedValues.area ?? "").trim() === areaLabel;
+                          return (
+                            <button
+                              key={areaItem.slug}
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() =>
+                                setValue("area", areaLabel, {
+                                  shouldValidate: true,
+                                  shouldDirty: true,
+                                })
+                              }
+                              className={cn(
+                                "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                                isSelected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-border bg-surface text-muted-foreground hover:text-foreground",
+                              )}
+                            >
+                              {areaLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Contact Information & Privacy Controls */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <Lock className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <CardTitle>
+                  {tProfile("sections.contactPrivacyTitle")}
+                </CardTitle>
+                <CardDescription>
+                  {tProfile("sections.contactPrivacyDesc")}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="profile-auth-email">
+                {tProfile("sections.authEmailLabel")}
+              </Label>
+              <Input
+                id="profile-auth-email"
+                type="email"
+                value={profile.authEmail}
+                disabled
+                readOnly
+                dir="ltr"
+              />
+              <p className="text-xs text-muted-foreground">
+                {tProfile("sections.authEmailHint")}
+              </p>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="profile-contact-email">
+                  {tProfile("sections.contactEmailLabel")}
+                </Label>
+                <Input
+                  id="profile-contact-email"
+                  type="email"
+                  dir="ltr"
+                  placeholder={tProfile("sections.contactEmailPlaceholder")}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.contactEmail)}
+                  aria-describedby={
+                    errors.contactEmail
+                      ? "profile-contact-email-error"
+                      : undefined
+                  }
+                  {...register("contactEmail")}
+                />
+                {errors.contactEmail && (
+                  <p
+                    id="profile-contact-email-error"
+                    role="alert"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.contactEmail.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="profile-phone">
+                  {tProfile("sections.phoneLabel")}
+                </Label>
+                <Input
+                  id="profile-phone"
+                  type="tel"
+                  dir="ltr"
+                  placeholder={tProfile("sections.phonePlaceholder")}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={
+                    errors.phone ? "profile-phone-error" : "profile-phone-hint"
+                  }
+                  {...register("phone")}
+                />
+                {errors.phone ? (
+                  <p
+                    id="profile-phone-error"
+                    role="alert"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.phone.message}
+                  </p>
+                ) : (
+                  <p
+                    id="profile-phone-hint"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {tProfile("sections.phoneHint")}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="profile-phone-privacy"
+                    className="cursor-pointer font-semibold"
+                  >
+                    {tProfile("sections.phonePrivacyLabel")}
+                  </Label>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {tProfile("sections.phonePrivacyHint")}
+                  </p>
+                </div>
+                <Controller
+                  control={control}
+                  name="isPhoneVisible"
+                  render={({ field }) => (
+                    <Switch
+                      id="profile-phone-privacy"
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      disabled={isSubmitting}
+                    />
+                  )}
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="profile-email-privacy"
+                    className="cursor-pointer font-semibold"
+                  >
+                    {tProfile("sections.emailPrivacyLabel")}
+                  </Label>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {tProfile("sections.emailPrivacyHint")}
+                  </p>
+                </div>
+                <Controller
+                  control={control}
+                  name="isEmailVisible"
+                  render={({ field }) => (
+                    <Switch
+                      id="profile-email-privacy"
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      disabled={isSubmitting}
+                    />
+                  )}
+                />
+              </div>
+
+              <div className="rounded-md border border-border bg-surface p-3.5 text-xs text-muted-foreground flex items-start gap-2.5">
+                <ShieldCheck
+                  className="size-4 shrink-0 text-primary mt-0.5"
+                  aria-hidden="true"
+                />
+                <span>{tProfile("sections.publicSafetyNotice")}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <Button
+            asChild
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+          >
+            <Link href={ROUTES.profile.root}>{tCommon("cancel")}</Link>
+          </Button>
+          <Button type="submit" isLoading={isSubmitting} disabled={isSubmitting}>
+            {!isSubmitting && <Save className="size-4" aria-hidden="true" />}
+            <span>
+              {isSubmitting ? tCommon("processing") : tCommon("save")}
+            </span>
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,201 @@
+"use client";
+
+import * as React from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Globe,
+  MapPin,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Heading,
+  Separator,
+  Text,
+} from "@/components/ui";
+import { getServicePricingPresentation } from "@/features/services/utils";
+import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
+import { Link } from "@/lib/i18n/navigation";
+import type { Locale, ServicePricingModel } from "@/types";
+import type { RequestActorRole } from "@/types/request-status";
+import type { ServiceRequest } from "@/types/service-request";
+import { RequestStatusBadge } from "./request-status-badge";
+
+export interface RequestCardProps {
+  request: ServiceRequest;
+  role: RequestActorRole;
+  locale?: Locale;
+}
+
+export function RequestCard({
+  request,
+  role,
+  locale = "ar",
+}: RequestCardProps) {
+  const tReq = useTranslations("Requests");
+
+  const serviceTitle = request.service
+    ? locale === "ar"
+      ? request.service.title_ar
+      : request.service.title_en || request.service.title_ar
+    : tReq("serviceInfoSection");
+
+  const pricing = request.service
+    ? getServicePricingPresentation(
+        {
+          pricingModel: request.service.pricing_model as ServicePricingModel,
+          priceAmount: request.service.price_amount,
+          currencyCode: request.service.currency_code,
+          pricingUnit: request.service.pricing_unit,
+        },
+        locale,
+      )
+    : null;
+
+  const counterpartyName =
+    role === "customer"
+      ? request.provider?.display_name ?? tReq("providerLabel")
+      : request.customer?.full_name ?? tReq("customerLabel");
+
+  const counterpartyAvatar =
+    role === "customer"
+      ? request.provider?.avatar_url
+      : request.customer?.avatar_url;
+
+  const counterpartySubtext =
+    role === "customer"
+      ? locale === "ar"
+        ? request.provider?.headline_ar || request.provider?.headline_en
+        : request.provider?.headline_en || request.provider?.headline_ar
+      : [request.customer?.city, request.customer?.area]
+          .filter(Boolean)
+          .join(" — ");
+
+  const deliveryLabel =
+    request.delivery_type === "in_person"
+      ? tReq("deliveryInPerson")
+      : request.delivery_type === "remote"
+        ? tReq("deliveryRemote")
+        : tReq("deliveryBoth");
+
+  const formattedDate = formatProfileDate(request.created_at, locale);
+  const detailsHref =
+    role === "customer"
+      ? `/customer/requests/${request.id}`
+      : `/provider/requests/${request.id}`;
+
+  const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
+
+  return (
+    <Card className="border border-border/80 bg-surface transition-colors hover:border-primary/30 shadow-2xs">
+      <CardContent className="p-5 space-y-4">
+        {/* Top Row: Service Title + Status Badge */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Heading
+                variant="subsection"
+                as="h3"
+                className="text-base font-semibold text-foreground truncate"
+              >
+                {serviceTitle}
+              </Heading>
+              {pricing && (
+                <Badge
+                  variant="secondary"
+                  className="text-[11px] font-mono font-semibold"
+                >
+                  {pricing.displayPrice}
+                </Badge>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="size-3.5 shrink-0 text-muted-foreground/70" />
+                <span>{tReq("requestedOn", { date: formattedDate })}</span>
+              </span>
+              <span>•</span>
+              <span className="font-mono text-[11px]">
+                #{request.id.slice(0, 8)}
+              </span>
+            </div>
+          </div>
+
+          <RequestStatusBadge status={request.status} />
+        </div>
+
+        {/* Description Snippet */}
+        <Text
+          variant="muted"
+          className="text-xs leading-relaxed line-clamp-2 whitespace-pre-line"
+        >
+          {request.description}
+        </Text>
+
+        {/* Delivery & Location Chips */}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
+            <Globe className="size-3.5 text-primary/80 shrink-0" />
+            <span>{deliveryLabel}</span>
+          </span>
+
+          {request.location && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
+              <MapPin className="size-3.5 text-primary/80 shrink-0" />
+              <span className="truncate max-w-[220px]">{request.location}</span>
+            </span>
+          )}
+        </div>
+
+        <Separator />
+
+        {/* Footer: Counterparty + View Details Link */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Avatar size="sm">
+              {counterpartyAvatar && (
+                <AvatarImage src={counterpartyAvatar} alt={counterpartyName} />
+              )}
+              <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                {getProfileInitials(counterpartyName)}
+              </AvatarFallback>
+            </Avatar>
+
+            <div className="min-w-0">
+              <span className="text-[11px] text-muted-foreground block">
+                {role === "customer"
+                  ? tReq("providerLabel")
+                  : tReq("customerLabel")}
+              </span>
+              <span className="text-xs font-semibold text-foreground block truncate">
+                {counterpartyName}
+              </span>
+              {counterpartySubtext && (
+                <span className="text-[11px] text-muted-foreground block truncate">
+                  {counterpartySubtext}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <Link href={detailsHref}>
+              <span>{tReq("viewDetails")}</span>
+              <ForwardIcon className="size-3.5" />
+            </Link>
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

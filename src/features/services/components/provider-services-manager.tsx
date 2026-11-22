@@ -1,0 +1,513 @@
+"use client";
+
+import * as React from "react";
+import {
+  CheckCircle2,
+  Edit3,
+  Eye,
+  MapPin,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  FadeIn,
+  StaggerContainer,
+  StaggerItem,
+} from "@/components/shared/motion-primitives";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Heading,
+  Text,
+} from "@/components/ui";
+import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { ROUTES } from "@/lib/constants";
+import { Link } from "@/lib/i18n/navigation";
+import type { Locale, ServicePublicationStatus } from "@/types";
+import { deleteServiceAction, updateServiceStatusAction } from "../actions";
+import type {
+  ProviderServicesWorkspaceViewModel,
+  ServiceItemViewModel,
+} from "../types";
+import { formatServicePrice, resolveLocalizedServiceText } from "../utils";
+
+export interface ProviderServicesManagerProps {
+  workspace: ProviderServicesWorkspaceViewModel;
+  locale: Locale;
+}
+
+export function ProviderServicesManager({
+  workspace,
+  locale,
+}: ProviderServicesManagerProps) {
+  const tServices = useTranslations("Services");
+  const tCommon = useTranslations("Common");
+
+  const [services, setServices] = React.useState<readonly ServiceItemViewModel[]>(
+    workspace.services,
+  );
+  const [statusFilter, setStatusFilter] = React.useState<
+    "all" | ServicePublicationStatus
+  >("all");
+  const [busyServiceId, setBusyServiceId] = React.useState<string | null>(null);
+  const [serviceToDelete, setServiceToDelete] =
+    React.useState<ServiceItemViewModel | null>(null);
+  const [feedbackMessage, setFeedbackMessage] = React.useState<string | null>(
+    null,
+  );
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setServices(workspace.services);
+  }, [workspace.services]);
+
+  if (!workspace.hasProviderProfile) {
+    return (
+      <FadeIn className="space-y-6">
+        <div className="space-y-1">
+          <Heading variant="page">{tServices("providerServicesTitle")}</Heading>
+          <Text variant="muted">{tServices("providerServicesSubtitle")}</Text>
+        </div>
+
+        <Card>
+          <CardContent className="p-10 text-center space-y-4">
+            <Heading variant="section" as="h2">
+              {tServices("providerActivationRequiredTitle")}
+            </Heading>
+            <Text variant="muted" className="max-w-md mx-auto">
+              {tServices("providerActivationRequiredDesc")}
+            </Text>
+            <div className="pt-2">
+              <Button asChild>
+                <Link href={ROUTES.provider.root}>
+                  {tServices("activateProviderProfileButton")}
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </FadeIn>
+    );
+  }
+
+  const filteredServices = services.filter((item) =>
+    statusFilter === "all" ? true : item.status === statusFilter,
+  );
+
+  const handleStatusChange = async (
+    serviceId: string,
+    nextStatus: ServicePublicationStatus,
+  ) => {
+    setBusyServiceId(serviceId);
+    setFeedbackMessage(null);
+    setErrorMessage(null);
+
+    try {
+      const result = await updateServiceStatusAction(
+        serviceId,
+        nextStatus,
+        locale,
+      );
+      if (!result.success) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+
+      setServices((prev) =>
+        prev.map((item) =>
+          item.id === serviceId
+            ? { ...item, status: result.data.status }
+            : item,
+        ),
+      );
+      setFeedbackMessage(tServices("feedback.statusUpdated"));
+    } finally {
+      setBusyServiceId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!serviceToDelete) {
+      return;
+    }
+
+    const targetId = serviceToDelete.id;
+    setBusyServiceId(targetId);
+    setFeedbackMessage(null);
+    setErrorMessage(null);
+
+    try {
+      const result = await deleteServiceAction(targetId, locale);
+      if (!result.success) {
+        setErrorMessage(result.error.message);
+        return;
+      }
+
+      setServices((prev) => prev.filter((item) => item.id !== targetId));
+      setFeedbackMessage(tServices("feedback.serviceDeleted"));
+      setServiceToDelete(null);
+    } finally {
+      setBusyServiceId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="space-y-1">
+          <Heading variant="page">{tServices("providerServicesTitle")}</Heading>
+          <Text variant="muted">{tServices("providerServicesSubtitle")}</Text>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href={ROUTES.provider.root}>
+              {tServices("activateProviderProfileButton")}
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href={ROUTES.provider.serviceNew}>
+              <Plus className="size-4" aria-hidden="true" />
+              <span>{tServices("createServiceButton")}</span>
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      {errorMessage && (
+        <Alert variant="destructive">
+          <AlertTitle>{tCommon("status")}</AlertTitle>
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      )}
+
+      {feedbackMessage && (
+        <Alert variant="success">
+          <CheckCircle2 className="size-4" aria-hidden="true" />
+          <AlertTitle>{feedbackMessage}</AlertTitle>
+        </Alert>
+      )}
+
+      {/* Status Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            "all",
+            "published",
+            "draft",
+            "inactive",
+          ] as const
+        ).map((tab) => {
+          const count =
+            tab === "all"
+              ? services.length
+              : services.filter((s) => s.status === tab).length;
+          return (
+            <Button
+              key={tab}
+              type="button"
+              size="sm"
+              variant={statusFilter === tab ? "default" : "outline"}
+              onClick={() => setStatusFilter(tab)}
+              className="gap-1.5"
+            >
+              <span>{tServices(`status.${tab}`)}</span>
+              <Badge variant="secondary" className="text-[11px] tabular-nums">
+                {count}
+              </Badge>
+            </Button>
+          );
+        })}
+      </div>
+
+      {filteredServices.length === 0 ? (
+        <FadeIn>
+          <Card>
+            <CardContent className="p-10 text-center space-y-4">
+              <Heading variant="section" as="h2">
+                {tServices("providerEmptyTitle")}
+              </Heading>
+              <Text variant="muted" className="max-w-md mx-auto">
+                {tServices("providerEmptyDesc")}
+              </Text>
+              <div className="pt-2">
+                <Button asChild>
+                  <Link href={ROUTES.provider.serviceNew}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    <span>{tServices("createServiceButton")}</span>
+                  </Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </FadeIn>
+      ) : (
+        <StaggerContainer className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredServices.map((service) => {
+            const { title, description } = resolveLocalizedServiceText(
+              service,
+              locale,
+            );
+            const categoryName = service.category
+              ? locale === "ar"
+                ? service.category.nameAr
+                : service.category.nameEn
+              : null;
+            const subcategoryName = service.subcategory
+              ? locale === "ar"
+                ? service.subcategory.nameAr
+                : service.subcategory.nameEn
+              : null;
+            const formattedPrice = formatServicePrice(
+              service.priceAmount,
+              service.currencyCode,
+              service.pricingUnit,
+              locale,
+            );
+            const deliveryLabel =
+              service.deliveryType === "in_person"
+                ? tServices("deliveryTypes.in_person")
+                : service.deliveryType === "remote"
+                  ? tServices("deliveryTypes.remote")
+                  : tServices("deliveryTypes.both");
+            const locationDisplay = [service.city, service.area]
+              .filter(Boolean)
+              .join(" — ");
+            const isBusy = busyServiceId === service.id;
+
+            return (
+              <StaggerItem key={service.id}>
+                <Card className="h-full flex flex-col justify-between overflow-hidden">
+                  <div>
+                    {/* Cover Image */}
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/60">
+                      {service.coverImageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={service.coverImageUrl}
+                          alt={title}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-primary/12 via-surface to-accent/12 p-4">
+                          <div className="flex size-11 items-center justify-center rounded-xl bg-card/80 text-primary shadow-2xs ring-1 ring-border">
+                            <CategoryIcon
+                              iconName={service.category?.iconName}
+                              className="size-5"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="absolute top-3 start-3">
+                        <Badge
+                          variant={
+                            service.status === "published"
+                              ? "success"
+                              : service.status === "draft"
+                                ? "secondary"
+                                : "outline"
+                          }
+                        >
+                          {tServices(`status.${service.status}`)}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <CardContent className="p-5 space-y-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {categoryName && (
+                          <Badge variant="outline" className="text-xs">
+                            {categoryName}
+                          </Badge>
+                        )}
+                        {subcategoryName && (
+                          <Badge variant="secondary" className="text-xs">
+                            {subcategoryName}
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <Heading
+                          variant="subsection"
+                          as="h3"
+                          className="text-base line-clamp-2"
+                        >
+                          {title}
+                        </Heading>
+                        <Text variant="muted" className="text-xs line-clamp-2">
+                          {description}
+                        </Text>
+                      </div>
+
+                      <div className="text-sm font-bold text-primary tabular-nums">
+                        {formattedPrice}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                        {locationDisplay && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin
+                              className="size-3.5 text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>{locationDisplay}</span>
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1">
+                          <Sparkles
+                            className="size-3.5 text-primary"
+                            aria-hidden="true"
+                          />
+                          <span>{deliveryLabel}</span>
+                        </span>
+                      </div>
+                    </CardContent>
+                  </div>
+
+                  {/* Provider Management Actions */}
+                  <div className="px-5 pb-4 pt-3 border-t border-border/60 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {service.status !== "published" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="default"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleStatusChange(service.id, "published")
+                          }
+                        >
+                          {tServices("actions.publish")}
+                        </Button>
+                      )}
+
+                      {service.status === "published" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleStatusChange(service.id, "inactive")
+                          }
+                        >
+                          {tServices("actions.deactivate")}
+                        </Button>
+                      )}
+
+                      {service.status !== "draft" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleStatusChange(service.id, "draft")
+                          }
+                        >
+                          {tServices("actions.moveToDraft")}
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <Button asChild size="sm" variant="outline">
+                          <Link
+                            href={`${ROUTES.provider.services}/${service.id}/edit`}
+                          >
+                            <Edit3 className="size-3.5" aria-hidden="true" />
+                            <span>{tServices("actions.edit")}</span>
+                          </Link>
+                        </Button>
+
+                        <Button asChild size="sm" variant="ghost">
+                          <Link href={`${ROUTES.services}/${service.id}`}>
+                            <Eye className="size-3.5" aria-hidden="true" />
+                            <span>{tServices("actions.viewPublic")}</span>
+                          </Link>
+                        </Button>
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={isBusy}
+                        onClick={() => setServiceToDelete(service)}
+                        className="text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        <span>{tServices("actions.delete")}</span>
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              </StaggerItem>
+            );
+          })}
+        </StaggerContainer>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={Boolean(serviceToDelete)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setServiceToDelete(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tServices("actions.deleteConfirmTitle")}</DialogTitle>
+            <DialogDescription>
+              {tServices("actions.deleteConfirmDesc", {
+                title: serviceToDelete
+                  ? resolveLocalizedServiceText(serviceToDelete, locale).title
+                  : "",
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setServiceToDelete(null)}
+            >
+              {tCommon("cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              isLoading={Boolean(
+                serviceToDelete && busyServiceId === serviceToDelete.id,
+              )}
+              onClick={() => void handleConfirmDelete()}
+            >
+              {tServices("actions.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

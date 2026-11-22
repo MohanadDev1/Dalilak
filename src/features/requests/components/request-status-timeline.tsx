@@ -1,0 +1,158 @@
+"use client";
+
+import * as React from "react";
+import { History, User } from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui";
+import { cn } from "@/lib/utils";
+import type { Locale } from "@/types";
+import {
+  normalizeRequestStatus,
+  type RequestStatus,
+  type RequestStatusHistoryItem,
+} from "@/types/request-status";
+import { RequestStatusBadge } from "./request-status-badge";
+
+export interface RequestStatusTimelineProps {
+  history?: RequestStatusHistoryItem[];
+  currentStatus: RequestStatus;
+  createdAt: string;
+  locale?: Locale;
+}
+
+function formatHistoryDateTime(isoDate: string, locale: Locale): string {
+  try {
+    const date = new Date(isoDate);
+    if (Number.isNaN(date.getTime())) {
+      return isoDate;
+    }
+    return new Intl.DateTimeFormat(locale === "ar" ? "ar-YE" : "en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  } catch {
+    return isoDate;
+  }
+}
+
+export function RequestStatusTimeline({
+  history = [],
+  currentStatus,
+  createdAt,
+  locale = "ar",
+}: RequestStatusTimelineProps) {
+  const tReq = useTranslations("Requests");
+
+  const statusLabels: Record<RequestStatus, string> = {
+    pending: tReq("statusPending"),
+    accepted: tReq("statusAccepted"),
+    rejected: tReq("statusRejected"),
+    in_progress: tReq("statusInProgress"),
+    completed: tReq("statusCompleted"),
+    cancelled: tReq("statusCancelled"),
+  };
+
+  // Ensure at least the initial creation event is displayed even if history rows were not backfilled
+  const timelineItems: RequestStatusHistoryItem[] = React.useMemo(() => {
+    if (history.length > 0) {
+      return history;
+    }
+    return [
+      {
+        id: "initial-submission",
+        request_id: "",
+        previous_status: null,
+        new_status: "pending",
+        changed_by: "",
+        created_at: createdAt,
+        actor: {
+          id: "",
+          full_name: null,
+          role: "customer",
+        },
+      },
+    ];
+  }, [history, createdAt]);
+
+  return (
+    <Card className="border border-border/80 bg-surface shadow-2xs">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-primary">
+            <History className="size-4 shrink-0" />
+            <CardTitle className="text-sm font-semibold">
+              {tReq("timelineTitle")}
+            </CardTitle>
+          </div>
+          <RequestStatusBadge status={currentStatus} size="sm" />
+        </div>
+      </CardHeader>
+
+      <CardContent className="pt-2">
+        <ol className="relative ms-3 border-s border-border/80 space-y-5">
+          {timelineItems.map((item, idx) => {
+            const isLatest = idx === timelineItems.length - 1;
+            const prevNorm = item.previous_status
+              ? normalizeRequestStatus(item.previous_status)
+              : null;
+            const nextNorm = normalizeRequestStatus(item.new_status);
+
+            const roleLabel =
+              item.actor?.role === "provider"
+                ? tReq("actorProvider")
+                : tReq("actorCustomer");
+
+            const actorDisplay = item.actor?.full_name
+              ? `${item.actor.full_name} (${roleLabel})`
+              : roleLabel;
+
+            return (
+              <li key={item.id} className="ms-4">
+                <span
+                  className={cn(
+                    "absolute -start-1.5 mt-1.5 size-3 rounded-full border-2",
+                    isLatest
+                      ? "border-primary bg-primary ring-4 ring-primary/15"
+                      : "border-muted-foreground/40 bg-background",
+                  )}
+                  aria-hidden="true"
+                />
+
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      {prevNorm === null
+                        ? tReq("timelineInitialSubmitted")
+                        : tReq("timelineTransition", {
+                            from: statusLabels[prevNorm],
+                            to: statusLabels[nextNorm],
+                          })}
+                    </span>
+                    <RequestStatusBadge status={nextNorm} size="sm" />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <User className="size-3 shrink-0" />
+                      <span>{tReq("timelineChangedBy", { actor: actorDisplay })}</span>
+                    </span>
+                    <span>•</span>
+                    <time dateTime={item.created_at}>
+                      {formatHistoryDateTime(item.created_at, locale)}
+                    </time>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}

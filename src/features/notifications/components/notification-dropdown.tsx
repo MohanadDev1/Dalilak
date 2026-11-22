@@ -1,0 +1,216 @@
+"use client";
+
+import * as React from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+
+import { useRouter } from "@/lib/i18n/navigation";
+import {
+  MOTION_DURATION,
+  MOTION_EASING,
+  REDUCED_MOTION_TRANSITION,
+} from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import type { Locale } from "@/types";
+import type { NotificationItem } from "@/types/notification";
+import {
+  getUserNotificationsAction,
+  markAllNotificationsAsReadAction,
+  markNotificationAsReadAction,
+} from "../actions/notification-actions";
+import { NotificationBell } from "./notification-bell";
+import { NotificationList } from "./notification-list";
+
+export interface NotificationDropdownProps {
+  initialNotifications?: NotificationItem[];
+  initialUnreadCount?: number;
+  locale?: Locale;
+  className?: string;
+}
+
+export function NotificationDropdown({
+  initialNotifications,
+  initialUnreadCount = 0,
+  locale = "ar",
+  className,
+}: NotificationDropdownProps) {
+  const router = useRouter();
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = Boolean(useReducedMotion());
+
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [notifications, setNotifications] = React.useState<NotificationItem[]>(
+    () => initialNotifications ?? [],
+  );
+  const [unreadCount, setUnreadCount] = React.useState<number>(
+    () =>
+      initialNotifications
+        ? initialNotifications.filter((n) => !n.is_read).length
+        : initialUnreadCount,
+  );
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [isMarkingAll, setIsMarkingAll] = React.useState(false);
+
+  const refreshNotifications = React.useCallback(
+    async (showLoader = false) => {
+      if (showLoader) {
+        setIsLoading(true);
+      }
+      try {
+        const result = await getUserNotificationsAction(25, locale);
+        if (result.success) {
+          setNotifications(result.data.notifications);
+          setUnreadCount(result.data.unreadCount);
+        }
+      } finally {
+        if (showLoader) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [locale],
+  );
+
+  // Load initial notifications if not hydrated from props
+  React.useEffect(() => {
+    if (!initialNotifications) {
+      void refreshNotifications(false);
+    }
+  }, [initialNotifications, refreshNotifications]);
+
+  // Close dropdown on outside click or Escape key
+  React.useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  const handleToggle = () => {
+    const nextOpen = !isOpen;
+    setIsOpen(nextOpen);
+    if (nextOpen) {
+      void refreshNotifications(notifications.length === 0);
+    }
+  };
+
+  const handleMarkAsRead = async (notificationId: string) => {
+    // Optimistically update local state
+    setNotifications((prev) =>
+      prev.map((item) =>
+        item.id === notificationId ? { ...item, is_read: true } : item,
+      ),
+    );
+    setUnreadCount((prev) => Math.max(0, prev - 1));
+
+    const res = await markNotificationAsReadAction(notificationId, locale);
+    if (!res.success) {
+      void refreshNotifications(false);
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    if (isMarkingAll || unreadCount === 0) return;
+    setIsMarkingAll(true);
+
+    // Optimistic update
+    setNotifications((prev) =>
+      prev.map((item) => ({ ...item, is_read: true })),
+    );
+    setUnreadCount(0);
+
+    try {
+      const res = await markAllNotificationsAsReadAction(locale);
+      if (!res.success) {
+        await refreshNotifications(false);
+      }
+    } finally {
+      setIsMarkingAll(false);
+    }
+  };
+
+  const handleNavigate = (
+    href: string,
+    notificationId: string,
+    isRead: boolean,
+  ) => {
+    setIsOpen(false);
+    if (!isRead) {
+      void handleMarkAsRead(notificationId);
+    }
+    router.push(href);
+  };
+
+  return (
+    <div ref={containerRef} className={cn("relative inline-block", className)}>
+      <NotificationBell
+        unreadCount={unreadCount}
+        isOpen={isOpen}
+        onClick={handleToggle}
+      />
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="notification-panel"
+            role="dialog"
+            aria-modal="false"
+            initial={
+              prefersReducedMotion
+                ? { opacity: 1 }
+                : { opacity: 0, scale: 0.96, y: -6 }
+            }
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: -6 }
+            }
+            transition={
+              prefersReducedMotion
+                ? REDUCED_MOTION_TRANSITION
+                : {
+                    duration: MOTION_DURATION.fast,
+                    ease: MOTION_EASING.standard,
+                  }
+            }
+            className="absolute end-0 z-50 mt-2 w-80 sm:w-96 origin-top ltr:origin-top-right rtl:origin-top-left overflow-hidden rounded-2xl border border-brand/25 bg-card/96 shadow-xl backdrop-blur-xl"
+          >
+            <div
+              aria-hidden="true"
+              className="h-px w-full bg-gradient-to-r from-transparent via-brand/55 to-transparent"
+            />
+            <NotificationList
+              notifications={notifications}
+              unreadCount={unreadCount}
+              locale={locale}
+              isLoading={isLoading}
+              isMarkingAll={isMarkingAll}
+              onMarkAsRead={handleMarkAsRead}
+              onMarkAllAsRead={handleMarkAllAsRead}
+              onNavigate={handleNavigate}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

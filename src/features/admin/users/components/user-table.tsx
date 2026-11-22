@@ -1,0 +1,741 @@
+"use client";
+
+import * as React from "react";
+import {
+  Ban,
+  Briefcase,
+  CheckCircle2,
+  Eye,
+  Filter,
+  Loader2,
+  Mail,
+  RotateCcw,
+  Search,
+  Shield,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  AnimatedNumber,
+  StaggerContainer,
+  StaggerItem,
+  StateTransition,
+} from "@/components/shared/motion-primitives";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+} from "@/components/ui";
+import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
+import type {
+  AccountStatusFilter,
+  AdminManagedUserListItem,
+  AdminUserListResult,
+  AdminUserRoleFilter,
+  Locale,
+  PlatformRole,
+  ProviderVerificationStatus,
+} from "@/types";
+import { UserStatusControl } from "./user-status-control";
+
+export interface UserTableProps {
+  data: AdminUserListResult;
+  currentAdminId: string;
+  initialSearch?: string;
+  initialStatus?: AccountStatusFilter;
+  initialRole?: AdminUserRoleFilter;
+  locale?: Locale;
+}
+
+function getInitials(name?: string | null): string {
+  if (!name || !name.trim()) return "U";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return parts[0]?.slice(0, 2).toUpperCase() ?? "U";
+  }
+  return `${parts[0]?.[0] ?? ""}${parts[parts.length - 1]?.[0] ?? ""}`.toUpperCase();
+}
+
+function formatDate(dateStr: string, locale: Locale): string {
+  if (!dateStr) return "—";
+  try {
+    return new Intl.DateTimeFormat(locale === "ar" ? "ar-YE" : "en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }).format(new Date(dateStr));
+  } catch {
+    return dateStr;
+  }
+}
+
+function getRoleBadgeVariant(
+  role: PlatformRole,
+): "brand" | "info" | "secondary" {
+  if (role === "admin") return "brand";
+  if (role === "moderator") return "info";
+  return "secondary";
+}
+
+function getVerificationBadgeVariant(
+  status: ProviderVerificationStatus,
+): "success" | "warning" | "destructive" | "outline" {
+  if (status === "verified") return "success";
+  if (status === "pending") return "warning";
+  if (status === "rejected") return "destructive";
+  return "outline";
+}
+
+export function UserTable({
+  data,
+  currentAdminId,
+  initialSearch = "",
+  initialStatus = "all",
+  initialRole = "all",
+  locale = "ar",
+}: UserTableProps) {
+  const t = useTranslations("AdminUsers");
+  const router = useRouter();
+  const pathname = usePathname();
+  const [isNavigating, startTransition] = React.useTransition();
+
+  const [searchInput, setSearchInput] = React.useState(initialSearch);
+
+  React.useEffect(() => {
+    setSearchInput(initialSearch);
+  }, [initialSearch]);
+
+  const navigateWithFilters = React.useCallback(
+    (next: {
+      q?: string;
+      status?: AccountStatusFilter;
+      role?: AdminUserRoleFilter;
+      page?: number;
+    }) => {
+      const params = new URLSearchParams();
+      const qVal = (next.q ?? searchInput).trim();
+      const statusVal = next.status ?? initialStatus;
+      const roleVal = next.role ?? initialRole;
+      const pageVal = next.page ?? 1;
+
+      if (qVal) params.set("q", qVal);
+      if (statusVal && statusVal !== "all") params.set("status", statusVal);
+      if (roleVal && roleVal !== "all") params.set("role", roleVal);
+      if (pageVal > 1) params.set("page", String(pageVal));
+
+      const queryString = params.toString();
+      const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
+
+      startTransition(() => {
+        router.push(targetUrl);
+      });
+    },
+    [initialRole, initialStatus, pathname, router, searchInput],
+  );
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    navigateWithFilters({ q: searchInput, page: 1 });
+  };
+
+  const handleResetFilters = () => {
+    setSearchInput("");
+    startTransition(() => {
+      router.push(pathname);
+    });
+  };
+
+  const hasActiveFilters =
+    Boolean(initialSearch.trim()) ||
+    initialStatus !== "all" ||
+    initialRole !== "all";
+
+  const statusTabs: { value: AccountStatusFilter; label: string; count?: number }[] = [
+    { value: "all", label: t("filters.statusAll") },
+    {
+      value: "active",
+      label: t("filters.statusActive"),
+      count: data.activeCount,
+    },
+    {
+      value: "suspended",
+      label: t("filters.statusSuspended"),
+      count: data.suspendedCount,
+    },
+  ];
+
+  const statCards = [
+    {
+      id: "total",
+      label: t("summary.totalAccounts"),
+      value: data.activeCount + data.suspendedCount,
+      icon: Users,
+      tone: "text-primary bg-primary/10",
+    },
+    {
+      id: "active",
+      label: t("summary.activeAccounts"),
+      value: data.activeCount,
+      icon: UserCheck,
+      tone: "text-success-subtle-foreground bg-success-subtle",
+    },
+    {
+      id: "suspended",
+      label: t("summary.suspendedAccounts"),
+      value: data.suspendedCount,
+      icon: Ban,
+      tone: "text-destructive bg-destructive/10",
+    },
+    {
+      id: "providers",
+      label: t("summary.providerAccounts"),
+      value: data.providersCount,
+      icon: Briefcase,
+      tone: "text-info-subtle-foreground bg-info-subtle",
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            {t("pageTitle")}
+          </h2>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            {t("pageSubtitle")}
+          </p>
+        </div>
+        {isNavigating && (
+          <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
+            <span>{t("loading")}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Real Summary Stats */}
+      <StaggerContainer
+        staggerChildren={0.035}
+        delayChildren={0.01}
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {statCards.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <StaggerItem key={stat.id} distance={6}>
+              <Card className="h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-xs font-medium text-muted-foreground">
+                    {stat.label}
+                  </CardTitle>
+                  <div
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-lg",
+                      stat.tone,
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="font-heading text-2xl font-bold text-foreground">
+                    <AnimatedNumber
+                      value={stat.value}
+                      formatLocale={locale === "ar" ? "ar-YE" : "en-US"}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            </StaggerItem>
+          );
+        })}
+      </StaggerContainer>
+
+      {/* Search & Filters Toolbar */}
+      <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
+        <CardContent className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            {/* Search by Name or Email */}
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex flex-1 items-center gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={t("filters.searchPlaceholder")}
+                  aria-label={t("filters.searchLabel")}
+                  className="ps-9"
+                />
+              </div>
+              <Button type="submit" disabled={isNavigating}>
+                {t("filters.searchButton")}
+              </Button>
+            </form>
+
+            {/* Role Filter & Reset */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
+                <Filter className="size-4 text-muted-foreground" />
+                <Select
+                  value={initialRole}
+                  onValueChange={(value) =>
+                    navigateWithFilters({
+                      role: value as AdminUserRoleFilter,
+                      page: 1,
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    className="w-40"
+                    aria-label={t("filters.roleFilterLabel")}
+                  >
+                    <SelectValue placeholder={t("filters.roleAll")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t("filters.roleAll")}</SelectItem>
+                    <SelectItem value="user">{t("roles.user")}</SelectItem>
+                    <SelectItem value="moderator">
+                      {t("roles.moderator")}
+                    </SelectItem>
+                    <SelectItem value="admin">{t("roles.admin")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="gap-1.5 text-muted-foreground"
+                >
+                  <RotateCcw className="size-3.5" />
+                  <span>{t("filters.resetButton")}</span>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Account Status Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/65 pt-3">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("filters.statusLabel")}:
+            </span>
+            {statusTabs.map((tab) => {
+              const isSelected = initialStatus === tab.value;
+              return (
+                <Button
+                  key={tab.value}
+                  type="button"
+                  variant={isSelected ? "default" : "outline"}
+                  size="sm"
+                  onClick={() =>
+                    navigateWithFilters({ status: tab.value, page: 1 })
+                  }
+                  className={cn(
+                    "h-8 gap-1.5 text-xs transition-colors duration-150",
+                    isSelected && "ring-1 ring-brand/35",
+                  )}
+                >
+                  <span>{tab.label}</span>
+                  {typeof tab.count === "number" && (
+                    <span
+                      className={cn(
+                        "font-numeric rounded px-1.5 py-0.2 text-[10px]",
+                        isSelected
+                          ? "bg-primary-foreground/20 text-primary-foreground"
+                          : "bg-surface-subtle text-muted-foreground",
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </Button>
+              );
+            })}
+
+            <span className="font-numeric ms-auto text-xs text-muted-foreground">
+              {t("filters.resultsCount", { count: data.totalCount })}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* State-Transitioned Results / Empty / Navigating Skeleton */}
+      <StateTransition
+        stateKey={
+          isNavigating
+            ? "loading"
+            : data.items.length === 0
+              ? "empty"
+              : `list:${initialStatus}:${initialRole}:${data.page}`
+        }
+      >
+        {isNavigating ? (
+          <Card
+            className="overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs"
+            aria-busy="true"
+          >
+            <div className="divide-y divide-border/60 p-4">
+              {[0, 1, 2, 3, 4].map((row) => (
+                <div
+                  key={row}
+                  className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1"
+                >
+                  <div className="flex flex-1 items-center gap-3">
+                    <Skeleton className="size-9 shrink-0 rounded-full" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-3.5 w-40 rounded-md" />
+                      <Skeleton className="h-3 w-52 rounded-md" />
+                    </div>
+                  </div>
+                  <Skeleton className="hidden h-6 w-20 rounded-full sm:block" />
+                  <Skeleton className="hidden h-6 w-24 rounded-full md:block" />
+                  <Skeleton className="h-8 w-24 rounded-md" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : data.items.length === 0 ? (
+          <Card className="border-dashed border-border/80 bg-emerald-card-gradient shadow-xs">
+            <CardContent className="flex flex-col items-center justify-center py-14 text-center">
+              <div className="mb-3 flex size-12 items-center justify-center rounded-full border border-brand/25 bg-brand-subtle text-brand-text">
+                <Users className="size-6" />
+              </div>
+              <h3 className="text-base font-semibold text-foreground">
+                {t("empty.title")}
+              </h3>
+              <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                {hasActiveFilters
+                  ? t("empty.filteredDescription")
+                  : t("empty.defaultDescription")}
+              </p>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="mt-4 gap-1.5"
+                >
+                  <RotateCcw className="size-3.5" />
+                  <span>{t("filters.resetButton")}</span>
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* Desktop Table View */}
+            <Card className="hidden overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-start text-sm">
+                  <thead>
+                    <tr className="border-b border-border/80 bg-surface/80 text-xs font-semibold text-muted-foreground">
+                      <th className="px-4 py-3 text-start">{t("table.user")}</th>
+                      <th className="px-4 py-3 text-start">{t("table.role")}</th>
+                      <th className="px-4 py-3 text-start">
+                        {t("table.providerProfile")}
+                      </th>
+                      <th className="px-4 py-3 text-start">
+                        {t("table.accountStatus")}
+                      </th>
+                      <th className="px-4 py-3 text-start">
+                        {t("table.joinedAt")}
+                      </th>
+                      <th className="px-4 py-3 text-end">
+                        {t("table.actions")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/65">
+                    {data.items.map((user: AdminManagedUserListItem) => (
+                      <tr
+                        key={user.id}
+                        className="transition-colors duration-150 hover:bg-surface/65"
+                      >
+                        {/* User Identity */}
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <Avatar className="size-9 border border-border">
+                              {user.avatarUrl ? (
+                                <AvatarImage
+                                  src={user.avatarUrl}
+                                  alt={user.fullName}
+                                />
+                              ) : null}
+                              <AvatarFallback className="bg-brand-subtle text-xs font-bold text-brand-text">
+                                {getInitials(user.fullName)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0">
+                              <Link
+                                href={`/admin/users/${user.id}`}
+                                className="block truncate font-semibold text-foreground hover:text-brand-text hover:underline"
+                              >
+                                {user.fullName}
+                              </Link>
+                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Mail className="size-3 shrink-0" />
+                                <span className="truncate">
+                                  {user.email ??
+                                    user.contactEmail ??
+                                    t("table.noEmail")}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Platform Role */}
+                        <td className="px-4 py-3.5">
+                          <Badge variant={getRoleBadgeVariant(user.role)}>
+                            {user.role === "admin" && (
+                              <Shield className="size-3" />
+                            )}
+                            <span>{t(`roles.${user.role}`)}</span>
+                          </Badge>
+                        </td>
+
+                        {/* Provider Profile Status */}
+                        <td className="px-4 py-3.5">
+                          {user.providerSummary ? (
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                                <ShieldCheck className="size-3.5 text-brand-text" />
+                                <span className="max-w-36 truncate">
+                                  {user.providerSummary.displayName}
+                                </span>
+                              </div>
+                              <Badge
+                                variant={getVerificationBadgeVariant(
+                                  user.providerSummary.verificationStatus,
+                                )}
+                                className="px-1.5 py-0 text-[10px]"
+                              >
+                                {t(
+                                  `verification.${user.providerSummary.verificationStatus}`,
+                                )}
+                              </Badge>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              {t("table.customerOnly")}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Account Status */}
+                        <td className="px-4 py-3.5">
+                          {user.accountStatus === "active" ? (
+                            <Badge variant="success">
+                              <CheckCircle2 className="size-3" />
+                              <span>{t("status.active")}</span>
+                            </Badge>
+                          ) : (
+                            <Badge variant="destructive">
+                              <Ban className="size-3" />
+                              <span>{t("status.suspended")}</span>
+                            </Badge>
+                          )}
+                        </td>
+
+                        {/* Joined Date */}
+                        <td className="font-numeric px-4 py-3.5 text-xs text-muted-foreground">
+                          {formatDate(user.createdAt, locale)}
+                        </td>
+
+                        {/* Actions */}
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              asChild
+                              variant="outline"
+                              size="sm"
+                              className="gap-1.5"
+                            >
+                              <Link href={`/admin/users/${user.id}`}>
+                                <Eye className="size-3.5" />
+                                <span>{t("table.viewDetails")}</span>
+                              </Link>
+                            </Button>
+
+                            <UserStatusControl
+                              targetUserId={user.id}
+                              targetUserName={user.fullName}
+                              currentStatus={user.accountStatus}
+                              currentAdminId={currentAdminId}
+                              locale={locale}
+                              compact
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            {/* Mobile Card View */}
+            <div className="space-y-3 md:hidden">
+              {data.items.map((user: AdminManagedUserListItem) => (
+                <Card
+                  key={user.id}
+                  className="border border-border/90 bg-emerald-card-gradient shadow-xs"
+                >
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar className="size-10 border border-border">
+                          {user.avatarUrl ? (
+                            <AvatarImage
+                              src={user.avatarUrl}
+                              alt={user.fullName}
+                            />
+                          ) : null}
+                          <AvatarFallback className="bg-brand-subtle text-xs font-bold text-brand-text">
+                            {getInitials(user.fullName)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <Link
+                            href={`/admin/users/${user.id}`}
+                            className="block truncate font-semibold text-foreground hover:text-brand-text"
+                          >
+                            {user.fullName}
+                          </Link>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {user.email ?? user.contactEmail ?? t("table.noEmail")}
+                          </p>
+                        </div>
+                      </div>
+
+                      {user.accountStatus === "active" ? (
+                        <Badge variant="success">{t("status.active")}</Badge>
+                      ) : (
+                        <Badge variant="destructive">
+                          {t("status.suspended")}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <Badge variant={getRoleBadgeVariant(user.role)}>
+                        {t(`roles.${user.role}`)}
+                      </Badge>
+                      {user.providerSummary ? (
+                        <Badge variant="outline" className="gap-1">
+                          <Briefcase className="size-3" />
+                          <span>{user.providerSummary.displayName}</span>
+                        </Badge>
+                      ) : null}
+                      <span className="font-numeric ms-auto text-[11px] text-muted-foreground">
+                        {formatDate(user.createdAt, locale)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 border-t border-border/60 pt-3">
+                      <Button asChild variant="outline" size="sm" className="flex-1 gap-1.5">
+                        <Link href={`/admin/users/${user.id}`}>
+                          <Eye className="size-3.5" />
+                          <span>{t("table.viewDetails")}</span>
+                        </Link>
+                      </Button>
+                      <UserStatusControl
+                        targetUserId={user.id}
+                        targetUserName={user.fullName}
+                        currentStatus={user.accountStatus}
+                        currentAdminId={currentAdminId}
+                        locale={locale}
+                        compact
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            {/* Pagination */}
+            {data.totalPages > 1 && (
+              <Pagination className="pt-2">
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      label={t("pagination.previous")}
+                      disabled={data.page <= 1 || isNavigating}
+                      onClick={() =>
+                        navigateWithFilters({ page: Math.max(1, data.page - 1) })
+                      }
+                    />
+                  </PaginationItem>
+
+                  {Array.from({ length: data.totalPages }, (_, idx) => idx + 1)
+                    .filter(
+                      (p) =>
+                        p === 1 ||
+                        p === data.totalPages ||
+                        Math.abs(p - data.page) <= 1,
+                    )
+                    .map((p) => (
+                      <PaginationItem key={p}>
+                        <PaginationLink
+                          isActive={p === data.page}
+                          disabled={isNavigating}
+                          onClick={() => navigateWithFilters({ page: p })}
+                        >
+                          {p}
+                        </PaginationLink>
+                      </PaginationItem>
+                    ))}
+
+                  <PaginationItem>
+                    <PaginationNext
+                      label={t("pagination.next")}
+                      disabled={data.page >= data.totalPages || isNavigating}
+                      onClick={() =>
+                        navigateWithFilters({
+                          page: Math.min(data.totalPages, data.page + 1),
+                        })
+                      }
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            )}
+          </>
+        )}
+      </StateTransition>
+    </div>
+  );
+}

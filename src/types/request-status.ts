@@ -1,0 +1,123 @@
+/**
+ * Request Status & History Types (Task T-019).
+ *
+ * Defines the service request status lifecycle, role-scoped transition rules,
+ * and immutable status history audit trail records.
+ */
+
+export type RequestStatus =
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
+export type RequestActorRole = "customer" | "provider";
+
+export const ALL_REQUEST_STATUSES: readonly RequestStatus[] = [
+  "pending",
+  "accepted",
+  "in_progress",
+  "completed",
+  "rejected",
+  "cancelled",
+] as const;
+
+export const TERMINAL_REQUEST_STATUSES: readonly RequestStatus[] = [
+  "rejected",
+  "completed",
+  "cancelled",
+] as const;
+
+export interface RequestStatusActorSummary {
+  id: string;
+  full_name: string | null;
+  avatar_url?: string | null;
+  role?: RequestActorRole;
+}
+
+export interface RequestStatusHistoryItem {
+  id: string;
+  request_id: string;
+  previous_status: RequestStatus | null;
+  new_status: RequestStatus;
+  changed_by: string;
+  created_at: string;
+  actor?: RequestStatusActorSummary | null;
+}
+
+export interface UpdateRequestStatusInput {
+  request_id: string;
+  new_status: RequestStatus;
+}
+
+/**
+ * Role-scoped transition matrix for the service request lifecycle.
+ */
+export const CUSTOMER_STATUS_TRANSITIONS: Readonly<
+  Record<RequestStatus, readonly RequestStatus[]>
+> = {
+  pending: ["cancelled"],
+  accepted: [],
+  rejected: [],
+  in_progress: [],
+  completed: [],
+  cancelled: [],
+} as const;
+
+export const PROVIDER_STATUS_TRANSITIONS: Readonly<
+  Record<RequestStatus, readonly RequestStatus[]>
+> = {
+  pending: ["accepted", "rejected"],
+  accepted: ["in_progress", "completed"],
+  in_progress: ["completed"],
+  rejected: [],
+  completed: [],
+  cancelled: [],
+} as const;
+
+/**
+ * Normalizes raw database status strings (handling legacy 'declined' -> 'rejected').
+ */
+export function normalizeRequestStatus(rawStatus: string): RequestStatus {
+  if (rawStatus === "declined") {
+    return "rejected";
+  }
+  if ((ALL_REQUEST_STATUSES as readonly string[]).includes(rawStatus)) {
+    return rawStatus as RequestStatus;
+  }
+  return "pending";
+}
+
+/**
+ * Returns the list of valid next statuses for a given current status and actor role.
+ */
+export function getAllowedStatusTransitions(
+  currentStatus: RequestStatus,
+  actorRole: RequestActorRole,
+): readonly RequestStatus[] {
+  const normalized = normalizeRequestStatus(currentStatus);
+  return actorRole === "customer"
+    ? CUSTOMER_STATUS_TRANSITIONS[normalized]
+    : PROVIDER_STATUS_TRANSITIONS[normalized];
+}
+
+/**
+ * Checks whether transitioning from `currentStatus` to `targetStatus` is permitted for `actorRole`.
+ */
+export function canTransitionRequestStatus(
+  currentStatus: RequestStatus,
+  targetStatus: RequestStatus,
+  actorRole: RequestActorRole,
+): boolean {
+  const allowed = getAllowedStatusTransitions(currentStatus, actorRole);
+  return allowed.includes(targetStatus);
+}
+
+/**
+ * Checks whether a status is terminal (no further transitions possible).
+ */
+export function isTerminalRequestStatus(status: RequestStatus): boolean {
+  return TERMINAL_REQUEST_STATUSES.includes(normalizeRequestStatus(status));
+}
