@@ -1,7 +1,7 @@
 /**
  * Centralized Design System metadata and semantic token catalog (T-049).
  *
- * Official Masarak Brand Identity: Petrol Blue & Silver.
+ * Official Dalilak Brand Identity: Petrol Blue & Silver.
  * All visual values live in CSS variables inside `src/styles/globals.css` so
  * Light Mode (:root) and Dark Mode (.dark) are driven from a single source of
  * truth without hardcoded colors in component code.
@@ -9,7 +9,7 @@
 
 export type ThemeMode = "light" | "dark";
 
-export const STORAGE_THEME_KEY = "masarak-theme";
+export const STORAGE_THEME_KEY = "dalilak-theme";
 
 export type ColorTokenId =
   | "background"

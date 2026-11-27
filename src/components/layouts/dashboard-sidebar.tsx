@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FolderKanban,
   Inbox,
+  Landmark,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -124,6 +125,11 @@ export function DashboardSidebar({
       href: "/provider/requests",
       label: tNav("incomingRequests"),
       icon: Inbox,
+    },
+    {
+      href: ROUTES.provider.paymentMethods,
+      label: tNav("paymentMethods"),
+      icon: Landmark,
     },
     {
       href: ROUTES.provider.services,

@@ -7,6 +7,12 @@ import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication";
+import { getRequestPaymentCoordinationData } from "@/features/payments/actions/payment-receipt-actions";
+import type {
+  OverallRequestPaymentStatus,
+  PaymentReceiptStatus,
+} from "@/features/payments/types";
+import { deriveOverallPaymentStatus } from "@/features/payments/utils";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -23,6 +29,7 @@ import {
   type RequestStatus,
   type RequestStatusHistoryItem,
 } from "@/types/request-status";
+import type { Review } from "@/types/review";
 import type {
   CreateServiceRequestInput,
   ServiceRequest,
@@ -133,11 +140,12 @@ async function enrichServiceRequests(
     return [];
   }
 
+  const requestIds = rows.map((r) => r.id);
   const serviceIds = Array.from(new Set(rows.map((r) => r.service_id)));
   const providerIds = Array.from(new Set(rows.map((r) => r.provider_id)));
   const customerIds = Array.from(new Set(rows.map((r) => r.customer_id)));
 
-  const [servicesRes, providersRes, customersRes] = await Promise.all([
+  const [servicesRes, providersRes, customersRes, receiptsRes] = await Promise.all([
     supabase
       .from("services")
       .select(
@@ -154,7 +162,25 @@ async function enrichServiceRequests(
         "id, full_name, avatar_url, city, area, phone, contact_email, is_phone_visible, is_email_visible",
       )
       .in("id", customerIds),
+    supabase
+      .from("payment_receipts")
+      .select("request_id, status, created_at")
+      .in("request_id", requestIds),
   ]);
+
+  const receiptsByRequestId = new Map<
+    string,
+    Array<{ status: PaymentReceiptStatus; createdAt: string }>
+  >();
+  for (const r of (receiptsRes?.data ?? []) as Array<{
+    request_id: string;
+    status: PaymentReceiptStatus;
+    created_at: string;
+  }>) {
+    const arr = receiptsByRequestId.get(r.request_id) ?? [];
+    arr.push({ status: r.status, createdAt: r.created_at });
+    receiptsByRequestId.set(r.request_id, arr);
+  }
 
   const serviceMap = new Map<string, ServiceRequestServiceSummary>();
   for (const s of (servicesRes.data ?? []) as Array<
@@ -284,21 +310,26 @@ async function enrichServiceRequests(
     });
   }
 
-  return rows.map((row) => ({
-    id: row.id,
-    customer_id: row.customer_id,
-    provider_id: row.provider_id,
-    service_id: row.service_id,
-    description: row.description,
-    location: row.location,
-    delivery_type: row.delivery_type,
-    status: normalizeRequestStatus(row.status),
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    service: serviceMap.get(row.service_id) ?? null,
-    provider: providerMap.get(row.provider_id) ?? null,
-    customer: customerMap.get(row.customer_id) ?? null,
-  }));
+  return rows.map((row) => {
+    const paymentStatus: OverallRequestPaymentStatus =
+      deriveOverallPaymentStatus(receiptsByRequestId.get(row.id) ?? []);
+    return {
+      id: row.id,
+      customer_id: row.customer_id,
+      provider_id: row.provider_id,
+      service_id: row.service_id,
+      description: row.description,
+      location: row.location,
+      delivery_type: row.delivery_type,
+      status: normalizeRequestStatus(row.status),
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      service: serviceMap.get(row.service_id) ?? null,
+      provider: providerMap.get(row.provider_id) ?? null,
+      customer: customerMap.get(row.customer_id) ?? null,
+      payment_status: paymentStatus,
+    };
+  });
 }
 
 /**
@@ -330,7 +361,7 @@ async function fetchRequestHistory(
 
     if (actorIds.length > 0) {
       const { data: profiles } = await supabase
-        .from("profiles")
+        .from("public_profiles")
         .select("id, full_name, avatar_url")
         .in("id", actorIds);
 
@@ -364,6 +395,54 @@ async function fetchRequestHistory(
     });
   } catch {
     return [];
+  }
+}
+
+/**
+ * Fetches the verified review linked to a completed service request, if submitted.
+ */
+async function fetchRequestReview(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  requestId: string,
+): Promise<Review | null> {
+  try {
+    const { data: rawReview, error } = await supabase
+      .from("reviews")
+      .select("*")
+      .eq("service_request_id", requestId)
+      .maybeSingle();
+
+    if (error || !rawReview) {
+      return null;
+    }
+
+    const { data: reviewerProfile } = await supabase
+      .from("public_profiles")
+      .select("id, full_name, avatar_url")
+      .eq("id", rawReview.customer_id)
+      .maybeSingle();
+
+    return {
+      id: rawReview.id,
+      customer_id: rawReview.customer_id,
+      provider_id: rawReview.provider_id,
+      service_request_id: rawReview.service_request_id,
+      rating: rawReview.rating,
+      comment: rawReview.comment,
+      is_visible: rawReview.is_visible,
+      created_at: rawReview.created_at,
+      updated_at: rawReview.updated_at,
+      customer: reviewerProfile
+        ? {
+            id: reviewerProfile.id,
+            full_name: reviewerProfile.full_name,
+            avatar_url: reviewerProfile.avatar_url,
+          }
+        : null,
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -580,26 +659,9 @@ export async function createServiceRequestAction(
     };
   }
 
-  // 5. Ensure initial status history entry is recorded if DB trigger did not already insert it
-  try {
-    const { data: existingInitHistory } = await getStatusHistoryTable(supabase)
-      .select("id")
-      .eq("request_id", createdRow.id)
-      .maybeSingle();
+  // Initial status history row is recorded atomically by database trigger `trg_service_requests_record_history`.
 
-    if (!existingInitHistory) {
-      await getStatusHistoryTable(supabase).insert({
-        request_id: createdRow.id,
-        previous_status: null,
-        new_status: "pending",
-        changed_by: user.id,
-      });
-    }
-  } catch {
-    // Non-fatal if history table is managed purely via trigger
-  }
-
-  // 6. Fetch customer profile for complete response
+  // 5. Fetch customer profile for complete response
   const { data: customerProfile } = await supabase
     .from("profiles")
     .select(
@@ -856,10 +918,13 @@ export async function getCustomerRequestById(
     }
 
     const typedRow = row as RawServiceRequestRow;
-    const [enrichedList, history] = await Promise.all([
-      enrichServiceRequests(supabase, [typedRow]),
-      fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
-    ]);
+    const [enrichedList, history, paymentCoordination, review] =
+      await Promise.all([
+        enrichServiceRequests(supabase, [typedRow]),
+        fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
+        getRequestPaymentCoordinationData(typedRow.id),
+        fetchRequestReview(supabase, typedRow.id),
+      ]);
 
     const enriched = enrichedList[0];
     if (!enriched) {
@@ -869,6 +934,8 @@ export async function getCustomerRequestById(
     return {
       ...enriched,
       status_history: history,
+      payment_coordination: paymentCoordination,
+      review,
     };
   } catch {
     return null;
@@ -914,10 +981,13 @@ export async function getProviderRequestById(
     }
 
     const typedRow = row as RawServiceRequestRow;
-    const [enrichedList, history] = await Promise.all([
-      enrichServiceRequests(supabase, [typedRow]),
-      fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
-    ]);
+    const [enrichedList, history, paymentCoordination, review] =
+      await Promise.all([
+        enrichServiceRequests(supabase, [typedRow]),
+        fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
+        getRequestPaymentCoordinationData(typedRow.id),
+        fetchRequestReview(supabase, typedRow.id),
+      ]);
 
     const enriched = enrichedList[0];
     if (!enriched) {
@@ -927,6 +997,8 @@ export async function getProviderRequestById(
     return {
       ...enriched,
       status_history: history,
+      payment_coordination: paymentCoordination,
+      review,
     };
   } catch {
     return null;

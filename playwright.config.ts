@@ -3,7 +3,7 @@ import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Playwright configuration for MASARIK end-to-end tests.
+ * Playwright configuration for Dalilak end-to-end tests.
  *
  * Execution model
  * ---------------

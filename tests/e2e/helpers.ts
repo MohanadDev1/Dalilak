@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Shared helpers for MASARIK end-to-end tests.
+ * Shared helpers for Dalilak end-to-end tests.
  *
  * Authenticated scenarios are opt-in. When credentials are missing the test is
  * SKIPPED with an explicit reason, so a report can never show a pass for a flow

@@ -23,6 +23,9 @@ import {
   Heading,
   Separator,
 } from "@/components/ui";
+import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
+import { RequestPaymentPanel } from "@/features/payments/components/request-payment-panel";
+import type { OverallRequestPaymentStatus } from "@/features/payments/types";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { formatProfileDate } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -35,6 +38,7 @@ import {
 import type { ServiceRequest } from "@/types/service-request";
 import { RequestActions } from "./request-actions";
 import { RequestContactSummary } from "./request-contact-summary";
+import { RequestReviewSection } from "./request-review-section";
 import { RequestStatusBadge } from "./request-status-badge";
 import { RequestStatusTimeline } from "./request-status-timeline";
 
@@ -51,9 +55,20 @@ export function RequestDetails({
 }: RequestDetailsProps) {
   const tReq = useTranslations("Requests");
   const [request, setRequest] = React.useState<ServiceRequest>(initialRequest);
+  const [livePaymentStatus, setLivePaymentStatus] =
+    React.useState<OverallRequestPaymentStatus>(
+      initialRequest.payment_coordination?.overallPaymentStatus ??
+        initialRequest.payment_status ??
+        "not_uploaded",
+    );
 
   React.useEffect(() => {
     setRequest(initialRequest);
+    setLivePaymentStatus(
+      initialRequest.payment_coordination?.overallPaymentStatus ??
+        initialRequest.payment_status ??
+        "not_uploaded",
+    );
   }, [initialRequest]);
 
   const status = normalizeRequestStatus(request.status);
@@ -118,6 +133,11 @@ export function RequestDetails({
                 {serviceTitle}
               </Heading>
               <RequestStatusBadge status={status} />
+              {(status === "accepted" ||
+                status === "in_progress" ||
+                status === "completed") && (
+                <PaymentStatusBadge status={livePaymentStatus} />
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -243,6 +263,41 @@ export function RequestDetails({
               locale={locale}
             />
           </div>
+
+          {/* Local Bank & Remittance Payment Coordination & Receipt Verification (T-050) */}
+          <RequestPaymentPanel
+            requestId={request.id}
+            requestStatus={status}
+            role={role}
+            locale={locale}
+            initialData={request.payment_coordination}
+            customerDefaultName={request.customer?.full_name}
+            serviceReferencePrice={
+              request.service && pricing
+                ? {
+                    amount: request.service.price_amount,
+                    currencyCode: request.service.currency_code,
+                    displayLabel: pricing.displayPrice,
+                  }
+                : null
+            }
+            onPaymentStatusChange={(nextStatus) =>
+              setLivePaymentStatus(nextStatus)
+            }
+          />
+
+          {/* Completed-Service Verified Review Gating (T-051) */}
+          <RequestReviewSection
+            requestId={request.id}
+            providerId={request.provider_id}
+            requestStatus={status}
+            role={role}
+            initialReview={request.review}
+            locale={locale}
+            onReviewChanged={(updatedReview) =>
+              setRequest((prev) => ({ ...prev, review: updatedReview }))
+            }
+          />
         </div>
 
         {/* Right / Sidebar Column: Actions + Timeline */}

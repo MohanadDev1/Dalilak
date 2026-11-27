@@ -1,6 +1,6 @@
 # Environment Variables
 
-Reference for every environment variable MASARIK reads. The template lives in
+Reference for every environment variable Dalilak reads. The template lives in
 [`.env.example`](../.env.example); real values go in `.env.local` (local) or in
 **Vercel → Project → Settings → Environment Variables** (deployed). `.env*`
 files are git-ignored except `.env.example`.

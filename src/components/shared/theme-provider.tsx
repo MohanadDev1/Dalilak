@@ -46,7 +46,7 @@ function resolveSystemTheme(): ThemeMode {
 
 /**
  * Centralized Theme Provider synchronized with:
- * 1. Saved manual user preference in `localStorage` (`masarak-theme`).
+ * 1. Saved manual user preference in `localStorage` (`dalilak-theme`).
  * 2. Operating system `prefers-color-scheme` preference on first visit (and live OS changes if no manual override exists).
  * 3. Active locale (`lang`) and document reading direction (`dir="rtl"` for `ar`, `dir="ltr"` for `en`).
  */
@@ -64,7 +64,9 @@ export function ThemeProvider({
 
     let savedTheme: string | null = null;
     try {
-      savedTheme = window.localStorage.getItem(STORAGE_THEME_KEY);
+      savedTheme =
+        window.localStorage.getItem(STORAGE_THEME_KEY) ??
+        window.localStorage.getItem("masarak-theme");
     } catch {
       savedTheme = null;
     }

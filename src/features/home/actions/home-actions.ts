@@ -276,7 +276,7 @@ export async function getFeaturedProvidersAction(): Promise<
 }
 
 /**
- * Assembles a balanced showcase carousel of genuine published Masarak services,
+ * Assembles a balanced showcase carousel of genuine published Dalilak services,
  * featured specialists, and published portfolio items across active categories.
  * Strictly returns only real database records (never fabricates items or ratings).
  */

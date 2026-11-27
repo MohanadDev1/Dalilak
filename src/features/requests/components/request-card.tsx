@@ -22,6 +22,7 @@ import {
   Separator,
   Text,
 } from "@/components/ui";
+import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
 import { Link } from "@/lib/i18n/navigation";
@@ -131,7 +132,15 @@ export function RequestCard({
             </div>
           </div>
 
-          <RequestStatusBadge status={request.status} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <RequestStatusBadge status={request.status} />
+            {(request.status === "accepted" ||
+              request.status === "in_progress" ||
+              request.status === "completed") &&
+              request.payment_status && (
+                <PaymentStatusBadge status={request.payment_status} />
+              )}
+          </div>
         </div>
 
         {/* Description Snippet */}

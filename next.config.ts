@@ -60,7 +60,6 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  transpilePackages: ["three"],
   experimental: {
     optimizePackageImports: ["lucide-react", "motion"],
   },

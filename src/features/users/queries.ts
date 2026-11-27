@@ -85,7 +85,7 @@ export async function getCurrentPersonalProfile(): Promise<PersonalProfileViewMo
     typeof user.user_metadata?.full_name === "string" &&
     user.user_metadata.full_name.trim().length >= 2
       ? user.user_metadata.full_name.trim()
-      : user.email?.split("@")[0] ?? "MASARIK User";
+      : user.email?.split("@")[0] ?? "Dalilak User";
 
   const metaLocale: Locale =
     user.user_metadata?.preferred_locale === "en" ? "en" : "ar";
@@ -116,7 +116,7 @@ export async function requirePersonalProfile(
     new Date().toISOString(),
     accountContext.profile,
     accountContext.profile?.full_name ??
-      (accountContext.email.split("@")[0] || "MASARIK User"),
+      (accountContext.email.split("@")[0] || "Dalilak User"),
     locale,
   );
 }

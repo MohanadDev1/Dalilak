@@ -1,3 +1,4 @@
+import type { ProviderPaymentMethodItem } from "@/features/payments/types";
 import type {
   ProviderDeliveryPreference,
   ProviderVerificationStatus,
@@ -7,10 +8,12 @@ import type {
   ServicePricingModel,
   ServicePublicationStatus,
 } from "@/types";
+import type { PortfolioItem } from "@/types/portfolio";
 import type {
   ALLOWED_DOCUMENT_MIME_TYPES,
   PROVIDER_ERROR_CODES,
 } from "./constants";
+import type { ProviderOnboardingReadiness } from "./onboarding";
 
 export type AllowedDocumentMimeType =
   (typeof ALLOWED_DOCUMENT_MIME_TYPES)[number];
@@ -126,6 +129,7 @@ export interface ProviderWorkspaceViewModel {
   userId: string;
   accountFullName: string;
   accountAvatarUrl: string | null;
+  accountPhone: string | null;
   accountCity: string | null;
   accountArea: string | null;
   hasProviderProfile: boolean;
@@ -149,7 +153,11 @@ export interface ProviderWorkspaceViewModel {
   isAvailable: boolean;
   isPublished: boolean;
   qualifications: readonly ProviderQualificationItem[];
+  paymentMethods: readonly ProviderPaymentMethodItem[];
+  services: readonly ProviderServiceSummaryItem[];
+  portfolioItems: readonly PortfolioItem[];
   completion: ProviderCompletionSummary;
+  onboardingReadiness: ProviderOnboardingReadiness;
 }
 
 /**

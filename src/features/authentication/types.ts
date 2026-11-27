@@ -35,9 +35,23 @@ export interface RegisterActionResultData {
 
 export interface ForgotPasswordActionResultData {
   email: string;
+  cooldownSeconds: number;
+  expiryMinutes: number;
 }
 
 export interface UpdatePasswordActionResultData {
+  redirectTo: string;
+}
+
+export type EmailOtpFlowMode = "signup" | "recovery";
+
+export interface SendOtpActionResultData {
+  email: string;
+  cooldownSeconds: number;
+  expiryMinutes: number;
+}
+
+export interface VerifyOtpActionResultData {
   redirectTo: string;
 }
 
@@ -52,4 +66,6 @@ export interface AuthValidationMessages {
   passwordComplexity: string;
   confirmPasswordRequired: string;
   passwordMismatch: string;
+  otpRequired?: string;
+  otpInvalidFormat?: string;
 }

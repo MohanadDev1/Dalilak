@@ -14,17 +14,22 @@ import type {
   CategoryRow,
   Locale,
   LocationRow,
+  ProfileRow,
   ProviderProfileRow,
   QualificationRow,
+  ServiceRow,
 } from "@/types";
 import {
   DOCUMENT_MIME_TO_EXTENSION,
   PROVIDER_DOCUMENTS_BUCKET,
   PROVIDER_ERROR_CODES,
 } from "./constants";
+import { evaluateProviderOnboardingReadiness } from "./onboarding";
 import {
   createAddQualificationSchema,
+  createProviderOnboardingDraftSchema,
   createUpsertProviderProfileSchema,
+  type ProviderOnboardingDraftInput,
   type UpsertProviderProfileFormValues,
   validateSupportingDocumentMetadata,
 } from "./schemas";
@@ -225,6 +230,55 @@ export async function upsertProviderProfileAction(
       .eq("user_id", user.id)
       .maybeSingle<Pick<ProviderProfileRow, "id">>();
 
+    // Enforce T-054 publish readiness rule: never publish an incomplete provider profile
+    // or a profile without at least one valid prepared service.
+    if (data.isPublished) {
+      const { data: existingServices } = existingProvider
+        ? await supabase
+            .from("services")
+            .select("title_ar, description_ar, category_id, price_amount")
+            .eq("provider_id", existingProvider.id)
+            .returns<
+              Pick<
+                ServiceRow,
+                "title_ar" | "description_ar" | "category_id" | "price_amount"
+              >[]
+            >()
+        : { data: [] };
+
+      const readiness = evaluateProviderOnboardingReadiness({
+        displayName: payload.display_name,
+        city: payload.city,
+        area: payload.area,
+        primaryCategoryId: payload.primary_category_id,
+        primarySpecialization: payload.primary_specialization,
+        headlineAr: payload.headline_ar,
+        headlineEn: payload.headline_en,
+        bioAr: payload.bio_ar,
+        bioEn: payload.bio_en,
+        skills: payload.skills,
+        services: (existingServices ?? []).map((s) => ({
+          titleAr: s.title_ar,
+          descriptionAr: s.description_ar,
+          categoryId: s.category_id,
+          priceAmount:
+            s.price_amount !== null && s.price_amount !== undefined
+              ? Number(s.price_amount)
+              : null,
+        })),
+      });
+
+      if (!readiness.isReadyToPublish) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
+            message: tProvider("onboarding.publishBlockedError"),
+          },
+        };
+      }
+    }
+
     let savedProviderId: string;
 
     if (existingProvider) {
@@ -327,6 +381,87 @@ export async function toggleProviderStatusAction(
 
   try {
     const supabase = await createSupabaseServerClient();
+
+    if (updates.isPublished === true) {
+      const { data: currentProvider } = await supabase
+        .from("provider_profiles")
+        .select(
+          "id, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
+        )
+        .eq("user_id", user.id)
+        .maybeSingle<
+          Pick<
+            ProviderProfileRow,
+            | "id"
+            | "display_name"
+            | "city"
+            | "area"
+            | "primary_category_id"
+            | "primary_specialization"
+            | "headline_ar"
+            | "headline_en"
+            | "bio_ar"
+            | "bio_en"
+            | "skills"
+          >
+        >();
+
+      if (!currentProvider) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.FORBIDDEN,
+            message: tProvider("feedback.unauthorizedError"),
+          },
+        };
+      }
+
+      const { data: providerServices } = await supabase
+        .from("services")
+        .select("title_ar, description_ar, category_id, price_amount")
+        .eq("provider_id", currentProvider.id)
+        .returns<
+          Pick<
+            ServiceRow,
+            "title_ar" | "description_ar" | "category_id" | "price_amount"
+          >[]
+        >();
+
+      const readiness = evaluateProviderOnboardingReadiness({
+        displayName: currentProvider.display_name,
+        city: currentProvider.city,
+        area: currentProvider.area,
+        primaryCategoryId: currentProvider.primary_category_id,
+        primarySpecialization: currentProvider.primary_specialization,
+        headlineAr: currentProvider.headline_ar,
+        headlineEn: currentProvider.headline_en,
+        bioAr: currentProvider.bio_ar,
+        bioEn: currentProvider.bio_en,
+        skills: Array.isArray(currentProvider.skills)
+          ? currentProvider.skills
+          : [],
+        services: (providerServices ?? []).map((s) => ({
+          titleAr: s.title_ar,
+          descriptionAr: s.description_ar,
+          categoryId: s.category_id,
+          priceAmount:
+            s.price_amount !== null && s.price_amount !== undefined
+              ? Number(s.price_amount)
+              : null,
+        })),
+      });
+
+      if (!readiness.isReadyToPublish) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
+            message: tProvider("onboarding.publishBlockedError"),
+          },
+        };
+      }
+    }
+
     const { data: updated, error } = await supabase
       .from("provider_profiles")
       .update({
@@ -666,6 +801,421 @@ export async function deleteQualificationAction(
     return {
       success: true,
       data: undefined,
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+        message: tProvider("feedback.genericError"),
+      },
+    };
+  }
+}
+
+/**
+ * Server Action: Save incremental draft progress during the guided Provider Onboarding
+ * Journey (`public.provider_profiles` with `is_published = false` unless already published).
+ *
+ * - Never fabricates dummy data; leaves unfinished columns as `null` / empty.
+ * - Syncs newly entered `city` & `area` to `public.profiles` only if empty there,
+ *   avoiding duplicate personal-profile entry.
+ */
+export async function saveProviderOnboardingDraftAction(
+  rawInput: ProviderOnboardingDraftInput,
+  locale?: Locale,
+): Promise<ActionResult<{ providerId: string; slug: string; isPublished: boolean }>> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [validationMessages, tProvider, tErrors] = await Promise.all([
+    getLocalizedProviderValidationMessages(resolvedLocale),
+    getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
+    getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
+  ]);
+
+  const parsed =
+    createProviderOnboardingDraftSchema(validationMessages).safeParse(rawInput);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? validationMessages.required,
+        fieldErrors: formatProfileZodErrors(parsed.error),
+      },
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tProvider("feedback.supabaseNotConfigured"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    resolvedLocale,
+    PROVIDER_ERROR_CODES.UNAUTHORIZED,
+    tErrors("unauthorized"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+  const user = auth.user;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const data = parsed.data;
+    const normalizedSlug = data.slug.trim().toLowerCase();
+
+    const { data: slugConflict } = await supabase
+      .from("provider_profiles")
+      .select("id, user_id")
+      .eq("slug", normalizedSlug)
+      .maybeSingle<Pick<ProviderProfileRow, "id" | "user_id">>();
+
+    if (slugConflict && slugConflict.user_id !== user.id) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.SLUG_TAKEN,
+          message: tProvider("feedback.slugTakenError"),
+          fieldErrors: {
+            slug: [tProvider("feedback.slugTakenError")],
+          },
+        },
+      };
+    }
+
+    let resolvedCategoryId: string | null = null;
+    const rawCat = data.primaryCategoryId.trim();
+    if (rawCat) {
+      if (UUID_REGEX.test(rawCat)) {
+        resolvedCategoryId = rawCat;
+      } else {
+        const { data: catRow } = await supabase
+          .from("categories")
+          .select("id")
+          .eq("slug", rawCat)
+          .maybeSingle<Pick<CategoryRow, "id">>();
+        if (catRow?.id) {
+          resolvedCategoryId = catRow.id;
+        }
+      }
+    }
+
+    let resolvedLocationId: string | null = null;
+    const normalizedCity = data.city.trim();
+    const normalizedArea = data.area.trim();
+    if (normalizedCity) {
+      const { data: locRow } = await supabase
+        .from("locations")
+        .select("id")
+        .eq("level", "city")
+        .or(`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}`)
+        .maybeSingle<Pick<LocationRow, "id">>();
+      if (locRow?.id) {
+        resolvedLocationId = locRow.id;
+      }
+    }
+
+    const sanitizedSkills = Array.from(
+      new Set(data.skills.map((s) => s.trim()).filter(Boolean)),
+    );
+
+    const { data: existingProvider } = await supabase
+      .from("provider_profiles")
+      .select("id, is_published")
+      .eq("user_id", user.id)
+      .maybeSingle<Pick<ProviderProfileRow, "id" | "is_published">>();
+
+    const payload = {
+      display_name: data.displayName.trim(),
+      slug: normalizedSlug,
+      primary_category_id: resolvedCategoryId,
+      primary_specialization: data.primarySpecialization.trim() || null,
+      headline_ar: data.headlineAr.trim() || null,
+      headline_en: data.headlineEn.trim() || null,
+      bio_ar: data.bioAr.trim() || null,
+      bio_en: data.bioEn.trim() || null,
+      years_of_experience: data.yearsOfExperience,
+      experience_summary: data.experienceSummary.trim() || null,
+      skills: sanitizedSkills,
+      city: normalizedCity || null,
+      area: normalizedArea || null,
+      location_id: resolvedLocationId,
+      delivery_preference: data.deliveryPreference,
+      is_available: data.isAvailable,
+      is_published: existingProvider ? existingProvider.is_published : false,
+    };
+
+    let savedProviderId: string;
+    let savedIsPublished = payload.is_published;
+
+    if (existingProvider) {
+      const { data: updated, error: updateError } = await supabase
+        .from("provider_profiles")
+        .update(payload as never)
+        .eq("user_id", user.id)
+        .select("id, is_published")
+        .single<Pick<ProviderProfileRow, "id" | "is_published">>();
+
+      if (updateError || !updated) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+            message: tProvider("feedback.genericError"),
+          },
+        };
+      }
+      savedProviderId = updated.id;
+      savedIsPublished = updated.is_published;
+    } else {
+      const { data: inserted, error: insertError } = await supabase
+        .from("provider_profiles")
+        .insert({
+          user_id: user.id,
+          ...payload,
+        } as never)
+        .select("id, is_published")
+        .single<Pick<ProviderProfileRow, "id" | "is_published">>();
+
+      if (insertError || !inserted) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+            message: tProvider("feedback.genericError"),
+          },
+        };
+      }
+      savedProviderId = inserted.id;
+      savedIsPublished = inserted.is_published;
+    }
+
+    // Fill empty city/area on the user's shared `profiles` row so they never enter location twice
+    if (normalizedCity || normalizedArea) {
+      const { data: baseProfile } = await supabase
+        .from("profiles")
+        .select("city, area")
+        .eq("id", user.id)
+        .maybeSingle<Pick<ProfileRow, "city" | "area">>();
+
+      const profileBackfill: Record<string, string | null> = {};
+      if (normalizedCity && !baseProfile?.city) {
+        profileBackfill.city = normalizedCity;
+      }
+      if (normalizedArea && !baseProfile?.area) {
+        profileBackfill.area = normalizedArea;
+      }
+      if (Object.keys(profileBackfill).length > 0) {
+        await supabase
+          .from("profiles")
+          .update(profileBackfill as never)
+          .eq("id", user.id);
+      }
+    }
+
+    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
+    revalidatePath(`/${resolvedLocale}/provider/dashboard`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.customer.root}`);
+
+    return {
+      success: true,
+      data: {
+        providerId: savedProviderId,
+        slug: normalizedSlug,
+        isPublished: savedIsPublished,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+        message: tProvider("feedback.genericError"),
+      },
+    };
+  }
+}
+
+/**
+ * Server Action: Finalizes provider profile publication once ALL required
+ * onboarding fields and at least one valid service are verified on the server.
+ */
+export async function publishProviderOnboardingAction(
+  options?: { publishDraftServices?: boolean },
+  locale?: Locale,
+): Promise<ActionResult<{ slug: string; publishedServicesCount: number }>> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [tProvider, tErrors] = await Promise.all([
+    getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
+    getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
+  ]);
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tProvider("feedback.supabaseNotConfigured"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    resolvedLocale,
+    PROVIDER_ERROR_CODES.UNAUTHORIZED,
+    tErrors("unauthorized"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+  const user = auth.user;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const { data: provider } = await supabase
+      .from("provider_profiles")
+      .select(
+        "id, slug, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
+      )
+      .eq("user_id", user.id)
+      .maybeSingle<
+        Pick<
+          ProviderProfileRow,
+          | "id"
+          | "slug"
+          | "display_name"
+          | "city"
+          | "area"
+          | "primary_category_id"
+          | "primary_specialization"
+          | "headline_ar"
+          | "headline_en"
+          | "bio_ar"
+          | "bio_en"
+          | "skills"
+        >
+      >();
+
+    if (!provider) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
+          message: tProvider("onboarding.publishBlockedError"),
+        },
+      };
+    }
+
+    const { data: providerServices } = await supabase
+      .from("services")
+      .select("id, status, title_ar, description_ar, category_id, price_amount")
+      .eq("provider_id", provider.id)
+      .returns<
+        Pick<
+          ServiceRow,
+          | "id"
+          | "status"
+          | "title_ar"
+          | "description_ar"
+          | "category_id"
+          | "price_amount"
+        >[]
+      >();
+
+    const readiness = evaluateProviderOnboardingReadiness({
+      displayName: provider.display_name,
+      city: provider.city,
+      area: provider.area,
+      primaryCategoryId: provider.primary_category_id,
+      primarySpecialization: provider.primary_specialization,
+      headlineAr: provider.headline_ar,
+      headlineEn: provider.headline_en,
+      bioAr: provider.bio_ar,
+      bioEn: provider.bio_en,
+      skills: Array.isArray(provider.skills) ? provider.skills : [],
+      services: (providerServices ?? []).map((s) => ({
+        titleAr: s.title_ar,
+        descriptionAr: s.description_ar,
+        categoryId: s.category_id,
+        priceAmount:
+          s.price_amount !== null && s.price_amount !== undefined
+            ? Number(s.price_amount)
+            : null,
+      })),
+    });
+
+    if (!readiness.isReadyToPublish) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
+          message: tProvider("onboarding.publishBlockedError"),
+        },
+      };
+    }
+
+    const { error: publishErr } = await supabase
+      .from("provider_profiles")
+      .update({ is_published: true } as never)
+      .eq("id", provider.id)
+      .eq("user_id", user.id);
+
+    if (publishErr) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+          message: tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    let publishedServicesCount = (providerServices ?? []).filter(
+      (s) => s.status === "published",
+    ).length;
+
+    if (options?.publishDraftServices !== false) {
+      const draftIds = (providerServices ?? [])
+        .filter((s) => s.status === "draft")
+        .map((s) => s.id);
+
+      if (draftIds.length > 0) {
+        const { error: svcPubErr } = await supabase
+          .from("services")
+          .update({ status: "published", is_active: true } as never)
+          .in("id", draftIds)
+          .eq("provider_id", provider.id);
+
+        if (!svcPubErr) {
+          publishedServicesCount += draftIds.length;
+        }
+      }
+    }
+
+    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.provider.services}`);
+    revalidatePath(`/${resolvedLocale}/provider/dashboard`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.providers}/${provider.slug}`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.providers}`);
+    revalidatePath(`/${resolvedLocale}${ROUTES.services}`);
+
+    return {
+      success: true,
+      data: {
+        slug: provider.slug,
+        publishedServicesCount,
+      },
     };
   } catch {
     return {

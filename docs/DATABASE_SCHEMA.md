@@ -1,8 +1,8 @@
-# Database Schema & Security Architecture — MASARIK
+# Database Schema & Security Architecture — Dalilak
 
 ## 1. Overview & Architectural Scope
 
-MASARIK uses **PostgreSQL 15+** on **Supabase** with strict **Row Level Security (RLS)**, **UUID primary keys**, declarative **foreign key and check constraints**, and **bilingual (Arabic/English)** catalog support.
+Dalilak uses **PostgreSQL 15+** on **Supabase** with strict **Row Level Security (RLS)**, **UUID primary keys**, declarative **foreign key and check constraints**, and **bilingual (Arabic/English)** catalog support.
 
 In accordance with **Task T-005**:
 - **Implemented in SQL Migrations (`supabase/migrations/`)**: The **6 Core Foundation Entities** (`locations`, `profiles`, `provider_profiles`, `categories`, `subcategories`, `services`), shared domain `ENUM` types, audit timestamp triggers, privilege-escalation guards, and Row Level Security policies.

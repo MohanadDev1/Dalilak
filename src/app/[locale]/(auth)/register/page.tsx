@@ -5,14 +5,16 @@ import { RegisterForm } from "@/features/authentication";
 import { ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
+import { sanitizeRedirectPath } from "@/lib/supabase";
 
 interface RegisterPageProps {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ next?: string }>;
 }
 
 export async function generateMetadata({
   params,
-}: RegisterPageProps): Promise<Metadata> {
+}: Omit<RegisterPageProps, "searchParams">): Promise<Metadata> {
   const { locale } = await params;
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
 
@@ -34,14 +36,23 @@ export async function generateMetadata({
   };
 }
 
-export default async function RegisterPage({ params }: RegisterPageProps) {
+export default async function RegisterPage({
+  params,
+  searchParams,
+}: RegisterPageProps) {
   const { locale } = await params;
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
+  const resolvedSearchParams = await searchParams;
+  const safeNext = resolvedSearchParams.next
+    ? sanitizeRedirectPath(resolvedSearchParams.next, ROUTES.customer.root)
+    : undefined;
+
   return (
     <RegisterForm
       locale={resolvedLocale}
+      nextPath={safeNext}
       isConfigured={isSupabaseConfigured()}
     />
   );

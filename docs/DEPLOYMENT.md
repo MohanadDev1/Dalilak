@@ -1,4 +1,4 @@
-# Deployment Guide — MASARIK (Vercel + Supabase)
+# Deployment Guide — Dalilak (Vercel + Supabase)
 
 This guide takes a clean checkout to a verified production deployment.
 **Nothing in this repository deploys automatically.** Deployment (pushing to a

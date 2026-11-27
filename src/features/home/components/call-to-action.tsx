@@ -17,7 +17,7 @@ export interface CallToActionProps {
 
 /**
  * Closing Call-to-Action section inviting visitors to discover services
- * or join MASARIK as a professional service provider.
+ * or join Dalilak as a professional service provider.
  *
  * Bookends the homepage's dark-emerald & glowing turquoise visual arc with
  * GSAP ScrollTrigger architectural panel reveal and counter-drifting parallax lighting.

@@ -61,8 +61,37 @@ export function isGuestOnlyAuthRoutePath(
   );
 }
 
+export type AuthRedirectReason =
+  | "request_service"
+  | "provider_action"
+  | "admin_access"
+  | "auth_required";
+
 /**
- * Sanitizes a post-login redirect path to prevent open-redirect vulnerabilities.
+ * Resolves a human-meaningful reason code explaining why an unauthenticated
+ * visitor was redirected to the login page.
+ */
+export function resolveAuthRedirectReason(
+  pathnameWithoutLocale: string,
+): AuthRedirectReason {
+  if (pathnameWithoutLocale.startsWith("/customer/requests/new")) {
+    return "request_service";
+  }
+  if (
+    pathnameWithoutLocale.startsWith("/provider") ||
+    pathnameWithoutLocale.startsWith("/workspace")
+  ) {
+    return "provider_action";
+  }
+  if (pathnameWithoutLocale.startsWith("/admin")) {
+    return "admin_access";
+  }
+  return "auth_required";
+}
+
+/**
+ * Sanitizes a post-login redirect path to prevent open-redirect vulnerabilities
+ * and auth redirect loops while preserving internal query parameters (e.g. `?serviceId=...`).
  * Only internal relative paths starting with a single `/` are permitted.
  */
 export function sanitizeRedirectPath(
@@ -83,12 +112,27 @@ export function sanitizeRedirectPath(
     return fallback;
   }
 
-  const { pathnameWithoutLocale } = extractLocaleAndPath(trimmed);
+  const hashIndex = trimmed.indexOf("#");
+  const withoutHash = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+  const queryIndex = withoutHash.indexOf("?");
+  const rawPathname =
+    queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const rawSearch = queryIndex >= 0 ? withoutHash.slice(queryIndex) : "";
+
+  if (
+    !rawPathname.startsWith("/") ||
+    rawPathname.startsWith("//") ||
+    rawPathname.includes("://")
+  ) {
+    return fallback;
+  }
+
+  const { pathnameWithoutLocale } = extractLocaleAndPath(rawPathname);
   if (isGuestOnlyAuthRoutePath(pathnameWithoutLocale)) {
     return fallback;
   }
 
-  return pathnameWithoutLocale;
+  return `${pathnameWithoutLocale}${rawSearch}`;
 }
 
 function copyCookies(source: NextResponse, target: NextResponse): void {
@@ -177,11 +221,15 @@ export async function updateSessionAndEnforceAuth(
   }
 
   // 1. Protect authenticated routes: redirect unauthenticated visitors to localized login
+  //    while preserving query parameters (e.g. `?serviceId=...`) and explaining why login is needed.
   if (isProtectedRoutePath(pathnameWithoutLocale) && !authenticatedUser) {
+    const targetWithQuery = `${pathnameWithoutLocale}${request.nextUrl.search}`;
+    const reason = resolveAuthRedirectReason(pathnameWithoutLocale);
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
     loginUrl.search = "";
-    loginUrl.searchParams.set("next", pathnameWithoutLocale);
+    loginUrl.searchParams.set("next", targetWithQuery);
+    loginUrl.searchParams.set("reason", reason);
 
     const redirectResponse = NextResponse.redirect(loginUrl);
     copyCookies(i18nResponse, redirectResponse);
@@ -194,9 +242,14 @@ export async function updateSessionAndEnforceAuth(
       request.nextUrl.searchParams.get("next"),
       ROUTES.customer.root,
     );
+    const queryIdx = targetPath.indexOf("?");
+    const cleanPathname =
+      queryIdx >= 0 ? targetPath.slice(0, queryIdx) : targetPath;
+    const cleanSearch = queryIdx >= 0 ? targetPath.slice(queryIdx) : "";
+
     const destinationUrl = request.nextUrl.clone();
-    destinationUrl.pathname = `/${locale}${targetPath}`;
-    destinationUrl.search = "";
+    destinationUrl.pathname = `/${locale}${cleanPathname}`;
+    destinationUrl.search = cleanSearch;
 
     const redirectResponse = NextResponse.redirect(destinationUrl);
     copyCookies(i18nResponse, redirectResponse);

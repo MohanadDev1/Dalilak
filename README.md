@@ -1,4 +1,4 @@
-# MASARIK
+# دليلك | Dalilak
 
 A local skills marketplace connecting people with trusted service providers in Yemen.
 

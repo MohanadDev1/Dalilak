@@ -1,0 +1,157 @@
+import { z } from "zod";
+
+import {
+  ALLOWED_RECEIPT_MIME_TYPES,
+  MAX_RECEIPT_FILE_BYTES,
+  PAYMENT_CURRENCIES,
+  PAYMENT_ERROR_CODES,
+  PAYMENT_TIMING_OPTIONS,
+  PROVIDER_PAYMENT_METHOD_TYPES,
+} from "./constants";
+import type { AllowedReceiptMimeType } from "./types";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const providerPaymentMethodSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .regex(UUID_REGEX)
+    .optional(),
+  methodType: z.enum(PROVIDER_PAYMENT_METHOD_TYPES),
+  providerName: z.string().trim().min(2).max(160),
+  beneficiaryName: z.string().trim().min(2).max(160),
+  accountIdentifier: z.string().trim().min(2).max(120),
+  accountLabel: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  currencyCode: z.enum(PAYMENT_CURRENCIES).default("YER"),
+  instructions: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  isActive: z.boolean().default(true),
+});
+
+export const updateRequestPaymentTermsSchema = z.object({
+  requestId: z.string().trim().regex(UUID_REGEX),
+  agreedAmount: z
+    .number()
+    .positive()
+    .max(999_999_999)
+    .nullable(),
+  agreedCurrency: z.enum(PAYMENT_CURRENCIES),
+  paymentTiming: z.enum(PAYMENT_TIMING_OPTIONS),
+  paymentTermsNote: z
+    .string()
+    .trim()
+    .max(600)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+});
+
+export const uploadPaymentReceiptFieldsSchema = z.object({
+  requestId: z.string().trim().regex(UUID_REGEX),
+  paymentMethodId: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .transform((v) => (v && UUID_REGEX.test(v) ? v : null)),
+  transferredAmount: z.coerce
+    .number()
+    .finite()
+    .positive()
+    .max(999_999_999),
+  currencyCode: z.enum(PAYMENT_CURRENCIES).default("YER"),
+  transferChannelName: z.string().trim().min(2).max(160),
+  transferReference: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  transferDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/),
+  senderName: z.string().trim().min(2).max(160),
+  customerNote: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+});
+
+export const reviewPaymentReceiptSchema = z
+  .object({
+    receiptId: z.string().trim().regex(UUID_REGEX),
+    decision: z.enum(["confirmed", "rejected"]),
+    rejectionReason: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+    providerReviewNote: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.decision === "rejected" &&
+      (!val.rejectionReason || val.rejectionReason.length < 3)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rejectionReason"],
+        message: "REJECTION_REASON_REQUIRED",
+      });
+    }
+  });
+
+export function validateReceiptFileMetadata(file: {
+  type: string;
+  size: number;
+}):
+  | { valid: true; mimeType: AllowedReceiptMimeType }
+  | { valid: false; code: string } {
+  const normalizedMime = file.type.trim().toLowerCase();
+  if (
+    !(ALLOWED_RECEIPT_MIME_TYPES as readonly string[]).includes(normalizedMime)
+  ) {
+    return {
+      valid: false,
+      code: PAYMENT_ERROR_CODES.INVALID_FILE_TYPE,
+    };
+  }
+
+  if (file.size <= 0 || file.size > MAX_RECEIPT_FILE_BYTES) {
+    return {
+      valid: false,
+      code: PAYMENT_ERROR_CODES.FILE_TOO_LARGE,
+    };
+  }
+
+  return {
+    valid: true,
+    mimeType: normalizedMime as AllowedReceiptMimeType,
+  };
+}

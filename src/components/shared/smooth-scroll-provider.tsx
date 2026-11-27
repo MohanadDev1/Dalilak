@@ -27,7 +27,7 @@ const SmoothScrollContext = React.createContext<SmoothScrollContextValue>({
  * Restrained Lenis configuration calibrated for responsive, non-sluggish
  * desktop scrolling while preserving native touch, keyboard, and nested panels.
  */
-export const MASARAK_LENIS_OPTIONS: LenisOptions = {
+export const DALILAK_LENIS_OPTIONS: LenisOptions = {
   autoRaf: false,
   lerp: 0.14,
   smoothWheel: true,
@@ -125,7 +125,7 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
         ScrollTrigger.refresh();
       };
 
-      const lenis = new LenisCtor(MASARAK_LENIS_OPTIONS);
+      const lenis = new LenisCtor(DALILAK_LENIS_OPTIONS);
       lenisRef.current = lenis;
       setLenisInstance(lenis);
 

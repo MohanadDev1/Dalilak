@@ -9,12 +9,10 @@ import {
   ChevronRight,
   FolderKanban,
   MapPin,
-  Pause,
-  Play,
   Sparkles,
   Star,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
@@ -32,7 +30,6 @@ import { formatServicePrice } from "@/features/services/utils";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import { MOTION_EASING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 
@@ -41,34 +38,124 @@ export interface FloatingShowcaseCarouselProps {
   locale: Locale;
 }
 
-const AUTO_ADVANCE_MS = 5200;
-const SWIPE_THRESHOLD_PX = 42;
+// Continuous luxury glide speed in cards per second on desktop (~7.4s per card)
+const AUTO_GLIDE_SPEED = 0.135;
+// Calm centered dwell interval on compact mobile viewports before silky spring advance
+const MOBILE_SPRING_INTERVAL_MS = 4600;
+// Post-interaction pause before continuous glide gently accelerates again
+const INTERACTION_DWELL_MS = 2600;
+// Critically damped spring constants for silky manual / swipe settling (zero bounce overshoot)
+const SPRING_STIFFNESS = 76;
+const SPRING_DAMPING = 17.5;
+const DRAG_ACTIVATION_PX = 8;
 
-function getSignedCircularOffset(
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function getContinuousSignedOffset(
   index: number,
-  activeIndex: number,
+  position: number,
   total: number,
 ): number {
-  let diff = index - activeIndex;
-  if (diff > total / 2) diff -= total;
-  if (diff < -total / 2) diff += total;
+  if (total <= 1) return 0;
+  if (total === 2) {
+    return index - position;
+  }
+  let diff = (((index - position) % total) + total) % total;
+  if (diff > total / 2) {
+    diff -= total;
+  }
   return diff;
 }
 
+function normalizeIndex(position: number, total: number): number {
+  if (total <= 1) return 0;
+  if (total === 2) return clamp(Math.round(position), 0, 1);
+  return ((Math.round(position) % total) + total) % total;
+}
+
+interface CardVisualTransform {
+  transform: string;
+  opacity: number;
+  zIndex: number;
+  isVisible: boolean;
+  isInteractive: boolean;
+}
+
+function computeCardTransform(
+  offset: number,
+  total: number,
+  isRtl: boolean,
+  isCompactViewport: boolean,
+): CardVisualTransform {
+  const absD = Math.abs(offset);
+  const visualD = isRtl ? -offset : offset;
+
+  if (isCompactViewport) {
+    const txPercent = visualD * 102;
+    const scale = Math.max(0.86, 1 - absD * 0.085);
+    const tyPx = Math.min(18, absD * 12);
+    const fadeStart = 0.85;
+    const fadeEnd = Math.min(1.42, total >= 3 ? total / 2 - 0.04 : 1.42);
+    const opacity =
+      absD <= fadeStart
+        ? 1 - absD * 0.42
+        : 0.64 * (1 - smoothstep(fadeStart, fadeEnd, absD));
+    const isVisible = opacity > 0.015;
+    return {
+      transform: `translate3d(${txPercent.toFixed(2)}%, ${tyPx.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`,
+      opacity,
+      zIndex: absD < 0.5 ? 30 : 15,
+      isVisible,
+      isInteractive: absD < 0.65 && isVisible,
+    };
+  }
+
+  // Desktop overlapping 3D perspective ribbon
+  const spacing = total === 2 ? 56 : 78;
+  const txPercent = visualD * spacing;
+  const scale = Math.max(0.76, 1 - absD * 0.095);
+  const tyPx = Math.min(34, absD * absD * 13 + absD * 6);
+  const rotY = clamp(-visualD * 5, -9, 9);
+
+  // Fade completely to 0 BEFORE wrap boundary so looping cards never flash across screen
+  const fadeEnd = total >= 3 ? Math.min(1.88, total / 2 - 0.04) : 1.88;
+  const opacity =
+    absD <= 1
+      ? 1 - absD * 0.16
+      : 0.84 * (1 - smoothstep(1, fadeEnd, absD));
+
+  const isVisible = opacity > 0.012;
+  const zIndex = absD < 0.5 ? 30 : absD < 1.45 ? 20 : 10;
+
+  return {
+    transform: `translate3d(${txPercent.toFixed(2)}%, ${tyPx.toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotateY(${rotY.toFixed(2)}deg)`,
+    opacity,
+    zIndex,
+    isVisible,
+    isInteractive: absD <= 1.3 && opacity > 0.18,
+  };
+}
+
 /**
- * Floating Overlapping Service, Provider & Portfolio Showcase Carousel.
+ * Fluid 60fps Floating Showcase Carousel.
  *
- * Visual & Motion Architecture:
- * - Positioned directly beneath the centered Hero composition with controlled
- *   negative vertical overlap, then settled smoothly into normal page flow via
- *   GSAP ScrollTrigger on `[data-gsap-floating-deck]` (outer wrapper).
- * - Inner card elevation, horizontal stage choreography, and hover polish are
- *   owned strictly by Motion for React (zero GSAP/Motion contention).
- * - Consumes 100% genuine Supabase services, published specialists, and real
- *   portfolio items (renders fewer cards if limited data exists; returns null
- *   if no real records exist).
- * - Pauses automatically on hover, keyboard focus, touch interaction, tab hidden,
- *   manual toggle, or `prefers-reduced-motion: reduce`.
+ * Motion & Performance Architecture:
+ * - Drives a continuous virtual track position (`positionRef`) inside a single
+ *   `requestAnimationFrame` loop that writes pure GPU-composited `translate3d`,
+ *   `scale`, `rotateY`, and `opacity` directly to persistent card nodes — zero
+ *   React re-renders per frame, zero mount/unmount popping, and preloaded images.
+ * - Glides slowly and continuously across Dalilak's real Supabase services,
+ *   verified specialists, and portfolio items; smoothly decelerates to rest on
+ *   hover/focus/pause, supports 1:1 pointer & touch drag with inertial spring
+ *   settling, and settles smoothly with critically damped springs on manual clicks.
+ * - Outer `[data-gsap-floating-deck]` stays solely owned by GSAP ScrollTrigger.
  */
 export function FloatingShowcaseCarousel({
   items,
@@ -80,48 +167,262 @@ export function FloatingShowcaseCarousel({
   const total = items.length;
 
   const [activeIndex, setActiveIndex] = React.useState(0);
-  const [isHovered, setIsHovered] = React.useState(false);
-  const [isFocused, setIsFocused] = React.useState(false);
-  const [isManuallyPaused, setIsManuallyPaused] = React.useState(false);
-  const [isTabVisible, setIsTabVisible] = React.useState(true);
 
-  const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
+  const sectionRef = React.useRef<HTMLDivElement | null>(null);
+  const stageRef = React.useRef<HTMLDivElement | null>(null);
+  const cardElsRef = React.useRef<Array<HTMLDivElement | null>>([]);
 
-  const goNext = React.useCallback(() => {
-    if (total <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % total);
-  }, [total]);
+  // Fluid motion refs (zero React re-renders during 60fps gliding & dragging)
+  const positionRef = React.useRef(0);
+  const springVelocityRef = React.useRef(0);
+  const cruiseVelocityRef = React.useRef(0);
+  const targetRef = React.useRef<number | null>(null);
+  const dwellUntilRef = React.useRef(0);
+  const activeIndexRef = React.useRef(0);
 
-  const goPrev = React.useCallback(() => {
-    if (total <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + total) % total);
-  }, [total]);
+  const isHoveredRef = React.useRef(false);
+  const isFocusedRef = React.useRef(false);
+  const isTabVisibleRef = React.useRef(true);
+  const isInViewportRef = React.useRef(true);
+  const isCompactRef = React.useRef(false);
+  const prefersReducedRef = React.useRef(prefersReducedMotion);
 
+  // Pointer/touch 1:1 drag scrubbing refs
+  const dragSessionRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPos: number;
+    lastX: number;
+    lastTime: number;
+    velocityCardsPerSec: number;
+    active: boolean;
+  } | null>(null);
+  const suppressClickUntilRef = React.useRef(0);
+
+  React.useEffect(() => {
+    prefersReducedRef.current = prefersReducedMotion;
+  }, [prefersReducedMotion]);
+
+  const applyCardTransforms = React.useCallback(
+    (pos: number) => {
+      const compact = isCompactRef.current;
+      for (let i = 0; i < total; i += 1) {
+        const el = cardElsRef.current[i];
+        if (!el) continue;
+        const offset = getContinuousSignedOffset(i, pos, total);
+        const visual = computeCardTransform(offset, total, isRtl, compact);
+        el.style.transform = visual.transform;
+        el.style.opacity = visual.opacity.toFixed(3);
+        el.style.zIndex = String(visual.zIndex);
+        el.style.visibility = visual.isVisible ? "visible" : "hidden";
+        el.style.pointerEvents = visual.isInteractive ? "auto" : "none";
+      }
+
+      const nearest = normalizeIndex(pos, total);
+      if (nearest !== activeIndexRef.current) {
+        activeIndexRef.current = nearest;
+        setActiveIndex(nearest);
+      }
+    },
+    [isRtl, total],
+  );
+
+  // Keep viewport compact breakpoint in sync
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => {
+      isCompactRef.current = mq.matches;
+      applyCardTransforms(positionRef.current);
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, [applyCardTransforms]);
+
+  // Pause animation loop cleanly when tab is hidden
   React.useEffect(() => {
     if (typeof document === "undefined") return;
     const syncVisibility = () => {
-      setIsTabVisible(document.visibilityState === "visible");
+      isTabVisibleRef.current = document.visibilityState === "visible";
     };
     syncVisibility();
     document.addEventListener("visibilitychange", syncVisibility);
-    return () => {
-      document.removeEventListener("visibilitychange", syncVisibility);
-    };
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
   }, []);
 
-  const isAutoplayActive =
-    total > 1 &&
-    !prefersReducedMotion &&
-    !isHovered &&
-    !isFocused &&
-    !isManuallyPaused &&
-    isTabVisible;
-
+  // Pause animation work when carousel scrolls completely offscreen
   React.useEffect(() => {
-    if (!isAutoplayActive) return;
-    const timer = window.setInterval(goNext, AUTO_ADVANCE_MS);
-    return () => window.clearInterval(timer);
-  }, [isAutoplayActive, goNext]);
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isInViewportRef.current = entries.some((entry) => entry.isIntersecting);
+      },
+      { threshold: 0.01, rootMargin: "120px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  // Smooth spring / continuous glide 60fps animation engine
+  React.useEffect(() => {
+    if (total <= 1) {
+      applyCardTransforms(0);
+      return;
+    }
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    let nextMobileAdvanceAt = lastTs + MOBILE_SPRING_INTERVAL_MS;
+
+    const tick = (now: number) => {
+      rafId = window.requestAnimationFrame(tick);
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (!isTabVisibleRef.current || !isInViewportRef.current) {
+        return;
+      }
+
+      const drag = dragSessionRef.current;
+      if (drag && drag.active) {
+        nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+        applyCardTransforms(positionRef.current);
+        return;
+      }
+
+      // Mode 1: Critically damped spring settling to an explicit manual/drag target
+      if (targetRef.current !== null) {
+        const target =
+          total === 2 ? clamp(targetRef.current, 0, 1) : targetRef.current;
+        if (prefersReducedRef.current) {
+          positionRef.current = target;
+          springVelocityRef.current = 0;
+          targetRef.current = null;
+          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+          applyCardTransforms(positionRef.current);
+          return;
+        }
+
+        const displacement = target - positionRef.current;
+        const accel =
+          displacement * SPRING_STIFFNESS -
+          springVelocityRef.current * SPRING_DAMPING;
+        springVelocityRef.current += accel * dt;
+        positionRef.current += springVelocityRef.current * dt;
+
+        if (
+          Math.abs(displacement) < 0.0015 &&
+          Math.abs(springVelocityRef.current) < 0.008
+        ) {
+          positionRef.current = target;
+          springVelocityRef.current = 0;
+          targetRef.current = null;
+          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+        }
+
+        applyCardTransforms(positionRef.current);
+        return;
+      }
+
+      const canAutoAdvance =
+        total >= 3 &&
+        !prefersReducedRef.current &&
+        !isHoveredRef.current &&
+        !isFocusedRef.current &&
+        now >= dwellUntilRef.current;
+
+      // Mode 2a (Mobile < 768px): Stay crisply centered to read, then spring-glide smoothly to next card
+      if (isCompactRef.current) {
+        cruiseVelocityRef.current = 0;
+        const nearestInt = Math.round(positionRef.current);
+        if (Math.abs(positionRef.current - nearestInt) > 0.002) {
+          targetRef.current = nearestInt;
+          return;
+        }
+        if (canAutoAdvance && now >= nextMobileAdvanceAt) {
+          targetRef.current = nearestInt + 1;
+          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+        } else if (!canAutoAdvance) {
+          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+        }
+        return;
+      }
+
+      // Mode 2b (Desktop >= 768px): Slow, continuous luxury horizontal flow with silky ease-in/ease-out
+      const desiredSpeed = canAutoAdvance ? AUTO_GLIDE_SPEED : 0;
+      const easeRate = 1 - Math.exp(-dt * 5.2);
+      cruiseVelocityRef.current +=
+        (desiredSpeed - cruiseVelocityRef.current) * easeRate;
+
+      if (Math.abs(cruiseVelocityRef.current) > 0.00025) {
+        positionRef.current += cruiseVelocityRef.current * dt;
+        // Keep floating point bounded cleanly around [0, total)
+        if (positionRef.current >= total * 10 || positionRef.current < -total * 10) {
+          positionRef.current =
+            ((positionRef.current % total) + total) % total;
+        }
+        applyCardTransforms(positionRef.current);
+      } else {
+        cruiseVelocityRef.current = 0;
+      }
+    };
+
+    applyCardTransforms(positionRef.current);
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [applyCardTransforms, total]);
+
+  const springToTarget = React.useCallback(
+    (nextTarget: number) => {
+      if (total <= 1) return;
+      cruiseVelocityRef.current = 0;
+      dwellUntilRef.current = performance.now() + INTERACTION_DWELL_MS;
+      targetRef.current = total === 2 ? clamp(nextTarget, 0, 1) : nextTarget;
+    },
+    [total],
+  );
+
+  const goNext = React.useCallback(() => {
+    if (total <= 1) return;
+    if (total === 2) {
+      const current = targetRef.current ?? Math.round(positionRef.current);
+      springToTarget(current >= 1 ? 0 : 1);
+      return;
+    }
+    const base = targetRef.current ?? Math.round(positionRef.current);
+    springToTarget(base + 1);
+  }, [springToTarget, total]);
+
+  const goPrev = React.useCallback(() => {
+    if (total <= 1) return;
+    if (total === 2) {
+      const current = targetRef.current ?? Math.round(positionRef.current);
+      springToTarget(current <= 0 ? 1 : 0);
+      return;
+    }
+    const base = targetRef.current ?? Math.round(positionRef.current);
+    springToTarget(base - 1);
+  }, [springToTarget, total]);
+
+  const goToIndex = React.useCallback(
+    (idx: number) => {
+      if (total <= 1) return;
+      if (total === 2) {
+        springToTarget(idx);
+        return;
+      }
+      const diff = getContinuousSignedOffset(idx, positionRef.current, total);
+      springToTarget(positionRef.current + diff);
+    },
+    [springToTarget, total],
+  );
 
   const handleKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -139,67 +440,126 @@ export function FloatingShowcaseCarousel({
     [goNext, goPrev, isRtl, total],
   );
 
-  const handleTouchStart = React.useCallback(
-    (event: React.TouchEvent<HTMLDivElement>) => {
-      const touch = event.touches[0];
-      if (!touch) return;
-      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  const handlePointerDown = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (total <= 1) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+
+      // Cancel any running spring smoothly so dragging takes immediate 1:1 control
+      targetRef.current = null;
+      springVelocityRef.current = 0;
+      cruiseVelocityRef.current = 0;
+
+      dragSessionRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startPos: positionRef.current,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        velocityCardsPerSec: 0,
+        active: false,
+      };
     },
-    [],
+    [total],
   );
 
-  const handleTouchEnd = React.useCallback(
-    (event: React.TouchEvent<HTMLDivElement>) => {
-      const start = touchStartRef.current;
-      const touch = event.changedTouches[0];
-      touchStartRef.current = null;
-      if (!start || !touch || total <= 1) return;
+  const handlePointerMove = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const drag = dragSessionRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
 
-      const dx = touch.clientX - start.x;
-      const dy = touch.clientY - start.y;
-      if (Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) {
-        return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+
+      if (!drag.active) {
+        if (Math.abs(dx) < DRAG_ACTIVATION_PX) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          // Vertical scroll gesture — release immediately so page scrolls naturally
+          dragSessionRef.current = null;
+          return;
+        }
+        drag.active = true;
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore pointer capture errors on synthetic events
+        }
       }
 
-      if (dx < 0) {
-        if (isRtl) goPrev();
-        else goNext();
-      } else {
-        if (isRtl) goNext();
-        else goPrev();
+      const stageWidth = stageRef.current?.clientWidth || 420;
+      const pxPerCard = isCompactRef.current
+        ? Math.max(240, stageWidth * 0.86)
+        : Math.min(360, Math.max(260, stageWidth * 0.34));
+      const directionSign = isRtl ? 1 : -1;
+
+      const now = performance.now();
+      const stepDt = Math.max(0.008, (now - drag.lastTime) / 1000);
+      const stepCards = ((event.clientX - drag.lastX) * directionSign) / pxPerCard;
+      drag.velocityCardsPerSec =
+        drag.velocityCardsPerSec * 0.4 + (stepCards / stepDt) * 0.6;
+      drag.lastX = event.clientX;
+      drag.lastTime = now;
+
+      let nextPos = drag.startPos + (dx * directionSign) / pxPerCard;
+      if (total === 2) {
+        nextPos = clamp(nextPos, -0.18, 1.18);
+      }
+      positionRef.current = nextPos;
+      applyCardTransforms(nextPos);
+    },
+    [applyCardTransforms, isRtl, total],
+  );
+
+  const finishDrag = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const drag = dragSessionRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      dragSessionRef.current = null;
+
+      if (!drag.active) return;
+
+      suppressClickUntilRef.current = performance.now() + 260;
+      try {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+
+      const throwProjection = clamp(drag.velocityCardsPerSec * 0.22, -1.15, 1.15);
+      const snappedTarget = Math.round(positionRef.current + throwProjection);
+      springVelocityRef.current = clamp(drag.velocityCardsPerSec * 0.45, -4, 4);
+      springToTarget(snappedTarget);
+    },
+    [springToTarget],
+  );
+
+  const handleClickCapture = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (performance.now() < suppressClickUntilRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
       }
     },
-    [goNext, goPrev, isRtl, total],
+    [],
   );
 
   if (total === 0) {
     return null;
   }
 
-  // Clamp active index safely if dataset length changes
   const safeActiveIndex = activeIndex % total;
-
-  // Build visible slots (up to 3 overlapping cards on desktop: left, center active, right)
-  const visibleEntries = items
-    .map((item, idx) => ({
-      item,
-      idx,
-      offset: getSignedCircularOffset(idx, safeActiveIndex, total),
-    }))
-    .filter((entry) => {
-      if (total === 1) return entry.offset === 0;
-      if (total === 2) return entry.offset === 0 || entry.offset === 1;
-      return Math.abs(entry.offset) <= 1;
-    })
-    .sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset));
 
   return (
     <div
+      ref={sectionRef}
       data-floating-showcase-section="true"
       className="relative z-20 -mt-14 overflow-x-clip pb-10 sm:-mt-20 sm:pb-14 lg:-mt-24 lg:pb-16"
     >
       <Container>
-        {/* Outer GSAP ScrollTrigger target (GSAP settles overlap into page layout; zero Motion props on this node) */}
+        {/* Outer GSAP ScrollTrigger target (GSAP settles overlap into page layout; zero conflict with inner cards) */}
         <div
           data-gsap-floating-deck=""
           className="relative"
@@ -210,16 +570,20 @@ export function FloatingShowcaseCarousel({
             aria-label={tShowcase("regionLabel")}
             tabIndex={0}
             onKeyDown={handleKeyDown}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            onFocusCapture={() => setIsFocused(true)}
+            onMouseEnter={() => {
+              isHoveredRef.current = true;
+            }}
+            onMouseLeave={() => {
+              isHoveredRef.current = false;
+            }}
+            onFocusCapture={() => {
+              isFocusedRef.current = true;
+            }}
             onBlurCapture={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setIsFocused(false);
+                isFocusedRef.current = false;
               }
             }}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
             className="relative rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
           >
             {/* Atmospheric glass halo cradling the overlapping showcase deck */}
@@ -232,59 +596,73 @@ export function FloatingShowcaseCarousel({
               }}
             />
 
-            {/* Overlapping Perspective Card Deck */}
-            <div className="relative mx-auto flex min-h-[436px] items-center justify-center sm:min-h-[460px] lg:min-h-[472px]">
-              {visibleEntries.map(({ item, idx, offset }) => {
-                const isActive = offset === 0;
-                const visualSign = isRtl ? -offset : offset;
-
-                // Overlapping horizontal framing: active card commands center; side cards tuck softly beneath
-                const translateXPercent =
-                  offset === 0
-                    ? 0
-                    : total === 2
-                      ? visualSign * 56
-                      : visualSign * 80;
-                const scale = isActive ? 1 : 0.91;
-                const translateY = isActive ? 0 : 18;
-                const opacity = isActive ? 1 : 0.84;
+            {/* Fluid 60fps Overlapping 3D Perspective Deck (1:1 pointer & touch draggable) */}
+            <div
+              ref={stageRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={finishDrag}
+              onPointerCancel={finishDrag}
+              onClickCapture={handleClickCapture}
+              style={{ perspective: "1200px", touchAction: "pan-y" }}
+              className="relative mx-auto flex min-h-[436px] cursor-grab select-none items-center justify-center active:cursor-grabbing sm:min-h-[460px] lg:min-h-[472px] md:[mask-image:linear-gradient(to_right,transparent_0%,black_6%,black_94%,transparent_100%)]"
+            >
+              {items.map((item, idx) => {
+                const isActive = idx === safeActiveIndex;
+                const initialOffset = getContinuousSignedOffset(idx, 0, total);
+                const initialVisual = computeCardTransform(
+                  initialOffset,
+                  total,
+                  isRtl,
+                  false,
+                );
 
                 return (
-                  <motion.div
+                  <div
                     key={`${item.kind}-${item.id}`}
-                    animate={{
-                      x: `${translateXPercent}%`,
-                      y: translateY,
-                      scale,
-                      opacity,
+                    ref={(node) => {
+                      cardElsRef.current[idx] = node;
                     }}
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0.01 }
-                        : { duration: 0.56, ease: MOTION_EASING.cinematic }
+                    onClick={
+                      !isActive
+                        ? () => {
+                            if (performance.now() < suppressClickUntilRef.current) {
+                              return;
+                            }
+                            goToIndex(idx);
+                          }
+                        : undefined
                     }
-                    whileHover={
-                      !prefersReducedMotion && isActive
-                        ? { y: -4 }
-                        : !prefersReducedMotion
-                          ? { opacity: 0.96, scale: 0.935 }
-                          : undefined
-                    }
-                    onClick={!isActive ? () => setActiveIndex(idx) : undefined}
                     data-showcase-card="true"
                     data-active={isActive ? "true" : "false"}
+                    style={{
+                      transform: initialVisual.transform,
+                      opacity: initialVisual.opacity,
+                      zIndex: initialVisual.zIndex,
+                      visibility: initialVisual.isVisible ? "visible" : "hidden",
+                      pointerEvents: initialVisual.isInteractive ? "auto" : "none",
+                      willChange: "transform, opacity",
+                      backfaceVisibility: "hidden",
+                    }}
                     className={cn(
-                      "absolute w-full max-w-[340px] sm:max-w-[400px] lg:max-w-[430px]",
-                      isActive ? "z-30" : "z-10 hidden cursor-pointer md:block",
+                      "absolute w-full max-w-[336px] sm:max-w-[400px] lg:max-w-[430px]",
+                      !isActive && "cursor-pointer",
                     )}
                   >
-                    <ShowcaseCardSurface
-                      item={item}
-                      locale={locale}
-                      isActive={isActive}
-                      tShowcase={tShowcase}
-                    />
-                  </motion.div>
+                    <div
+                      className={cn(
+                        "transition-transform duration-300 ease-out motion-reduce:transition-none",
+                        isActive ? "hover:-translate-y-1" : "hover:scale-[1.02]",
+                      )}
+                    >
+                      <ShowcaseCardSurface
+                        item={item}
+                        locale={locale}
+                        isActive={isActive}
+                        tShowcase={tShowcase}
+                      />
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -292,7 +670,7 @@ export function FloatingShowcaseCarousel({
             {/* Sleek Glass Carousel Navigation Controls (RTL/LTR aware, keyboard & touch accessible) */}
             {total > 1 ? (
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-7">
-                <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/82 px-2.5 py-1.5 shadow-md backdrop-blur-xl dark:border-border/70 dark:bg-card/72">
+                <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/86 px-2.5 py-1.5 shadow-md backdrop-blur-md dark:border-border/70 dark:bg-card/78">
                   <Button
                     type="button"
                     variant="ghost"
@@ -322,9 +700,9 @@ export function FloatingShowcaseCarousel({
                           role="tab"
                           aria-selected={selected}
                           aria-label={tShowcase("goToSlide", { index: idx + 1 })}
-                          onClick={() => setActiveIndex(idx)}
+                          onClick={() => goToIndex(idx)}
                           className={cn(
-                            "h-2 rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                            "h-2 rounded-full transition-all duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                             selected
                               ? "w-7 bg-brand shadow-[var(--glow-turquoise-sm)]"
                               : "w-2 bg-border hover:bg-brand/55",
@@ -346,31 +724,6 @@ export function FloatingShowcaseCarousel({
                       <ChevronLeft className="size-4" aria-hidden="true" />
                     ) : (
                       <ChevronRight className="size-4" aria-hidden="true" />
-                    )}
-                  </Button>
-
-                  <span
-                    aria-hidden="true"
-                    className="mx-0.5 h-4 w-px bg-border/80"
-                  />
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => setIsManuallyPaused((p) => !p)}
-                    aria-label={
-                      isManuallyPaused
-                        ? tShowcase("resumeAutoplay")
-                        : tShowcase("pauseAutoplay")
-                    }
-                    aria-pressed={isManuallyPaused}
-                    className="size-8 rounded-full text-muted-foreground hover:text-foreground"
-                  >
-                    {isManuallyPaused ? (
-                      <Play className="size-3.5" aria-hidden="true" />
-                    ) : (
-                      <Pause className="size-3.5" aria-hidden="true" />
                     )}
                   </Button>
                 </div>
@@ -429,8 +782,9 @@ function ShowcaseCoverImage({
       alt={alt}
       loading="eager"
       decoding="async"
+      draggable={false}
       onError={() => setHasError(true)}
-      className="h-full w-full object-cover transition-transform duration-500 motion-reduce:transition-none group-hover:scale-[1.04]"
+      className="h-full w-full object-cover transition-transform duration-500 ease-out motion-reduce:transition-none group-hover:scale-[1.04]"
     />
   );
 }
@@ -449,10 +803,10 @@ function ShowcaseCardSurface({
   tShowcase,
 }: ShowcaseCardSurfaceProps) {
   const cardShellClass = cn(
-    "group relative flex h-[416px] sm:h-[436px] flex-col overflow-hidden rounded-[22px] border backdrop-blur-xl transition-[border-color,box-shadow] duration-200",
+    "group relative flex h-[416px] sm:h-[436px] flex-col overflow-hidden rounded-[22px] border backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-300 ease-out",
     isActive
-      ? "border-brand/45 bg-card/94 shadow-2xl ring-1 ring-inset ring-brand/18 dark:border-brand/50 dark:bg-card/86"
-      : "border-border/80 bg-card/86 shadow-lg dark:border-border/70 dark:bg-card/74",
+      ? "border-brand/50 bg-card/[0.97] shadow-2xl ring-1 ring-inset ring-brand/20 dark:border-brand/55 dark:bg-card/[0.96]"
+      : "border-border/80 bg-card/88 shadow-lg dark:border-border/70 dark:bg-card/76",
   );
 
   if (item.kind === "service") {

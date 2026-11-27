@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
  * Centralized, non-secret site configuration.
  */
 export const siteConfig = {
-  name: "MASARIK",
+  name: "Dalilak",
   description:
     "A local skills marketplace connecting people with trusted service providers.",
   url: env.NEXT_PUBLIC_SITE_URL,

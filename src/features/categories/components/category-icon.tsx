@@ -323,7 +323,7 @@ export interface CategoryVisualArtworkProps {
 }
 
 /**
- * Lightweight abstract SVG geometric motif rendered strictly with Masarak's
+ * Lightweight abstract SVG geometric motif rendered strictly with Dalilak's
  * semantic CSS color tokens so it adapts cleanly to Light Mode and Dark Mode.
  */
 export function CategoryVisualArtwork({

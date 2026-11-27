@@ -7,8 +7,11 @@ import {
   Check,
   CheckCircle2,
   ExternalLink,
+  FileCheck2,
   Inbox,
   PlayCircle,
+  Receipt,
+  Star,
   ThumbsUp,
   XCircle,
 } from "lucide-react";
@@ -64,6 +67,27 @@ function getNotificationVisualConfig(type: string) {
       return {
         icon: Ban,
         iconBg: "bg-muted text-muted-foreground",
+      };
+    case "payment_receipt_uploaded":
+    case "payment_terms_updated":
+      return {
+        icon: Receipt,
+        iconBg: "bg-warning-subtle text-warning-subtle-foreground",
+      };
+    case "payment_confirmed":
+      return {
+        icon: FileCheck2,
+        iconBg: "bg-success-subtle text-success-subtle-foreground",
+      };
+    case "payment_rejected":
+      return {
+        icon: XCircle,
+        iconBg: "bg-destructive-subtle text-destructive-subtle-foreground",
+      };
+    case "review_received":
+      return {
+        icon: Star,
+        iconBg: "bg-brand/15 text-brand",
       };
     default:
       return {

@@ -11,7 +11,7 @@ import {
   GSAP_EASE,
   GSAP_ISOLATION_ATTR,
   GSAP_SCROLL_DEFAULTS,
-  useMasarakGsap,
+  useDalilakGsap,
   type CinematicSequenceConfig,
   type PinnedStoryConfig,
   type ScrollLinkedTransformConfig,
@@ -52,7 +52,7 @@ export function ScrollReveal({
 }: ScrollRevealProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  useMasarakGsap(
+  useDalilakGsap(
     ({ scopeElement }) => {
       createScrollReveal(scopeElement, {
         trigger: scopeElement,
@@ -111,7 +111,7 @@ export function ScrollTransform({
   const fromKey = JSON.stringify(from);
   const toKey = JSON.stringify(to);
 
-  useMasarakGsap(
+  useDalilakGsap(
     ({ scopeElement }) => {
       if (!targetRef.current) return;
       createScrollLinkedTransform(targetRef.current, {
@@ -161,7 +161,7 @@ export function CinematicSequence({
 }: CinematicSequenceProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  useMasarakGsap(
+  useDalilakGsap(
     ({ scopeElement }) => {
       createCinematicSequence(scopeElement, {
         trigger: scopeElement,
@@ -223,7 +223,7 @@ export function PinnedStorySection({
   const onBuildTimelineRef = React.useRef(onBuildTimeline);
   onBuildTimelineRef.current = onBuildTimeline;
 
-  useMasarakGsap(
+  useDalilakGsap(
     ({ scopeElement }) => {
       createPinnedStorySequence({
         trigger: scopeElement,

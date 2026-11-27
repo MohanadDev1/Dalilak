@@ -75,7 +75,7 @@ import type {
 const MAX_QUICK_QUERY_LENGTH = 120;
 const SEARCH_DEBOUNCE_MS = 220;
 const MAX_CACHE_ENTRIES = 30;
-const RECENT_SEARCHES_STORAGE_KEY = "masarik-recent-searches";
+const RECENT_SEARCHES_STORAGE_KEY = "dalilak-recent-searches";
 const MAX_RECENT_SEARCHES = 5;
 
 const CATEGORY_ICON_MAP: Readonly<Record<string, LucideIcon>> = {

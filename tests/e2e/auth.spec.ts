@@ -19,7 +19,8 @@ test.describe("Authentication — public forms", () => {
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(page.locator("html")).toHaveAttribute("dir", dir);
 
-      // Every field must be reachable through an associated <label>.
+      // Password-only login form renders labelled email & password inputs directly.
+      await expect(page.locator('[data-auth-tab="otp"]')).toHaveCount(0);
       await expect(page.locator("label[for='login-email']")).toBeVisible();
       await expect(page.locator("label[for='login-password']")).toBeVisible();
       await expect(page.locator("#login-email")).toHaveAttribute("type", "email");

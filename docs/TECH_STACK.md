@@ -1,4 +1,4 @@
-# Tech Stack — MASARIK
+# Tech Stack — Dalilak
 
 Status legend: ✅ installed · 🕒 planned (added in a later task, only when needed)
 
@@ -12,7 +12,7 @@ Status legend: ✅ installed · 🕒 planned (added in a later task, only when n
 | React / React DOM | 19.1.x | UI library |
 | TypeScript | 5.x (strict) | Static typing |
 | Tailwind CSS | 4.x (via `@tailwindcss/postcss`) | Utility-first styling, CSS variable theming, logical properties for RTL |
-| shadcn/ui + Radix UI Primitives | Latest | Accessible, unstyled primitives customized to MASARIK tokens |
+| shadcn/ui + Radix UI Primitives | Latest | Accessible, unstyled primitives customized to Dalilak tokens |
 | class-variance-authority, clsx, tailwind-merge | Latest | Component variant management and conflict-free class merging |
 | Lucide Icons (`lucide-react`) | Latest | Consistent, lightweight iconography |
 | Motion (`motion/react`) | 12.x | Subtle, reduced-motion-aware UI micro-interactions |

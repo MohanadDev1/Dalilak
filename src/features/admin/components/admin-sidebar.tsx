@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Star,
   Users,
+  X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -73,8 +74,40 @@ export function AdminSidebar({
   const router = useRouter();
   const tAdmin = useTranslations("Admin");
   const tCommon = useTranslations("Common");
+  const tNav = useTranslations("Navigation");
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [isSigningOut, setIsSigningOut] = React.useState(false);
+
+  // Close mobile sidebar cleanly on Escape key and lock background scroll while open
+  React.useEffect(() => {
+    if (!isOpen || typeof document === "undefined") {
+      return;
+    }
+
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyTouchAction = body.style.touchAction;
+
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.touchAction = "none";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose?.();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.touchAction = prevBodyTouchAction;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   const displayName = admin.fullName || admin.email.split("@")[0] || "Admin";
   const initials = getInitials(displayName);
@@ -140,7 +173,7 @@ export function AdminSidebar({
         />
 
         {/* Brand / Admin Header */}
-        <div className="flex h-16 items-center justify-between border-b border-sidebar-border/80 px-5">
+        <div className="flex h-16 items-center justify-between gap-2 border-b border-sidebar-border/80 px-5">
           <Link
             href="/admin/dashboard"
             onClick={onClose}
@@ -158,12 +191,24 @@ export function AdminSidebar({
               </span>
             </div>
           </Link>
-          <Badge
-            variant="outline"
-            className="border-primary/40 bg-primary/15 text-[10px] font-semibold text-primary"
-          >
-            {tAdmin("securityBadge")}
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className="hidden border-primary/40 bg-primary/15 text-[10px] font-semibold text-primary md:inline-flex"
+            >
+              {tAdmin("securityBadge")}
+            </Badge>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              onClick={onClose}
+              aria-label={tNav("closeMobileMenu")}
+              className="size-8 rounded-lg md:hidden"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
 
         {/* Navigation Sections */}
@@ -250,6 +295,7 @@ export function AdminSidebar({
           <div className="space-y-1">
             <Link
               href={ROUTES.customer.root}
+              onClick={onClose}
               className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
             >
               <span>{tAdmin("backToCustomer")}</span>
@@ -257,6 +303,7 @@ export function AdminSidebar({
             </Link>
             <Link
               href={ROUTES.home}
+              onClick={onClose}
               className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
             >
               <span>{tAdmin("backToMarketplace")}</span>

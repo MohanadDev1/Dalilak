@@ -4,6 +4,8 @@ export {
   extractLocaleAndPath,
   isGuestOnlyAuthRoutePath,
   isProtectedRoutePath,
+  resolveAuthRedirectReason,
   sanitizeRedirectPath,
   updateSessionAndEnforceAuth,
+  type AuthRedirectReason,
 } from "./middleware";

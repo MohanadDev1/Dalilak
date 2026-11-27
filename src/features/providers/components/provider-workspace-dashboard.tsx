@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import {
+  AlertCircle,
   Briefcase,
   Edit3,
   Eye,
   MapPin,
+  Rocket,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -13,6 +15,8 @@ import { useTranslations } from "next-intl";
 
 import { FadeIn } from "@/components/shared/motion-primitives";
 import {
+  Alert,
+  AlertDescription,
   Avatar,
   AvatarFallback,
   AvatarImage,
@@ -27,6 +31,8 @@ import {
   Switch,
   Text,
 } from "@/components/ui";
+import type { CategoryWithSubcategories } from "@/features/categories/types";
+import { ProviderPaymentMethodsManager } from "@/features/payments/components/provider-payment-methods-manager";
 import type { CityCatalogItem } from "@/features/users/types";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -38,12 +44,13 @@ import type {
   ProviderWorkspaceViewModel,
 } from "../types";
 import { ProviderCompletionCard } from "./provider-completion-card";
-import { ProviderProfileForm } from "./provider-profile-form";
+import { ProviderOnboardingJourney } from "./provider-onboarding-journey";
 import { ProviderQualificationsManager } from "./provider-qualifications-manager";
 
 export interface ProviderWorkspaceDashboardProps {
   workspace: ProviderWorkspaceViewModel;
   categories: readonly ProviderCategoryOption[];
+  categoriesWithSubcategories?: readonly CategoryWithSubcategories[];
   citiesCatalog: readonly CityCatalogItem[];
   locale: Locale;
 }
@@ -51,6 +58,7 @@ export interface ProviderWorkspaceDashboardProps {
 export function ProviderWorkspaceDashboard({
   workspace,
   categories,
+  categoriesWithSubcategories,
   citiesCatalog,
   locale,
 }: ProviderWorkspaceDashboardProps) {
@@ -59,16 +67,49 @@ export function ProviderWorkspaceDashboard({
   const [isAvailable, setIsAvailable] = React.useState(workspace.isAvailable);
   const [isPublished, setIsPublished] = React.useState(workspace.isPublished);
   const [isToggling, setIsToggling] = React.useState(false);
+  const [toggleError, setToggleError] = React.useState<string | null>(null);
+  // Keep user inside the guided onboarding journey if they entered `/workspace`
+  // before activating a provider profile, so saving the first draft row in Step 1/2
+  // does not abruptly unmount the wizard when Server Component revalidation runs.
+  const [stayInOnboardingJourney, setStayInOnboardingJourney] = React.useState(
+    !workspace.hasProviderProfile,
+  );
 
-  // If the authenticated user has not yet activated their provider profile,
-  // render the "Become a Service Provider" onboarding form directly.
-  if (!workspace.hasProviderProfile) {
+  React.useEffect(() => {
+    setIsAvailable(workspace.isAvailable);
+    setIsPublished(workspace.isPublished);
+  }, [workspace.isAvailable, workspace.isPublished]);
+
+  const normalizedCategories: readonly CategoryWithSubcategories[] =
+    React.useMemo(
+      () =>
+        categoriesWithSubcategories ??
+        categories.map((cat, idx) => ({
+          id: cat.id,
+          slug: cat.slug,
+          nameAr: cat.nameAr,
+          nameEn: cat.nameEn,
+          descriptionAr: null,
+          descriptionEn: null,
+          iconName: null,
+          sortOrder: idx,
+          isActive: true,
+          subcategories: [],
+        })),
+      [categories, categoriesWithSubcategories],
+    );
+
+  // If the authenticated user entered `/workspace` without an activated provider
+  // profile, keep them in the guided interactive Provider Onboarding Journey
+  // until they explicitly save-and-leave or navigate elsewhere.
+  if (stayInOnboardingJourney) {
     return (
-      <ProviderProfileForm
+      <ProviderOnboardingJourney
         workspace={workspace}
-        categories={categories}
+        categories={normalizedCategories}
         citiesCatalog={citiesCatalog}
         locale={locale}
+        onLeaveJourney={() => setStayInOnboardingJourney(false)}
       />
     );
   }
@@ -77,12 +118,18 @@ export function ProviderWorkspaceDashboard({
     isAvailable?: boolean;
     isPublished?: boolean;
   }) => {
+    setToggleError(null);
     setIsToggling(true);
     try {
       const result = await toggleProviderStatusAction(updates, locale);
       if (result.success) {
         setIsAvailable(result.data.isAvailable);
         setIsPublished(result.data.isPublished);
+      } else {
+        // Revert optimistic UI state if server blocked publication due to missing requirements
+        setIsAvailable(workspace.isAvailable);
+        setIsPublished(workspace.isPublished);
+        setToggleError(result.error.message);
       }
     } finally {
       setIsToggling(false);
@@ -131,6 +178,51 @@ export function ProviderWorkspaceDashboard({
           </Button>
         </div>
       </div>
+
+      {/* Resume Guided Onboarding Banner when Draft Profile Is Unpublished */}
+      {!isPublished && (
+        <FadeIn>
+          <Card
+            data-resume-onboarding-banner="true"
+            className="border-brand/35 bg-emerald-card-gradient shadow-xs"
+          >
+            <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Rocket className="size-4 text-primary" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-foreground">
+                    {tProvider("onboarding.resumeBannerTitle", {
+                      percentage: workspace.onboardingReadiness.percentage,
+                    })}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {workspace.onboardingReadiness.isReadyToPublish
+                    ? tProvider("onboarding.resumeBannerReadyDesc")
+                    : tProvider("onboarding.resumeBannerIncompleteDesc", {
+                        completed:
+                          workspace.onboardingReadiness.completedRequiredCount,
+                        total: workspace.onboardingReadiness.totalRequiredCount,
+                      })}
+                </p>
+              </div>
+              <Button asChild size="sm" className="shrink-0 gap-1.5">
+                <Link href={ROUTES.provider.profile}>
+                  <Rocket className="size-3.5" aria-hidden="true" />
+                  <span>{tProvider("onboarding.resumeBannerCta")}</span>
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </FadeIn>
+      )}
+
+      {toggleError && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" aria-hidden="true" />
+          <AlertDescription>{toggleError}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Completion Progress */}
       <FadeIn>
@@ -281,6 +373,14 @@ export function ProviderWorkspaceDashboard({
             </CardContent>
           </Card>
         </div>
+      </FadeIn>
+
+      {/* Local Transfer Receiving Methods Manager (T-050) */}
+      <FadeIn delay={0.08}>
+        <ProviderPaymentMethodsManager
+          locale={locale}
+          initialMethods={workspace.paymentMethods}
+        />
       </FadeIn>
 
       {/* Qualifications Manager */}

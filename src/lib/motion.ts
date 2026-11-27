@@ -7,10 +7,10 @@ import type {
 
 /**
  * ============================================================================
- * MASARAK CENTRALIZED MOTION SYSTEM & ANIMATION STANDARDS (T-031)
+ * DALILAK CENTRALIZED MOTION SYSTEM & ANIMATION STANDARDS (T-031)
  * ============================================================================
  * Single source of truth for timing durations, easing curves, spring physics,
- * reusable variants, and reduced-motion helpers across Masarak.
+ * reusable variants, and reduced-motion helpers across Dalilak.
  *
  * Core Engineering & Accessibility Rules:
  * 1. GPU-Composited Only: Animate `opacity` and `transform` (`x`, `y`, `scale`,

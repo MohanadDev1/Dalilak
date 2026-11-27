@@ -76,8 +76,15 @@ export function DashboardHeader({
       )}
     >
       <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8 gap-4">
-        {/* Left / Brand Area & Workspace Role Badge */}
-        <div className="flex items-center gap-4">
+        {/* Start Area (Top-Right in Arabic RTL): Mobile Menu Trigger, Brand & Workspace Role Badge */}
+        <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
+          <MobileNavigation
+            user={effectiveUser}
+            providerProfile={providerProfile}
+            locale={locale}
+            className="shrink-0"
+          />
+
           <Link
             href={ROUTES.home}
             className="flex items-center gap-2 font-bold text-base tracking-tight text-foreground hover:text-brand-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md"
@@ -210,7 +217,7 @@ export function DashboardHeader({
           )}
         </nav>
 
-        {/* Right Controls: Notifications, Language, Theme, User Menu, Mobile Drawer */}
+        {/* End Controls: Notifications, Language, Theme, User Menu */}
         <div className="flex items-center gap-2">
           {notificationsSlot ?? (
             <NotificationDropdown
@@ -224,12 +231,6 @@ export function DashboardHeader({
           <ThemeToggle />
 
           <UserMenu
-            user={effectiveUser}
-            providerProfile={providerProfile}
-            locale={locale}
-          />
-
-          <MobileNavigation
             user={effectiveUser}
             providerProfile={providerProfile}
             locale={locale}

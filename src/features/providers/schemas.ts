@@ -165,6 +165,103 @@ export type UpsertProviderProfileFormValues = z.infer<
 >;
 
 /**
+ * Draft-safe Zod schema for incremental step-by-step onboarding saves.
+ * Respects all PostgreSQL `CHECK` constraints while permitting unfinished
+ * optional/later-stage fields to remain empty (`null` in DB) until ready to publish.
+ */
+export function createProviderOnboardingDraftSchema(
+  messages?: Partial<ProviderValidationMessages>,
+) {
+  const m = resolveMessages(messages);
+
+  return z.object({
+    displayName: z
+      .string()
+      .trim()
+      .min(MIN_DISPLAY_NAME_LENGTH, { message: m.displayNameMinLength })
+      .max(MAX_DISPLAY_NAME_LENGTH, { message: m.displayNameMaxLength }),
+    slug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(2, { message: m.slugInvalid })
+      .max(80, { message: m.slugInvalid })
+      .regex(SLUG_REGEX, { message: m.slugInvalid }),
+    primaryCategoryId: z.string().trim().default(""),
+    primarySpecialization: z
+      .string()
+      .trim()
+      .max(MAX_SPECIALIZATION_LENGTH, { message: m.specializationMaxLength })
+      .refine(
+        (val) => val.length === 0 || val.length >= MIN_SPECIALIZATION_LENGTH,
+        { message: m.specializationMinLength },
+      )
+      .default(""),
+    headlineAr: z
+      .string()
+      .trim()
+      .max(MAX_HEADLINE_LENGTH, { message: m.headlineMaxLength })
+      .default(""),
+    headlineEn: z
+      .string()
+      .trim()
+      .max(MAX_HEADLINE_LENGTH, { message: m.headlineMaxLength })
+      .default(""),
+    bioAr: z
+      .string()
+      .trim()
+      .max(MAX_PROVIDER_BIO_LENGTH, { message: m.providerBioMaxLength })
+      .default(""),
+    bioEn: z
+      .string()
+      .trim()
+      .max(MAX_PROVIDER_BIO_LENGTH, { message: m.providerBioMaxLength })
+      .default(""),
+    yearsOfExperience: z.coerce
+      .number({ invalid_type_error: m.experienceRange })
+      .int({ message: m.experienceRange })
+      .min(0, { message: m.experienceRange })
+      .max(MAX_EXPERIENCE_YEARS, { message: m.experienceRange })
+      .default(0),
+    experienceSummary: z
+      .string()
+      .trim()
+      .max(MAX_EXPERIENCE_SUMMARY_LENGTH, {
+        message: m.experienceSummaryMaxLength,
+      })
+      .default(""),
+    skills: z
+      .array(z.string().trim().min(1).max(MAX_SKILL_TAG_LENGTH))
+      .max(MAX_SKILLS_COUNT, { message: m.skillsLimit })
+      .default([]),
+    city: z
+      .string()
+      .trim()
+      .max(MAX_CITY_LENGTH, { message: m.cityMaxLength })
+      .refine((val) => val.length === 0 || val.length >= MIN_CITY_LENGTH, {
+        message: m.cityMinLength,
+      })
+      .default(""),
+    area: z
+      .string()
+      .trim()
+      .max(MAX_AREA_LENGTH, { message: m.areaMaxLength })
+      .refine((val) => val.length === 0 || val.length >= MIN_AREA_LENGTH, {
+        message: m.areaMinLength,
+      })
+      .default(""),
+    deliveryPreference: z.enum(["in_person", "remote", "both"]).default("both"),
+    isAvailable: z.boolean().default(true),
+  });
+}
+
+export const providerOnboardingDraftSchema =
+  createProviderOnboardingDraftSchema();
+export type ProviderOnboardingDraftInput = z.infer<
+  typeof providerOnboardingDraftSchema
+>;
+
+/**
  * Creates a localized Zod validation schema for adding a provider qualification.
  */
 export function createAddQualificationSchema(

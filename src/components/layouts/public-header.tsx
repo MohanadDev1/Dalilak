@@ -38,7 +38,7 @@ export interface PublicHeaderProps {
  *   and controlled Petrol Blue & Silver depth in both Light Mode and Dark Mode.
  * - Adapts surface opacity, border luminance, and elevation subtly on scroll
  *   using a lightweight passive scroll threshold listener (zero continuous re-renders).
- * - Preserves all existing Masarak destinations, expanding navbar search,
+ * - Preserves all existing Dalilak destinations, expanding navbar search,
  *   RTL Arabic / LTR English ordering, auth controls, and mobile drawer.
  */
 export function PublicHeader({
@@ -82,7 +82,7 @@ export function PublicHeader({
       )}
     >
       <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, y: -10 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
         transition={
           prefersReducedMotion
@@ -103,16 +103,24 @@ export function PublicHeader({
         />
 
         <div className="relative flex h-14 items-center justify-between gap-2.5 px-3 sm:h-15 sm:gap-4 sm:px-5">
-          {/* Brand Logo & Desktop Main Navigation */}
+          {/* Start Group (Top-Right in Arabic RTL): Mobile Menu Trigger + Brand Logo & Desktop Main Navigation */}
           <div
             className={cn(
-              "flex min-w-0 items-center gap-4 lg:gap-6 transition-opacity duration-150 motion-reduce:transition-none",
+              "flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-6 transition-opacity duration-150 motion-reduce:transition-none",
               isSearchOpen && "max-md:pointer-events-none max-md:opacity-0",
             )}
           >
+            {/* Mobile Navigation Trigger & Right-Side RTL Drawer (hidden on desktop lg+) */}
+            <MobileNavigation
+              user={user}
+              providerProfile={providerProfile}
+              locale={locale}
+              className="shrink-0"
+            />
+
             <Link
               href={ROUTES.home}
-              className="group flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex shrink-0 items-center gap-2 sm:gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <motion.span
                 whileHover={prefersReducedMotion ? undefined : { scale: 1.04 }}
@@ -130,7 +138,7 @@ export function PublicHeader({
             <MainNavigation className="hidden lg:flex" />
           </div>
 
-          {/* End Controls: Expanding Navbar Search, Language, Theme, Auth / User Menu, Mobile Drawer */}
+          {/* End Controls: Expanding Navbar Search, Language, Theme, Auth / User Menu */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <HeaderSearch
               locale={locale}
@@ -167,13 +175,6 @@ export function PublicHeader({
                   </Button>
                 </div>
               )}
-
-              {/* Mobile Navigation Drawer */}
-              <MobileNavigation
-                user={user}
-                providerProfile={providerProfile}
-                locale={locale}
-              />
             </div>
           </div>
         </div>

@@ -48,7 +48,7 @@ const FLOW_STEPS = [
 ] as const;
 
 /**
- * Explains the 4-step MASARIK marketplace workflow from discovery
+ * Explains the 4-step Dalilak marketplace workflow from discovery
  * through request submission and real-time status tracking.
  *
  * Scroll choreography:

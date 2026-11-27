@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-MASARIK integrates **Supabase Auth** using `@supabase/ssr` and the **Next.js App Router** with full bilingual support (**Arabic RTL `/ar`** and **English LTR `/en`**).
+Dalilak integrates **Supabase Auth** using `@supabase/ssr` and the **Next.js App Router** with full bilingual support (**Arabic RTL `/ar`** and **English LTR `/en`**).
 
 ### Core Business Rule: Unified Account Identity vs. Provider Status
 - Every registered user receives **one unified account identity**:

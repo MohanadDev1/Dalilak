@@ -238,29 +238,9 @@ export async function updateRequestStatusAction(
     };
   }
 
-  // 5. Record status history if not already inserted by the database trigger
-  try {
-    const twoSecondsAgo = new Date(Date.now() - 2500).toISOString();
-    const { data: recentHistory } = await getStatusHistoryTable(supabase)
-      .select("id")
-      .eq("request_id", existingRequest.id)
-      .eq("new_status", targetStatus)
-      .gte("created_at", twoSecondsAgo)
-      .maybeSingle();
+  // Status history entry is recorded atomically by database trigger `trg_service_requests_record_history`.
 
-    if (!recentHistory) {
-      await getStatusHistoryTable(supabase).insert({
-        request_id: existingRequest.id,
-        previous_status: currentStatus,
-        new_status: targetStatus,
-        changed_by: user.id,
-      });
-    }
-  } catch {
-    // Non-fatal if DB trigger already recorded the audit row
-  }
-
-  // 6. Create deduplicated in-app notification for the counterparty
+  // 5. Create deduplicated in-app notification for the counterparty
   try {
     await notifyRequestStatusChangedAction({
       requestId: existingRequest.id,
@@ -467,7 +447,7 @@ export async function getRequestStatusHistoryAction(
 
   if (actorIds.length > 0) {
     const { data: profiles } = await supabase
-      .from("profiles")
+      .from("public_profiles")
       .select("id, full_name, avatar_url")
       .in("id", actorIds);
     for (const p of (profiles ?? []) as Array<{

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, ArrowLeft, CheckCircle2, Info } from "lucide-react";
+import { AlertCircle, ArrowLeft, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
@@ -28,6 +28,7 @@ import {
   createForgotPasswordSchema,
   type ForgotPasswordFormValues,
 } from "../schemas";
+import { EmailOtpVerification } from "./email-otp-verification";
 
 export interface ForgotPasswordFormProps {
   locale: Locale;
@@ -115,31 +116,17 @@ export function ForgotPasswordForm({
         )}
 
         {submittedEmail ? (
-          <div className="space-y-4">
-            <Alert variant="success">
-              <CheckCircle2 aria-hidden="true" />
-              <AlertTitle>
-                {tAuth("feedback.recoveryEmailSentTitle")}
-              </AlertTitle>
-              <AlertDescription>
-                {tAuth("feedback.recoveryEmailSentDescription", {
-                  email: submittedEmail,
-                })}
-              </AlertDescription>
-            </Alert>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => {
-                setSubmittedEmail(null);
-                reset();
-              }}
-            >
-              {tAuth("tryDifferentEmail")}
-            </Button>
-          </div>
+          <EmailOtpVerification
+            email={submittedEmail}
+            mode="recovery"
+            locale={locale}
+            initialSent={true}
+            onBack={() => {
+              setSubmittedEmail(null);
+              setServerError(null);
+              reset();
+            }}
+          />
         ) : (
           <form
             onSubmit={handleSubmit(onSubmit)}

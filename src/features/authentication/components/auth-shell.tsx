@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Compass, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Badge, Text } from "@/components/ui";
+import { Badge, Button, Text } from "@/components/ui";
+import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 
 interface AuthShellProps {
@@ -37,6 +38,17 @@ export function AuthShell({ children }: AuthShellProps) {
           </Link>
 
           <div className="flex items-center gap-2">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Link href={ROUTES.home}>
+                <Compass className="size-3.5 text-primary" aria-hidden="true" />
+                <span>{tAuth("guestBrowsing.backToBrowsing")}</span>
+              </Link>
+            </Button>
             <LanguageSwitcher />
             <ThemeToggle />
           </div>

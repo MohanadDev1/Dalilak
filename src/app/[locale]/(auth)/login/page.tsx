@@ -11,6 +11,7 @@ interface LoginPageProps {
   params: Promise<{ locale: string }>;
   searchParams: Promise<{
     next?: string;
+    reason?: string;
     error?: string;
     verified?: string;
   }>;
@@ -57,6 +58,7 @@ export default async function LoginPage({
     <LoginForm
       locale={resolvedLocale}
       nextPath={safeNext}
+      redirectReason={resolvedSearchParams.reason}
       initialErrorCode={resolvedSearchParams.error}
       isVerified={resolvedSearchParams.verified === "true"}
       isConfigured={isSupabaseConfigured()}

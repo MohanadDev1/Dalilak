@@ -21,10 +21,10 @@ export function generateStaticParams() {
 
 /**
  * Synchronously resolves the active theme before first paint (zero FOUC):
- * 1. Uses the user's saved manual preference in `localStorage` (`masarak-theme`) if set.
+ * 1. Uses the user's saved manual preference in `localStorage` (`dalilak-theme`, with fallback to legacy `masarak-theme`) if set.
  * 2. Otherwise follows the operating system's `prefers-color-scheme: dark` preference.
  */
-const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('masarak-theme');var d=s==='dark'||(s!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('dalilak-theme')||localStorage.getItem('masarak-theme');var d=s==='dark'||(s!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 interface LocaleLayoutProps {
   children: React.ReactNode;

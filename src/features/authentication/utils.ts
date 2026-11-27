@@ -13,6 +13,15 @@ export interface LocalizedAuthErrorMessages {
   accountDeactivated: string;
   supabaseNotConfigured: string;
   genericError: string;
+  otpInvalid?: string;
+  otpExpired?: string;
+  otpSendFailed?: string;
+  userNotFound?: string;
+}
+
+export interface MapAuthErrorOptions {
+  flow?: "default" | "otp_send" | "otp_verify";
+  isPastExpiryWindow?: boolean;
 }
 
 /**
@@ -43,6 +52,7 @@ export function formatZodFieldErrors(
 export function mapSupabaseAuthError(
   error: unknown,
   messages: LocalizedAuthErrorMessages,
+  options?: MapAuthErrorOptions,
 ): AppError {
   const rawCode =
     typeof error === "object" &&
@@ -61,6 +71,79 @@ export function mapSupabaseAuthError(
           typeof (error as { message?: unknown }).message === "string"
         ? (error as { message: string }).message.toLowerCase()
         : "";
+
+  if (
+    rawCode.includes("rate_limit") ||
+    rawCode === "over_email_send_rate_limit" ||
+    rawCode === "over_request_rate_limit" ||
+    rawMessage.includes("rate limit") ||
+    rawMessage.includes("too many requests") ||
+    rawMessage.includes("can only request this after")
+  ) {
+    return {
+      code: AUTH_ERROR_CODES.RATE_LIMITED,
+      message: messages.rateLimited,
+    };
+  }
+
+  if (options?.flow === "otp_verify") {
+    if (
+      options.isPastExpiryWindow ||
+      (rawMessage.includes("expired") &&
+        !rawMessage.includes("or is invalid"))
+    ) {
+      return {
+        code: AUTH_ERROR_CODES.OTP_EXPIRED,
+        message: messages.otpExpired ?? messages.sessionExpired,
+      };
+    }
+
+    if (
+      rawCode === "otp_expired" ||
+      rawCode === "otp_disabled" ||
+      rawCode === "token_not_found" ||
+      rawCode === "validation_failed" ||
+      rawMessage.includes("invalid") ||
+      rawMessage.includes("token")
+    ) {
+      return {
+        code: AUTH_ERROR_CODES.OTP_INVALID,
+        message: messages.otpInvalid ?? messages.invalidCredentials,
+      };
+    }
+  }
+
+  if (options?.flow === "otp_send") {
+    if (
+      rawCode === "otp_disabled" ||
+      rawCode === "user_not_found" ||
+      rawMessage.includes("signups not allowed for otp") ||
+      rawMessage.includes("user not found")
+    ) {
+      return {
+        code: AUTH_ERROR_CODES.USER_NOT_FOUND,
+        message: messages.userNotFound ?? messages.invalidCredentials,
+      };
+    }
+
+    return {
+      code: AUTH_ERROR_CODES.OTP_SEND_FAILED,
+      message: messages.otpSendFailed ?? messages.genericError,
+    };
+  }
+
+  if (
+    rawCode === "email_address_not_authorized" ||
+    rawMessage.includes("error sending confirmation email") ||
+    rawMessage.includes("error sending magic link") ||
+    rawMessage.includes("error sending email") ||
+    rawMessage.includes("not authorized")
+  ) {
+    return {
+      code: AUTH_ERROR_CODES.OTP_SEND_FAILED,
+      message: messages.otpSendFailed ?? messages.genericError,
+    };
+  }
 
   if (
     rawCode === "invalid_credentials" ||

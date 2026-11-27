@@ -4,7 +4,11 @@ import { getTranslations } from "next-intl/server";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { redirect } from "@/lib/i18n/navigation";
-import { createSupabaseServerClient, sanitizeRedirectPath } from "@/lib/supabase";
+import {
+  createSupabaseServerClient,
+  resolveAuthRedirectReason,
+  sanitizeRedirectPath,
+} from "@/lib/supabase";
 import type {
   Locale,
   PlatformRole,
@@ -101,11 +105,18 @@ export async function requireAuthenticatedUser(
   const context = await getAuthenticatedAccountContext();
 
   if (!context) {
-    const safeNext = redirectToPath
-      ? `?next=${encodeURIComponent(sanitizeRedirectPath(redirectToPath))}`
+    const sanitizedNext = redirectToPath
+      ? sanitizeRedirectPath(redirectToPath)
       : "";
+    const pathnameOnly = sanitizedNext.split("?")[0] || "";
+    const reason = pathnameOnly
+      ? resolveAuthRedirectReason(pathnameOnly)
+      : "auth_required";
+    const queryString = sanitizedNext
+      ? `?next=${encodeURIComponent(sanitizedNext)}&reason=${reason}`
+      : `?reason=${reason}`;
     return redirect({
-      href: `${ROUTES.auth.login}${safeNext}`,
+      href: `${ROUTES.auth.login}${queryString}`,
       locale,
     });
   }

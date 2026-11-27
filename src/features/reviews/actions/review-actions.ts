@@ -55,13 +55,22 @@ async function getServerReviewValidationMessages(
   };
 }
 
-function revalidateProviderProfileRoutes(providerSlug?: string): void {
+function revalidateProviderProfileRoutes(
+  providerSlug?: string,
+  serviceRequestId?: string | null,
+): void {
   if (providerSlug) {
     revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
     revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
   }
   revalidatePath(`/ar${ROUTES.provider.root}`);
   revalidatePath(`/en${ROUTES.provider.root}`);
+  if (serviceRequestId) {
+    revalidatePath(`/ar/customer/requests/${serviceRequestId}`);
+    revalidatePath(`/en/customer/requests/${serviceRequestId}`);
+    revalidatePath(`/ar/provider/requests/${serviceRequestId}`);
+    revalidatePath(`/en/provider/requests/${serviceRequestId}`);
+  }
 }
 
 /**
@@ -175,61 +184,67 @@ export async function createReviewAction(
     };
   }
 
-  // 2. Prevent duplicate review for the same request
-  if (service_request_id) {
-    const { data: existingForRequest } = await getReviewsTable(supabase)
-      .select("id")
-      .eq("service_request_id", service_request_id)
-      .maybeSingle();
-
-    if (existingForRequest) {
-      return {
-        success: false,
-        error: {
-          code: REVIEW_ERROR_CODES.DUPLICATE_REVIEW,
-          message: tRev("feedback.duplicateReviewError"),
-        },
-      };
-    }
-
-    // 3. Completed-Request Verification (if `service_requests` table exists)
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: reqData, error: reqError } = await (supabase as any)
-        .from("service_requests")
-        .select("id, customer_id, provider_id, status")
-        .eq("id", service_request_id)
-        .maybeSingle();
-
-      if (!reqError && reqData) {
-        if (
-          reqData.customer_id !== user.id ||
-          reqData.provider_id !== provider_id ||
-          reqData.status !== "completed"
-        ) {
-          return {
-            success: false,
-            error: {
-              code: REVIEW_ERROR_CODES.ELIGIBILITY_FAILED,
-              message: tRev("feedback.unverifiedRequestError"),
-            },
-          };
-        }
-      }
-    } catch {
-      // Dependency note: If service_requests is not yet migrated,
-      // fallback safely to customer session and unique constraint verification.
-    }
+  // 2. Require an explicit linked `service_request_id` (reviews are strictly bound to a completed request)
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!service_request_id || !uuidRegex.test(service_request_id)) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.ELIGIBILITY_FAILED,
+        message: tRev("feedback.unverifiedRequestError"),
+      },
+    };
   }
 
-  // 4. Insert review row
+  // 3. Prevent duplicate review for the same request
+  const { data: existingForRequest } = await getReviewsTable(supabase)
+    .select("id")
+    .eq("service_request_id", service_request_id)
+    .maybeSingle();
+
+  if (existingForRequest) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.DUPLICATE_REVIEW,
+        message: tRev("feedback.duplicateReviewError"),
+      },
+    };
+  }
+
+  // 4. Completed-Request Verification (payment confirmation alone NEVER unlocks reviews)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: reqData, error: reqError } = await (supabase as any)
+    .from("service_requests")
+    .select("id, customer_id, provider_id, status")
+    .eq("id", service_request_id)
+    .maybeSingle();
+
+  if (
+    reqError ||
+    !reqData ||
+    reqData.customer_id !== user.id ||
+    reqData.provider_id !== provider_id ||
+    reqData.status !== "completed"
+  ) {
+    return {
+      success: false,
+      error: {
+        code: REVIEW_ERROR_CODES.ELIGIBILITY_FAILED,
+        message: tRev("feedback.unverifiedRequestError"),
+      },
+    };
+  }
+
+  // 5. Insert review row
   const { data: insertedReview, error: insertError } = await getReviewsTable(
     supabase,
   )
     .insert({
       customer_id: user.id,
       provider_id: provider.id,
-      service_request_id: service_request_id ?? null,
+      service_request_id,
       rating,
       comment,
       is_visible: true,
@@ -238,6 +253,15 @@ export async function createReviewAction(
     .single();
 
   if (insertError || !insertedReview) {
+    if (insertError?.code === "23505") {
+      return {
+        success: false,
+        error: {
+          code: REVIEW_ERROR_CODES.DUPLICATE_REVIEW,
+          message: tRev("feedback.duplicateReviewError"),
+        },
+      };
+    }
     return {
       success: false,
       error: {
@@ -247,14 +271,14 @@ export async function createReviewAction(
     };
   }
 
-  // 5. Fetch reviewer profile for immediate client-side render
+  // 6. Fetch reviewer profile for immediate client-side render
   const { data: profile } = await supabase
-    .from("profiles")
+    .from("public_profiles")
     .select("id, full_name, avatar_url")
     .eq("id", user.id)
     .maybeSingle<Pick<ProfileRow, "id" | "full_name" | "avatar_url">>();
 
-  revalidateProviderProfileRoutes(provider.slug);
+  revalidateProviderProfileRoutes(provider.slug, service_request_id);
 
   const review: Review = {
     id: insertedReview.id,
@@ -407,7 +431,10 @@ export async function updateReviewAction(
     .eq("id", existingReview.provider_id)
     .maybeSingle<Pick<ProviderProfileRow, "slug">>();
 
-  revalidateProviderProfileRoutes(provider?.slug);
+  revalidateProviderProfileRoutes(
+    provider?.slug,
+    existingReview.service_request_id,
+  );
 
   return {
     success: true,
@@ -449,7 +476,7 @@ export async function deleteReviewAction(
 
   // 1. Verify review existence and ownership
   const { data: existingReview } = await getReviewsTable(supabase)
-    .select("id, customer_id, provider_id")
+    .select("id, customer_id, provider_id, service_request_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -494,7 +521,10 @@ export async function deleteReviewAction(
     .eq("id", existingReview.provider_id)
     .maybeSingle<Pick<ProviderProfileRow, "slug">>();
 
-  revalidateProviderProfileRoutes(provider?.slug);
+  revalidateProviderProfileRoutes(
+    provider?.slug,
+    existingReview.service_request_id,
+  );
 
   return {
     success: true,
@@ -527,7 +557,7 @@ export async function getProviderReviews(
     );
 
     const { data: profiles } = await supabase
-      .from("profiles")
+      .from("public_profiles")
       .select("id, full_name, avatar_url")
       .in("id", customerIds)
       .returns<Pick<ProfileRow, "id" | "full_name" | "avatar_url">[]>();

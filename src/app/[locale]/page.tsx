@@ -46,7 +46,7 @@ export async function generateMetadata({
 
 /**
  * Main Public Landing Page (`/[locale]`).
- * Introduces the MASARIK marketplace, integrates live search, showcases active
+ * Introduces the Dalilak marketplace, integrates live search, showcases active
  * database categories and real published providers, and explains the request workflow.
  */
 export default async function HomePage({ params }: HomePageProps) {

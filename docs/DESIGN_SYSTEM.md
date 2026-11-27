@@ -1,8 +1,8 @@
-# Design System & Visual Foundation — MASARIK (T-030)
+# Design System & Visual Foundation — Dalilak (T-030)
 
 ## 1. Design Philosophy & Visual Identity — "Dark Emerald & Glowing Turquoise"
 
-MASARIK's visual system establishes a premium dark emerald aesthetic with layered dark surfaces, high-contrast readability, subtle emerald gradients, and controlled turquoise glow highlights, with Arabic (RTL) and English (LTR) rendered in the unified **Cairo** typeface.
+Dalilak's visual system establishes a premium dark emerald aesthetic with layered dark surfaces, high-contrast readability, subtle emerald gradients, and controlled turquoise glow highlights, with Arabic (RTL) and English (LTR) rendered in the unified **Cairo** typeface.
 
 ### Core Visual Principles
 1. **Dark Emerald & Glowing Turquoise Palette**: layered dark emerald surfaces starting from **Space Black** (`#040A0C`) canvas, **Night Green** (`#0A201C`) cards, **Deep Green** (`#13342B`) secondary surfaces, **Forest Green** (`#144134`) elevated surfaces/borders, **Dark Emerald** (`#1D5D48`) accents/input outlines, and **Glowing Turquoise** (`#26B793`) for primary actions, brand highlights, and focus rings.
@@ -167,7 +167,7 @@ Defined in [`src/lib/motion.ts`](../src/lib/motion.ts), [`src/components/shared/
   - Installed packages: `gsap@3.15.1` and `@gsap/react@2.1.2`.
   - Centralized client-only configuration in [`src/lib/gsap.ts`](../src/lib/gsap.ts) and reusable client wrappers in [`src/components/shared/scroll-choreography.tsx`](../src/components/shared/scroll-choreography.tsx) (`<ScrollReveal>`, `<ScrollTransform>`, `<CinematicSequence>`, `<PinnedStorySection>`).
   - **Strict Engine Isolation**: GSAP is reserved exclusively for scroll-driven cinematic sequences and tagged with `data-motion-engine="gsap"`; never apply both Motion and GSAP to the same DOM node. Ordinary buttons, inputs, menus, modals, and card hover/press interactions always use Motion (`src/lib/motion.ts`).
-  - **Cleanup & Touch Safety**: `useMasarakGsap` wraps `@gsap/react`'s `useGSAP` with `gsap.matchMedia()` so every tween, timeline, and `ScrollTrigger` instance reverts cleanly on unmount, disables under `prefers-reduced-motion: reduce`, configures `ScrollTrigger.config({ ignoreMobileResize: true })`, and restricts pinned storytelling (`<PinnedStorySection>`) to desktop fine-pointer viewports (`>=1024px`, `pointer: fine`).
+  - **Cleanup & Touch Safety**: `useDalilakGsap` wraps `@gsap/react`'s `useGSAP` with `gsap.matchMedia()` so every tween, timeline, and `ScrollTrigger` instance reverts cleanly on unmount, disables under `prefers-reduced-motion: reduce`, configures `ScrollTrigger.config({ ignoreMobileResize: true })`, and restricts pinned storytelling (`<PinnedStorySection>`) to desktop fine-pointer viewports (`>=1024px`, `pointer: fine`).
 - **Lenis Smooth Scrolling (T-033)**:
   - Installed package: `lenis@1.3.27`.
   - Mounted once at the root via [`SmoothScrollProvider`](../src/components/shared/smooth-scroll-provider.tsx) in [`src/app/[locale]/layout.tsx`](../src/app/[locale]/layout.tsx) (no duplicate scroll controllers).

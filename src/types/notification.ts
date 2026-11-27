@@ -12,7 +12,12 @@ export type NotificationEventType =
   | "request_in_progress"
   | "request_completed"
   | "request_cancelled"
-  | "request_status_changed";
+  | "request_status_changed"
+  | "payment_receipt_uploaded"
+  | "payment_confirmed"
+  | "payment_rejected"
+  | "payment_terms_updated"
+  | "review_received";
 
 export interface NotificationItem {
   id: string;
@@ -56,7 +61,9 @@ export function resolveNotificationHref(
 
   if (
     notification.type === "request_received" ||
-    notification.type === "request_cancelled"
+    notification.type === "request_cancelled" ||
+    notification.type === "payment_receipt_uploaded" ||
+    notification.type === "review_received"
   ) {
     return `/provider/requests/${id}`;
   }

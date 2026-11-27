@@ -1,7 +1,7 @@
-# Project Context — MASARIK
+# Project Context — Dalilak
 
 ## Purpose
-MASARIK is a digital marketplace for the local market in **Yemen** (with future expansion in mind) that connects **students, parents, graduates, freelancers, teachers, and professional service providers**.
+Dalilak is a digital marketplace for the local market in **Yemen** (with future expansion in mind) that connects **students, parents, graduates, freelancers, teachers, and professional service providers**.
 
 People can discover, compare, and contact service providers based on:
 - Service category and specialization

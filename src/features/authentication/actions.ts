@@ -4,27 +4,46 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { isOtpMailerConfigured } from "@/lib/email/otp-mailer";
+import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient, sanitizeRedirectPath } from "@/lib/supabase";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import type { ActionResult, Locale, ProfileRow } from "@/types";
-import { AUTH_ERROR_CODES } from "./constants";
+import {
+  AUTH_ERROR_CODES,
+  OTP_DEFAULT_EXPIRY_MINUTES,
+} from "./constants";
+import {
+  issueAndSendFourDigitOtp,
+  lookupAuthUserByEmail,
+  verifyFourDigitOtpChallenge,
+} from "./otp-service";
 import {
   createForgotPasswordSchema,
   createLoginSchema,
   createRegisterSchema,
+  createRequestOtpSchema,
   createUpdatePasswordSchema,
+  createVerifyOtpSchema,
   type ForgotPasswordFormValues,
   type LoginFormValues,
   type RegisterFormValues,
+  type RequestOtpFormValues,
   type UpdatePasswordFormValues,
+  type VerifyOtpFormValues,
 } from "./schemas";
 import type {
   AuthValidationMessages,
   ForgotPasswordActionResultData,
   LoginActionResultData,
   RegisterActionResultData,
+  SendOtpActionResultData,
   UpdatePasswordActionResultData,
+  VerifyOtpActionResultData,
 } from "./types";
 import {
   formatZodFieldErrors,
@@ -52,6 +71,8 @@ async function getLocalizedValidationMessages(
     passwordComplexity: t("passwordComplexity"),
     confirmPasswordRequired: t("confirmPasswordRequired"),
     passwordMismatch: t("passwordMismatch"),
+    otpRequired: t("otpRequired"),
+    otpInvalidFormat: t("otpInvalidFormat"),
   };
 }
 
@@ -70,6 +91,10 @@ async function getLocalizedAuthErrors(
     accountDeactivated: t("errors.accountDeactivated"),
     supabaseNotConfigured: t("errors.supabaseNotConfigured"),
     genericError: t("errors.genericError"),
+    otpInvalid: t("errors.otpInvalid"),
+    otpExpired: t("errors.otpExpired"),
+    otpSendFailed: t("errors.otpSendFailed"),
+    userNotFound: t("errors.userNotFound"),
   };
 }
 
@@ -206,34 +231,22 @@ export async function registerAction(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const callbackUrl = `${env.NEXT_PUBLIC_SITE_URL}/${resolvedLocale}${ROUTES.auth.callback}?next=${encodeURIComponent(ROUTES.customer.root)}`;
-
-    const { data, error } = await supabase.auth.signUp({
-      email: parsed.data.email,
-      password: parsed.data.password,
-      options: {
-        emailRedirectTo: callbackUrl,
-        data: {
-          full_name: parsed.data.fullName,
-          preferred_locale: resolvedLocale,
-        },
-      },
-    });
-
-    if (error || !data.user) {
+    if (!isSupabaseAdminConfigured() || !isOtpMailerConfigured()) {
+      console.error(
+        "[Dalilak Auth] Cannot send registration OTP: missing server email transport (configure SMTP_HOST/SMTP_USER/SMTP_PASS or RESEND_API_KEY) or SUPABASE_SERVICE_ROLE_KEY.",
+      );
       return {
         success: false,
-        error: mapSupabaseAuthError(error, authErrorMessages),
+        error: {
+          code: AUTH_ERROR_CODES.OTP_SEND_FAILED,
+          message:
+            authErrorMessages.otpSendFailed ?? authErrorMessages.genericError,
+        },
       };
     }
 
-    // When email confirmation is enabled and the email is already registered,
-    // Supabase returns a user object with an empty `identities` array.
-    if (
-      Array.isArray(data.user.identities) &&
-      data.user.identities.length === 0
-    ) {
+    const existingUser = await lookupAuthUserByEmail(parsed.data.email);
+    if (existingUser) {
       return {
         success: false,
         error: {
@@ -243,20 +256,46 @@ export async function registerAction(
       };
     }
 
-    const requiresEmailVerification = !data.session;
+    const admin = createSupabaseAdminClient();
+    const { data: created, error: createError } =
+      await admin.auth.admin.createUser({
+        email: parsed.data.email,
+        password: parsed.data.password,
+        email_confirm: false,
+        user_metadata: {
+          full_name: parsed.data.fullName,
+          preferred_locale: resolvedLocale,
+        },
+      });
 
-    if (!requiresEmailVerification) {
-      revalidatePath("/", "layout");
+    if (createError || !created.user) {
+      return {
+        success: false,
+        error: mapSupabaseAuthError(createError, authErrorMessages),
+      };
+    }
+
+    const issued = await issueAndSendFourDigitOtp({
+      email: parsed.data.email,
+      purpose: "signup",
+      locale: resolvedLocale,
+      skipUserLookup: true,
+    });
+
+    if (!issued.ok) {
+      // Clean up the unconfirmed shell account if OTP email could not be delivered
+      await admin.auth.admin.deleteUser(created.user.id).catch(() => undefined);
+      return {
+        success: false,
+        error: mapOtpServiceError(issued.code, authErrorMessages),
+      };
     }
 
     return {
       success: true,
       data: {
-        requiresEmailVerification,
-        email: parsed.data.email,
-        redirectTo: requiresEmailVerification
-          ? undefined
-          : ROUTES.customer.root,
+        requiresEmailVerification: true,
+        email: issued.email,
       },
     };
   } catch (error) {
@@ -268,7 +307,13 @@ export async function registerAction(
 }
 
 /**
- * Server Action: Request a password recovery email link.
+ * Server Action: Send a 4-digit password recovery OTP code to the user's email.
+ *
+ * Security & Business Rules:
+ * - Verifies the email belongs to an existing account (`USER_NOT_FOUND` otherwise).
+ * - Sends ONLY a 4-digit numeric OTP code (never a Magic Link or Vercel redirect).
+ * - After verifying the 4-digit code via `verifyEmailOtpAction`, the user is redirected
+ *   directly inside Dalilak to `/[locale]/reset-password` to choose a new password.
  */
 export async function forgotPasswordAction(
   rawInput: ForgotPasswordFormValues,
@@ -304,33 +349,33 @@ export async function forgotPasswordAction(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const redirectTo = `${env.NEXT_PUBLIC_SITE_URL}/${resolvedLocale}${ROUTES.auth.callback}?next=${encodeURIComponent(ROUTES.auth.resetPassword)}`;
+    const issued = await issueAndSendFourDigitOtp({
+      email: parsed.data.email,
+      purpose: "recovery",
+      locale: resolvedLocale,
+    });
 
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      parsed.data.email,
-      {
-        redirectTo,
-      },
-    );
-
-    if (error) {
+    if (!issued.ok) {
       return {
         success: false,
-        error: mapSupabaseAuthError(error, authErrorMessages),
+        error: mapOtpServiceError(issued.code, authErrorMessages),
       };
     }
 
     return {
       success: true,
       data: {
-        email: parsed.data.email,
+        email: issued.email,
+        cooldownSeconds: issued.cooldownSeconds,
+        expiryMinutes: issued.expiryMinutes,
       },
     };
   } catch (error) {
     return {
       success: false,
-      error: mapSupabaseAuthError(error, authErrorMessages),
+      error: mapSupabaseAuthError(error, authErrorMessages, {
+        flow: "otp_send",
+      }),
     };
   }
 }
@@ -456,6 +501,240 @@ export async function logoutAction(
     return {
       success: false,
       error: mapSupabaseAuthError(error, authErrorMessages),
+    };
+  }
+}
+
+function mapOtpServiceError(
+  code: string,
+  authErrorMessages: LocalizedAuthErrorMessages,
+): { code: string; message: string } {
+  if (code === AUTH_ERROR_CODES.USER_NOT_FOUND) {
+    return {
+      code: AUTH_ERROR_CODES.USER_NOT_FOUND,
+      message: authErrorMessages.userNotFound ?? authErrorMessages.invalidCredentials,
+    };
+  }
+  if (code === AUTH_ERROR_CODES.RATE_LIMITED) {
+    return {
+      code: AUTH_ERROR_CODES.RATE_LIMITED,
+      message: authErrorMessages.rateLimited,
+    };
+  }
+  if (code === AUTH_ERROR_CODES.OTP_EXPIRED) {
+    return {
+      code: AUTH_ERROR_CODES.OTP_EXPIRED,
+      message: authErrorMessages.otpExpired ?? authErrorMessages.sessionExpired,
+    };
+  }
+  if (code === AUTH_ERROR_CODES.OTP_INVALID) {
+    return {
+      code: AUTH_ERROR_CODES.OTP_INVALID,
+      message: authErrorMessages.otpInvalid ?? authErrorMessages.invalidCredentials,
+    };
+  }
+  if (code === AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED) {
+    return {
+      code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+      message: authErrorMessages.supabaseNotConfigured,
+    };
+  }
+  return {
+    code: AUTH_ERROR_CODES.OTP_SEND_FAILED,
+    message: authErrorMessages.otpSendFailed ?? authErrorMessages.genericError,
+  };
+}
+
+/**
+ * Server Action: Resend a 4-digit Email OTP code for either signup confirmation
+ * (`signup`) or password recovery (`recovery`).
+ *
+ * Never reports success until email transport confirms acceptance.
+ */
+export async function resendEmailOtpAction(
+  rawInput: RequestOtpFormValues,
+  locale?: Locale,
+): Promise<ActionResult<SendOtpActionResultData>> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [validationMessages, authErrorMessages] = await Promise.all([
+    getLocalizedValidationMessages(resolvedLocale),
+    getLocalizedAuthErrors(resolvedLocale),
+  ]);
+
+  const parsed = createRequestOtpSchema(validationMessages).safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.VALIDATION_ERROR,
+        message: validationMessages.invalidEmail,
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: authErrorMessages.supabaseNotConfigured,
+      },
+    };
+  }
+
+  try {
+    const issued = await issueAndSendFourDigitOtp({
+      email: parsed.data.email,
+      purpose: parsed.data.mode,
+      locale: resolvedLocale,
+    });
+
+    if (!issued.ok) {
+      return {
+        success: false,
+        error: mapOtpServiceError(issued.code, authErrorMessages),
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        email: issued.email,
+        cooldownSeconds: issued.cooldownSeconds,
+        expiryMinutes: issued.expiryMinutes,
+      },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: mapSupabaseAuthError(error, authErrorMessages, {
+        flow: "otp_send",
+      }),
+    };
+  }
+}
+
+/**
+ * Server Action: Verify a 4-digit Email OTP code (`signup` confirmation or `login` OTP),
+ * establish a genuine Supabase Auth SSR cookie session via `supabase.auth.verifyOtp`,
+ * enforce active account status, and return a safe internal redirect path.
+ */
+export async function verifyEmailOtpAction(
+  rawInput: VerifyOtpFormValues,
+  locale?: Locale,
+): Promise<ActionResult<VerifyOtpActionResultData>> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [validationMessages, authErrorMessages] = await Promise.all([
+    getLocalizedValidationMessages(resolvedLocale),
+    getLocalizedAuthErrors(resolvedLocale),
+  ]);
+
+  const parsed = createVerifyOtpSchema(validationMessages).safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ??
+          (validationMessages.otpInvalidFormat || validationMessages.required),
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: authErrorMessages.supabaseNotConfigured,
+      },
+    };
+  }
+
+  const isPastExpiryWindow =
+    typeof parsed.data.sentAt === "number" &&
+    parsed.data.sentAt > 0 &&
+    Date.now() - parsed.data.sentAt > OTP_DEFAULT_EXPIRY_MINUTES * 60 * 1000;
+
+  if (isPastExpiryWindow) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.OTP_EXPIRED,
+        message:
+          authErrorMessages.otpExpired ?? authErrorMessages.sessionExpired,
+      },
+    };
+  }
+
+  try {
+    const verified = await verifyFourDigitOtpChallenge({
+      email: parsed.data.email,
+      code: parsed.data.token,
+      purpose: parsed.data.mode,
+    });
+
+    if (!verified.ok) {
+      return {
+        success: false,
+        error: mapOtpServiceError(verified.code, authErrorMessages),
+      };
+    }
+
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.verifyOtp({
+      token_hash: verified.hashedToken,
+      type: "magiclink",
+    });
+
+    if (error || !data.user) {
+      return {
+        success: false,
+        error: mapSupabaseAuthError(error, authErrorMessages, {
+          flow: "otp_verify",
+          isPastExpiryWindow,
+        }),
+      };
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("is_active")
+      .eq("id", data.user.id)
+      .maybeSingle<Pick<ProfileRow, "is_active">>();
+
+    if (profile && !profile.is_active) {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED,
+          message: authErrorMessages.accountDeactivated,
+        },
+      };
+    }
+
+    revalidatePath("/", "layout");
+
+    const redirectTo =
+      parsed.data.mode === "recovery"
+        ? ROUTES.auth.resetPassword
+        : sanitizeRedirectPath(parsed.data.next, ROUTES.customer.root);
+
+    return {
+      success: true,
+      data: { redirectTo },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: mapSupabaseAuthError(error, authErrorMessages, {
+        flow: "otp_verify",
+        isPastExpiryWindow,
+      }),
     };
   }
 }

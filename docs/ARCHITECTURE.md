@@ -1,8 +1,8 @@
-# Software Architecture — MASARIK
+# Software Architecture — Dalilak
 
 ## 1. Architecture Overview
 
-MASARIK is built on a **Feature-Based Architecture** layered atop the **Next.js App Router** (React Server Components + Server Actions) and **TypeScript (strict mode)**.
+Dalilak is built on a **Feature-Based Architecture** layered atop the **Next.js App Router** (React Server Components + Server Actions) and **TypeScript (strict mode)**.
 
 The architecture separates **routing & layout orchestration** (`src/app`), **domain business vertical slices** (`src/features`), and **domain-agnostic shared infrastructure** (`src/components`, `src/lib`, `src/hooks`, `src/config`, `src/types`, `src/styles`).
 

@@ -31,6 +31,7 @@ import {
   type DrawerSide,
   type RevealDirection,
 } from "@/lib/motion";
+import { useSmoothScroll } from "@/components/shared/smooth-scroll-provider";
 import { cn } from "@/lib/utils";
 
 export interface FadeInProps extends HTMLMotionProps<"div"> {
@@ -261,24 +262,38 @@ export function DrawerPresence({
   ...props
 }: DrawerPresenceProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
+  const { lenis } = useSmoothScroll();
   const [isClient, setIsClient] = React.useState(false);
 
   React.useEffect(() => {
     setIsClient(true);
   }, []);
 
-  // Lock background page scroll while drawer is open and restore cleanly on close/unmount
+  // Lock background page scroll (documentElement + touchAction + Lenis) while drawer is open
+  // without resetting window.scrollY, and restore previous styles cleanly on close/unmount.
   React.useEffect(() => {
     if (!isOpen || typeof document === "undefined") {
       return;
     }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const html = document.documentElement;
+    const body = document.body;
+    const previousHtmlOverflow = html.style.overflow;
+    const previousHtmlOverscroll = html.style.overscrollBehavior;
+    const previousBodyTouchAction = body.style.touchAction;
+
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.touchAction = "none";
+    lenis?.stop();
+
     return () => {
-      document.body.style.overflow = previousOverflow;
+      html.style.overflow = previousHtmlOverflow;
+      html.style.overscrollBehavior = previousHtmlOverscroll;
+      body.style.touchAction = previousBodyTouchAction;
+      lenis?.start();
     };
-  }, [isOpen]);
+  }, [isOpen, lenis]);
 
   const backdropVariants = React.useMemo(
     () => resolveMotionVariants(overlayBackdropVariants, prefersReducedMotion),
@@ -299,13 +314,24 @@ export function DrawerPresence({
     return null;
   }
 
+  const physicalSide =
+    side === "bottom"
+      ? "bottom"
+      : side === "start"
+        ? isRtl
+          ? "right"
+          : "left"
+        : isRtl
+          ? "left"
+          : "right";
+
   return createPortal(
     <AnimatePresence>
       {isOpen ? (
         <div
           dir={isRtl ? "rtl" : "ltr"}
           className={cn(
-            "fixed inset-0 z-50 flex",
+            "fixed inset-0 z-50 flex overflow-hidden",
             side === "end" && "justify-end",
           )}
         >
@@ -316,6 +342,8 @@ export function DrawerPresence({
             exit="exit"
             onClick={onBackdropClick}
             aria-hidden="true"
+            data-drawer-backdrop="true"
+            data-lenis-prevent=""
             className={cn(
               "fixed inset-0 bg-overlay backdrop-blur-xs",
               backdropClassName,
@@ -326,8 +354,13 @@ export function DrawerPresence({
             initial={prefersReducedMotion ? false : "hidden"}
             animate="visible"
             exit="exit"
+            data-drawer-panel="true"
+            data-drawer-side={physicalSide}
             data-lenis-prevent=""
-            className={cn("relative z-50 motion-reduce-visible", className)}
+            className={cn(
+              "relative z-50 motion-reduce-visible overscroll-contain touch-pan-y",
+              className,
+            )}
             {...props}
           >
             {children}

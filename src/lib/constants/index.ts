@@ -55,6 +55,7 @@ export const ROUTES = {
     serviceNew: "/provider/services/new",
     portfolio: "/provider/portfolio",
     requests: "/provider/requests",
+    paymentMethods: "/provider/payment-methods",
     reviews: "/workspace/reviews",
   },
   admin: {

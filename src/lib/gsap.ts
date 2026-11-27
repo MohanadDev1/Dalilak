@@ -9,7 +9,7 @@ import { MOTION_DURATION } from "@/lib/motion";
 
 /**
  * ============================================================================
- * MASARAK CENTRALIZED GSAP & SCROLLTRIGGER INTEGRATION (T-032)
+ * DALILAK CENTRALIZED GSAP & SCROLLTRIGGER INTEGRATION (T-032)
  * ============================================================================
  * Client-only cinematic scroll choreography layer.
  *
@@ -95,7 +95,7 @@ export const GSAP_ISOLATION_ATTR = {
  * 2. SCOPED REACT HOOK WITH AUTOMATIC REDUCED-MOTION & UNMOUNT CLEANUP
  * -------------------------------------------------------------------------- */
 
-export interface MasarakGsapOptions {
+export interface DalilakGsapOptions {
   scope: React.RefObject<HTMLElement | null>;
   dependencies?: readonly unknown[];
   /**
@@ -110,7 +110,7 @@ export interface MasarakGsapOptions {
   desktopOnly?: boolean;
 }
 
-export type MasarakGsapCallback = (context: {
+export type DalilakGsapCallback = (context: {
   gsap: typeof gsap;
   ScrollTrigger: typeof ScrollTrigger;
   scopeElement: HTMLElement;
@@ -123,14 +123,14 @@ export type MasarakGsapCallback = (context: {
  * - Full automatic cleanup/revert of every tween, timeline, and ScrollTrigger on unmount.
  * - Automatic OS `prefers-reduced-motion` compliance (clearing inline styles if reduced).
  */
-export function useMasarakGsap(
-  callback: MasarakGsapCallback,
+export function useDalilakGsap(
+  callback: DalilakGsapCallback,
   {
     scope,
     dependencies = [],
     respectReducedMotion = true,
     desktopOnly = false,
-  }: MasarakGsapOptions,
+  }: DalilakGsapOptions,
 ): void {
   useGSAP(
     () => {
@@ -338,7 +338,7 @@ export interface PinnedStoryConfig {
 
 /**
  * Pattern 4: Justified Pinned Storytelling Section (Desktop Fine-Pointer Only)
- * Must be invoked inside `useMasarakGsap(..., { desktopOnly: true })` so touch
+ * Must be invoked inside `useDalilakGsap(..., { desktopOnly: true })` so touch
  * devices, small viewports (<1024px), and reduced-motion users always retain
  * natural, unpinned vertical scrolling.
  */

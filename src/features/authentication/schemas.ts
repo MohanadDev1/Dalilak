@@ -4,12 +4,14 @@ import {
   MAX_FULL_NAME_LENGTH,
   MAX_PASSWORD_LENGTH,
   MIN_FULL_NAME_LENGTH,
+  MIN_OTP_LENGTH,
   MIN_PASSWORD_LENGTH,
+  OTP_REGEX,
   PASSWORD_COMPLEXITY_REGEX,
 } from "./constants";
 import type { AuthValidationMessages } from "./types";
 
-const DEFAULT_VALIDATION_MESSAGES: AuthValidationMessages = {
+const DEFAULT_VALIDATION_MESSAGES: Required<AuthValidationMessages> = {
   required: "This field is required.",
   invalidEmail: "Please enter a valid email address.",
   fullNameMinLength: `Full name must be at least ${MIN_FULL_NAME_LENGTH} characters.`,
@@ -21,14 +23,21 @@ const DEFAULT_VALIDATION_MESSAGES: AuthValidationMessages = {
     "Password must contain at least one letter and one number.",
   confirmPasswordRequired: "Please confirm your password.",
   passwordMismatch: "Passwords do not match.",
+  otpRequired: "Please enter the verification code.",
+  otpInvalidFormat: `Verification code must be exactly ${MIN_OTP_LENGTH} digits.`,
 };
 
 function resolveMessages(
   messages?: Partial<AuthValidationMessages>,
-): AuthValidationMessages {
+): Required<AuthValidationMessages> {
   return {
     ...DEFAULT_VALIDATION_MESSAGES,
     ...messages,
+    otpRequired:
+      messages?.otpRequired ?? DEFAULT_VALIDATION_MESSAGES.otpRequired,
+    otpInvalidFormat:
+      messages?.otpInvalidFormat ??
+      DEFAULT_VALIDATION_MESSAGES.otpInvalidFormat,
   };
 }
 
@@ -144,3 +153,53 @@ export function createUpdatePasswordSchema(
 
 export const updatePasswordSchema = createUpdatePasswordSchema();
 export type UpdatePasswordFormValues = z.infer<typeof updatePasswordSchema>;
+
+/**
+ * Creates a localized schema for requesting or resending an Email OTP code.
+ */
+export function createRequestOtpSchema(
+  messages?: Partial<AuthValidationMessages>,
+) {
+  const m = resolveMessages(messages);
+
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .min(1, { message: m.required })
+      .email({ message: m.invalidEmail }),
+    mode: z.enum(["signup", "recovery"]).default("recovery"),
+    next: z.string().optional(),
+  });
+}
+
+export const requestOtpSchema = createRequestOtpSchema();
+export type RequestOtpFormValues = z.infer<typeof requestOtpSchema>;
+
+/**
+ * Creates a localized schema for verifying a 4-digit Email OTP code.
+ */
+export function createVerifyOtpSchema(
+  messages?: Partial<AuthValidationMessages>,
+) {
+  const m = resolveMessages(messages);
+
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .min(1, { message: m.required })
+      .email({ message: m.invalidEmail }),
+    token: z
+      .string()
+      .trim()
+      .min(1, { message: m.otpRequired })
+      .regex(OTP_REGEX, { message: m.otpInvalidFormat }),
+    mode: z.enum(["signup", "recovery"]),
+    next: z.string().optional(),
+    sentAt: z.number().optional(),
+  });
+}
+
+export const verifyOtpSchema = createVerifyOtpSchema();
+export type VerifyOtpFormValues = z.infer<typeof verifyOtpSchema>;

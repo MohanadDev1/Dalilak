@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories";
+import { evaluateProviderOnboardingReadiness } from "@/features/providers/onboarding";
 import { verifyImageMagicBytes } from "@/features/users/utils";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -232,9 +233,28 @@ export async function createServiceAction(
 
     const { data: provider } = await supabase
       .from("provider_profiles")
-      .select("id, slug, user_id")
+      .select(
+        "id, slug, user_id, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
+      )
       .eq("user_id", user.id)
-      .maybeSingle<Pick<ProviderProfileRow, "id" | "slug" | "user_id">>();
+      .maybeSingle<
+        Pick<
+          ProviderProfileRow,
+          | "id"
+          | "slug"
+          | "user_id"
+          | "display_name"
+          | "city"
+          | "area"
+          | "primary_category_id"
+          | "primary_specialization"
+          | "headline_ar"
+          | "headline_en"
+          | "bio_ar"
+          | "bio_en"
+          | "skills"
+        >
+      >();
 
     if (!provider) {
       return {
@@ -247,6 +267,37 @@ export async function createServiceAction(
     }
 
     const values = parsed.data;
+
+    // Enforce T-054: a service may always be saved as `draft`,
+    // but cannot be `published` until the provider's core profile requirements are met.
+    if (values.status === "published") {
+      const readiness = evaluateProviderOnboardingReadiness({
+        displayName: provider.display_name,
+        city: provider.city,
+        area: provider.area,
+        primaryCategoryId: provider.primary_category_id,
+        primarySpecialization: provider.primary_specialization,
+        headlineAr: provider.headline_ar,
+        headlineEn: provider.headline_en,
+        bioAr: provider.bio_ar,
+        bioEn: provider.bio_en,
+        skills: Array.isArray(provider.skills) ? provider.skills : [],
+      });
+
+      if (!readiness.isCoreProfileReady) {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.PROVIDER_REQUIRED,
+            message: tProvider("onboarding.servicePublishBlockedError"),
+          },
+        };
+      }
+    }
 
     // Validate category & optional subcategory consistency
     const matchedCategory = categoriesWithSubs.find(
@@ -465,9 +516,28 @@ export async function updateServiceAction(
 
     const { data: provider } = await supabase
       .from("provider_profiles")
-      .select("id, slug, user_id")
+      .select(
+        "id, slug, user_id, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
+      )
       .eq("user_id", user.id)
-      .maybeSingle<Pick<ProviderProfileRow, "id" | "slug" | "user_id">>();
+      .maybeSingle<
+        Pick<
+          ProviderProfileRow,
+          | "id"
+          | "slug"
+          | "user_id"
+          | "display_name"
+          | "city"
+          | "area"
+          | "primary_category_id"
+          | "primary_specialization"
+          | "headline_ar"
+          | "headline_en"
+          | "bio_ar"
+          | "bio_en"
+          | "skills"
+        >
+      >();
 
     if (!provider) {
       return {
@@ -497,6 +567,35 @@ export async function updateServiceAction(
     }
 
     const values = parsed.data;
+
+    if (values.status === "published") {
+      const readiness = evaluateProviderOnboardingReadiness({
+        displayName: provider.display_name,
+        city: provider.city,
+        area: provider.area,
+        primaryCategoryId: provider.primary_category_id,
+        primarySpecialization: provider.primary_specialization,
+        headlineAr: provider.headline_ar,
+        headlineEn: provider.headline_en,
+        bioAr: provider.bio_ar,
+        bioEn: provider.bio_en,
+        skills: Array.isArray(provider.skills) ? provider.skills : [],
+      });
+
+      if (!readiness.isCoreProfileReady) {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.PROVIDER_REQUIRED,
+            message: tProvider("onboarding.servicePublishBlockedError"),
+          },
+        };
+      }
+    }
 
     const matchedCategory = categoriesWithSubs.find(
       (cat) => cat.id === values.categoryId || cat.slug === values.categoryId,
@@ -687,9 +786,27 @@ export async function updateServiceStatusAction(
 
     const { data: provider } = await supabase
       .from("provider_profiles")
-      .select("id, slug")
+      .select(
+        "id, slug, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
+      )
       .eq("user_id", user.id)
-      .maybeSingle<Pick<ProviderProfileRow, "id" | "slug">>();
+      .maybeSingle<
+        Pick<
+          ProviderProfileRow,
+          | "id"
+          | "slug"
+          | "display_name"
+          | "city"
+          | "area"
+          | "primary_category_id"
+          | "primary_specialization"
+          | "headline_ar"
+          | "headline_en"
+          | "bio_ar"
+          | "bio_en"
+          | "skills"
+        >
+      >();
 
     if (!provider) {
       return {
@@ -699,6 +816,35 @@ export async function updateServiceStatusAction(
           message: tServices("feedback.unauthorizedError"),
         },
       };
+    }
+
+    if (nextStatus === "published") {
+      const readiness = evaluateProviderOnboardingReadiness({
+        displayName: provider.display_name,
+        city: provider.city,
+        area: provider.area,
+        primaryCategoryId: provider.primary_category_id,
+        primarySpecialization: provider.primary_specialization,
+        headlineAr: provider.headline_ar,
+        headlineEn: provider.headline_en,
+        bioAr: provider.bio_ar,
+        bioEn: provider.bio_en,
+        skills: Array.isArray(provider.skills) ? provider.skills : [],
+      });
+
+      if (!readiness.isCoreProfileReady) {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.PROVIDER_REQUIRED,
+            message: tProvider("onboarding.servicePublishBlockedError"),
+          },
+        };
+      }
     }
 
     const { data: updated, error } = await supabase

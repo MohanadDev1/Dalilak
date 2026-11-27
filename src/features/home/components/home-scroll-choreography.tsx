@@ -94,7 +94,7 @@ export function HomeSectionStage({
         if (divider) {
           gsap.fromTo(
             divider,
-            { scaleX: 0.25, opacity: 0 },
+            { scaleX: 0.35, opacity: 0.65 },
             {
               scaleX: 1,
               opacity: 1,
@@ -103,7 +103,7 @@ export function HomeSectionStage({
               clearProps: "transform,opacity",
               scrollTrigger: {
                 trigger: scopeEl,
-                start: "top 90%",
+                start: "top 95%",
                 once: true,
                 fastScrollEnd: true,
               },
@@ -111,12 +111,12 @@ export function HomeSectionStage({
           );
         }
 
-        // 2. Direction-aware section header reveal (enters from reading start)
+        // 2. Direction-aware section header reveal (never traps content at opacity 0)
         const header = scopeEl.querySelector("[data-gsap-header]");
         if (header) {
           gsap.fromTo(
             header,
-            { opacity: 0, x: headerOffsetX, y: isDesktop ? 14 : 10 },
+            { opacity: 0.92, x: headerOffsetX, y: isDesktop ? 14 : 10 },
             {
               opacity: 1,
               x: 0,
@@ -126,7 +126,7 @@ export function HomeSectionStage({
               clearProps: "transform,opacity",
               scrollTrigger: {
                 trigger: header,
-                start: "top 88%",
+                start: "top 92%",
                 once: true,
                 fastScrollEnd: true,
               },
@@ -134,13 +134,13 @@ export function HomeSectionStage({
           );
         }
 
-        // 3. Staggered card / empty-state wrapper entrances
+        // 3. Staggered card / empty-state wrapper entrances (always legible even before scroll trigger)
         const cards = scopeEl.querySelectorAll("[data-gsap-card]");
         if (cards.length > 0) {
           gsap.fromTo(
             cards,
             {
-              opacity: 0,
+              opacity: 0.92,
               y: cardOffsetY,
               scale: isDesktop ? 0.985 : 1,
             },
@@ -154,7 +154,7 @@ export function HomeSectionStage({
               clearProps: "transform,opacity",
               scrollTrigger: {
                 trigger: cards[0],
-                start: "top 88%",
+                start: "top 92%",
                 once: true,
                 fastScrollEnd: true,
               },
@@ -256,7 +256,7 @@ export function HomeWorkflowStory({
         if (header) {
           gsap.fromTo(
             header,
-            { opacity: 0, y: isDesktop ? 16 : 10 },
+            { opacity: 0.92, y: isDesktop ? 16 : 10 },
             {
               opacity: 1,
               y: 0,
@@ -265,7 +265,7 @@ export function HomeWorkflowStory({
               clearProps: "transform,opacity",
               scrollTrigger: {
                 trigger: header,
-                start: "top 88%",
+                start: "top 92%",
                 once: true,
                 fastScrollEnd: true,
               },
@@ -279,7 +279,7 @@ export function HomeWorkflowStory({
           gsap.fromTo(
             steps,
             {
-              opacity: 0,
+              opacity: 0.92,
               y: isDesktop ? 18 : 10,
               x: isDesktop ? directionSign * 14 : 0,
             },
@@ -293,7 +293,7 @@ export function HomeWorkflowStory({
               clearProps: "transform,opacity",
               scrollTrigger: {
                 trigger: steps[0],
-                start: "top 86%",
+                start: "top 92%",
                 once: true,
                 fastScrollEnd: true,
               },
@@ -424,7 +424,7 @@ export function HomeCtaShowcase({
           tl.fromTo(
             panel,
             {
-              opacity: 0,
+              opacity: 0.92,
               y: isDesktop ? 22 : 12,
               scale: isDesktop ? 0.985 : 1,
             },
@@ -443,7 +443,7 @@ export function HomeCtaShowcase({
           tl.fromTo(
             beats,
             {
-              opacity: 0,
+              opacity: 0.92,
               x: isDesktop ? directionSign * 14 : 0,
               y: 10,
             },

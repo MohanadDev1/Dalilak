@@ -1,4 +1,4 @@
-# Production Readiness Checklist — MASARIK
+# Production Readiness Checklist — Dalilak
 
 Use this checklist before authorizing any deployment to production. Do **not**
 deploy without explicit sign-off from the project owner.

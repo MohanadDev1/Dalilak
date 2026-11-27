@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Info, MailCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, Compass, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
@@ -25,14 +25,20 @@ import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { registerAction } from "../actions";
 import { createRegisterSchema, type RegisterFormValues } from "../schemas";
+import { EmailOtpVerification } from "./email-otp-verification";
 import { PasswordInput } from "./password-input";
 
 export interface RegisterFormProps {
   locale: Locale;
+  nextPath?: string;
   isConfigured: boolean;
 }
 
-export function RegisterForm({ locale, isConfigured }: RegisterFormProps) {
+export function RegisterForm({
+  locale,
+  nextPath,
+  isConfigured,
+}: RegisterFormProps) {
   const tAuth = useTranslations("Authentication");
   const tValidation = useTranslations("Validation");
   const router = useRouter();
@@ -110,7 +116,7 @@ export function RegisterForm({ locale, isConfigured }: RegisterFormProps) {
     }
 
     setIsImmediateSuccess(true);
-    router.push(result.data.redirectTo ?? ROUTES.customer.root);
+    router.push(nextPath ?? result.data.redirectTo ?? ROUTES.customer.root);
     router.refresh();
   };
 
@@ -152,21 +158,14 @@ export function RegisterForm({ locale, isConfigured }: RegisterFormProps) {
         )}
 
         {verificationEmail ? (
-          <div className="space-y-4">
-            <Alert variant="success">
-              <MailCheck aria-hidden="true" />
-              <AlertTitle>{tAuth("feedback.verifyEmailTitle")}</AlertTitle>
-              <AlertDescription>
-                {tAuth("feedback.verifyEmailDescription", {
-                  email: verificationEmail,
-                })}
-              </AlertDescription>
-            </Alert>
-
-            <Button asChild variant="outline" className="w-full">
-              <Link href={ROUTES.auth.login}>{tAuth("backToLogin")}</Link>
-            </Button>
-          </div>
+          <EmailOtpVerification
+            email={verificationEmail}
+            mode="signup"
+            locale={locale}
+            nextPath={nextPath}
+            initialSent={true}
+            onBack={() => setVerificationEmail(null)}
+          />
         ) : (
           <form
             onSubmit={handleSubmit(onSubmit)}
@@ -303,6 +302,15 @@ export function RegisterForm({ locale, isConfigured }: RegisterFormProps) {
             </Button>
           </form>
         )}
+
+        <div className="pt-1">
+          <Button asChild variant="outline" className="w-full gap-2">
+            <Link href={ROUTES.home}>
+              <Compass className="size-4 text-primary" aria-hidden="true" />
+              <span>{tAuth("guestBrowsing.continueAsGuest")}</span>
+            </Link>
+          </Button>
+        </div>
       </CardContent>
 
       <CardFooter className="flex flex-wrap items-center justify-center gap-1.5 border-t border-border pt-5 text-sm">

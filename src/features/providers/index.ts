@@ -1,5 +1,6 @@
 export * from "./actions";
 export * from "./constants";
+export * from "./onboarding";
 export * from "./queries";
 export * from "./schemas";
 export * from "./types";
@@ -7,6 +8,8 @@ export * from "./utils";
 export * from "./components/provider-completion-card";
 export * from "./components/provider-card";
 export * from "./components/provider-directory-skeleton";
+export * from "./components/provider-onboarding-journey";
+export * from "./components/provider-profile-experience";
 export * from "./components/provider-profile-skeleton";
 export * from "./components/provider-profile-form";
 export * from "./components/provider-qualifications-manager";

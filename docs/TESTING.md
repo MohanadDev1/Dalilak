@@ -1,6 +1,6 @@
-# Testing Guide — MASARIK
+# Testing Guide — Dalilak
 
-This document explains how to run every automated verification check in MASARIK,
+This document explains how to run every automated verification check in Dalilak,
 what each Playwright end-to-end spec covers, and how authenticated/write tests
 are safely gated so unexecuted flows are never misreported as passing.
 

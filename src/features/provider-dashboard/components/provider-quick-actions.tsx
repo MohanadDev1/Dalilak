@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FolderKanban,
   Inbox,
+  Landmark,
   Layers,
   PlusCircle,
   UserPen,
@@ -88,6 +89,13 @@ export function ProviderQuickActions({
       title: tDash("quickActions.incomingRequestsTitle"),
       description: tDash("quickActions.incomingRequestsDesc"),
       icon: Inbox,
+    },
+    {
+      key: "paymentMethods",
+      href: ROUTES.provider.paymentMethods,
+      title: tDash("quickActions.paymentMethodsTitle"),
+      description: tDash("quickActions.paymentMethodsDesc"),
+      icon: Landmark,
     },
     {
       key: "publicProfile",

@@ -54,6 +54,7 @@ export async function handleAdminProxy(
     loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
     loginUrl.search = "";
     loginUrl.searchParams.set("next", pathnameWithoutLocale);
+    loginUrl.searchParams.set("reason", "admin_access");
 
     const redirectResponse = NextResponse.redirect(loginUrl);
     copyCookies(i18nResponse, redirectResponse);
@@ -94,6 +95,7 @@ export async function handleAdminProxy(
     loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
     loginUrl.search = "";
     loginUrl.searchParams.set("next", pathnameWithoutLocale);
+    loginUrl.searchParams.set("reason", "admin_access");
 
     const redirectResponse = NextResponse.redirect(loginUrl);
     copyCookies(i18nResponse, redirectResponse);

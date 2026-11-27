@@ -18,7 +18,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { DrawerPresence } from "@/components/shared/motion-primitives";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
@@ -66,9 +66,11 @@ export function MobileNavigation({
   const wasOpenRef = React.useRef(false);
   const pathname = usePathname();
   const router = useRouter();
+  const activeLocale = useLocale();
   const tNav = useTranslations("Navigation");
   const tCommon = useTranslations("Common");
   const tAuth = useTranslations("Authentication");
+  const isRtl = (activeLocale || locale) === "ar";
 
   // Close when pathname changes
   React.useEffect(() => {
@@ -80,7 +82,7 @@ export function MobileNavigation({
     if (isOpen) {
       wasOpenRef.current = true;
       const frame = window.requestAnimationFrame(() => {
-        closeButtonRef.current?.focus();
+        closeButtonRef.current?.focus({ preventScroll: true });
       });
       return () => {
         window.cancelAnimationFrame(frame);
@@ -89,7 +91,7 @@ export function MobileNavigation({
 
     if (wasOpenRef.current) {
       wasOpenRef.current = false;
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
     }
   }, [isOpen]);
 
@@ -135,23 +137,29 @@ export function MobileNavigation({
         size="icon-sm"
         aria-label={tNav("toggleMobileMenu")}
         aria-expanded={isOpen}
+        aria-controls="dalilak-mobile-nav-drawer"
+        data-mobile-nav-trigger="true"
         onClick={() => setIsOpen(true)}
+        className="size-9 rounded-lg text-foreground hover:bg-surface/80"
       >
         <Menu className="size-5" aria-hidden="true" />
       </Button>
 
       <DrawerPresence
+        id="dalilak-mobile-nav-drawer"
         isOpen={isOpen}
         side="start"
-        isRtl={locale === "ar"}
+        isRtl={isRtl}
         onBackdropClick={() => setIsOpen(false)}
+        backdropClassName="bg-slate-950/35 dark:bg-slate-950/55 backdrop-blur-[2px]"
         role="dialog"
         aria-modal="true"
         aria-label={tNav("mainNavigationLabel")}
-        className="flex h-full w-full max-w-xs flex-col bg-surface border-e border-border shadow-2xl overflow-y-auto"
+        data-mobile-nav-drawer="true"
+        className="flex h-full w-[min(84vw,320px)] sm:w-[320px] flex-col bg-surface border-e border-border shadow-2xl overflow-y-auto overscroll-contain touch-pan-y"
       >
             {/* Header */}
-            <div className="flex h-16 items-center justify-between border-b border-border/80 px-4">
+            <div className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b border-border/80 bg-surface/95 px-4 backdrop-blur-sm">
               <Link
                 href={ROUTES.home}
                 className="flex items-center gap-2 font-bold text-base tracking-tight text-foreground"
@@ -166,10 +174,12 @@ export function MobileNavigation({
               <Button
                 ref={closeButtonRef}
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="icon-sm"
                 aria-label={tNav("closeMobileMenu")}
+                data-mobile-nav-close="true"
                 onClick={() => setIsOpen(false)}
+                className="size-9 rounded-lg border-border/80 bg-background/80 text-foreground hover:bg-muted"
               >
                 <X className="size-4.5" aria-hidden="true" />
               </Button>

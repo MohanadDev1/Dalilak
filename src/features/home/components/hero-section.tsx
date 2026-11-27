@@ -16,7 +16,7 @@ import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 
-import { HeroVisualStage } from "./hero-visual-stage";
+import { HeroVisualBackdrop } from "./hero-visual-backdrop";
 
 export interface HeroSectionProps {
   locale: Locale;
@@ -25,23 +25,20 @@ export interface HeroSectionProps {
 }
 
 /**
- * Centered Cinematic Homepage Hero Section.
+ * Centered Homepage Hero Section.
  *
  * Architectural Composition:
- * - Large centered hero typography, actions, and trust pillars float cleanly
- *   over the persistent full-viewport animated 3D Masarak Connection Constellation
- *   without obscuring text readability.
- * - Leaves a deliberate lower stage bay so `<FloatingShowcaseCarousel>` enters
- *   partially integrated with the hero composition, then settles smoothly into
- *   normal layout on scroll via GSAP ScrollTrigger (`[data-gsap-hero-content]`).
- * - Renders headline, supporting copy, and primary CTAs immediately in SSR HTML.
+ * - Centered hero typography, actions, and trust pillars sit cleanly over a
+ *   lightweight 2D geometric Dalilak pathway backdrop (`HeroVisualBackdrop`)
+ *   rendered directly in SSR HTML with zero WebGL or heavy image overhead.
+ * - Leaves a balanced lower bay so `<FloatingShowcaseCarousel>` integrates
+ *   cleanly with the hero and settles smoothly on scroll via GSAP ScrollTrigger.
  */
 export async function HeroSection({
   locale,
   hasProviderProfile,
 }: HeroSectionProps) {
   const tHome = await getTranslations({ locale, namespace: "Home" });
-  const isRtl = locale === "ar";
 
   const trustPillars = [
     {
@@ -118,9 +115,9 @@ export async function HeroSection({
         className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-background/80 via-background/30 to-transparent"
       />
 
-      {/* Centered 3D Visual Stage backdrop (renders static fallback only when WebGL is loading/unavailable) */}
+      {/* Centered lightweight 2D geometric pathway backdrop (pure SSR SVG, zero WebGL) */}
       <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
-        <HeroVisualStage isRtl={isRtl} />
+        <HeroVisualBackdrop />
       </div>
 
       <Container className="relative z-10 pt-14 pb-24 sm:pt-20 sm:pb-32 lg:pt-24 lg:pb-36">
@@ -130,6 +127,7 @@ export async function HeroSection({
           className="mx-auto max-w-4xl"
         >
           <FadeIn
+            initial={false}
             direction="up"
             distance={10}
             className="flex flex-col items-center space-y-6 text-center sm:space-y-7"

@@ -1,4 +1,9 @@
+import type {
+  OverallRequestPaymentStatus,
+  RequestPaymentCoordinationData,
+} from "./payment";
 import type { RequestStatus, RequestStatusHistoryItem } from "./request-status";
+import type { Review } from "./review";
 
 /**
  * Service Request Types (Tasks T-018 & T-019).
@@ -69,6 +74,9 @@ export interface ServiceRequest {
   provider?: ServiceRequestProviderSummary | null;
   customer?: ServiceRequestCustomerSummary | null;
   status_history?: RequestStatusHistoryItem[];
+  payment_status?: OverallRequestPaymentStatus;
+  payment_coordination?: RequestPaymentCoordinationData | null;
+  review?: Review | null;
 }
 
 export interface CreateServiceRequestInput {

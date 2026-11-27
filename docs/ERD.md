@@ -1,8 +1,8 @@
-# Entity-Relationship Diagram (ERD) & Relationship Architecture — MASARIK
+# Entity-Relationship Diagram (ERD) & Relationship Architecture — Dalilak
 
 ## 1. Architectural Identity & Dual-Mode Principle
 
-MASARIK enforces a **Single Account, Dual Mode** identity architecture:
+Dalilak enforces a **Single Account, Dual Mode** identity architecture:
 1. **`auth.users` → `public.profiles` (1:1 Mandatory)**: Every registered person has a single identity record in `public.profiles` containing general account attributes (`full_name`, `avatar_url`, `phone`, `location_id`, `role`, `preferred_locale`). By default, any authenticated user can immediately act as a **Service Seeker (Customer)**.
 2. **`public.profiles` → `public.provider_profiles` (1:0..1 Optional)**: When a user chooses to offer services, a single row in `public.provider_profiles` (`user_id UNIQUE REFERENCES public.profiles(id)`) is created for that same account. General user fields are never duplicated inside `provider_profiles`.
 

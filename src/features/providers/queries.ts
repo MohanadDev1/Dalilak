@@ -3,6 +3,8 @@ import {
   requireAuthenticatedUser,
 } from "@/features/authentication";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories";
+import { getProviderOwnPaymentMethods } from "@/features/payments/actions/payment-method-actions";
+import type { ProviderPaymentMethodItem } from "@/features/payments/types";
 import {
   parseNormalizedSearchCriteria,
   sanitizeSearchQuery,
@@ -22,11 +24,13 @@ import type {
   ReviewRow,
   ServiceRow,
 } from "@/types";
+import type { PortfolioItem } from "@/types/portfolio";
 import {
   DEFAULT_PROVIDERS_PAGE_SIZE,
   FOUNDATION_CATEGORIES_CATALOG,
   MAX_PROVIDERS_PAGE_SIZE,
 } from "./constants";
+import { evaluateProviderOnboardingReadiness } from "./onboarding";
 import type {
   GetPublishedProvidersParams,
   ProviderCategoryOption,
@@ -96,18 +100,43 @@ export async function requireProviderWorkspaceContext(
 
   const accountFullName =
     profile?.full_name ??
-    (accountContext.email.split("@")[0] || "MASARIK Specialist");
+    (accountContext.email.split("@")[0] || "Dalilak Specialist");
 
   let qualifications: ProviderQualificationItem[] = [];
+  let paymentMethods: ProviderPaymentMethodItem[] = [];
+  let services: ProviderServiceSummaryItem[] = [];
+  let portfolioItems: PortfolioItem[] = [];
 
   if (provider && isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
-    const { data: qualRows } = await supabase
-      .from("qualifications")
-      .select("*")
-      .eq("provider_id", provider.id)
-      .order("created_at", { ascending: false })
-      .returns<QualificationRow[]>();
+    const [
+      { data: qualRows },
+      fetchedMethods,
+      { data: serviceRows },
+      { data: portfolioRows },
+    ] = await Promise.all([
+      supabase
+        .from("qualifications")
+        .select("*")
+        .eq("provider_id", provider.id)
+        .order("created_at", { ascending: false })
+        .returns<QualificationRow[]>(),
+      getProviderOwnPaymentMethods(),
+      supabase
+        .from("services")
+        .select("*")
+        .eq("provider_id", provider.id)
+        .order("updated_at", { ascending: false })
+        .returns<ServiceRow[]>(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabase as any)
+        .from("portfolio_items")
+        .select("*")
+        .eq("provider_id", provider.id)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    paymentMethods = fetchedMethods;
 
     if (qualRows) {
       qualifications = qualRows.map((q) => ({
@@ -122,6 +151,58 @@ export async function requireProviderWorkspaceContext(
         verifiedAt: q.verified_at,
         createdAt: q.created_at,
       }));
+    }
+
+    if (serviceRows) {
+      services = serviceRows.map((s) => ({
+        id: s.id,
+        slug: s.slug,
+        categoryId: s.category_id,
+        titleAr: s.title_ar,
+        titleEn: s.title_en,
+        descriptionAr: s.description_ar,
+        descriptionEn: s.description_en,
+        pricingModel: s.pricing_model,
+        priceAmount:
+          s.price_amount !== null && s.price_amount !== undefined
+            ? Number(s.price_amount)
+            : null,
+        currencyCode: s.currency_code?.trim() || "YER",
+        pricingUnit: s.pricing_unit ?? null,
+        deliveryMode: s.delivery_mode,
+        deliveryType: s.delivery_type ?? "both",
+        coverImageUrl: s.cover_image_url ?? null,
+        city: s.city ?? null,
+        area: s.area ?? null,
+        status: s.status ?? (s.is_active ? "published" : "draft"),
+      }));
+    }
+
+    if (Array.isArray(portfolioRows)) {
+      portfolioItems = portfolioRows.map(
+        (item: {
+          id: string;
+          provider_id: string;
+          title?: string | null;
+          title_ar?: string | null;
+          description?: string | null;
+          description_ar?: string | null;
+          image_url?: string | null;
+          cover_image_url?: string | null;
+          is_published?: boolean;
+          created_at: string;
+          updated_at?: string;
+        }) => ({
+          id: item.id,
+          provider_id: item.provider_id,
+          title: item.title ?? item.title_ar ?? "",
+          description: item.description ?? item.description_ar ?? null,
+          image_url: item.image_url ?? item.cover_image_url ?? "",
+          is_published: Boolean(item.is_published),
+          created_at: item.created_at,
+          updated_at: item.updated_at ?? item.created_at,
+        }),
+      );
     }
   }
 
@@ -160,10 +241,29 @@ export async function requireProviderWorkspaceContext(
     qualificationsCount: qualifications.length,
   });
 
+  const onboardingReadiness = evaluateProviderOnboardingReadiness({
+    displayName,
+    city,
+    area,
+    primaryCategoryId,
+    primarySpecialization,
+    headlineAr,
+    headlineEn,
+    bioAr,
+    bioEn,
+    skills,
+    yearsOfExperience,
+    experienceSummary,
+    qualificationsCount: qualifications.length,
+    services,
+    portfolioCount: portfolioItems.length,
+  });
+
   return {
     userId: accountContext.userId,
     accountFullName,
     accountAvatarUrl: profile?.avatar_url ?? null,
+    accountPhone: profile?.phone ?? null,
     accountCity: profile?.city ?? null,
     accountArea: profile?.area ?? null,
     hasProviderProfile: Boolean(provider),
@@ -187,7 +287,11 @@ export async function requireProviderWorkspaceContext(
     isAvailable,
     isPublished,
     qualifications,
+    paymentMethods,
+    services,
+    portfolioItems,
     completion,
+    onboardingReadiness,
   };
 }
 

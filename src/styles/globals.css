@@ -4,7 +4,7 @@
 
 /*
  * ============================================================================
- * MASARAK DESIGN SYSTEM — PETROL BLUE & SILVER BRAND IDENTITY (T-049)
+ * DALILAK DESIGN SYSTEM — PETROL BLUE & SILVER BRAND IDENTITY (T-049)
  * ============================================================================
  * Single source of truth for typography (Cairo), color, gradient, glow, radius,
  * and shadow tokens across both Light Mode (:root) and Dark Mode (.dark).
@@ -814,39 +814,39 @@ html[dir="rtl"] *::after {
 
   /* Centralized GPU-composited entry/exit animations for Radix overlays & modals */
   .motion-overlay[data-state="open"] {
-    animation: masarak-overlay-in var(--motion-duration-fast)
+    animation: dalilak-overlay-in var(--motion-duration-fast)
       var(--motion-ease-standard) both;
   }
 
   .motion-overlay[data-state="closed"] {
-    animation: masarak-overlay-out var(--motion-duration-fast)
+    animation: dalilak-overlay-out var(--motion-duration-fast)
       var(--motion-ease-standard) both;
   }
 
   .motion-modal[data-state="open"] {
-    animation: masarak-modal-in var(--motion-duration-standard)
+    animation: dalilak-modal-in var(--motion-duration-standard)
       var(--motion-ease-standard) both;
   }
 
   .motion-modal[data-state="closed"] {
-    animation: masarak-modal-out var(--motion-duration-fast)
+    animation: dalilak-modal-out var(--motion-duration-fast)
       var(--motion-ease-standard) both;
   }
 
   .motion-popover[data-state="open"],
   .motion-popover[data-state="delayed-open"],
   .motion-popover[data-state="instant-open"] {
-    animation: masarak-popover-in var(--motion-duration-fast)
+    animation: dalilak-popover-in var(--motion-duration-fast)
       var(--motion-ease-standard) both;
   }
 
   .motion-popover[data-state="closed"] {
-    animation: masarak-popover-out var(--motion-duration-fast)
+    animation: dalilak-popover-out var(--motion-duration-fast)
       var(--motion-ease-standard) both;
   }
 }
 
-@keyframes masarak-overlay-in {
+@keyframes dalilak-overlay-in {
   from {
     opacity: 0;
   }
@@ -855,7 +855,7 @@ html[dir="rtl"] *::after {
   }
 }
 
-@keyframes masarak-overlay-out {
+@keyframes dalilak-overlay-out {
   from {
     opacity: 1;
   }
@@ -864,7 +864,7 @@ html[dir="rtl"] *::after {
   }
 }
 
-@keyframes masarak-modal-in {
+@keyframes dalilak-modal-in {
   from {
     opacity: 0;
     transform: translate3d(0, 6px, 0) scale(0.97);
@@ -875,7 +875,7 @@ html[dir="rtl"] *::after {
   }
 }
 
-@keyframes masarak-modal-out {
+@keyframes dalilak-modal-out {
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -886,7 +886,7 @@ html[dir="rtl"] *::after {
   }
 }
 
-@keyframes masarak-popover-in {
+@keyframes dalilak-popover-in {
   from {
     opacity: 0;
     transform: translate3d(0, 4px, 0) scale(0.98);
@@ -897,7 +897,7 @@ html[dir="rtl"] *::after {
   }
 }
 
-@keyframes masarak-popover-out {
+@keyframes dalilak-popover-out {
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
