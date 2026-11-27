@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { DrawerPresence } from "@/components/shared/motion-primitives";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import {
@@ -162,13 +163,11 @@ export function MobileNavigation({
             <div className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b border-border/80 bg-surface/95 px-4 backdrop-blur-sm">
               <Link
                 href={ROUTES.home}
-                className="flex items-center gap-2 font-bold text-base tracking-tight text-foreground"
+                aria-label={tCommon("appName")}
+                className="flex items-center rounded-lg py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => setIsOpen(false)}
               >
-                <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-xs font-bold text-brand-foreground shadow-2xs">
-                  {tCommon("brandMonogram")}
-                </span>
-                <span>{tCommon("appName")}</span>
+                <BrandLogo size="sm" alt={tCommon("appName")} />
               </Link>
 
               <Button

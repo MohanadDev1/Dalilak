@@ -10,6 +10,7 @@ import {
 import { getTranslations } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { FadeIn } from "@/components/shared/motion-primitives";
 import { Button, Heading, Text } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
@@ -133,11 +134,8 @@ export async function HeroSection({
             className="flex flex-col items-center space-y-6 text-center sm:space-y-7"
           >
             {/* Brand Identity Glass Pill */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-brand/30 bg-card/75 px-4 py-1.5 text-xs font-semibold text-brand-text shadow-sm backdrop-blur-md dark:bg-card/65">
-              <span
-                aria-hidden="true"
-                className="size-2 shrink-0 rounded-full bg-brand shadow-[var(--glow-turquoise-sm)]"
-              />
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand/30 bg-card/80 px-4 py-1.5 text-xs font-semibold text-brand-text shadow-sm backdrop-blur-md dark:bg-card/65">
+              <BrandLogo variant="mark" size="xs" decorative priority />
               <span>{tHome("hero.badge")}</span>
             </div>
 

@@ -66,6 +66,14 @@ export async function generateMetadata({
       description,
       locale: resolvedLocale === "ar" ? "ar_YE" : "en_US",
       type: "website",
+      images: [
+        {
+          url: "/brand/dalilak-logo.png",
+          width: 967,
+          height: 309,
+          alt: appName,
+        },
+      ],
     },
   };
 }

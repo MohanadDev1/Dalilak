@@ -3,6 +3,7 @@ import { Compass, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge, Button, Text } from "@/components/ui";
@@ -27,14 +28,10 @@ export function AuthShell({ children }: AuthShellProps) {
         <Container className="flex h-16 items-center justify-between gap-4">
           <Link
             href="/"
-            className="flex items-center gap-2.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={tCommon("appName")}
+            className="flex items-center rounded-lg py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex size-9 items-center justify-center rounded-md bg-brand font-bold text-brand-foreground shadow-xs">
-              {tCommon("brandMonogram")}
-            </span>
-            <span className="text-lg font-bold tracking-tight text-foreground">
-              {tCommon("appName")}
-            </span>
+            <BrandLogo size="md" alt={tCommon("appName")} priority />
           </Link>
 
           <div className="flex items-center gap-2">
@@ -57,9 +54,19 @@ export function AuthShell({ children }: AuthShellProps) {
 
       <Container
         as="main"
-        className="flex flex-1 flex-col items-center justify-center py-10 md:py-16"
+        className="flex flex-1 flex-col items-center justify-center py-10 md:py-14"
       >
         <div className="w-full max-w-md space-y-6">
+          <div className="flex justify-center">
+            <Link
+              href="/"
+              aria-label={tCommon("appName")}
+              className="inline-flex rounded-xl p-1 transition-transform duration-150 hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <BrandLogo size="lg" alt={tCommon("appName")} priority />
+            </Link>
+          </div>
+
           {children}
 
           <div className="rounded-lg border border-border bg-surface p-4 shadow-xs">

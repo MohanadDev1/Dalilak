@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { Badge } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -30,14 +31,10 @@ export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
           <div className="space-y-3 sm:col-span-2">
             <Link
               href={ROUTES.home}
-              className="flex items-center gap-2.5 font-bold text-foreground"
+              aria-label={tCommon("appName")}
+              className="inline-flex items-center rounded-lg py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-xs font-bold text-brand-foreground shadow-[var(--glow-turquoise-sm)]">
-                {tCommon("brandMonogram")}
-              </span>
-              <span className="text-base tracking-tight">
-                {tCommon("appName")}
-              </span>
+              <BrandLogo size="lg" alt={tCommon("appName")} />
             </Link>
 
             <p className="text-xs leading-relaxed max-w-sm text-muted-foreground">

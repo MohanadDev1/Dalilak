@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   LogOut,
   Settings,
-  Shield,
   ShieldCheck,
   Star,
   Users,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { BrandLogo } from "@/components/shared/brand-logo";
 import {
   Avatar,
   AvatarFallback,
@@ -177,10 +177,10 @@ export function AdminSidebar({
           <Link
             href="/admin/dashboard"
             onClick={onClose}
-            className="flex items-center gap-3 transition-opacity hover:opacity-90"
+            className="flex items-center gap-2.5 transition-opacity hover:opacity-90"
           >
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs ring-1 ring-brand/35">
-              <Shield className="size-5" />
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-card/80 p-1 shadow-2xs">
+              <BrandLogo variant="mark" size="sm" decorative />
             </div>
             <div className="flex flex-col">
               <span className="font-heading text-base font-bold leading-tight tracking-tight text-sidebar-foreground">

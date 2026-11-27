@@ -10,6 +10,7 @@ import {
   type UserMenuProfile,
   type UserMenuProviderProfile,
 } from "@/components/navigation/user-menu";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge, Button } from "@/components/ui";
 // eslint-disable-next-line no-restricted-imports
@@ -87,12 +88,10 @@ export function DashboardHeader({
 
           <Link
             href={ROUTES.home}
-            className="flex items-center gap-2 font-bold text-base tracking-tight text-foreground hover:text-brand-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md"
+            aria-label={tCommon("appName")}
+            className="flex items-center rounded-md py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-xs font-bold text-brand-foreground shadow-2xs">
-              {tCommon("brandMonogram")}
-            </span>
-            <span className="hidden sm:inline">{tCommon("appName")}</span>
+            <BrandLogo size="sm" alt={tCommon("appName")} priority />
           </Link>
 
           <Badge

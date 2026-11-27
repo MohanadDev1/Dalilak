@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge, Button } from "@/components/ui";
@@ -33,14 +34,10 @@ export function PublicHeader() {
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            aria-label={tCommon("appName")}
+            className="flex items-center rounded-lg py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex size-9 items-center justify-center rounded-md bg-primary font-bold text-primary-foreground shadow-xs">
-              {tCommon("brandMonogram")}
-            </span>
-            <span className="text-lg font-bold tracking-tight text-foreground">
-              {tCommon("appName")}
-            </span>
+            <BrandLogo size="md" alt={tCommon("appName")} priority />
           </Link>
 
           <nav

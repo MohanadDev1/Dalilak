@@ -13,11 +13,12 @@ import {
   type UserMenuProfile,
   type UserMenuProviderProfile,
 } from "@/components/navigation/user-menu";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import { MOTION_EASING, MOTION_TRANSITION } from "@/lib/motion";
+import { MOTION_EASING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 
@@ -120,19 +121,10 @@ export function PublicHeader({
 
             <Link
               href={ROUTES.home}
-              className="group flex shrink-0 items-center gap-2 sm:gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={tCommon("appName")}
+              className="group flex shrink-0 items-center rounded-lg py-0.5 transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none"
             >
-              <motion.span
-                whileHover={prefersReducedMotion ? undefined : { scale: 1.04 }}
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-                transition={MOTION_TRANSITION.fast}
-                className="flex size-8 sm:size-9 items-center justify-center rounded-xl bg-brand bg-[image:var(--btn-primary-gradient)] font-bold text-brand-foreground shadow-[var(--btn-primary-inner),var(--glow-turquoise-sm)]"
-              >
-                {tCommon("brandMonogram")}
-              </motion.span>
-              <span className="text-base sm:text-lg font-bold tracking-tight text-foreground transition-colors group-hover:text-brand-text">
-                {tCommon("appName")}
-              </span>
+              <BrandLogo size="md" alt={tCommon("appName")} priority />
             </Link>
 
             <MainNavigation className="hidden lg:flex" />
