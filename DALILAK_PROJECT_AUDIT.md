@@ -1,12 +1,15 @@
-# التدقيق الهندسي الشامل وحالة المشروع — منصة دليلك | Dalilak
+# التدقيق الهندسي الشامل وحالة المشروع (الإصدار 2.0) — منصة دليلك | Dalilak
 
-> **مرجع الوثيقة:** `DALILAK_PROJECT_AUDIT.md`
-> **تاريخ التدقيق:** 2026-11-27
-> **اسم المشروع المعتمد:** دليلك | Dalilak *(سابقاً: مسارك | Masarak / MASARIK)*
-> **إصدار المشروع (`package.json`):** `0.1.0` *(الاسم التقني للحزمة ما زال `masarik`)*
-> **الفرع النشط وآخر Commit مسجّل في Git:** `main` @ `bd44279` (`feat(home): upgrade floating glass nav, overlapping showcase carousel, and cinematic 3D hero`) — **مع وجود عشرات التعديلات المحلية غير المرفوعة بعد (Uncommitted Working Tree)** تشمل الدفع المحلي (T-050)، حراس السجل والتقييمات (T-051)، رمز التحقق ذي الـ 4 أرقام، توحيد الهوية إلى «دليلك»، إزالة مشاهد 3D، وإصلاح العرض الأولي.
-> **بيئة التشغيل المفحوصة:** Next.js `15.5.29` | React `19.1.0` | TypeScript `5.x` | Node.js `v24.16.0` | npm `11.13.0` | مشروع Supabase الحي المرتبط (`ocokitggghbaienhgqgs`) | مشروع Vercel (`masarak` — نطاق الإنتاج العام `https://masarak-hm.vercel.app`).
-> **طبيعة المهمة:** تدقيق قراءة وتحليل وتوثيق فقط (Read-Only Audit)؛ لم يتم تعديل الكود أو قاعدة البيانات أو إعدادات Supabase أثناء إعداد هذه الوثيقة.
+> **مرجع الوثيقة:** `DALILAK_PROJECT_AUDIT.md` *(تحديث شامل — الإصدار 2.0 بعد كوميتي `96944cd` و`29b566b`)*
+> **تاريخ التدقيق:** 2026-11-28 *(مقارنةً بالتدقيق المرجعي الأول بتاريخ 2026-11-27)*
+> **اسم المشروع المعتمد:** دليلك | Dalilak *(موحّد عبر GitHub `MohanadDev1/Dalilak` وSupabase `Dalilak` وVercel `dalilak` على النطاق `https://dalilak-ye.vercel.app`)*
+> **إصدار المشروع (`package.json`):** `0.1.0` *(الاسم التقني للحزمة `masarik`)*
+> **الفرع النشط وآخر Commit مسجّل في Git:** `main` @ `29b566b` (`feat: security hardening, performance, accessibility, mobile UX and loading experience` — بتاريخ `2026-11-28`، متزامن `0/0` مع `origin/main` وشجرة العمل نظيفة تماماً قبل إنشاء هذه الوثيقة).
+> **بيئة التشغيل المفحوصة:** Next.js `15.5.29` | React `19.1.0` | TypeScript `5.x` | Node.js `v24.16.0` | npm `11.13.0` | مشروع Supabase الحي (`ocokitggghbaienhgqgs`) | مشروع Vercel (`dalilak` — `https://dalilak-ye.vercel.app`).
+> **طبيعة المهمة:** تدقيق قراءة وتحليل ومطابقة حية مع قاعدة البيانات وتوثيق فقط (Read-Only Audit)؛ لم يتم تعديل الكود أو قاعدة البيانات أو إعدادات Supabase أثناء إعداد هذه الوثيقة.
+
+> [!NOTE]
+> **تحديث تشغيلي لاحق للتدقيق (2026-11-29):** تم إغلاق العائق **`V2-P0-01`** بعد إصدار هذه الوثيقة مباشرةً؛ حيث أُضيف `OTP_HASH_SECRET` في بيئتي Vercel والمحلي، وتم تحويل بريد إرسال رموز التحقق (SMTP) إلى `info.dalilak.softdevs@gmail.com` في كلٍّ من Vercel وSupabase Auth Custom SMTP و`.env.local`، مع إعادة نشر الإنتاج على `https://dalilak-ye.vercel.app` والتحقق الحي الكامل (E2E) من وصول وتأكيد رموز OTP ذات الـ 4 أرقام لمسارَي **إنشاء الحساب (`signup`)** و**استعادة كلمة المرور (`recovery`)**. تبقى تفاصيل العوائق المتبقية (`V2-P0-02`، `V2-P0-03`، وبنود `P1`) قائمةً كما هي أدناه.
 
 ---
 
@@ -14,793 +17,542 @@
 
 | التصنيف | الدلالة المعتمدة |
 | --- | --- |
-| `IMPLEMENTED & VERIFIED` | منفذة في الكود وتم التحقق من عملها فعلياً عبر التشغيل/البناء/المتصفح/قاعدة البيانات الحية. |
-| `IMPLEMENTED BUT UNVERIFIED` | موجودة ومبنية في الكود ومتصلة بقاعدة البيانات، لكنها لم تُختبر تشغيلياً من البداية للنهاية (E2E) في هذه الجلسة. |
-| `PARTIALLY IMPLEMENTED` | منفذة جزئياً (بعض الحالات أو الصلاحيات أو الفلاتر أو التغذية الراجعة ناقص أو محدود). |
+| `IMPLEMENTED & VERIFIED` | منفذة في الكود وتم التحقق من عملها فعلياً عبر البناء أو الفحص الحي لقاعدة البيانات/المتصفح. |
+| `IMPLEMENTED BUT UNVERIFIED` | موجودة ومبنية في الكود ومتصلة بقاعدة البيانات، لكنها لم تُختبر تشغيلياً من البداية للنهاية (E2E) بعد. |
+| `PARTIALLY IMPLEMENTED` | منفذة جزئياً (بعض الحالات أو الصلاحيات أو الهجرات أو الاختبارات ما زالت ناقصة). |
 | `MISSING` | غير موجودة فعلياً رغم ذكرها في وثائق المشروع أو ثوابت المسارات أو لوحة الإدارة. |
-| `BROKEN` | موجودة في الكود لكنها لا تعمل فعلياً أو تتعطل عند التنفيذ بسبب خلل مؤكد بالأدلة. |
-| `NEEDS DECISION` | متطلب غير محسوم أو متعارض يحتاج قراراً صريحاً من صاحب المشروع قبل التنفيذ أو التعديل. |
+| `BROKEN` | موجودة لكنها لا تعمل أو بها خلل/تراجع (Regression) مؤكد بالأدلة. |
+| `NEEDS DECISION` | متطلب غير محسوم أو متعارض يحتاج قراراً صريحاً من صاحب المشروع قبل التنفيذ. |
 
 ---
 
-## 1. Executive Summary (الملخص التنفيذي)
+## 1. Executive Summary (الملخص التنفيذي ومقارنة التقدم V1 → V2)
 
-تم إجراء تدقيق شامل متعدد التخصصات لمنصة **دليلك | Dalilak** شمل قراءة جميع ملفات التوثيق الـ 14 (`README.md`، `MASARAK_PROJECT_AUDIT.md`، و12 ملفاً في `docs/`)، وفحص الشيفرة المصدرية الكاملة (`src/`، `messages/`، `tests/`، `scripts/`، `public/`، `next.config.ts`)، ومطابقة الهجرات الـ 22 في `supabase/migrations/` مباشرة مع **قاعدة البيانات الحية ومستشاري الأمان والأداء في Supabase**.
+أُجري هذا التدقيق المحدّث لفحص القفزة التطويرية الضخمة التي نفّذها الفريق بعد تدقيق `2026-11-27` عبر كوميتين رئيسيين مرفوعين إلى `origin/main`:
+- **`96944cd` (2026-11-27):** دمج الشعار الرسمي لـ **دليلك | Dalilak** (`public/brand/dalilak-*.png` + `BrandLogo` + `icon.png`/`apple-icon.png`/`favicon.ico`) عبر كل الرؤوس والتذييلات وصفحات المصادقة والهيرو.
+- **`29b566b` (2026-11-28):** تعديل ضخم (`208` ملفات، `+11,880 / -7,778` سطر) شمل تحصيناً أمنياً واسعاً، 6 هجرات SQL جديدة/محدّثة (`024` + `030`–`035`)، إعادة توليد `src/types/database.ts` بالكامل، بحثاً مفهرساً في PostgreSQL (`search_marketplace`)، إصلاح تباين الوضع الداكن، معالجة أغلب مخالفات WCAG 2.1، عزل `SmoothScrollProvider`، اعتماد `next/image` و`React.cache()`، وتنظيف 14 ملفاً ميتاً.
 
-### الخلاصة التنفيذية السريعة
-- **نضج البناء والهوية والأساس المعماري:** المشروع مبني على معمارية Next.js App Router + Feature-Based Modular Architecture نظيفة جداً، مع دعم كامل للغتين العربية (RTL) والإنجليزية (LTR) بتطابق مفاتيح ترجمة **100%** (`2,111` مفتاحاً في `ar.json` و`en.json` دون أي مفاتيح ناقصة أو تسرّب اتجاهي `ml-/mr-`)، وهوية بصرية موحدة (**Petrol Blue & Silver** + خط **Cairo** مستضاف محلياً)، ونجاح كامل لـ `npm run verify` (`tsc --noEmit` + `eslint` + `next build` بـ **0 أخطاء** و**61/61 صفحة**).
-- **الإنجازات الفعلية الكبرى منذ تدقيق `MASARAK_PROJECT_AUDIT.md` (2026-11-21):**
-  - [x] توحيد الهوية الكامل إلى **دليلك | Dalilak** في الصفحات وملفات الترجمة والتوثيق (صفر إشارات ظاهرة للمستخدم بالاسم القديم).
-  - [x] إصلاح اختفاء الصفحة الرئيسية والهيدر عند التحميل الأولي والتحقق من ذلك في المتصفح (`http://localhost:3006/ar` و`/en`).
-  - [x] إزالة Three.js / React Three Fiber الثقيلة واستبدالها بخلفية 2D SVG خفيفة (`HeroVisualBackdrop`).
-  - [x] تنفيذ نظام **رمز التحقق الرقمي المكوّن من 4 أرقام** عبر `email_otp_challenges` + Gmail SMTP (`SMTP_VERIFY_OK`) لتفعيل الحساب الجديد واستعادة كلمة المرور، مع جعل تسجيل الدخول بكلمة المرور والبريد فقط والتحقق حياً من استلام واستهلاك رمز الاستعادة (`consumed_at: 2026-11-27 11:24:32Z`).
-  - [x] تنفيذ نظام **تنسيق الدفع بالتحويل المحلي ورفع/مراجعة الإيصالات** (T-050) بـ 3 جداول وحاوية تخزين خاصة (`payment-receipts`)، وتقوية **سجل حالات الطلبات وحراس التقييمات** (T-051) ودمج `RequestReviewSection` داخل تفاصيل الطلب.
-- **حكم الجاهزية الحالي للإطلاق (Release Verdict):** **NO-GO (غير جاهز للإطلاق الفوري إلى الإنتاج قبل معالجة عوائق P0)** — على الرغم من اكتمال نحو **78%–82%** من الوظائف الأساسية ككود، كشف الفحص المتقاطع مع قاعدة البيانات الحية والكود عن **10 عوائق حرجة (P0)** تمنع التشغيل الآمن والسليم، أبرزها:
-  1. **فجوة خطيرة بين الهجرات وقاعدة البيانات الحية:** هجرتا الإدارة **`024_admin_roles.sql`** (المكررة حرفياً مع `20261110000024_admin_roles.sql`) و**`025_user_account_status.sql`** **غير مطبّقتين أصلاً على Supabase الحي** (جدول `public.admin_roles` و`public.admin_audit_logs` وأعمدة `account_status` ودوال `admin_list_users` و`get_admin_platform_stats` **غير موجودة حياً**)، كما أن تطبيقهما كما هما سيكسر تصفح الزوار (`anon`) ويسبب تعارض overload في `public.is_admin()`.
-  2. **عطل كامل في عرض التقييمات على صفحة مقدم الخدمة (`/providers/[slug]`):** استعلام `fetchReviews()` (`src/features/providers/queries.ts:380`) يربط `reviews` مع العرض `public_profiles` الذي لا يملك مفتاحاً أجنبياً في PostgREST فيفشل صمتاً ويعرض **0 تقييمات** دائماً.
-  3. **عطل منهجي في ظهور بيانات الطرف المقابل والتواصل بسبب سياسة RLS لجدول `profiles`:** سياسة `profiles_select_own_or_staff` تمنع قراءة صف `profiles` للطرف الآخر، مما يجعل مقدم الخدمة يرى `request.customer = null` في صفحات الطلبات، ويمنع ظهور الهاتف/واتساب/البريد في `/providers/[slug]` و`/services/[id]` حتى عند تفعيل خيار الظهور العام!
-  4. **حد 1 ميجابايت الافتراضي في Next.js Server Actions:** غياب `experimental.serverActions.bodySizeLimit` في `next.config.ts` يُسقط أي رفع صورة/مستند/إيصال دفع أكبر من `1 MB` بخطأ `HTTP 413` رغم أن الواجهة تسمح بـ `2–5 MB`.
-  5. **ثغرات أمنية حرجة/عالية:** سباق TOCTOU غير ذري في عداد محاولات OTP (4 أرقام فقط)، تجاوز تعليق المدير في `checkUserIsAdmin()` و`is_admin(uuid)`، كشف مسارات ملفات المؤهلات الخاصة عبر RLS، دالتا `createNotificationAction` و`getServiceRequestInitData` مصدّرتان كـ Server Actions بدون تحقق هوية، وتحذيرات Live Supabase Security Advisors (`2` Security Definer Views بمستوى `ERROR` و`19` تحذير دوال `SECURITY DEFINER` قابلة للتنفيذ عبر RPC).
-  6. **عيب تباين قاتل في الوضع الداكن (`1.42:1`):** `--destructive: #29434d` في `src/styles/globals.css:341,424` يجعل رسائل أخطاء النماذج وأزرار تسجيل الخروج/الحذف شبه غير مرئية في الوضع الداكن (127 موضعاً).
-  7. **الإنتاج على Vercel متأخر عن النسخة المحلية:** `https://masarak-hm.vercel.app` ما زال يعمل على Commit قديم (`bd44279`) قبل كل إصلاحات T-050 وT-051 وT-060، ومتغيرات `SMTP_*` لم تُضَف في Vercel بعد.
+### 1.1 بطاقة التقدم منذ تدقيق 2026-11-27 (V1 → V2)
+
+| المحور | حالة V1 (2026-11-27) | حالة V2 (2026-11-28) | ملخص التغيير المثبت بالأدلة |
+| --- | :---: | :---: | --- |
+| البناء والأنواع (`npm run verify`) | `61/61` (0 أخطاء) | **`63/63` (0 أخطاء، 0 تحذيرات)** | اجتياز كامل بعد التعديلات الـ 208 وإضافة `/icon.png` و`/apple-icon.png`. |
+| هجرات الإدارة الحية (`024`, `030`–`033`) | `BROKEN` (غائبة حياً) | **`FIXED` (لـ `024`–`033`) / `PENDING` (لـ `034`–`035`)** | الفحص الحي أثبت وجود `admin_roles` و`admin_audit_logs` و`profiles.account_status` ودوال `031`–`033` وعمل `anon` بسلام، لكن **الهجرة `034` غير مطبّقة حياً بعد (`PGRST202`)**. |
+| تقييمات مقدم الخدمة (`DAL-002`) | `BROKEN` (0 تقييمات) | **`FIXED`** | استُبدل الـ join المكسور بجلب ثنائي الخطوة (`providers/queries.ts:370-423`) وأُزيل `"عميل موثق"` و`providerReply`. |
+| تواصل وطرفا الطلب (`DAL-003`) | `BROKEN` (RLS `profiles`) | **`FIXED`** *(بملاحظة أمان واحدة)* | دوال `get_public_provider_contact` و`get_request_counterpart_profile` مطبّقة حياً ومربوطة بالكود. |
+| حد رفع الملفات (`DAL-004`) | `BROKEN` (1 MB فقط) | **`FIXED`** | `experimental.serverActions.bodySizeLimit: "6mb"` مضاف في `next.config.ts:110`. |
+| أمان OTP والـ Server Actions (`DAL-005`/`006`) | `HIGH RISK` | **`PARTIALLY FIXED`** | دالة `verify_or_increment_otp_attempt` الذرية مطبّقة حياً، إزالة `createNotificationAction` وتأمين `qualifications` (`42501` للـ `anon`) وإغلاق `security_definer_view`. **لكن `OTP_HASH_SECRET` الإلزامي يهدد الإنتاج حالياً!** |
+| تباين الوضع الداكن وWCAG (`DAL-007`/`014`) | `BROKEN` (`1.42:1` + `<main>` متداخل) | **`FIXED` معظمه** | تباين `--destructive` ارتفع إلى **`5.65:1`–`7.09:1`**، **0 `<main>` متداخلة**، `focus-trap.ts`، `inert`، **16/16 `<Switch>`** مُسمّاة، و**100% تطابق ترجمة (`2,181/2,181`)**. |
+| الأداء والأنواع والكود الميت (`DAL-015`/`016`) | ضعيف (`0` `next/image`، 17 ملفاً ميتاً) | **`FIXED` معظمه** | `SmoothScrollProvider` للرئيسية فقط، `9` ملفات `next/image`، `React.cache()`، `database.ts` كامل (18 جدولاً + 10 RPCs، **0 `as never` لقاعدة البيانات**)، حذف `@radix-ui/react-checkbox` و14 ملفاً ميتاً، وحذف `moha12nadd@gmail.com` و`ownerDemo`. |
+| الاختبارات الآلية (`DAL-013`) | `0` تشغيل ناجح (80 فاشل) | **`STILL OPEN` (+ تراجع E2E)** | لم تُعدَّل ملفات `tests/e2e/*` أو `scripts/cleanup-demo-data.mjs`، و`auth.spec.ts:145` تأثر بتحويل `/account`. |
+
+### 1.2 حكم الجاهزية الحالي للإطلاق (Release Verdict V2)
+**الحكم النهائي:** **`CONDITIONAL NO-GO` (قفزة كبيرة من ~68% إلى ~86% جاهزية، لكن توجد 4 عوائق P0 محددة ومحدودة النطاق يجب إغلاقها أولاً قبل الفتح العام):**
+1. **عائق إنتاج فوري (`V2-P0-01`) — متغير `OTP_HASH_SECRET` الإلزامي غير مضبوط محلياً أو (على الأرجح) على Vercel:** أضاف كوميت `29b566b` شرطاً صارماً في `src/lib/env.ts:142-146` يرمي استثناءً في `NODE_ENV === "production"` إذا كان `OTP_HASH_SECRET` مفقوداً (`< 16` حرفاً) — وهو **غير موجود في `.env.local`** ولم يُضَف في Vercel أمس؛ مما يعني أن **التسجيل واستعادة كلمة المرور على `https://dalilak-ye.vercel.app` سيفشلان فوراً** ما لم يُضَف `OTP_HASH_SECRET` في Vercel Production مع Redeploy!
+2. **عائق مزامنة DB حي (`V2-P0-02`) — الهجرة `034` غير مطبّقة على Supabase الحي (و`035` تحتاج تحققاً وتطبيقاً):** أثبت الفحص المباشر أن `public.revoke_user_auth_sessions(p_target_user_id)` تعيد `PGRST202` على المشروع الحي، أي أن سياسات Storage الصارمة وإبطال جلسات الموقوفين في `034` (وفهارس/InitPlan في `035`) لم تُطبَّق حياً بعد.
+3. **تراجع وظيفي حرج (`V2-P0-03`) — طرد مقدم الخدمة الجديد من معالج التفعيل بعد الخطوة الأولى مباشرة:** إعادة التوجيه في `src/app/[locale]/(provider)/workspace/page.tsx:66-71` تحوّل أي مستخدم لديه `hasProviderProfile === true` إلى `/provider/dashboard`؛ وبمجرد حفظ الخطوة 1 كمسودة (`is_published: false`) يُعاد رسم `/workspace` ويُطرد المستخدم خارج المعالج ذي المراحل الخمس!
+4. **ثغرات أمنية/تشغيلية متبقية (`V2-P0-04`):** قابلية استدعاء `public.is_account_active(uuid)` من أي مستخدم مسجّل لمعرفة الحسابات الموقوفة؛ غياب فحص `is_account_active` عن مستدعي `get_request_counterpart_profile` و`notifications` وقراءة التخزين الخاص؛ عدم تحديد طول مصفوفات RPC `search_marketplace` للـ `anon` (قابلية إغراق CPU بتجاوز `/api/search`)؛ وتجاهل `verifyRequestPaymentParticipant` لجدول `admin_roles`.
 
 ---
 
-## 2. Project Overview (نظرة عامة على المشروع)
+## 2. Project Overview (نظرة عامة على المشروع وحالة البيانات الحية)
 
-- **الرؤية:** منصة رقمية ثنائية اللغة (عربي/إنجليزي) تعمل كسوق محلي للمهارات والخدمات في اليمن (مع قابلية التوسع الإقليمي)، تربط بين طالبي الخدمات (الطلاب، أولياء الأمور، الخريجين، الأفراد، والشركات) وبين مقدمي الخدمات المستقلين في 5 تصنيفات رئيسية (الخدمات التعليمية، التقنية، الأكاديمية، الإبداعية، والمهنية) و21 تخصصاً فرعياً.
-- **المبدأ المعماري الأساسي (الهوية الموحدة — Single Account, Dual Mode):**
-  - كل مستخدم يملك حساباً واحداً فقط (`auth.users` ↔ `public.profiles` بعلاقة `1:1`).
-  - كل حساب يعمل تلقائياً كـ **طالب خدمة (Customer)**.
-  - تفعيل وضع **مقدم الخدمة (Provider)** ينشئ صفاً اختيارياً مرتبطاً في `public.provider_profiles` (`1:0..1`) دون إنشاء حساب ثانٍ أو دور `provider` منفصل.
-- **نموذج الدفع المحلي (Yemen-First):** بدلاً من بوابات الدفع الإلكتروني غير المتاحة محلياً، تنسّق المنصة التحويلات المحلية عبر الكريمي، البنوك اليمنية، شركات الصرافة، وشبكات التحويل المحلية بعملات (`YER` / `SAR` / `USD`) مع خصوصية تامة لبيانات الحسابات البنكية ورفع إيصالات التحويل في حاوية خاصة ومراجعتها حصرياً من مقدم الخدمة.
-- **حالة البيانات الحية في Supabase (`ocokitggghbaienhgqgs`) بتاريخ 2026-11-27:**
-  - `auth.users`: **13** مستخدماً (جميعهم مؤكدون) مقابل **12** صفاً في `public.profiles` *(مستخدم واحد في `auth.users` بلا ملف شخصي في `profiles`)*.
-  - `locations`: 26 | `categories`: 11 | `subcategories`: 21 | `provider_profiles`: 6 | `services`: 12 | `qualifications`: 9 | `portfolio_items`: 7 | `reviews`: 4 | `service_requests`: 10 | `request_status_history`: 27 | `notifications`: 27 | `email_otp_challenges`: 2 | `provider_payment_methods`: **0** | `payment_receipts`: **0** | `payment_receipt_audit_logs`: **0**.
+- **الهوية والنطاق الموحّدان:** **دليلك | Dalilak** — سوق رقمي ثنائي اللغة (عربي RTL `/ar` افتراضياً، إنجليزي LTR `/en`) للمهارات والخدمات المحلية في اليمن (`YER` افتراضياً مع دعم `SAR`/`USD` في تنسيق التحويلات المحلية).
+- **المبدأ الأساسي (Single Account, Dual Mode):** حساب موحّد واحد (`auth.users` ↔ `public.profiles`) لكل مستخدم كعميل افتراضياً، مع تفعيل اختياري لملف مقدم خدمة (`public.provider_profiles`, `1:0..1`) دون حساب ثانٍ.
+- **نموذج الدفع المحلي (T-050):** تنسيق التحويلات عبر الكريمي، البنوك اليمنية، شركات الصرافة، وشبكات التحويل المحلية داخل حاوية خاصة (`payment-receipts`) مع مراجعة حصرية لمقدم الخدمة وسجل تدقيق غير قابل للتعديل.
+- **حالة قاعدة البيانات الحية (`ocokitggghbaienhgqgs`) بتاريخ 2026-11-28:**
+  - `auth.users`: **20** مستخدماً (**15** مؤكداً، **5** غير مؤكدة) مقابل **19** صفاً في `public.profiles` *(ما زال هناك حساب واحد في `auth.users` بلا صف في `profiles`)*.
+  - `locations`: `26` | `categories`: `11` | `subcategories`: `21` | `provider_profiles`: `8` *(+2)* | `services`: `14` *(+2)* | `qualifications`: `10` *(+1)* | `portfolio_items`: `7` | `reviews`: `5` *(+1)* | `service_requests`: `13` *(+3)* | `request_status_history`: `35` *(+8)* | `notifications`: `36` *(+9)* | `email_otp_challenges`: `7` *(+5)* | `provider_payment_methods`: **`1`** *(أول وسيلة دفع حقيقية أُضيفت!)* | `payment_receipts`: **`0`** | `payment_receipt_audit_logs`: **`0`** | `admin_roles`: **`0`** *(الجدول أُنشئ حياً)* | `admin_audit_logs`: **`0`** *(الجدول أُنشئ حياً)*.
 
 ---
 
 ## 3. Technology Stack (التقنيات والأطر والاعتماديات وتقييمها)
 
-### 3.1 التقنيات الأساسية الفعلية (`package.json`)
-
-| الفئة | التقنية / المكتبة | الإصدار الفعلي | التقييم المعماري ومدى الاستقرار والملاءمة |
+| الفئة | التقنية / المكتبة | الإصدار الفعلي | التقييم المحدّث بعد `29b566b` |
 | --- | --- | --- | --- |
-| إطار العمل | `next` (App Router + Server Actions) | `15.5.29` | **ممتاز ومناسب جداً.** مستقر في البناء (`61/61`). ملاحظة: ينقصه ضبط `experimental.serverActions.bodySizeLimit` وإعداد `images.remotePatterns`. |
-| واجهة المستخدم | `react` / `react-dom` | `19.1.0` | **حديث ومستقر** مع Next.js 15 وRadix UI. |
-| اللغة | `typescript` (`strict` mode) | `^5` | **قوي** (0 أخطاء `tsc`)، لكن `src/types/database.ts` متأخر بـ 7 جداول مما فرض `as never`/`as any` في عدة وحدات. |
-| التصميم | `tailwindcss` + `@tailwindcss/postcss` | `^4` | **ممتاز** مع CSS Custom Properties و`@theme inline` وخصائص RTL المنطقية. |
-| مكونات UI | `@radix-ui/react-*` (12 حزمة) + `cva` + `clsx` + `tailwind-merge` + `lucide-react` | متعددة | **ممتاز لإتاحة الوصول.** ملاحظة: `@radix-ui/react-checkbox` **غير مستخدم** خارج العرض المعطّل؛ ويوجد 13 `<select>` خام لم تستفد من Radix `<Select>`. |
-| النماذج والتحقق | `react-hook-form` + `@hookform/resolvers` + `zod` | `7.91` / `7.0.5` / `3.25.76` | **ممتاز.** تحقق مزدوج عميل/خادم في أغلب التدفقات، لكن بعض أفعال المراجعة والطلبات ما زالت تتحقق يدوياً بدون Zod. |
-| التدويل | `next-intl` | `^4.14.9` | **ممتاز.** `localePrefix: "always"` مع `ar` افتراضياً و100% تطابق مفاتيح بين اللغتين. |
-| قاعدة البيانات والمصادقة | `@supabase/supabase-js` + `@supabase/ssr` | `2.119.0` / `0.12.7` | **مناسب جداً للمنصة.** إدارة الجلسات عبر كوكيز SSR و`getUser()` سليمة معمارياً، لكن توجد فجوات RLS وهجرات غير مطبقة. |
-| إرسال البريد | `nodemailer` + `@types/nodemailer` (+ دعم Resend HTTP) | `^10.6.1` | **عملي ومستقر** ومُختبَر حياً عبر Gmail SMTP؛ للإنتاج طويل الأمد يُنصح بـ Resend/Brevo على نطاق مخصص بدلاً من Gmail الشخصي. |
-| الحركة والتمرير | `motion` (`14.11.1`) + `gsap` (`3.15.1`) + `@gsap/react` (`2.1.2`) + `lenis` (`1.3.27`) | حديثة | **مفرط على مستوى الموقع الكامل.** تحميل `lenis` + `gsap` عبر `SmoothScrollProvider` في كل المسارات يفرض عبء JS/RAF على صفحات الدخول والإدارة ولوحات التحكم رغم أن GSAP يُستخدم فقط في الصفحة الرئيسية. |
-| الاختبارات والجودة | `@playwright/test` (`1.65.1`) + `eslint` (`9`) + `eslint-config-next` (`15.5.29`) | حديثة | **جيد للـ E2E لكنه غير مكتمل:** لا يوجد إطار Unit Testing (Vitest/Jest)، وملف Chromium لـ Playwright غير مثبّت محلياً حالياً، و`.env.e2e` غير موجودة. |
-
-### 3.2 إدارة الحالة، التوجيه، والاتصال بالخادم
-- **إدارة الحالة:** لا تُستخدم مكتبات حالة عامة (لا Redux ولا Zustand) — اعتماد سليم على **Server Components + URL SearchParams + Server Actions + `revalidatePath` + React local state**.
-- **نظام التوجيه:** App Router مع مجلد `[locale]` إلزامي (`ar`/`en`) + Middleware في `src/middleware.ts` يركّب `next-intl` → `updateSessionAndEnforceAuth` → `handleAdminProxy`.
-- **الاتصال بقاعدة البيانات:** 3 عملاء Supabase منظمين (`browser.ts`، `server.ts`، `middleware.ts`) + عميل إداري محصور بالخادم (`src/lib/supabase/admin.ts` يستخدم `SUPABASE_SERVICE_ROLE_KEY` لخدمة OTP فقط).
-- **النشر والبيئة:** `vercel` (`masarak` مربوط بـ `MohanadDev1/Masarak` فرع `main`، نطاق الإنتاج `https://masarak-hm.vercel.app`) + Supabase Cloud (`ocokitggghbaienhgqgs`). **تنبيه مهم:** `docs/ENVIRONMENT_VARIABLES.md` لا تزال تذكر خطأً أن `SUPABASE_SERVICE_ROLE_KEY` اختياري ولا توثّق متغيرات `SMTP_*` / `RESEND_*` / `OTP_HASH_SECRET`.
+| إطار العمل | `next` (App Router + Server Actions) | `15.5.29` | **ممتاز.** أُضيف `bodySizeLimit: "6mb"` و`images: { formats: ["image/avif", "image/webp"], remotePatterns }` في `next.config.ts`. |
+| واجهة المستخدم | `react` / `react-dom` | `19.1.0` | **ممتاز ومستقر.** استفاد أخيراً من `React.cache()` لمنع الازدواج بين `generateMetadata` والصفحات والمصادقة. |
+| اللغة والأنواع | `typescript` (`strict`) + `server-only` | `^5` / `0.0.1` | **ممتاز (تحسن كبير).** أُضيفت `server-only` لحماية الوحدات الداخلية وأُعيد توليد `src/types/database.ts` بالكامل (18 جدولاً، 2 Views، 9 Enums، 10 RPCs). *(تبقى 19 دالة مساعدة تحوي `supabase: any` و3 تعارضات في aliases اليدوية بأسفل الملف)*. |
+| التصميم والخطوط | `tailwindcss` `^4` + Cairo WOFF2 محلي + الشعار الرسمي | `^4` | **ممتاز.** أصول الشعار `public/brand/*` (`469 KB` لـ 4 ملفات PNG) + خطوط Cairo (`81.4 KB`). تباين الوضع الداكن للأخطاء أصبح AA/AAA. |
+| مكونات UI | `@radix-ui/react-*` (11 حزمة بعد حذف `checkbox`) + `lucide-react` | حديثة | **ممتاز.** أُزيلت حزمة `@radix-ui/react-checkbox` غير المستخدمة. *(ما زال 13 `<select>` خام)*. |
+| النماذج والتحقق | `react-hook-form` + `zod` | `7.91` / `3.25.76` | **ممتاز.** تحقق موحّد ومترجم في أغلب الأفعال. |
+| التدويل | `next-intl` | `^4.14.9` | **ممتاز.** تطابق **100%** (`2,181 / 2,181` مفتاحاً)، `0` خصائص فيزيائية (`ml-/mr-`). |
+| قاعدة البيانات والمصادقة | `@supabase/supabase-js` + `@supabase/ssr` | `2.119.0` / `0.12.7` | **قوي جداً بعد التحديث.** تم تطبيق `024` و`030`–`033` حياً، وينقص فقط تطبيق `034` و`035` حياً. |
+| إرسال البريد | `nodemailer` + Resend HTTP | `^10.6.1` | **مستقر ومختبر.** ينقصه ضبط `OTP_HASH_SECRET` في `.env.local` وVercel وتبديل البريد المرسل لـ `info.dalilak.softdevs@gmail.com` بعد إصدار App Password (أو Resend على نطاق مخصص للإنتاج). |
+| الحركة والتمرير | `motion` + `gsap` + `lenis` | حديثة | **تم إصلاح عبء التمرير الشامل!** عُزل `SmoothScrollProvider` في `src/app/[locale]/page.tsx` فقط دون بقية المسارات. |
+| الاختبارات | `@playwright/test` + `eslint` | `1.65.1` / `9` | **ما زال نقطة الضعف الأكبر:** 0 تعديلات على Playwright في `29b566b`، لا يوجد Vitest لاختبارات الوحدة، وملف Chromium غير مثبّت محلياً. |
 
 ---
 
 ## 4. Architecture & Folder Structure (المعمارية وهيكل المجلدات)
 
-### 4.1 النمط المعماري المتبع
-يتبع المشروع معمارية **Feature-Sliced / Feature-Based Modular Architecture** داخل `src/features/`، بحيث يضم كل مجال (`actions`, `queries`, `schemas`, `constants`, `types`, `utils`, `components`)، مدعوماً بطبقات مشتركة في `src/lib/` و`src/components/` و`src/config/`.
+### التحسينات الهيكلية المنجزة في `96944cd` و`29b566b`
+- [x] حذف المجلد الميت `src/app/[locale]/(admin)/layout.tsx` والملفات الميتة `src/components/layout/public-{header,footer}.tsx`، `design-system-showcase.tsx`، `scroll-choreography.tsx`، `checkbox.tsx`، `sign-out-button.tsx`، `categories/actions.ts`، `provider-portfolio.tsx`، `provider-reviews.tsx`، `024_admin_roles.sql` المكررة، `supabase/full_setup.sql`، و`MASARAK_PROJECT_AUDIT.md`.
+- [x] إنشاء طبقات نظيفة قابلة لإعادة الاستخدام:
+  - `src/components/shared/brand-logo.tsx` (شعار رسمي موحد للوضعين الفاتح والداكن)
+  - `src/components/shared/{navigation-progress,action-loading-banner,route-loading-skeleton,route-error-boundary,skip-to-content,smooth-scroll-context}.tsx`
+  - `src/lib/{navigation-progress.ts, utils/focus-trap.ts, utils/image.ts, supabase/resolve-city-location.ts, supabase/storage-utils.ts}`
+  - فصل الوحدات الداخلية بـ `import "server-only"`: `src/features/notifications/server/create-notification.ts`، `src/features/requests/queries.ts`، `src/features/portfolio/queries.ts`.
+- [x] إضافة 6 أزواج جديدة من `loading.tsx` و`error.tsx` لمجموعات المسارات (`(public)`, `(customer)`, `customer`, `(provider)`, `provider`, `admin`) ليصل المجموع إلى **10 قطاعات محمية بحدود تحميل وخطأ**.
+- [x] توحيد `/account → /customer/dashboard` و`/workspace → /provider/dashboard` *(مع وجود تراجع خطير في `/workspace` أثناء التفعيل الأولي — انظر `V2-P0-03`)*.
 
-### 4.2 هيكل المجلدات الفعلي وملاحظات التنظيم
-```text
-MASARIK/
-├── docs/                          # 12 ملف توثيق (بعضها متأخر عن التنفيذ الحالي)
-├── messages/                      # ar.json و en.json (2,111 مفتاحاً متطابقاً في كل منهما)
-├── public/fonts/                  # 3 ملفات Cairo WOFF2 محلية (81.4 KB إجمالاً)
-├── scripts/                       # seed-demo-data.mjs و cleanup-demo-data.mjs
-├── supabase/
-│   ├── config.toml                # إعدادات CLI المحلية (project_id = "masarik")
-│   ├── full_setup.sql             # ملف فارغ 0 bytes (يجب حذفه أو توليده)
-│   ├── migrations/                # 22 ملف SQL (منها نسخة مكررة وترتيب بادئات خاطئ 024/025)
-│   └── templates/                 # confirm_signup.html و magic_link.html (غير مستخدمة مع 4-digit OTP)
-├── tests/e2e/                     # 10 ملفات Playwright E2E + helpers.ts
-└── src/
-    ├── app/                       # 57 ملفاً: 36 page.tsx + 2 route.ts + layouts/loading/error/not-found
-    │   ├── api/search/route.ts
-    │   └── [locale]/
-    │       ├── (auth)/            # login, register, forgot-password, reset-password, auth/callback
-    │       ├── (public)/          # categories, providers, services, search, design-system(404)
-    │       ├── (customer)/        # account, profile, profile/edit   [تشتيت مع customer/]
-    │       ├── customer/          # dashboard, requests, requests/new, requests/[id]
-    │       ├── (provider)/        # workspace, workspace/profile, provider/services/* [تشتيت مع provider/]
-    │       ├── provider/          # dashboard, payment-methods, portfolio, requests, requests/[id]
-    │       ├── (admin)/           # مجلد ميت يحتوي layout.tsx فقط دون أي صفحات!
-    │       └── admin/             # page(redirect), dashboard, users, users/[id], categories
-    ├── components/
-    │   ├── layout/                # container.tsx (نشط) + public-header/footer (ميتة)
-    │   ├── layouts/               # الأصداف النشطة: public/customer/provider + dashboard header/sidebar
-    │   ├── navigation/            # header-search, language-switcher, mobile-navigation, user-menu
-    │   ├── shared/                # theme, smooth-scroll, motion-primitives, media-lightbox + ملفات ميتة
-    │   └── ui/                    # مكونات Radix/Tailwind الأساسية
-    ├── config/                    # site.ts (يحوي ownerDemo)، theme.ts
-    ├── features/                  # 18 مجلداً: 15 نشطاً + 3 فارغة (.gitkeep فقط: favorites, locations, moderation)
-    ├── lib/                       # supabase/, email/otp-mailer.ts, i18n/, constants/, env.ts, fonts.ts, gsap.ts, motion.ts
-    ├── styles/globals.css         # نظام ألوان Petrol Blue & Silver وخط Cairo
-    └── types/                     # database.ts (ناقص 7 جداول), payment.ts, notification.ts, service-request.ts...
-```
-
-### 4.3 أبرز الاختلالات الهيكلية المؤكدة
-1. **ازدواجية مجلدات المسارات والتخطيطات:** وجود `(customer)/` بجانب `customer/` و`(provider)/` بجانب `provider/` أدى عملياً إلى خلل حقيقي؛ إذ يفتقر `(customer)/layout.tsx:35-40` و`(provider)/layout.tsx:35-40` إلى تمرير `role` للمستخدم فتختفي قائمة الإدارة للمدير عند زيارة `/profile` أو `/workspace` أو `/provider/services`.
-2. **مجلد `(admin)/` ميت تماماً:** `src/app/[locale]/(admin)/layout.tsx` يستدعي `requirePlatformRole(["admin", "moderator"])` ولا يحوي أي صفحة، بينما صفحات الإدارة الفعلية تعيش في `src/app/[locale]/admin/` تحت `requireAdminUser()` الذي يمنع `moderator`.
-3. **وجود `src/components/layout/` و`src/components/layouts/` معاً** ووجود نسختين من `LanguageSwitcher` ونسختين من أفعال التصنيفات الإدارية (`src/features/categories/actions.ts` الميتة مقابل `src/features/admin/categories/actions/category-actions.ts` النشطة).
+### الديون الهيكلية المتبقية
+- ما زال هناك 3 مكونات مراجعات ميتة (`src/features/reviews/components/{review-card,review-list,review-summary}.tsx`)، ونسخة مكررة من `src/components/shared/language-switcher.tsx` (تُستخدم فقط في `auth-shell.tsx:7`)، وتكرار `CustomerLayout`/`ProviderLayout`، و4 استدعاءات `signOut()` و7 دوال `getInitials()` مكررة، و14 ملف `.gitkeep` داخل مجلدات غير فارغة، و3 مجلدات ميزات فارغة لما بعد MVP (`favorites`, `locations`, `moderation`).
 
 ---
 
-## 5. Pages & Routes Inventory (جرد جميع الصفحات والمسارات)
+## 5. Pages & Routes Inventory (جرد جميع الصفحات والمسارات — محدّث لـ `29b566b`)
 
-يحتوي التطبيق فعلياً على **36 ملف `page.tsx`** + **2 Route Handlers** (`GET /api/search` و`GET /[locale]/auth/callback`) + ملفات النظام (`not-found`, `[...rest]`). **4 مسارات فقط** تملك `loading.tsx` و`error.tsx` (`providers`, `providers/[slug]`, `search`, `services/[id]`) بينما بقية الـ 32 صفحة تفتقر لحدود التحميل والخطأ على مستوى المسار.
+يحتوي التطبيق على **36 ملف `page.tsx`** + **2 Route Handlers** (`/api/search` و`/[locale]/auth/callback`) + أصول الأيقونات (`/icon.png`, `/apple-icon.png`)، مع تغطية `loading.tsx`/`error.tsx` لـ **10 قطاعات** (ينقص فقط الصفحة الرئيسية و`(auth)/*`).
 
 ### 5.1 صفحات الزائر والصفحات العامة (Guest / Public)
 
-| الصفحة | المسار | المستخدم المستهدف | الحالة | الملاحظات |
+| الصفحة | المسار | المستخدم | الحالة المحدّثة | الملاحظات والأدلة |
 | --- | --- | --- | --- | --- |
-| الصفحة الرئيسية | `/[locale]` (`src/app/[locale]/page.tsx`) | Guest / All | `IMPLEMENTED & VERIFIED` | فُحصت حياً على `/ar` و`/en` (HTTP 200، ظهور فوري، 0 أخطاء Console/Network). بيانات حقيقية مع fallback للتصنيفات. ينقصها `loading.tsx`/`error.tsx` وجرس الإشعارات في `PublicHeader` للمستخدم المسجّل. |
-| دليل التصنيفات | `/[locale]/categories` | Guest / All | `IMPLEMENTED & VERIFIED` | فُحصت حياً على `/ar/categories` (HTTP 200، هوية دليلك سليمة). بحث عميل فوري؛ لا يوجد `loading.tsx`/`error.tsx`. |
-| تفاصيل التصنيف | `/[locale]/categories/[slug]` | Guest / All | `PARTIALLY IMPLEMENTED` | تجلب حتى 12 مقدم خدمة فقط حسب `primary_category_id` (تفوّت من يقدم خدمة في التصنيف كتصنيف ثانوي)، ولا تعرض الخدمات ولا تدعم ترقيم الصفحات. |
-| دليل مقدمي الخدمات | `/[locale]/providers` | Guest / All | `PARTIALLY IMPLEMENTED` | فُحصت حياً (HTTP 200، تملك `loading.tsx` و`error.tsx`). بيانات حقيقية، لكنها لا تحسب التقييمات (`rating: null, reviewCount: 0`) ومحدودة بـ 150 صفاً في الذاكرة. |
-| الملف العام لمقدم الخدمة | `/[locale]/providers/[slug]` | Guest / All (+ معاينة المالك) | `BROKEN` | الصفحة نفسها تعمل وتملك `loading.tsx`/`error.tsx` ومعرض أعمال، لكن **قسم التقييمات معطل بالكامل** (`queries.ts:380` يعيد `[]` دائماً) و**بيانات التواصل (هاتف/واتساب/بريد) لا تظهر أبداً للزوار والعملاء** بسبب RLS `profiles` (`queries.ts:394`). كما يسرّب السطر `517` عبارة `"عميل موثق"` بالعربية داخل النسخة الإنجليزية. |
-| البحث الشامل | `/[locale]/search` | Guest / All | `PARTIALLY IMPLEMENTED` | فُحصت حياً (HTTP 200، تملك `loading.tsx`/`error.tsx`). **عيوب مؤكدة:** بحث داخل الذاكرة بسقف 100 صف بدون Pagination؛ فلتر `deliveryType="both"` يُحذف من الرابط (`utils.ts:1794`)؛ فرز `newest` لمقدمي الخدمات وهمي يفرز حسب `isVerified` (`utils.ts:1752`)؛ فلتر وفرز التقييم معطّل (`hasRatings: false` في `utils.ts:1630`)؛ فلتر المنطقة في اللوحة يقارن الاسم بدلاً من `slug`. |
-| دليل الخدمات | `/[locale]/services` | Guest / All | `PARTIALLY IMPLEMENTED` | فُحصت حياً (HTTP 200). بيانات حقيقية لكن بحد ثابت `.limit(48)` بلا Pagination ولا تقييمات ولا `loading.tsx`/`error.tsx`. |
-| تفاصيل الخدمة | `/[locale]/services/[id]` | Guest / All (+ معاينة المالك) | `PARTIALLY IMPLEMENTED` | تملك `loading.tsx`/`error.tsx` وتقبل UUID و`slug` (تفاوت canonical URL)، وتكرر الجلب الكامل مرتين (`generateMetadata` + الصفحة). **بيانات التواصل لا تظهر للزوار/العملاء** بسبب RLS `profiles` (`services/queries.ts:411`). |
-| عرض نظام التصميم | `/[locale]/design-system` | Disabled (404) | `IMPLEMENTED & VERIFIED` | معطّل قصداً ويعيد `notFound()` مع `noindex` (`page.tsx:16-18`). مكونه `design-system-showcase.tsx` (35.7 KB) ما زال كوداً ميتاً في المستودع. |
-| تسجيل الدخول | `/[locale]/login` | Guest Only | `IMPLEMENTED & VERIFIED` | فُحصت حياً على `/ar/login` و`/en/login` (HTTP 200). بريد وكلمة مرور فقط (تمت إزالة تبويب OTP)، مع دعم تفعيل البريد غير المؤكد وزر المتابعة كزائر وإشعار سبب التوجيه. |
-| إنشاء حساب جديد | `/[locale]/register` | Guest Only | `IMPLEMENTED BUT UNVERIFIED` | فُحصت الواجهة حياً (HTTP 200) وتم التحقق من اتصال Gmail SMTP (`SMTP_VERIFY_OK`)، لكن **دورة إنشاء حساب كامل + استلام رمز التفعيل 4 أرقام + التفعيل** لم تُنفَّذ E2E حياً بعد. رابط تسجيل الدخول يُسقط `nextPath` (`register-form.tsx:321`). |
-| استعادة كلمة المرور | `/[locale]/forgot-password` | Guest Only | `IMPLEMENTED & VERIFIED` | **مُختبَرة حياً بالكامل:** إرسال رمز 4 أرقام عبر Gmail SMTP لـ `moha12nadd@gmail.com`، رفض الرمز الخاطئ (`0000`, `attempts: 1`)، قبول الرمز الصحيح واستهلاكه (`consumed_at`) والتوجيه داخل دليلك إلى `/reset-password` دون تحويل لـ Vercel. |
-| تعيين كلمة مرور جديدة | `/[locale]/reset-password` | Recovery Session | `IMPLEMENTED BUT UNVERIFIED` | النموذج والفعل `updatePasswordAction` موجودان وصحيحان؛ لم يُختبر حفظ كلمة مرور جديدة فعلياً، ولا يتحقق المسار من وجود جلسة نشطة قبل عرض النموذج أو من `profiles.is_active`. |
+| الرئيسية | `/[locale]` | Guest / All | `IMPLEMENTED & VERIFIED` | تضم الشعار الرسمي، `SmoothScrollProvider` المعزول هنا فقط، جرس إشعارات للمسجّلين (`PublicHeader`). ملاحظة: `page.tsx:90-95` لا يمرّر `initialNotifications` (استدعاء عميل إضافي عند التحميل)، وبلا `loading.tsx`/`error.tsx`. |
+| دليل التصنيفات | `/[locale]/categories` | Guest / All | `IMPLEMENTED & VERIFIED` | مغطى بـ `(public)/{loading,error}.tsx`، بحث عميل، بيانات حقيقية. |
+| تفاصيل التصنيف | `/[locale]/categories/[slug]` | Guest / All | `PARTIALLY IMPLEMENTED` | أُضيف ترقيم صفحات (`PaginationNav`)، لكنه ما زال يصفّي على `primary_category_id` فقط ولا يعرض خدمات التصنيف (`categories/queries.ts:250-258`). |
+| دليل مقدمي الخدمات | `/[locale]/providers` | Guest / All | `PARTIALLY IMPLEMENTED` | يعمل حياً، لكنه ما زال يحدّ البحث بـ `.limit(150)` في الذاكرة ويثبّت `rating: null, reviewCount: 0` (`providers/queries.ts:773-774, 912-913`). |
+| الملف العام لمقدم الخدمة | `/[locale]/providers/[slug]` | Guest / All (+ المالك) | `IMPLEMENTED BUT UNVERIFIED` | **تحسن حرج!** تم إصلاح `fetchReviews()` (`queries.ts:370-423`) وربط `get_public_provider_contact` (`queries.ts:430-459`) و`public_qualifications` (`:488-495`) و`React.cache()`. **خلل جديد متوسط:** `public-provider-profile.tsx:648-653` ينسى تمرير `service.pricingModel` فتظهر خدمة `custom_quote` كـ `"YER"` فقط! |
+| البحث الشامل | `/[locale]/search` | Guest / All | `IMPLEMENTED BUT UNVERIFIED` | يعمل عبر RPC مفهرس حي `public.search_marketplace` مع Pagination وإصلاح `both`/`newest`/التقييم/المنطقة. ملاحظات: بطاقات النتائج لا تعرض التقييم المحسوب؛ وشريط الفلاتر النشطة يعرض `slug` المدينة/المنطقة الخام. |
+| دليل الخدمات | `/[locale]/services` | Guest / All | `PARTIALLY IMPLEMENTED` | رُقي إلى Server-side Pagination عبر `executeMarketplaceSearch` + `PaginationNav`. **خلل جديد متوسط:** `service-card.tsx:80-85` ينسى `service.pricingModel` لـ `custom_quote`. |
+| تفاصيل الخدمة | `/[locale]/services/[id]` | Guest / All (+ المالك) | `IMPLEMENTED BUT UNVERIFIED` | تم ربط `get_public_provider_contact` و`React.cache()` وإصلاح التقييمات؛ لم يُختبر حياً بعد التحديث. |
+| نظام التصميم | `/[locale]/design-system` | Disabled (404) | `IMPLEMENTED & VERIFIED` | يعيد `notFound()`؛ ومكونه الضخم `design-system-showcase.tsx` حُذف بنجاح. |
+| تسجيل الدخول | `/[locale]/login` | Guest Only | `IMPLEMENTED & VERIFIED` | بريد + كلمة مرور فقط، الشعار الرسمي، وFail-Closed لتعليق الحساب. *(تحديث: `AuthShell` ما زال يفتقد `SkipToContentLink`)*. |
+| إنشاء حساب جديد | `/[locale]/register` | Guest Only | `BROKEN` *(إنتاجياً حتى ضبط `OTP_HASH_SECRET`)* | الكود والـ OTP الذري (`verify_or_increment_otp_attempt`) ممتازان، **لكن `src/lib/env.ts:142` يرمي خطأ في الإنتاج إذا لم يُضَف `OTP_HASH_SECRET` في `.env.local` وVercel!** |
+| استعادة كلمة المرور | `/[locale]/forgot-password` | Guest Only | `BROKEN` *(إنتاجياً حتى ضبط `OTP_HASH_SECRET`)* | نفس شرط `OTP_HASH_SECRET` الإلزامي في الإنتاج (قبل `29b566b` كان يعمل حياً عبر fallback، وبعد `29b566b` يلزم إضافة `OTP_HASH_SECRET` فوراً). |
+| تعيين كلمة مرور جديدة | `/[locale]/reset-password` | Recovery Session | `IMPLEMENTED BUT UNVERIFIED` | يفحص `is_active` و`account_status` داخل `updatePasswordAction`؛ لم يُختبر E2E، والصفحة تعرض النموذج قبل فحص وجود جلسة. |
 
 ### 5.2 صفحات العميل (Customer)
 
-| الصفحة | المسار | المستخدم المستهدف | الحالة | الملاحظات |
+| الصفحة | المسار | المستخدم | الحالة المحدّثة | الملاحظات والأدلة |
 | --- | --- | --- | --- | --- |
-| نظرة عامة على الحساب | `/[locale]/account` | Customer (Auth) | `PARTIALLY IMPLEMENTED` | واجهة هوية بدائية مكررة مقابل `/customer/dashboard`، ولا تعرض رسائل الخطأ عند إعادة توجيه `?error=admin_access_denied`؛ بها عيب تباين أيقونة أبيض على فاتح في الوضع الفاتح (`page.tsx:156`)، ودور خام غير مترجم (`page.tsx:138`)، و`layout` يُسقط `role` للمدير. |
-| عرض الملف الشخصي | `/[locale]/profile` | Customer (Auth) | `IMPLEMENTED BUT UNVERIFIED` | متصل حقيقياً بـ `profiles` مع مؤشر اكتمال وحماية كاملة، لم يُختبر runtime بعد. |
-| تعديل الملف الشخصي | `/[locale]/profile/edit` | Customer (Auth) | `PARTIALLY IMPLEMENTED` | يحفظ البيانات ويرفع الصورة لـ `avatars`. **عيوب مؤكدة:** فشل رفع صورة `>1MB` بسبب حد Next.js 1MB، عدم حذف الصورة القديمة من Storage عند التغيير أو الإزالة، عدم تصفير `location_id` عند مسح المدينة، وحقن/كسر محتمل في `.or()` عند البحث عن المدينة (`users/actions.ts:137`). |
-| لوحة تحكم العميل | `/[locale]/customer/dashboard` | Customer (Auth) | `IMPLEMENTED BUT UNVERIFIED` | إحصائيات حقيقية من DB وطلبات حديثة وإشعارات. **عيوب:** تسقط الأخطاء صمتاً لأصفار في SSR (`page.tsx:76-99`)، وتجلب `getCurrentAuthUser()` 3 مرات، وتجلب كل الطلبات التاريخية ثم تقص أول 5. |
-| قائمة طلبات العميل | `/[locale]/customer/requests` | Customer (Auth) | `PARTIALLY IMPLEMENTED` | بيانات حقيقية وتبويبات حالة؛ لكنها بلا Pagination (`getCustomerRequests` يجلب كل الصفوف) وبلا `loading.tsx`/`error.tsx`. |
-| إنشاء طلب خدمة جديد | `/[locale]/customer/requests/new` | Customer (Auth) | `PARTIALLY IMPLEMENTED` | يعمل ببيانات حقيقية ويمنع طلب النفس؛ لكنه يعرض نصاً خاطئاً عند غياب `serviceId` (`page.tsx:102`)، ولا يتحقق من `is_available`/`is_published`/`delivery_type` المدعوم للخدمة، ويخلط نصوصاً إنجليزية خام في رسائل التحقق (`request-form.tsx:78-82`). |
-| تفاصيل طلب العميل | `/[locale]/customer/requests/[id]` | Customer (Owner) | `PARTIALLY IMPLEMENTED` | يجمع سجل الحالات (`RequestStatusHistory`) + لوحة الدفع المحلي (`RequestPaymentPanel`) + التقييم بعد الإكمال (`RequestReviewSection`). **عيوب:** لا تظهر بيانات تواصل/صورة مقدم الخدمة بسبب RLS `profiles` (`request-actions.ts:233`)، ورفع إيصال `>1MB` يفشل بـ HTTP 413؛ **لم يُختبر الدفع والتقييم حياً بعد** (0 صفوف دفع في DB). |
-| المفضلة *(مسار معرّف فقط)* | `/[locale]/account/favorites` | Customer | `MISSING` | معرّف في `ROUTES.customer.favorites` ومجلد `src/features/favorites/.gitkeep` لكن لا يوجد ملف صفحة ولا جدول DB (مؤجل لما بعد MVP). |
+| تحويل الحساب | `/[locale]/account` | Customer | `IMPLEMENTED BUT UNVERIFIED` | تحوّلت لإعادة توجيه نظيفة إلى `/customer/dashboard` مع تمرير `?error=admin_access_denied` (حُلّت الازدواجية وتباين الأيقونة!). *(أثّرت على `tests/e2e/auth.spec.ts:145` في الجوال)*. |
+| الملف الشخصي | `/[locale]/profile` | Customer | `IMPLEMENTED BUT UNVERIFIED` | مغطى بـ `(customer)/{loading,error}.tsx` ويمرّر `role` للمدير. |
+| تعديل الملف الشخصي | `/[locale]/profile/edit` | Customer | `PARTIALLY IMPLEMENTED` | حُلّ حد `1 MB`، وحُذف الأفاتار القديم بعد التحديث، وحُلّ `.or()`. **متبقٍ:** مسح المدينة يترك `location_id` قديماً (`users/actions.ts:163-165`). |
+| لوحة تحكم العميل | `/[locale]/customer/dashboard` | Customer | `PARTIALLY IMPLEMENTED` | تعرض تنبيه `admin_access_denied` ومغطاة بـ `loading/error.tsx`. **تراجع جديد:** إحصائيات الطلبات مقصوصة صمتاً عند 50 طلباً (`request-actions.ts:915,984`)! |
+| قائمة طلبات العميل | `/[locale]/customer/requests` | Customer | `IMPLEMENTED BUT UNVERIFIED` | رُقيت إلى Server-side Pagination (`PaginationNav`) واستخدام `get_request_counterpart_profile`. |
+| إنشاء طلب جديد | `/[locale]/customer/requests/new` | Customer | `PARTIALLY IMPLEMENTED` | حُلّت فحوصات `is_published`/`is_available`/`delivery_type` وترجمة `request-form.tsx`. **متبقٍ:** النص الخاطئ `tServ("publicEmptyDesc")` عند غياب `serviceId` (`page.tsx:102`). |
+| تفاصيل طلب العميل | `/[locale]/customer/requests/[id]` | Customer (Owner) | `IMPLEMENTED BUT UNVERIFIED` | أُصلح عرض بيانات مقدم الخدمة عبر `get_request_counterpart_profile` وحد رفع الإيصالات `6mb`؛ **لم تُختبر دورة الدفع/التقييم حياً بعد** (`0` إيصالات في DB). |
 
 ### 5.3 صفحات مقدم الخدمة (Provider)
 
-| الصفحة | المسار | المستخدم المستهدف | الحالة | الملاحظات |
+| الصفحة | المسار | المستخدم | الحالة المحدّثة | الملاحظات والأدلة |
 | --- | --- | --- | --- | --- |
-| مساحة عمل مقدم الخدمة | `/[locale]/workspace` | User / Provider | `PARTIALLY IMPLEMENTED` | تدعم رحلة التفعيل (5 مراحل) + تبديل التوفر والنشر + المؤهلات + وسائل الدفع. مكررة مع `/provider/dashboard`؛ تستخدم `YEMEN_CITIES_CATALOG` الثابت بدل DB؛ وتمنع نشر مقدم خدمة إذا كانت خدمته الأولى `custom_quote` (`onboarding.ts:93-106`)؛ ومفتاحا `Switch` بلا `aria-label`. |
-| تحرير الملف المهني | `/[locale]/workspace/profile` | User / Provider | `PARTIALLY IMPLEMENTED` | متصلة بـ `provider_profiles`؛ لكنها غائبة عن قائمة الجوال و`UserMenu` لمقدم الخدمة النشط! وتستخدم `YEMEN_CITIES_CATALOG` الثابت و`.or()` غير مهرب (`providers/actions.ts:196`). |
-| لوحة تحكم مقدم الخدمة | `/[locale]/provider/dashboard` | User / Provider | `IMPLEMENTED BUT UNVERIFIED` | إحصائيات حقيقية من DB وتُظهر بطاقة التفعيل إن لم يكن مقدم خدمة. تسقط أخطاء SSR صمتاً لأصفار (`page.tsx:62-73`) وتفتقد مفاتيح التوفر/النشر الموجودة في `/workspace`. |
-| إدارة خدمات مقدم الخدمة | `/[locale]/provider/services` | Provider | `IMPLEMENTED BUT UNVERIFIED` | عرض وتبديل حالة وحذف خدمات المالك؛ `layout` يسقط `role` للمدير؛ لا يوجد `loading.tsx`/`error.tsx`. |
-| إضافة خدمة جديدة | `/[locale]/provider/services/new` | Provider | `PARTIALLY IMPLEMENTED` | تفرض `pricing_model: "fixed"` ثابتاً (`services/actions.ts:393`) دون اختيار `hourly`/`starting_at`/`custom_quote` في النموذج؛ تسريب صورة الغلاف عند فشل الإدراج؛ وحد 1MB يكسر الرفع الأكبر. |
-| تعديل خدمة | `/[locale]/provider/services/[id]/edit` | Provider (Owner) | `PARTIALLY IMPLEMENTED` | تحقق ملكية صارم (`notFound()` لغير المالك). **عيب حرج:** تحذف صورة الغلاف القديمة قبل التأكد من نجاح تحديث DB (`services/actions.ts:662-676`). |
-| إدارة معرض الأعمال | `/[locale]/provider/portfolio` | Provider | `PARTIALLY IMPLEMENTED` | CRUD كاملة مع رفع صور. **عيوب:** تنبيه الخطأ ملوّن بالأخضر (`portfolio-manager.tsx:218`)، تقبل `image_url` نصي غير مُتحقق منه (`portfolio-actions.ts:268`)، تحذف الصورة القديمة قبل نجاح التحديث (`:451-480`)، ورسالة الحجم تقول 2MB بدل 5MB (`:55`). |
-| الطلبات الواردة | `/[locale]/provider/requests` | Provider | `BROKEN` | تجلب الطلبات الحقيقية من DB، لكن بسبب RLS `profiles` (`request-actions.ts:160`) **تعود بيانات العميل `request.customer = null`** فلا يظهر اسم أو صورة أو مدينة العميل لمقدم الخدمة! وبلا Pagination. |
-| تفاصيل الطلب لمقدم الخدمة | `/[locale]/provider/requests/[id]` | Provider (Assigned) | `BROKEN` | تضم انتقالات الحالة وشروط الدفع ومراجعة الإيصالات وسجل الحالات، لكن **ملف العميل ووسائل تواصله تعود `null`** بسبب RLS `profiles`؛ كما تتولد **إشعارات مكررة** عند كل تغيير حالة (`request-status-actions.ts:244` + DB trigger). |
-| وسائل استقبال الدفع المحلي | `/[locale]/provider/payment-methods` | Provider | `IMPLEMENTED BUT UNVERIFIED` | CRUD كاملة لـ 4 قنوات تحويل محلية و3 عملات بحماية RLS ممتازة. **لم تُختبر حياً بعد (0 صفوف في DB)**، وغائبة عن `MobileNavigation` و`UserMenu`، ومفتاح التفعيل `<Switch>` بلا `aria-label`. |
-| تقييمات مقدم الخدمة *(ثابت مسار فقط)* | `/[locale]/workspace/reviews` | Provider | `MISSING` | معرّف في `ROUTES.provider.reviews` فقط دون صفحة (مؤجل). |
+| مساحة العمل / التفعيل | `/[locale]/workspace` | User / Provider | **`BROKEN` (تراجع P0!)** | `workspace/page.tsx:66-71` يحوّل أي مستخدم لديه `hasProviderProfile === true` إلى `/provider/dashboard` حتى لو كان مسودة (`is_published: false`)، **فيطرد مقدم الخدمة الجديد من معالج الـ 5 خطوات فور حفظ الخطوة 1!** (ويُهدر استعلامَي تصنيفات قبل التحويل). |
+| تحرير الملف المهني | `/[locale]/workspace/profile` | User / Provider | `IMPLEMENTED BUT UNVERIFIED` | أُضيف رابطها لقائمة الجوال و`UserMenu`، وأُضيفت معاينة مستندات المؤهلات بـ Signed URL (`getQualificationDocumentSignedUrlAction`). |
+| لوحة تحكم مقدم الخدمة | `/[locale]/provider/dashboard` | User / Provider | `PARTIALLY IMPLEMENTED` | أُضيفت لها مفاتيح التوفر والنشر (بـ `aria-label`). **تراجع جديد:** إحصائيات الطلبات مقصوصة صمتاً عند 50 طلباً (`request-actions.ts:1039,1114`). |
+| إدارة الخدمات | `/[locale]/provider/services` | Provider | `PARTIALLY IMPLEMENTED` | `layout` يمرّر `role` الآن؛ لكن `provider-services-manager.tsx:277-282` ينسى `service.pricingModel` عند تنسيق السعر. |
+| إضافة / تعديل خدمة | `/[locale]/provider/services/{new,[id]/edit}` | Provider | `IMPLEMENTED BUT UNVERIFIED` | دعم كامل لنماذج التسعير الـ 4 (`fixed`, `hourly`, `starting_at`, `custom_quote`)، حد `6mb`، وحذف الصورة القديمة بعد نجاح DB فقط. |
+| معرض الأعمال | `/[locale]/provider/portfolio` | Provider | `PARTIALLY IMPLEMENTED` | حُلّت مشكلة لون خطأ التنبيه و`existingImageUrl` والحذف الآمن. **متبقٍ:** رسالة الحجم تقول `2 MB` بدل `5 MB` (`portfolio-actions.ts:61`)، والتحقق في العميل يعرض نصوصاً إنجليزية (`portfolio-form.tsx:94`). |
+| الطلبات الواردة وتفاصيلها | `/[locale]/provider/requests` و`/[id]` | Provider | `IMPLEMENTED BUT UNVERIFIED` | **تحسن حرج!** بيانات العميل (`full_name`, `avatar`, `city`, والتواصل بعد `accepted`) أصبحت تصل عبر `get_request_counterpart_profile` المطبّقة حياً، واختفت الإشعارات المكررة، وأُضيف Pagination. |
+| وسائل استقبال الدفع | `/[locale]/provider/payment-methods` | Provider | `IMPLEMENTED BUT UNVERIFIED` | أُضيفت لقائمة الجوال و`UserMenu` وسُمّيت مفاتيح `<Switch>`، وأُضيفت أول وسيلة دفع حقيقية في DB الحي (`1` صف)، بانتظار اختبار دورة إيصال كاملة. |
 
-### 5.4 صفحات مدير النظام (Admin)
+### 5.4 صفحات مدير النظام (Admin) ومسارات النظام
 
-| الصفحة | المسار | المستخدم المستهدف | الحالة | الملاحظات |
+| الصفحة | المسار | المستخدم | الحالة المحدّثة | الملاحظات والأدلة |
 | --- | --- | --- | --- | --- |
-| جذر الإدارة | `/[locale]/admin` | Admin | `IMPLEMENTED BUT UNVERIFIED` | يعيد التوجيه الفوري إلى `/admin/dashboard` بعد التحقق. |
-| لوحة تحكم الإدارة | `/[locale]/admin/dashboard` | Admin | `PARTIALLY IMPLEMENTED` | الإحصائيات تستخدم استعلامات عدّ مباشرة حقيقية، لكن **الجدول `admin_roles` ودالة `get_admin_platform_stats` غير مطبّقين في DB الحي**؛ وتعرض 6 بطاقات ثابتة `"Foundation Ready"` قديمة تذكر `users` كـ placeholder وتتجاهل `categories` الحيّة (`admin-overview.tsx:100-143`)؛ وتسقط أخطاء SSR لأصفار. |
-| إدارة المستخدمين | `/[locale]/admin/users` | Admin | `BROKEN` | يعتمد على `admin_list_users()` وأعمدة `account_status`/`email`/`suspended_at` من هجرة `025` **غير المطبّقة على Supabase الحي** (قد يلجأ للمسار الاحتياطي الذي يحمّل كل الصفوف في الذاكرة دون `account_status` ويفشل عند التعليق). ترقيم الصفحات يفتقد `...` و`aria-label`. |
-| تفاصيل وتعليق مستخدم | `/[locale]/admin/users/[id]` | Admin | `BROKEN` | يعتمد على `admin_audit_logs` وأعمدة التعليق في هجرة `025` **غير الموجودة حياً في Supabase**؛ والمسار الاحتياطي يخترع معرّف تدقيق وهمي `audit-${Date.now()}` (`user-management-actions.ts:959`) عند فشل الإدراج! |
-| إدارة التصنيفات | `/[locale]/admin/categories` | Admin | `IMPLEMENTED BUT UNVERIFIED` | CRUD كاملة للتصنيفات والتخصصات الفرعية وإعادة التوجيه الآمن قبل الحذف. تستخدم حلقات 1,000 صف لحساب العدادات في JS بدلاً من SQL `GROUP BY`. |
-| إدارة/توثيق مقدمي الخدمات | `/[locale]/admin/providers` | Admin | `MISSING` | عنصر معطّل `"قريباً"` في `ADMIN_NAV_SECTIONS` (`admin/constants.ts:53-93`). لا توجد أي واجهة لتوثيق مقدمي الخدمات أو مراجعة مستندات المؤهلات الخاصة! |
-| إدارة الخدمات / الطلبات / التقييمات / الإعدادات | `/[locale]/admin/{services,requests,reviews,settings}` | Admin | `MISSING` | 4 عناصر معطّلة `"قريباً"` في الشريط الجانبي دون صفحات أو أفعال. (ولا يوجد حتى رابط لإشراف/نزاعات الدفع أو إدارة `admin_roles`). |
-| مسارات النظام وAPI | `GET /api/search`، `GET /[locale]/auth/callback` | System | `PARTIALLY IMPLEMENTED` | `/api/search` يعمل حقيقياً لكنه بلا Rate Limiting وبحد 100 صف في الذاكرة؛ `/auth/callback` لا يفحص `profiles.is_active` ويعتمد `request.nextUrl.origin`. |
+| جذر الإدارة واللوحة | `/[locale]/admin` و`/admin/dashboard` | Admin | `PARTIALLY IMPLEMENTED` | `admin_roles` و`get_admin_platform_stats` موجودان حياً الآن، والبطاقات رُبطت بمسارات حقيقية ومغطاة بـ `admin/{loading,error}.tsx`. **متبقٍ:** `admin-header.tsx:65` يعرض `{admin.role.toUpperCase()}` بالإنجليزية الخام. |
+| إدارة المستخدمين وتفاصيلهم | `/[locale]/admin/users` و`/[id]` | Admin | `PARTIALLY IMPLEMENTED` | `admin_list_users` و`admin_get_user_detail` و`admin_audit_logs` و`profiles.account_status` **أصبحت كلها حية في Supabase!** **متبقٍ:** الهجرة `034` غير مطبّقة حياً (`revoke_user_auth_sessions` يعيد `PGRST202`)، ومسار fallback ما زال يخترع `audit-${Date.now()}` (`:990-1001`). |
+| إدارة التصنيفات | `/[locale]/admin/categories` | Admin | `IMPLEMENTED BUT UNVERIFIED` | حُذفت الأفعال الميتة؛ لا تزال تحسب العدادات بحلقات 1,000 صف في JS؛ وزر الحذف (`category-table.tsx:1323`) تباين hover به `4.28:1`. |
+| وحدات الإدارة المؤجلة/الناقصة | `/admin/{providers,services,requests,reviews,settings}` | Admin | `MISSING` | ما زالت أزرار `"قريباً"` معطّلة؛ ولا توجد واجهة لتوثيق مقدمي الخدمات أو نزاعات الدفع. |
+| API البحث ومردود المصادقة | `GET /api/search`، `GET /[locale]/auth/callback` | System | `PARTIALLY IMPLEMENTED` | `/api/search` حصل على Rate Limit (60/دقيقة في الذاكرة) و`Cache-Control`؛ `/auth/callback` أضاف فحص Fail-Closed لـ `is_active` لكنه ما زال يثق بـ `request.nextUrl.origin`. |
 
 ---
 
-## 6. Features Implementation Audit (تدقيق الوظائف الأساسية)
+## 6. Features Implementation Audit (تدقيق الوظائف الأساسية — محدّث)
 
-### 6.1 الحسابات والمصادقة
-- **التسجيل (`registerAction`):** `IMPLEMENTED BUT UNVERIFIED` — يتحقق بـ Zod، ينشئ مستخدماً غير مؤكد عبر `admin.auth.admin.createUser`، يخزن هاش HMAC-SHA256 لرمز 4 أرقام في `email_otp_challenges`، يرسله عبر Gmail SMTP، ويحذف الحساب غير المؤكد تلقائياً إذا فشل الإرسال. *(يتوقف على `SUPABASE_SERVICE_ROLE_KEY` + SMTP)*.
-- **تسجيل الدخول (`loginAction`):** `IMPLEMENTED & VERIFIED` — بريد وكلمة مرور فقط (`signInWithPassword`)، يفحص `profiles.is_active` ويخرج الموقوف، ويحوّل الحساب غير المؤكد إلى شاشة تفعيل OTP (`mode="signup"`).
-- **التحقق عبر البريد OTP (`verifyEmailOtpAction` + `forgotPasswordAction`):** `IMPLEMENTED & VERIFIED` (للاستعادة) / `PARTIALLY IMPLEMENTED` (ثغرة سباق محاولات غير ذري في `otp-service.ts:307-317` وفحص `sentAt` المعتمد على ساعة العميل في `actions.ts:657-671` وعدم منع إعادة إرسال `signup` لحساب مؤكد بالفعل).
-- **تسجيل الخروج واستعادة/استمرار الجلسة:** `IMPLEMENTED & VERIFIED` — جلسة كوكيز `@supabase/ssr` تتجدد في `middleware.ts`. *(ملاحظة: 4 أزرار تسجيل خروج تستدعي `supabase.auth.signOut()` من العميل مباشرة بدلاً من `logoutAction`، و`admin-sidebar.tsx:115` لا يعيد تحقق التخطيط)*.
-- **تصفح الزائر:** `IMPLEMENTED & VERIFIED` — يعمل بالكامل في المتصفح (بشرط عدم تطبيق هجرة `025` دون إصلاح صلاحيات `anon` على `is_active_admin`/`is_account_active`).
-
-### 6.2 الملف الشخصي ومقدم الخدمة ومعرض الأعمال
-- **إنشاء وتعديل الملف الشخصي:** `PARTIALLY IMPLEMENTED` — يعمل التعديل لكن مع تسرب الصور القديمة، وحد 1MB، وعدم تصفير `location_id`، و`.or()` غير مهرب.
-- **إعدادات الخصوصية (`is_phone_visible`, `is_email_visible`):** `BROKEN` — الحفظ يعمل في `profiles` لكن العرض للزوار/العملاء مكسور تماماً بسبب `profiles_select_own_or_staff` RLS.
-- **تفعيل وضع مقدم الخدمة للحساب نفسه (`ProviderOnboardingJourney`):** `PARTIALLY IMPLEMENTED` — رحلة 5 خطوات متقنة ومتصلة بـ DB، لكنها تمنع النشر لخدمات `custom_quote` (`onboarding.ts:93-106`) وتوجد 3 صيغ مختلفة لحساب نسبة اكتمال الملف عبر المنصة.
-- **المؤهلات والمستندات:** `PARTIALLY IMPLEMENTED` — إضافة وحذف مع رفع إلى `provider-documents` الخاص، لكن لا يوجد تعديل، لا يوجد عرض/تحميل عبر Signed URL للمالك أو الإدارة، تسرب ملف عند فشل الإدراج، وكشف مسار الملف في RLS جدول `qualifications`.
-- **معرض الأعمال:** `PARTIALLY IMPLEMENTED` — CRUD كاملة مع Lightbox، لكن بها خطأ `image_url` غير متحقق منه، وحذف مدمّر للصورة القديمة قبل نجاح تحديث DB، وتنبيه خطأ ملوّن أخضر.
-
-### 6.3 اكتشاف الخدمات ومقدميها
-- **البحث (`/search` و`/api/search`):** `PARTIALLY IMPLEMENTED` — يعمل فعلياً مع تطبيع عربي ومرادفات، لكنه يقرأ آخر 100 صف فقط في الذاكرة ويتجاهل فهارس `pg_trgm` وGIN الخمسة، وبلا Pagination.
-- **الفلاتر والترتيب:** `BROKEN` جزئياً — `deliveryType="both"` مكسور، `sort="newest"` لمقدمي الخدمات وهمي، `minRating`/`sort="rating"` معطّلان (`hasRatings: false`)، وفلتر المنطقة يقارن الاسم بدلاً من `slug`.
-- **صفحة مقدم الخدمة والتقييمات:** `BROKEN` — جدول `reviews` يحتوي 4 تقييمات حية لكن `fetchReviews()` يفشل صمتاً ويعرض **0 تقييمات**؛ وعمود رد مقدم الخدمة `provider_reply` يُعرض في الواجهة دون وجود عمود له في DB.
-- **إدارة وتفاصيل الخدمات:** `PARTIALLY IMPLEMENTED` — تعمل، لكن `createServiceAction` يفرض `pricing_model: "fixed"` دائماً، مع حد 1MB للصور وغياب Pagination في `/services`.
-
-### 6.4 الطلبات وسجل الحالات والإشعارات والتقييمات
-- **إنشاء الطلب وآلة الحالات وسجل التغييرات:** `PARTIALLY IMPLEMENTED` — آلة الحالات (`pending → accepted|rejected|cancelled`, `accepted → in_progress|completed`, `in_progress → completed`) محصّنة بقفل تفاؤلي وTrigger في DB وسجل `request_status_history` غير قابل للتعديل. **لكن:** يعرض `request.customer = null` لمقدم الخدمة بسبب `profiles` RLS، ويسمح بإنشاء طلب لمقدم خدمة غير متاح/غير منشور أو بنوع تسليم غير مدعوم، ويولّد **إشعارين مكررين** عند كل انتقال حالة.
-- **التقييم بعد اكتمال الخدمة (`RequestReviewSection`):** `IMPLEMENTED BUT UNVERIFIED` — محصّن على مستوى التطبيق وDB (`service_request_id NOT NULL UNIQUE`، مكتمل فقط، لا تقييم للنفس). **عيوب:** `deleteReviewAction` يمنع المدير خطأً (`review-actions.ts:493`)، `updateReviewAction` لا يتحقق من كون التقييم عدداً صحيحاً، ونصوص إنجليزية خام في `review-form.tsx`.
-
-### 6.5 الدفع المحلي (Local Transfer Coordination — T-050)
-- **طرق الدفع المحلية + شروط التحويل + رفع الإيصال + المراجعة + سجل التدقيق:** `IMPLEMENTED BUT UNVERIFIED` — تصميم أمني وقاعدة بيانات ممتازان (`provider_payment_methods`، `payment_receipts`، `payment_receipt_audit_logs`، وحاوية `payment-receipts` خاصة بـ Signed URLs لمدة 5 دقائق، وعدم قابلية تعديل الإيصال بعد مراجعته، وفصل تام بين حالة الدفع وحالة تنفيذ الطلب).
-- **لماذا `UNVERIFIED` وملاحظاته:** **0 صفوف** في جميع جداول الدفع الثلاثة بقاعدة البيانات الحية؛ حد Next.js 1MB سيكسر رفع أي إيصال بين `1 MB` و`5 MB`؛ `verifyRequestPaymentParticipant` يتجاهل `admin_roles`؛ لا توجد صفحة سجل مدفوعات موحدة ولا واجهة إدارة لنزاعات الدفع؛ ومفقود من قائمة الجوال لمقدم الخدمة.
-
-### 6.6 لوحتا مقدم الخدمة والإدارة
-- **لوحة مقدم الخدمة والعميل:** `IMPLEMENTED BUT UNVERIFIED` — جميع الأرقام حقيقية من DB بدون بيانات وهمية، مع ازدواجية مسارات (`/account` vs `/customer/dashboard` و`/workspace` vs `/provider/dashboard`) ونقص `revalidatePath` بعد تحديث الطلبات والدفع.
-- **لوحة الإدارة:** `PARTIALLY IMPLEMENTED` / `BROKEN` حياً — إدارة التصنيفات مكتملة الكود، وإدارة المستخدمين والنظرة العامة مكتوبة بالكامل لكنها **مكسورة/ناقصة على DB الحي بسبب عدم تطبيق هجرتَي `024` و`025`**؛ و5 أقسام أساسية (`providers/verification`, `services`, `requests`, `reviews`, `settings`) ما زالت **`MISSING`** (أزرار "قريباً" معطّلة).
+- **الحسابات والمصادقة:** `PARTIALLY IMPLEMENTED` — تسجيل الدخول بكلمة المرور فقط والتحقق بـ 4 أرقام OTP ذرياً (`verify_or_increment_otp_attempt` حياً) وفصل `OTP_HASH_SECRET` عن `SUPABASE_SERVICE_ROLE_KEY` كلها منفذة بجودة عالية؛ لكن **إغفال إضافة `OTP_HASH_SECRET` في `.env.local` وVercel يكسر OTP الإنتاجي فوراً**، كما يغيب IP Rate Limiting.
+- **الملف الشخصي وتفعيل مقدم الخدمة:** `BROKEN` *(جزئياً في خطوة التفعيل)* — الملف الشخصي ومعاينة المؤهلات بـ Signed URL وحذف الصور الآمن ونماذج التسعير الـ 4 كلها ممتازة؛ لكن **تراجع تحويل `/workspace` يطرد مقدم الخدمة الجديد بعد الخطوة 1**، وتبقى مشكلة `location_id` عند مسح المدينة و3 بطاقات لا تمرر `pricingModel`.
+- **اكتشاف الخدمات والبحث:** `PARTIALLY IMPLEMENTED` — قفزة نوعية بإنشاء RPC `public.search_marketplace` المفهرس حياً مع فلاتر `both`/`newest`/التقييم/المنطقة وPagination؛ يتبقى تفعيل التقييمات والبحث المفهرس على `/providers`، وعرض خدمات التصنيف على `/categories/[slug]`، وإظهار التقييمات على بطاقات البحث، وحماية مصفوفات RPC من الإدخال غير المحدود.
+- **الطلبات والإشعارات والتقييمات:** `IMPLEMENTED BUT UNVERIFIED` — جميع الأعطال السابقة حُلّت (بيانات العميل عبر `get_request_counterpart_profile`، إزالة الإشعارات المكررة وحجب `INSERT` المباشر، فحص التوفر ونوع التسليم، حذف المدير للتقييمات، وفحص العدد الصحيح)؛ يتبقى إصلاح سقف 50 طلباً في إحصائيات اللوحات والاختبار الحي E2E.
+- **الدفع المحلي (T-050):** `IMPLEMENTED BUT UNVERIFIED` — إضافة أول وسيلة دفع حقيقية (`1` صف في DB)، إصلاح حد الرفع `6mb` وإصلاح `revalidatePath` وقائمة الجوال؛ لكن `payment_receipts` ما زال **`0` صفوف** (غير مُختبر حياً بعد)، و`verifyRequestPaymentParticipant` يتجاهل `admin_roles` و`account_status`.
+- **لوحة الإدارة:** `PARTIALLY IMPLEMENTED` — البنية الحية لإدارة المستخدمين والتصنيفات والنظرة العامة أصبحت متوفرة في Supabase (باستثناء تطبيق `034` حياً لإبطال الجلسات)، بينما 5 أقسام إدارية (`providers`, `services`, `requests`, `reviews`, `settings`) ما زالت `MISSING`.
 
 ---
 
-## 7. User Roles & Permissions (أدوار المستخدمين ومصفوفة الصلاحيات)
+## 7. User Roles & Permissions (أدوار المستخدمين ومصفوفة الصلاحيات — محدّث)
 
-| الصلاحية / الإجراء | الزائر (Guest) | العميل (Customer) | مقدم الخدمة (Provider) | المشرف (`moderator`) | المدير (`admin`) | حالة التنفيذ الفعلي |
+| الصلاحية / الإجراء | الزائر (`anon`) | العميل | مقدم الخدمة | المشرف (`moderator`) | المدير (`admin`) | الحالة المحدّثة |
 | --- | :---: | :---: | :---: | :---: | :---: | --- |
-| تصفح الرئيسية، البحث، التصنيفات، الخدمات، ومقدمي الخدمات المنشورين | نعم | نعم | نعم | نعم | نعم | `IMPLEMENTED & VERIFIED` *(تُكسر للزائر إذا طُبّقت `025` دون إصلاح!)* |
-| عرض بيانات التواصل العامة لمقدم الخدمة (`is_phone/email_visible`) | مقصود: نعم | مقصود: نعم | نعم (لنفسه) | نعم | نعم | `BROKEN` (تمنعها RLS `profiles`) |
-| تعديل الملف الشخصي ورفع الصورة | لا | نعم (لنفسه) | نعم (لنفسه) | نعم (لنفسه) | نعم | `PARTIALLY IMPLEMENTED` |
-| تفعيل/تعديل الملف المهني، المؤهلات، الخدمات، المعرض، وسائل الدفع | لا | عند التفعيل | نعم (لملفه) | لا | قراءة/تعديل جزئي في DB | `PARTIALLY IMPLEMENTED` |
-| إنشاء طلب خدمة لغيره وإلغاؤه وهو `pending` | لا | نعم | نعم (كعميل لغيره) | نعم (كعميل) | نعم (كعميل) | `PARTIALLY IMPLEMENTED` |
-| قبول/رفض/بدء/إكمال الطلبات الواردة وتحديد شروط الدفع | لا | لا | نعم (للمسنَد له) | لا | لا | `PARTIALLY IMPLEMENTED` |
-| عرض وسائل الدفع المحلية ورفع إيصال التحويل | لا | نعم (بعد قبول طلبه) | نعم (لعرض وسائله) | قراءة في DB | قراءة في DB | `IMPLEMENTED BUT UNVERIFIED` |
-| تأكيد أو رفض إيصال التحويل | لا | لا (محظور) | نعم (للمسنَد له فقط) | لا | لا (قراءة فقط) | `IMPLEMENTED BUT UNVERIFIED` |
-| كتابة تقييم على طلب مكتمل | لا | نعم (طلب مكتمل فقط) | لا (على نفسه) | لا | حذف محظور خطأً في Action | `PARTIALLY IMPLEMENTED` |
-| دخول لوحة الإدارة (`/admin/*`) وإدارة المستخدمين والتصنيفات | لا | لا | لا | **مرفوض في `/admin`** *(تعارض مع RLS)* | نعم | `BROKEN` حياً (غياب `024`/`025`) + `NEEDS DECISION` للـ `moderator` |
-| توثيق مقدمي الخدمات ومراجعة مستندات المؤهلات | لا | لا | لا | لا توجد واجهة | لا توجد واجهة | `MISSING` |
+| تصفح السوق والبحث المفهرس | نعم | نعم | نعم | نعم | نعم | `IMPLEMENTED & VERIFIED` *(فُحص حياً مع `anon`)* |
+| قراءة التواصل المفعّل اختيارياً (`get_public_provider_contact`) | نعم | نعم | نعم | نعم | نعم | `IMPLEMENTED & VERIFIED` *(RPC حي يعمل لـ `anon`)* |
+| قراءة `qualifications.document_storage_path` | **محظور (`42501`)** | محظور لغير المالك | المالك فقط | نعم | نعم | `IMPLEMENTED & VERIFIED` *(ثبت `42501` حياً)* |
+| رؤية بيانات العميل/مقدم الخدمة داخل الطلب (`get_request_counterpart_profile`) | **محظور (`42501`)** | طرف الطلب | طرف الطلب | نعم | نعم | `PARTIALLY IMPLEMENTED` *(ناقص فحص نشاط المستدعي!)* |
+| عرض وسائل الدفع ورفع/مراجعة إيصال التحويل | لا | العميل (بعد القبول) | المقدم (مراجعة فقط) | قراءة | قراءة *(يتجاهل `admin_roles`!)* | `PARTIALLY IMPLEMENTED` |
+| كتابة/تعديل/حذف التقييمات | قراءة فقط | المالك (طلب مكتمل) | لا على نفسه | لا | حذف مفعّل | `IMPLEMENTED BUT UNVERIFIED` |
+| دخول `/admin/*` وإدارة المستخدمين والتصنيفات | لا | لا | لا | **مرفوض** | نعم *(موقوف محظور)* | `PARTIALLY IMPLEMENTED` *(ناقص تطبيق `034` حياً)* |
+| توثيق مقدمي الخدمات ومراجعة مستندات المؤهلات | لا | لا | رفع/معاينة ملفاته | لا واجهة | لا واجهة | `MISSING` |
 
 ---
 
-## 8. User Journeys (تحليل مسارات المستخدم الفعلية)
+## 8. User Journeys (تحليل مسارات المستخدم الفعلية بعد `29b566b`)
 
-### 8.1 رحلة الزائر (Guest Journey)
-- **نقطة البداية:** `/` → إعادة توجيه فورية إلى `/ar`.
-- **الصفحات:** `/ar` → `/ar/categories` أو `/ar/search` أو `/ar/services` أو `/ar/providers` → `/ar/services/[id]` أو `/ar/providers/[slug]`.
-- **عمليات DB:** قراءات `SELECT` عبر `anon` على `categories`, `subcategories`, `provider_profiles (is_published=true)`, `services (status='published')`, `public_profiles`, `portfolio_items`, `reviews`, `qualifications`.
-- **نقاط التعطل والخطوات الناقصة:**
-  - التقييمات على `/providers/[slug]` تظهر `0` دائماً بسبب خلل `reviewer:public_profiles`.
-  - أزرار الهاتف/واتساب/البريد لا تظهر رغم تفعيلها من مقدم الخدمة بسبب `profiles` RLS.
-  - الضغط على «إرشادات الأخصائيين» في الـ Footer يحوّله خطأً لصفحة تسجيل الدخول (`/provider/services`).
-  - البحث لا يجد ما بعد أول 100 سجل وفلتر `both` وفرز التقييم معطّلان.
-  - عند الضغط على «طلب الخدمة» يُحوَّل إلى `/ar/login?next=/customer/requests/new?serviceId=...&reason=request_service` بنجاح مع حفظ `serviceId` وإتاحة زر «المتابعة كزائر».
+### 8.1 رحلة الزائر (Guest)
+- **الحالة:** تحسّنت جذرياً — التصفح والبحث المفهرس (`search_marketplace`) وعرض التقييمات (`fetchReviews`) ووسائل التواصل المفعّلة (`get_public_provider_contact`) ورابط «إرشادات الأخصائيين» (`/#how-it-works`) كلها أُصلحت وتعمل مع `anon` حياً.
+- **المتبقي:** بطاقات الخدمة من نوع `custom_quote` تعرض `"YER"` بدون عبارة «عرض سعر مخصص»، ودليل `/providers` لا يعرض التقييمات، وصفحة `/categories/[slug]` لا تعرض الخدمات.
 
-```mermaid
-flowchart LR
-  G1["/ -> /ar (الرئيسية)"] --> G2["/ar/search أو /ar/services أو /ar/providers"]
-  G2 --> G3["/ar/services/[id] أو /ar/providers/[slug]"]
-  G3 --> G4["عطل مؤكد: التقييمات 0 + التواصل مخفي (RLS)"]
-  G3 --> G5["طلب الخدمة -> /ar/login?next=...&reason=request_service"]
-```
+### 8.2 رحلة العميل (Customer)
+- **الحالة:** الدخول يحوّله بنجاح عبر `/account` → `/customer/dashboard`، الطلبات تدعم الترقيم وعرض بيانات مقدم الخدمة ووسائل الدفع ورفع إيصال حتى `5 MB` والتقييم بعد الإكمال.
+- **نقاط التعطل المتبقية:**
+  - **تسجيل حساب جديد أو استعادة كلمة مرور على الإنتاج** متوقفان ما لم يُضَف `OTP_HASH_SECRET` في Vercel Production!
+  - إحصائيات لوحة التحكم مقصوصة عند 50 طلباً؛ ودورة الدفع المحلي الكاملة لم تُختبر حياً بعد (`0` إيصالات).
 
-### 8.2 رحلة العميل (Customer Journey)
-- **نقطة البداية:** `/ar/register` (إنشاء حساب بـ 4-digit OTP) أو `/ar/login` (بريد + كلمة مرور؛ وعند نسيانها `/ar/forgot-password` بـ 4-digit OTP → `/ar/reset-password`).
-- **الصفحات:** `/ar/account` (الوجهة الافتراضية الحالية) أو `/ar/customer/dashboard` → `/ar/services/[id]` → `/ar/customer/requests/new?serviceId=...` → `/ar/customer/requests/[id]`.
-- **عمليات DB:** `INSERT service_requests` (`pending`) ← Trigger ينشئ صف `request_status_history` + `notifications` ← بعد قبول مقدم الخدمة: قراءة `provider_payment_methods` ← رفع إيصال إلى `payment-receipts` + `INSERT payment_receipts` + `payment_receipt_audit_logs` + `notifications` ← بعد `completed`: `INSERT reviews` + `review_received` notification.
-- **نقاط التعطل:**
-  - التوجيه بعد الدخول يذهب إلى `/account` الفقيرة بدلاً من `/customer/dashboard`.
-  - رفع إيصال دفع أو صورة شخصية `> 1 MB` يفشل بـ `HTTP 413`.
-  - بيانات تواصل وصورة مقدم الخدمة داخل الطلب مخفية بسبب `profiles` RLS.
-  - دورة إنشاء الحساب والدفع المحلي والتقييم لم تُختبر E2E حياً بعد.
+### 8.3 رحلة العميل المتحول إلى مقدم خدمة (Customer → Provider Onboarding)
+- **نقطة تعطل حرجة جديدة (`V2-P0-03`):**
 
 ```mermaid
 flowchart TD
-  C1["/ar/register (4-digit OTP) أو /ar/login"] --> C2["/ar/account (تشتت مع /ar/customer/dashboard)"]
-  C2 --> C3["/ar/services/[id] -> /ar/customer/requests/new"]
-  C3 --> C4["INSERT service_requests (pending)"]
-  C4 --> C5["قبول مقدم الخدمة (accepted)"]
-  C5 --> C6["/ar/customer/requests/[id]: عرض وسائل الدفع ورفع إيصال (عطل >1MB)"]
-  C6 --> C7["إكمال الخدمة (completed) -> RequestReviewSection (INSERT reviews)"]
+  P1["/ar/workspace (hasProviderProfile = false)"] --> P2["حفظ الخطوة 1 (saveProviderOnboardingDraftAction)"]
+  P2 --> P3["إنشاء صف مسودة (is_published = false) + revalidatePath(/workspace)"]
+  P3 --> P4["إعادة رسم workspace/page.tsx -> hasProviderProfile = true"]
+  P4 --> P5["عطل P0: Redirect فوري إلى /ar/provider/dashboard وطرد المستخدم قبل الخطوات 2-5!"]
 ```
 
-### 8.3 رحلة العميل المتحول إلى مقدم خدمة (Customer → Provider Onboarding)
-- **نقطة البداية:** `/ar/account` أو `/ar/customer/dashboard` أو زر «قدّم خدماتك الآن» → `/ar/workspace` (نفس الحساب الموحّد).
-- **الصفحات:** `/ar/workspace` (`ProviderOnboardingJourney` من 5 مراحل) → `/ar/workspace/profile` → `/ar/provider/services/new` → `/ar/provider/payment-methods` → `/ar/provider/portfolio`.
-- **عمليات DB:** `UPSERT provider_profiles` (`is_published: false` كمسودة) → `INSERT services` → `UPDATE provider_profiles (is_published: true)` → اختيارياً `INSERT qualifications` (`provider-documents`) و`provider_payment_methods` و`portfolio_items`.
-- **نقاط التعطل:**
-  - فشل النشر إذا كانت الخدمة الأولى `custom_quote` (`onboarding.ts:93-106`).
-  - فشل رفع مستندات المؤهلات أو صور الخدمات/المعرض `> 1 MB`.
-  - لا يوجد مسار إداري لمراجعة وتوثيق المؤهلات (`verification_status` يبقى `unverified` دائماً).
+### 8.4 رحلة مقدم الخدمة (Provider)
+- **الحالة:** أصبحت أقوى بكثير — رؤية بيانات العميل في الطلبات، إلغاء الإشعارات المكررة، معاينة مستندات المؤهلات بـ Signed URL، نماذج تسعير الخدمات الـ 4، مفاتيح التوفر/النشر في `/provider/dashboard`، وروابط الدفع والملف المهني في قائمة الجوال.
+- **المتبقي:** إصلاح سقف 50 طلباً في إحصائيات اللوحة، إصلاح عرض سعر `custom_quote` في بطاقات `/provider/services`، واختبار مراجعة إيصال تحويل حقيقي E2E.
 
-### 8.4 رحلة مقدم الخدمة (Provider Journey)
-- **نقطة البداية:** `/ar/provider/dashboard` أو `/ar/workspace`.
-- **الصفحات:** `/ar/provider/services`، `/ar/provider/portfolio`، `/ar/provider/payment-methods`، `/ar/provider/requests` → `/ar/provider/requests/[id]`.
-- **عمليات DB:** قراءة `service_requests` ← `UPDATE service_requests.status` (`accepted`/`rejected`/`in_progress`/`completed`) ← `UPDATE agreed_amount/payment_timing` ← معاينة Signed URL لـ `payment-receipts` ← `UPDATE payment_receipts.status` (`confirmed`/`rejected`) ← Triggers تسجّل `request_status_history` و`payment_receipt_audit_logs` و`notifications`.
-- **نقاط التعطل:**
-  - **حرج:** في `/provider/requests` و`/provider/requests/[id]` يظهر العميل `null` بسبب `profiles` RLS.
-  - **مكرر:** إرسال إشعارين مكررين عند كل انتقال حالة طلب.
-  - **جوال:** غياب رابط `/provider/payment-methods` و`/workspace/profile` من قائمة الجوال و`UserMenu`.
-  - **تعارض:** إذا عُلّق حساب العميل لاحقاً، هجرة `025` تمنع مقدم الخدمة النشط من إكمال أو إغلاق الطلب المفتوح.
-
-### 8.5 رحلة الإدارة (Admin Journey)
-- **نقطة البداية:** ترقية يدوية عبر SQL (`profiles.role = 'admin'`) → `/ar/login` → `/ar/admin` → `/ar/admin/dashboard`.
-- **الصفحات:** `/ar/admin/dashboard` → `/ar/admin/users` → `/ar/admin/users/[id]` و`/ar/admin/categories`.
-- **عمليات DB:** قراءة إحصائيات الجداول، استدعاء `admin_list_users` / `admin_get_user_detail` / `admin_set_user_account_status` + `admin_audit_logs`، وCRUD على `categories`/`subcategories`.
-- **نقاط التعطل:**
-  - **عائق P0 حي:** `admin_roles` و`admin_audit_logs` وأعمدة `account_status` ودوال `025` **غير موجودة أصلاً في قاعدة البيانات الحية!**
-  - فقدان رابط لوحة الإدارة في `UserMenu` و`MobileNavigation` عند زيارة صفحات `(customer)` و`(provider)`.
-  - غياب 5 وحدات إدارية كاملة (توثيق مقدمي الخدمات، إدارة الخدمات، الطلبات، التقييمات، الإعدادات) وإشراف نزاعات الدفع.
+### 8.5 رحلة الإدارة (Admin)
+- **الحالة:** `admin_roles` و`admin_audit_logs` وأعمدة التعليق وRPCs (`admin_list_users`، `admin_get_user_detail`، `get_admin_platform_stats`) أصبحت كلها حية في Supabase، ورابط الإدارة يظهر في كل الصفحات، وتجاوز المدير الموقوف أُغلق.
+- **المتبقي:** تطبيق الهجرة `034` حياً لتفعيل `revoke_user_auth_sessions`، تصحيح `verifyRequestPaymentParticipant` ليدعم `admin_roles`، وتنفيذ وحدات التوثيق والإشراف المتبقية (`DAL-017`/`018`).
 
 ---
 
-## 9. Database & Supabase Audit (تدقيق قاعدة البيانات وSupabase)
+## 9. Database & Supabase Audit (تدقيق قاعدة البيانات وSupabase الحية — 2026-11-28)
 
-### 9.1 مطابقة الجداول والهجرات: الكود المحلي مقابل قاعدة البيانات الحية (`ocokitggghbaienhgqgs`)
-- **في المستودع (`supabase/migrations/`):** 22 ملف SQL (منها `024_admin_roles.sql` نسخة مكررة حرفياً من `20261110000024_admin_roles.sql` ببصمة SHA-256 متطابقة، وملفان ببادئة 3 أرقام `024_` و`025_` يسبقان `20261110000001_` أبجدياً فيكسران `supabase db reset`/`push`!) + ملف `supabase/full_setup.sql` فارغ (`0 bytes`).
-- **في قاعدة البيانات الحية:** توجد **16 جدولاً** و**2 Views** (`public_profiles`, `public_qualifications`) — و**يغيب جدولان كاملان** موجودان في الكود (`public.admin_roles` و`public.admin_audit_logs`) و**5 أعمدة على `profiles`** (`email`, `account_status`, `suspended_at`, `suspended_by`, `suspension_reason`) و**كل دوال وRPCs الهجرتين `024` و`025`**!
-- **جدول سجل الهجرات (`supabase_migrations`):** يسجل فقط هجرتَين (`email_otp_challenges` و`email_otp_recovery_purpose`) لأن الهجرات السابقة طُبّقت يدوياً عبر SQL Editor.
+### 9.1 مطابقة الهجرات الـ 26 مع قاعدة البيانات الحية (`ocokitggghbaienhgqgs`)
+أصبح مجلد `supabase/migrations/` نظيفاً تماماً بـ **26 ملف هجرة مرتبة زمنياً** (بعد حذف المكررة `024_admin_roles.sql` وحذف `full_setup.sql` الفارغ وإعادة تسمية `025` → `20261127000030`):
 
-### 9.2 جدول ربط الوظائف بقاعدة البيانات وحالة التنفيذ الفعلي
+| الهجرة | الحالة في Supabase الحي (مُثبت بالفحص المباشر) | الدليل الفعلي |
+| --- | :---: | --- |
+| `000001` – `000029` | **مطبّقة حياً** | الجداول الـ 16 الأساسية + `email_otp_challenges` (`7` صفوف). |
+| `20261110000024_admin_roles.sql` | **مطبّقة حياً** | جدول `admin_roles` موجود ومغلق عن `anon` (`42501`)، و`get_admin_platform_stats` يعمل و`is_admin(uuid)` محذوفة (`PGRST202`). |
+| `20261127000030_user_account_status.sql` | **مطبّقة حياً** | جدول `admin_audit_logs` وأعمدة `profiles.{account_status,email,suspended_*}` و`admin_list_users`/`admin_get_user_detail` موجودة وتعمل، و`anon` يقرأ `provider_profiles`/`services` بسلام. |
+| `20261128000031_public_contact_and_request_counterpart_rpcs.sql` | **مطبّقة حياً** | `get_public_provider_contact` (`anon` OK) و`get_request_counterpart_profile` (`anon` `42501`، `service_role` OK). |
+| `20261128000032_security_hardening_otp_rls_views.sql` | **مطبّقة حياً** | `verify_or_increment_otp_attempt` (`anon` `42501`، `service_role` OK)، وجدول `qualifications` الأساسي مغلق عن `anon` (`42501`). |
+| `20261128000033_indexed_marketplace_search.sql` | **مطبّقة حياً** | `search_marketplace` يعيد JSON حقيقياً (`min_price: 6000, max_price: 180000, city_counts`). |
+| **`20261128000034_fail_closed_storage_and_session_revocation.sql`** | **`NOT APPLIED` (مؤكد!)** | **`revoke_user_auth_sessions` أعاد `PGRST202` حتى لـ `service_role`!** (أي أن سياسات Storage الصارمة وإبطال جلسات الموقوفين غير مفعّلة حياً بعد). |
+| **`20261128000035_performance_fk_indexes_and_rls_initplan.sql`** | **`UNVERIFIED` (يُرجَّح غير مطبّقة)** | لم يمكن فحص `pg_indexes`/`pg_policies` مباشرة بدون Supabase MCP بعد إعادة التشغيل؛ يُفترض التحقق منها وتطبيقها مع `034`. |
 
-| الوظيفة | الجداول المرتبطة | الاتصال الفعلي | حالة التنفيذ | الملاحظات |
+### 9.2 جدول ربط الوظائف بقاعدة البيانات الحية (18 جدولاً + 2 Views + 5 حاويات)
+
+| الوظيفة | الجداول / الدوال المرتبطة | الاتصال الحي (`2026-11-28`) | حالة التنفيذ | الملاحظات |
 | --- | --- | --- | --- | --- |
-| المصادقة ورمز OTP (4 أرقام) | `auth.users`, `public.profiles`, `public.email_otp_challenges` | متصل حياً (`service_role` + SSR) | `IMPLEMENTED & VERIFIED` | الجدول حي ومؤمَّن بـ RLS مغلق (2 صفوف مُختبرة حياً). يحتاج جعل عداد `attempts` ذرياً في SQL. |
-| الملف الشخصي والخصوصية | `public.profiles`, `public.public_profiles`, `public.locations`, `storage.avatars` | متصل حياً (`12` صفاً، `26` موقعاً) | `PARTIALLY IMPLEMENTED` | عطل RLS يمنع إظهار `phone`/`contact_email` للآخرين؛ مستخدم واحد في `auth.users` (13) بلا صف في `profiles` (12). |
-| الملف المهني والمؤهلات | `public.provider_profiles`, `public.qualifications`, `public.public_qualifications`, `storage.provider-documents` | متصل حياً (`6` مقدمين، `9` مؤهلات) | `PARTIALLY IMPLEMENTED` | سياسة `qualifications` تكشف `document_storage_path` للـ `anon`؛ `public_qualifications` View من نوع `SECURITY DEFINER` (`ERROR` في Advisor). |
-| التصنيفات والمواقع | `public.categories`, `public.subcategories`, `public.locations` | متصل حياً (`11` تصنيفاً، `21` فرعياً) | `IMPLEMENTED & VERIFIED` | مفتاح مركب `(id, category_id)` يضمن اتساق التخصص الفرعي مع التصنيف. |
-| الخدمات | `public.services`, `storage.service-images` | متصل حياً (`12` خدمة) | `PARTIALLY IMPLEMENTED` | أعمدة مكررة (`delivery_mode` + `delivery_type` و`location_id` + `city`/`area`)؛ `fk_services_subcategory_category` بلا فهرس؛ `sync_service_publication_status` بلا `SET search_path`. |
-| معرض الأعمال | `public.portfolio_items`, `storage.portfolio` | متصل حياً (`7` أعمال) | `PARTIALLY IMPLEMENTED` | يعمل حياً؛ ينقصه فحص URL عند الإدراج وتنظيف آمن بعد تحديث DB. |
-| البحث والاكتشاف | `provider_profiles`, `services`, `categories`, `public_profiles` | متصل حياً (بدون استخدام فهارس DB!) | `PARTIALLY IMPLEMENTED` | الفهارس الخمسة (`pg_trgm` و`GIN`) غير مستخدمة إطلاقاً لأن البحث يتم في الذاكرة لآخر 100 صف فقط. |
-| الطلبات وسجل الحالات | `public.service_requests`, `public.request_status_history` | متصل حياً (`10` طلبات، `27` سجل حالة) | `PARTIALLY IMPLEMENTED` | تعليق الجدول ما زال يذكر `MASARIK`؛ `profiles` RLS يخفي العميل عن مقدم الخدمة؛ `as never` بسبب نقص `database.ts`. |
-| التقييمات والمراجعات | `public.reviews` | متصل حياً (`4` تقييمات) | `BROKEN` (في العرض) / `PARTIALLY IMPLEMENTED` (في الإنشاء) | `fetchReviews()` في `/providers/[slug]` يفشل بسبب join مع View `public_profiles`؛ محصّنة بـ Trigger و`UNIQUE(service_request_id)` عند الإنشاء. |
-| الإشعارات | `public.notifications` | متصل حياً (`27` إشعاراً) | `PARTIALLY IMPLEMENTED` | إشعارات مكررة عند تغيير حالة الطلب + ثغرة `createNotificationAction` + سياسة `INSERT` للطرف المشارك تسمح بتزوير العنوان والنوع. |
-| الدفع المحلي والإيصالات | `provider_payment_methods`, `payment_receipts`, `payment_receipt_audit_logs`, `storage.payment-receipts` | الجداول والحاوية الخاصة موجودة حياً (`0` صفوف) | `IMPLEMENTED BUT UNVERIFIED` | لم يُختبر حياً بعد؛ سياساته تستدعي `public.is_admin()` ذات التعارض إذا طُبّقت `024`. |
-| لوحة الإدارة وتعليق الحسابات | `public.admin_roles`, `public.admin_audit_logs`, `profiles.account_status` | **غير موجودة في Supabase الحي!** | `BROKEN` | الهجرتان `024` و`025` غير مطبّقتين حياً، وتطبيقهما كما هما يكسر `anon` ويسبب overload في `is_admin()`. |
-
-### 9.3 حاويات التخزين الحية (Supabase Storage Buckets)
-
-| الحاوية (Bucket) | النوع (`public`) | الحد الأقصى للحجم | الصيغ المسموحة | تقييم الأمان |
-| --- | :---: | :---: | --- | --- |
-| `avatars` | عام (`true`) | `2 MB` | `jpeg, png, webp` | جيد (مجلد لكل `auth.uid()`). ينقصه فحص `is_account_active` وحذف الصور القديمة. |
-| `service-images` | عام (`true`) | `5 MB` | `jpeg, png, webp` | جيد. ينقصه فحص `is_account_active` وتنظيف الرفع الفاشل. |
-| `portfolio` | عام (`true`) | `5 MB` | `jpeg, png, webp` | جيد. ينقصه فحص `is_account_active`. |
-| `provider-documents` | **خاص (`false`)** | `5 MB` | `pdf, jpeg, png, webp` | **ممتاز كحاوية** (المالك والمشرف/المدير فقط)، لكن مساراته مسرّبة في RLS جدول `qualifications`. |
-| `payment-receipts` | **خاص (`false`)** | `5 MB` | `jpeg, png, webp, pdf` | **ممتاز** (مقيّد بطرفي الطلب والمشرف/المدير، ويُعرض بـ Signed URL لمدة 5 دقائق). |
-
-### 9.4 نتائج Supabase Advisors الحية (Security & Performance)
-- **Security Advisors الحية:**
-  - `2 × ERROR` (`security_definer_view`): العارضان `public.public_profiles` و`public.public_qualifications` معرّفان بـ `SECURITY DEFINER`.
-  - `1 × WARN` (`function_search_path_mutable`): الدالة `public.sync_service_publication_status` تفتقد `SET search_path`.
-  - `1 × WARN` (`extension_in_public`): الامتداد `pg_trgm` مثبّت في `public`.
-  - `9 × WARN` (`anon_security_definer_function_executable`) و`10 × WARN` (`authenticated_security_definer_function_executable`): دوال `SECURITY DEFINER` (`check_service_request_eligibility`, `current_user_role`, `handle_new_auth_user`, `handle_service_request_notification`, `is_admin`, `is_moderator_or_admin`, `protect_*`, `is_account_active`) قابلة للاستدعاء عبر `/rest/v1/rpc/*`.
-  - `1 × WARN` (`auth_leaked_password_protection`): حماية كلمات المرور المسربة (HaveIBeenPwned) معطّلة في Supabase Auth.
-  - `1 × INFO` (`rls_enabled_no_policy`): مقصود وآمن على `public.email_otp_challenges` (مغلق لـ `service_role` فقط).
-- **Performance Advisors الحية:**
-  - `25 × WARN` (`auth_rls_initplan`): 25 سياسة RLS تعيد تقييم `auth.uid()` لكل صف بدلاً من `(select auth.uid())`.
-  - `2 × INFO` (`unindexed_foreign_keys`): `qualifications.verified_by` و`services(subcategory_id, category_id)`.
-  - `22 × INFO` (`unused_index`): متوقعة لقلة الصفوف حالياً + عدم استخدام فهارس البحث.
+| المصادقة وOTP الذري | `auth.users (20)`, `profiles (19)`, `email_otp_challenges (7)`, `verify_or_increment_otp_attempt` | متصل حياً ومحصّن | `PARTIALLY IMPLEMENTED` | ينقص ضبط `OTP_HASH_SECRET` في الإنتاج ووجود مستخدم يتيم واحد في `auth.users` بلا `profile`. |
+| التواصل العام وطرفي الطلب | `public_profiles`, `get_public_provider_contact`, `get_request_counterpart_profile` | متصل حياً ويعمل | `PARTIALLY IMPLEMENTED` | ينقص فحص `is_account_active` للمستدعي في `get_request_counterpart_profile`، وملاحظة optimization fence على `list_public_profiles()`. |
+| المؤهلات والمستندات الخاصة | `qualifications (10)`, `public_qualifications`, `storage.provider-documents (private)` | متصل حياً؛ الجدول الأساسي محجوب عن `anon` | `IMPLEMENTED & VERIFIED` | معاينة Signed URL أُضيفت؛ ينقص `is_account_active` على SELECT الخاص. |
+| البحث المفهرس والاكتشاف | `search_marketplace`, `provider_profiles (8)`, `services (14)`, `categories (11)`, `subcategories (21)` | متصل حياً ويعمل | `PARTIALLY IMPLEMENTED` | ينقص تحديد طول مصفوفات RPC لمنع DoS، وتحديث `/providers` directory لاستخدام التقييمات. |
+| الطلبات، السجل، التقييمات، الإشعارات | `service_requests (13)`, `request_status_history (35)`, `reviews (5)`, `notifications (36)` | متصل حياً | `PARTIALLY IMPLEMENTED` | `INSERT` المباشر على `notifications` مُلغى؛ ينقص `is_account_active` على `notifications` RLS. |
+| الدفع المحلي والإيصالات | `provider_payment_methods (1)`, `payment_receipts (0)`, `payment_receipt_audit_logs (0)`, `storage.payment-receipts (private)` | متصل حياً (`1` وسيلة، `0` إيصالات) | `IMPLEMENTED BUT UNVERIFIED` | لم يُختبر رفع/مراجعة إيصال حياً بعد؛ وينقص دعم `admin_roles` في `verifyRequestPaymentParticipant`. |
+| الإدارة وتعليق الحسابات | `admin_roles (0)`, `admin_audit_logs (0)`, `admin_list_users`, `admin_get_user_detail`, `admin_set_user_account_status` | مطبّقة لغاية `033`؛ **تنقص `034` حياً** | `PARTIALLY IMPLEMENTED` | تطبيق `034` حياً ضروري لإبطال الجلسات وتقييد Storage على الموقوفين. |
 
 ---
 
-## 10. Authentication Audit (تدقيق المصادقة المتعمق)
+## 10. Authentication Audit (تدقيق المصادقة المحدّث)
 
-| محور المصادقة | التنفيذ الفعلي | الحالة | الملاحظات والأدلة |
-| --- | --- | --- | --- |
-| تسجيل الدخول | بريد إلكتروني + كلمة مرور فقط (`loginAction` في `src/features/authentication/actions.ts:110-191`) | `IMPLEMENTED & VERIFIED` | تمت إزالة تبويب OTP بناءً على طلب المالك؛ يفحص `profiles.is_active` ويدعم تفعيل الحساب غير المؤكد. |
-| إنشاء حساب + OTP 4 أرقام | `registerAction` (`actions.ts:201-307`) + `otp-service.ts` + `otp-mailer.ts` (Gmail SMTP / Resend) | `IMPLEMENTED BUT UNVERIFIED` | يستخدم `admin.auth.admin.createUser` ويحذف الحساب إذا فشل البريد. يتطلب `SUPABASE_SERVICE_ROLE_KEY` + `SMTP_*` أو `RESEND_API_KEY`. |
-| نسيان كلمة المرور بـ OTP 4 أرقام | `forgotPasswordAction` (`actions.ts:310-377`) → `EmailOtpVerification` (`mode="recovery"`) → `verifyEmailOtpAction` → `/[locale]/reset-password` | `IMPLEMENTED & VERIFIED` | تم التحقق حياً من إرسال بريد دليلك بـ 4 أرقام بدون Magic Link أو Vercel، ورفض `0000`، وقبول الرمز الصحيح واستهلاكه (`consumed_at`). |
-| قيد Supabase للـ 4 أرقام | Supabase يرفض `< 6` (`Must be greater or equal to 6`)؛ الحل: جدول `email_otp_challenges` المملّح + `generateLink` + SSR `verifyOtp` | `IMPLEMENTED & VERIFIED` | آمن معمارياً ومربوط بجلسة Supabase Auth حقيقية — لكنه يحتاج **إصلاحين أمنيين**: عداد محاولات ذري في SQL و`OTP_HASH_SECRET` مستقل. |
-| الجلسة والاستمرار والتحديث | `@supabase/ssr` كوكيز HTTP + تجديد تلقائي في `src/lib/supabase/middleware.ts:187` | `IMPLEMENTED & VERIFIED` | يعتمد `getUser()` على الخادم وليس `getSession()` (أفضل ممارسة أمنية). |
-| حماية المسارات والتعليق | `PROTECTED_ROUTE_PREFIXES` + `GUEST_ONLY_AUTH_ROUTES` + `sanitizeRedirectPath` | `PARTIALLY IMPLEMENTED` | حماية المسارات والـ Open Redirect قوية، لكن توجد 4 ثغرات في تطبيق `is_active = false` (الصفحات العامة، `/auth/callback`، `updatePasswordAction`، و`signOut()` الصامت داخل Server Component) وتنفيذ مزدوج في `middleware.ts` + `proxy.ts` على `/admin`. |
-| إعدادات Supabase Dashboard | `Site URL = https://masarak-hm.vercel.app`، 9 Redirect URLs، `MAILER_OTP_LENGTH=6`، `MAILER_OTP_EXP=600` | `PARTIALLY IMPLEMENTED` | محفوظة وموثّقة بعد Reload؛ فقط `Custom SMTP` وقوالب `/auth/templates` في لوحة Supabase لم تُحفظ بسبب انتهاء جلسة اللوحة *(لا تؤثر على تدفق الـ 4 أرقام الذي يرسل مباشرة عبر خادم دليلك)*. |
-
----
-
-## 11. UI/UX Audit (تدقيق تجربة المستخدم والهوية البصرية)
-
-### 11.1 نقاط القوة المؤكدة
-- **الهوية البصرية الحالية (Petrol Blue & Silver):** متماسكة وعصرية (`#102A36`, `#17485A`, `#34798A`, `#C5D4D9`, `#F4F7F8` في الفاتح؛ `#0A151B`, `#142B35`, `#34798A`, `#78B2BE` في الداكن)، ولا حاجة لتغييرها.
-- **خط Cairo:** مستضاف محلياً بصيغة WOFF2 متغيرة (`81.4 KB` فقط)، ومضبوط بارتفاع سطر مثالي للعربية (`1.7`) مقابل الإنجليزية (`1.62`) و`letter-spacing: 0` في RTL.
-- **ثنائية اللغة والاتجاه:** تطابق تام `2,111 / 2,111` مفتاحاً بين `ar.json` و`en.json`، وصفر أخطاء خصائص فيزيائية (`ml-/mr-/pl-/pr-`) في كامل المشروع.
-- **منع وميض المظهر (No Background FOUC):** سكريبت `THEME_INIT_SCRIPT` في `src/app/[locale]/layout.tsx:27` يضبط `.dark` قبل الرسم الأولي.
-
-### 11.2 مشكلات تجربة المستخدم والتصميم المؤكدة بالأدلة
-1. **حرج (`P0`) — تباين `text-destructive` غير مقروء في الوضع الداكن (`1.42:1`):** `src/styles/globals.css:341, 419, 424` تضبط `--palette-error: #29434d` (نفس لون الحدود الداكنة!) فتظهر كل أخطاء النماذج وأزرار تسجيل الخروج والحذف بلون داكن فوق خلفية `#142b35` في **127 موضعاً**!
-2. **أحادية ألوان الحالات الدلالية (`Semantic Colors`):** جميع حالات النجاح والتحذير والمعلومة والخطأ (`--success`, `--warning`, `--info`, `--destructive` في `globals.css:127-130, 339-342`) بدرجات البترولي والفضي فقط دون تمييز بصري واضح بين الأخضر والأصفر والأحمر.
-3. **تنبيه الخطأ ملوّن بالأخضر في معرض الأعمال:** `src/features/portfolio/components/portfolio-manager.tsx:218-222` يفرض `border-success/40 bg-success-subtle` حتى عند `feedback.type === "error"`.
-4. **أيقونة غير مرئية في الوضع الفاتح:** `src/app/[locale]/(customer)/account/page.tsx:156` يستخدم `bg-accent/20 text-accent-foreground` (أيقونة بيضاء على خلفية فاتحة `#D6E4E8` بتباين `~1.3:1`).
-5. **تشتت نقاط الدخول (`IA / Navigation Split`):** العميل يُوجَّه بعد الدخول إلى `/account` بينما القوائم تقود إلى `/customer/dashboard`؛ ومقدم الخدمة تتوزع أدواته بين `/workspace` و`/provider/dashboard` (وتتكرر لوحة وسائل الدفع في `/workspace` و`/provider/payment-methods`).
-6. **تسرّب نصوص خام/غير مترجمة:**
-   - `"عميل موثق"` بالعربية داخل النسخة الإنجليزية (`src/features/providers/queries.ts:517`).
-   - نصوص إنجليزية خام في `request-form.tsx:78-82`، `review-form.tsx:71,73,204`، أدوار خام `{role}` في `account/page.tsx:138` و`dashboard-sidebar.tsx:195` و`admin-header.tsx:65`، و`pagination.tsx:13,97,120,152`.
-7. **غياب جرس الإشعارات في الصفحات العامة للمستخدم المسجّل:** `PublicHeader` (`public-header.tsx:161`) يقبل `notificationsSlot` لكن لا `page.tsx` ولا `(public)/layout.tsx` يمرّره.
-8. **13 عنصر `<select>` خام** (في الدفع، التسجيل المهني، المؤهلات، والملف الشخصي) لا تتناسق مع مكونات Radix `<Select>` في الوضع الداكن؛ و`--font-mono` (`globals.css:254`) يعيد خط `Cairo` المتناسب بدلاً من خط أحادي العرض لأرقام الحسابات والرموز؛ ووميض أيقونة `ThemeToggle` في الوضع الفاتح (`theme-toggle.tsx:33`).
+- **التحسينات المنجزة في `29b566b`:**
+  - [x] التحقق الذري من OTP عبر `public.verify_or_increment_otp_attempt` (`FOR UPDATE` في SQL) — أغلق ثغرة سباق الـ 4 أرقام بالكامل.
+  - [x] إزالة فحص ساعة جهاز العميل `sentAt` والاعتماد الكامل على `expires_at` في PostgreSQL.
+  - [x] منع إعادة إرسال `signup` لحساب مؤكد بالفعل، ورفض الحسابات الموقوفة (Fail-Closed) في `otp-service.ts` و`middleware.ts` و`proxy.ts` و`auth/callback` و`updatePasswordAction`.
+  - [x] فصل `OTP_HASH_SECRET` تماماً عن `SUPABASE_SERVICE_ROLE_KEY`.
+- **العوائق والملاحظات المتبقية:**
+  - **حرج (`V2-P0-01`):** `src/lib/env.ts:142-146` يرمي خطأ فورياً في الإنتاج عند غياب `OTP_HASH_SECRET` — وهو غير موجود في `.env.local` ويحتاج التأكد من إضافته في Vercel Production مع Redeploy.
+  - **أمان متوسط:** لا يوجد IP-based rate limiting على أفعال المصادقة وOTP، وفحص وتيرة الإرسال (`otp-service.ts:151-215`) غير ذري؛ كما أن `/auth/callback/route.ts:38` ما زال يستخدم `request.nextUrl.origin` بدلاً من `env.NEXT_PUBLIC_SITE_URL`، و`reset-password/page.tsx` لا يفحص وجود جلسة قبل عرض النموذج.
+  - **تفعيل البريد الجديد (`info.dalilak.softdevs@gmail.com`):** بانتظار توليد 16-char Google App Password من المالك لتبديله بأمان في `.env.local` وVercel.
 
 ---
 
-## 12. Responsive & Accessibility Audit (التوافق مع الشاشات وإتاحة الوصول WCAG 2.1)
+## 11. UI/UX Audit (تدقيق تجربة المستخدم والهوية البصرية — محدّث)
 
-### 12.1 التوافق مع الهاتف والكمبيوتر (Responsive Audit)
-- **نقاط القوة:** جداول الإدارة تملك بديل بطاقات جوال + `overflow-x-auto`؛ قائمة الجوال تعمل عبر Portal مع قفل تمرير؛ الشبكات تتكيف بسلاسة إلى عمود واحد.
-- **المشكلات المؤكدة:**
-  - **تجاوز قائمة الإشعارات لعرض شاشة الجوال:** `src/features/notifications/components/notification-dropdown.tsx:195` يثبت `w-80` (`320px`) بدون `max-w-[calc(100vw-2rem)]` فيتجاوز حافة الشاشة في الهواتف الصغيرة (`320–375px`).
-  - **فقدان روابط أساسية لمقدم الخدمة على الجوال:** لأن `DashboardSidebar` مخفي (`hidden lg:flex`)، و`MobileNavigation` (`mobile-navigation.tsx:323-389`) و`UserMenu` (`user-menu.tsx:188-225`) لا يحتويان على `/provider/payment-methods` أو `/workspace/profile` أو `/profile/edit`.
-  - **أهداف لمس صغيرة (`< 40px`):** أزرار `size-7`/`h-7` (`28px`) في `category-table.tsx:730`، `request-payment-panel.tsx:871,909`، `request-review-section.tsx:150`، و`subcategory-manager.tsx:840`.
-  - **جذر 404 (`src/app/not-found.tsx`):** يعمل بالوضع الفاتح وبالعربية فقط دون `THEME_INIT_SCRIPT`.
+### ما تم إنجازه بجودة عالية (`96944cd` + `29b566b`)
+- [x] دمج الشعار الرسمي لـ **دليلك | Dalilak** (`BrandLogo` + 4 أصول PNG للوضعين + أيقونات التطبيق) بانتقال CSS فوري بدون وميض.
+- [x] إصلاح تباين `--destructive` في الوضع الداكن من `1.42:1` إلى **`5.65:1`–`7.09:1`** (WCAG AA/AAA) وإصلاح تنبيه الخطأ في `portfolio-manager.tsx` وتباين `/account`.
+- [x] إضافة شريط التقدم العام عند التنقل (`NavigationProgress`) و`ActionLoadingBanner` وتوحيد `/account` و`/workspace` وإضافة جرس الإشعارات في `PublicHeader`.
+- [x] تطابق ترجمة **100%** (`2,181 / 2,181` مفتاحاً) وتنظيف النصوص الإنجليزية في `request-form.tsx`, `review-form.tsx`, `pagination.tsx`, `dashboard-sidebar.tsx` وإزالة `"عميل موثق"` من `providers/queries.ts`.
 
-### 12.2 إتاحة الوصول (Accessibility — WCAG 2.1)
-- **نقاط القوة:** حلقات `:focus-visible` عامة؛ دعم ممتاز لـ `prefers-reduced-motion` عبر CSS/Motion/Lenis/GSAP؛ جميع صور `<img>` تملك `alt`؛ لا توجد عناصر `div`/`span` قابلة للنقر بدون دلالة.
-- **مخالفات WCAG المؤكدة بالأدلة:**
-  1. **حرج (WCAG 1.4.3):** تباين `text-destructive` = `1.42:1` في الوضع الداكن (127 موضعاً) وتباين أيقونة `/account` = `1.3:1` في الوضع الفاتح.
-  2. **حرج (WCAG 2.4.1 / HTML5):** **عناصر `<main>` متداخلة (`<main><main>`) في ~25 صفحة وحدود تحميل/خطأ** لأن `PublicLayout`/`CustomerLayout`/`ProviderLayout` تنشئ `<main>` بينما الصفحات الداخلية تعيد إنشاء `<Container as="main">`.
-  3. **متوسط (WCAG 2.4.1):** **صفر روابط «تخطّ إلى المحتوى الرئيسي» (Skip to Content)** في كل التخطيطات.
-  4. **متوسط (WCAG 2.4.3):** غياب **Focus Trap** فعلي عند الضغط على `Tab` داخل `MobileNavigation` (`mobile-navigation.tsx:148-160`) و`MediaLightbox` (`media-lightbox.tsx:162-166` رغم تعليق يدعي وجوده في السطر 47!).
-  5. **متوسط (WCAG 2.4.3):** الشريط الجانبي للإدارة على الجوال (`admin-sidebar.tsx:162-168`) يُزاح خارج الشاشة بـ `-translate-x-full` دون `inert` أو `aria-hidden` فيبقى قابلاً للتركيز عبر لوحة المفاتيح وهو مغلق!
-  6. **متوسط (WCAG 4.1.2):** 3 مفاتيح `<Switch>` بلا `aria-label` أو `<Label htmlFor>` (`provider-workspace-dashboard.tsx:335,356` و`provider-payment-methods-manager.tsx:403`)، و`role="dialog"` لقائمة الإشعارات بلا `aria-label` (`notification-dropdown.tsx:174-175`).
-  7. **منخفض (WCAG 1.3.1):** `AlertTitle` (`alert.tsx:46`) يثبت `<h5>` مما يكسر تسلسل العناوين، و`admin-header.tsx:43` يضع `<h1>` في الرأس الثابت بينما عناوين صفحات الإدارة `<h2>`.
+### الملاحظات البصرية والتجريبية المتبقية
+1. **`category-table.tsx:1323`:** زر الحذف يفتقد `hover:text-destructive-subtle-foreground` فيعطي تباين `4.28:1` (< 4.5:1) عند التحويم في الوضع الداكن.
+2. **أحادية ألوان الدلالة في الفاتح وتباين `--success` الداكن:** `--palette-light-error: #102a36` يطابق لون النص العادي؛ و`--palette-success: #4b91a1` في الداكن يعطي `4.11:1` على `--card` (`#142b35`).
+3. **أصول الشعار والـ OG:** `BrandLogo` يضبط `priority` على صورتي الفاتح والداكن معاً (preload مزدوج)؛ و`route-loading-skeleton.tsx:47` ما زال يعرض الحرف القديم `{tCommon("brandMonogram")}` بدل `<BrandLogo variant="mark" />`؛ وصورة OpenGraph (`layout.tsx:69-76`) تستخدم الشعار الشفاف `967×309` بدل بطاقة `1200×630` غير شفافة.
+4. **تكرار نص الخطأ في جميع حدود `error.tsx` الـ 10** (`RouteErrorBoundary:44-57` و4 ملفات قديمة)، والنسخ الخاطئ في `customer/requests/new/page.tsx:102`، والنصوص الخام في `admin-header.tsx:65` (`{admin.role.toUpperCase()}`) و`service-form.tsx:881` و`portfolio-form.tsx:94`، وميض `ThemeToggle` في الفاتح، وبقاء `--font-mono` مرتبطاً بـ Cairo، و136 مرجعاً لأسماء `emerald/turquoise` القديمة في CSS.
 
 ---
 
-## 13. Security Audit (التدقيق الأمني الشامل)
+## 12. Responsive & Accessibility Audit (التوافق مع الشاشات وإتاحة الوصول — محدّث)
 
-> **التزام السرية:** تم التحقق من عزل أسرار الخادم ولم يتم تضمين أي مفاتيح API أو كلمات مرور أو قيم `.env.local` داخل هذه الوثيقة.
+### ما تم إصلاحه بالكامل في `29b566b`
+- [x] **0 `<main>` متداخلة** في كامل المشروع (أُصلحت في ~25 صفحة).
+- [x] **`src/lib/utils/focus-trap.ts`** مفعّل داخل `MobileNavigation` (`DrawerPresence`) و`MediaLightbox` و`AdminSidebar`.
+- [x] **`AdminSidebar`** على الجوال يطبق `inert` و`aria-hidden` وقفل التمرير واستعادة التركيز عند الإغلاق.
+- [x] **16/16 `<Switch>`** مُسمّاة بالكامل، و`NotificationDropdown` حصل على `aria-label` و`max-w-[calc(100vw-2rem)]`.
+- [x] إضافة روابط `/provider/payment-methods` و`/workspace/profile` و`/profile/edit` في `MobileNavigation` و`UserMenu`.
+- [x] إضافة `<SkipToContentLink />` في `PublicLayout`, `CustomerLayout`, `ProviderLayout`, `AdminLayout`.
 
-### 13.1 نقاط القوة الأمنية المؤكدة
-- [x] **عزل الأسرار:** `SUPABASE_SERVICE_ROLE_KEY`، `SMTP_PASS`، `RESEND_API_KEY`، و`OTP_HASH_SECRET` محصورة بالخادم (`src/lib/env.ts`، `src/lib/supabase/admin.ts`، `src/lib/email/otp-mailer.ts`) مع فحص صريح يرمي خطأ إذا وُجد `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`، وملف `.env*` مستثنى في `.gitignore`.
-- [x] **ترويسات HTTP الأساسية (`next.config.ts:47-62`):** مفعّلة بالكامل (`X-Content-Type-Options: nosniff`، `X-Frame-Options: SAMEORIGIN`، `Referrer-Policy: strict-origin-when-cross-origin`، `Permissions-Policy`، `Strict-Transport-Security`، و`poweredByHeader: false`).
-- [x] **حماية Open Redirect:** دالة `sanitizeRedirectPath` (`src/lib/supabase/middleware.ts:97-136`) ترفض `http://` و`//` و`\` و`://` وتطبع المسار وتمنع حلقات التوجيه.
-- [x] **فحص التوقيع الثنائي لرفع الملفات (`Magic Bytes`):** جميع معالجات الرفع الـ 5 تتحقق من MIME + الحجم + البايتات السحرية (JPEG/PNG/WebP/PDF)، كما أن حاويتي `payment-receipts` و`provider-documents` **خاصتان (`public = false`)**.
-- [x] **RLS مفعّل على جميع الجداول الحية الـ 16** (بما فيها `email_otp_challenges` المغلق تماماً عن `anon`/`authenticated`).
+### المخالفات والملاحظات المتبقية
+- **`AuthShell` (`src/features/authentication/components/auth-shell.tsx:26,55-58`):** ما زال يفتقد `<SkipToContentLink />` و`id="main-content"` *(رغم ادعاء `docs/DESIGN_SYSTEM.md:133` وجودهما!)*.
+- **13 عنصر `<select>` خام** (في الدفع، التسجيل المهني، المؤهلات، والملف الشخصي)، وأزرار لمس صغيرة (`size-7`/`h-7` = `28px`) في `category-table.tsx`, `subcategory-manager.tsx`, `request-payment-panel.tsx`.
+- **تسلسل العناوين:** `AlertTitle` (`alert.tsx:46`) ما زال `<h5>`، و`AdminHeader` (`admin-header.tsx:43`) يضع `<h1>` في الشريط العلوي الثابت؛ وصفحة `app/not-found.tsx` تعمل بالوضع الفاتح وبالعربية فقط.
 
-### 13.2 الثغرات والمخاطر الأمنية المؤكدة بالأدلة
+---
+
+## 13. Security Audit (التدقيق الأمني المحدّث بعد `29b566b`)
+
+> **التزام السرية:** لم يتم تضمين أي مفاتيح API أو كلمات مرور أو أسرار `.env.local` في هذه الوثيقة.
+
+### 13.1 الثغرات الحرجة/العالية التي أُغلقت فعلياً في `29b566b`
+- [x] **سباق محاولات OTP (S-01 جزئياً):** دالة `public.verify_or_increment_otp_attempt` الذرية (`FOR UPDATE`) مطبّقة حياً ومُختبَرة.
+- [x] **تجاوز المدير الموقوف (S-02):** حُذفت دالة `is_admin(uuid)` المزدوجة وأُلزم فحص `is_active = true AND account_status = 'active'` في SQL والكود.
+- [x] **دوال `"use server"` المكشوفة (S-03):** نُقلت `createNotification` و`getServiceRequestInitData` و`getProviderPortfolioItems` إلى `server-only`، وحُذفت `categories/actions.ts` الميتة، وسُحبت صلاحية `INSERT` المباشر على `notifications`.
+- [x] **كشف مسار مستندات المؤهلات (S-04):** أُغلقت `public.qualifications` عن `anon` (`42501` مُثبت حياً) وتُقرأ البيانات العامة من `public_qualifications`.
+- [x] **عارضا `SECURITY DEFINER` (`2 × ERROR`):** حُوّلا إلى `WITH (security_invoker = true)`، وثُبّت `SET search_path` على `sync_service_publication_status`.
+- [x] **مرشّحات `.or()` غير المهربة (S-07):** أُزيلت بالكامل واستُبدلت بـ `resolveCityLocationId()`.
+- [x] **البيانات الشخصية والأخطاء الخام (S-10/S-08 جزئياً):** أُزيل `moha12nadd@gmail.com` و`ownerDemo`، وأُضيف فحص `isValidProjectStoragePublicUrl()` و`crypto.randomUUID()` وحجب `error.message` الخام.
+
+### 13.2 الثغرات والمخاطر الأمنية المتبقية أو الجديدة (مؤكدة بالأدلة)
 
 | # | الخطورة | الثغرة / المشكلة | الدليل (`file:line`) | التأثير والإصلاح المقترح |
 | :---: | :---: | --- | --- | --- |
-| **S-01** | **HIGH** | **سباق TOCTOU غير ذري في عداد محاولات OTP (4 أرقام) + تعداد الحسابات** | `src/features/authentication/otp-service.ts:267-324`، `constants.ts:14-20`، `actions.ts:248-257, 352-363` | زيادة `attempts` تتم بـ Read-Modify-Write في Node.js؛ طلبات متوازية على فضاء 10,000 رمز يمكنها تجاوز حد الـ 5 محاولات وتوليد جلسة `magiclink` كاملة! كما يقع `otp-service.ts:45` على `SUPABASE_SERVICE_ROLE_KEY` كمفتاح HMAC احتياطي، و`resendEmailOtpAction(signup)` لا يرفض الحساب المؤكد مسبقاً. **الحل:** دالة SQL ذرية `UPDATE ... SET attempts = attempts + 1 WHERE ... AND attempts < max_attempts` + `OTP_HASH_SECRET` إلزامي + Rate Limit حسب IP + مراجعة سياسة تعداد البريد (قرار المالك). |
-| **S-02** | **HIGH** | **تجاوز تعليق المدير (`Suspended Admin Bypass`) في الكود وSQL** | `src/features/admin/lib/admin-permissions.ts:29-56`، `supabase/migrations/024_admin_roles.sql:62-82` | عند `profile.is_active === false` ينتقل الكود في السطر 47 لفحص `admin_roles.is_active = true` دون التحقق من `profile.is_active`! ونفس الثغرة في دالة SQL `public.is_admin(uuid)` بالسطر 76. **الحل:** إعادة `false` فوراً إذا كان `!profile?.is_active` في الكود وSQL وتوحيد الفحص على `is_active_admin()`. |
-| **S-03** | **HIGH** | **دوال `"use server"` مكشوفة بلا تحقق هوية (تزوير إشعارات + تمرير `userId` من العميل)** | `src/features/notifications/actions/notification-actions.ts:270-536`، `src/features/requests/actions/request-actions.ts:742-789`، `src/features/portfolio/actions/portfolio-actions.ts:665-685` | `createNotificationAction` و`notifyRequestStatusChangedAction` مصدّرتان كـ Server Actions بدون `getCurrentAuthUser()`؛ أي مستخدم لديه طلب سابق مع طرف آخر يستطيع حقن إشعار مزور (مثلاً `payment_confirmed`) في صندوقه! كما تقبل `getServiceRequestInitData(serviceId, userId)` معرّف مستخدم من العميل. **الحل:** نقل الدوال المساعدة الداخلية خارج ملفات `"use server"` إلى ملفات `import "server-only"`، وإلغاء سياسة `INSERT` المباشرة على `notifications` لصالح Triggers/RPCs فقط. |
-| **S-04** | **HIGH** | **كشف مسارات مستندات المؤهلات الخاصة عبر RLS الجدول الأساسي** | `supabase/migrations/20261110000007_provider_profile_management.sql:176-188` | سياسة `qualifications_select_published_provider_or_owner_or_staff` تسمح لـ `anon` بقراءة كل أعمدة `public.qualifications` (بما فيها `document_storage_path` و`document_file_name`) مباشرة عبر PostgREST رغم وجود العرض `public_qualifications`. *(ملفات البايتات نفسها محمية في bucket خاص)*. **الحل:** حصر SELECT على الجدول الأساسي بالمالك والموظفين فقط والاعتماد على العرض الآمن للعامة. |
-| **S-05** | **HIGH** | **دوال `SECURITY DEFINER` مكشوفة عبر `/rest/v1/rpc/*` + `2 × ERROR` Security Definer Views + تعارض `is_admin()`** | Supabase Security Advisor الحي + `005:42-73`، `024:62-82, 136-184`، `025:302-319` | `public_profiles` و`public_qualifications` مبلَّغ عنهما كـ **`ERROR` (`security_definer_view`)**؛ و9–10 دوال `SECURITY DEFINER` (منها `is_account_active(uuid)` و`is_admin(uuid)`) قابلة للاستدعاء عبر RPC لتعداد المديرين أو الحسابات الموقوفة؛ وتعارض 0-arg و1-arg في `is_admin()` يجعل سياسات `026` و`027` تتجاهل `admin_roles`. **الحل:** `REVOKE ALL FROM PUBLIC, anon`، تحويل الـ Views إلى `security_invoker = true` مع سياسة أعمدة آمنة أو RPC محدد، وإزالة الازدواج في `is_admin`. |
-| **S-06** | **MEDIUM** | **فجوات إنفاذ تعليق المستخدمين (`is_active = false`) ومنطق Fail-Open** | `src/lib/supabase/middleware.ts:194-219`، `src/proxy.ts:123`، `authentication/queries.ts:184-203`، `actions.ts:390-465`، `auth/callback/route.ts:55-72`، وهجرات التخزين `006/007/009/016` | عدة حراس تعتبر `profile === null` أو خطأ الاستعلام حساباً نشطاً (`fail-open`)؛ و`middleware` لا يفحص `is_active` في الصفحات العامة؛ و`updatePasswordAction` و`/auth/callback` لا يفحصانه؛ وحاويات التخزين الـ 4 وجدول `notifications` لا تمنع المستخدم الموقوف خلال صلاحية JWT (ساعة). **الحل:** اعتماد Fail-Closed، وإلغاء جلسات الموقوف فور التعليق (`admin.auth.admin.signOut` / `ban_duration`)، وإضافة `is_account_active` لسياسات التخزين. |
-| **S-07** | **MEDIUM** | **حقن/كسر مرشّحات PostgREST `.or()` (5 مواضع)** | `users/actions.ts:137`، `providers/actions.ts:196,919`، `services/actions.ts:369,685` | إدراج نص المدينة من المستخدم مباشرة داخل `.or(\`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}\`)` ينكسر مع الفواصل أو علامات الاقتباس (`Sana'a`) أو يسمح بتلاعب في المرشح. **الحل:** استعلام منفصل أو `in` أو مطابقة مع قاموس المدن المعتمد. |
-| **S-08** | **MEDIUM** | **`image_url` نصي بلا تحقق في معرض الأعمال + أسماء ملفات غير مطهّرة + `Math.random()`** | `portfolio-actions.ts:131, 268-270`، `providers/actions.ts:622, 642`، `services/actions.ts:123` | قبول `existingImageUrl` من `FormData` بلا فحص بروتوكول/نطاق يسمح بحفظ روابط خارجية أو غير آمنة؛ واستخدام `Math.random()` بدل `crypto.randomUUID()`. |
-| **S-09** | **MEDIUM** | **غياب Rate Limiting على `/api/search` + غياب `CSP` + الثقة بـ `request.nextUrl.origin` + تسريب `error.message` الخام** | `api/search/route.ts:25-117`، `next.config.ts:41-45`، `auth/callback/route.ts:37`، `portfolio/notification/request/review/admin actions` | `/api/search` مستثنى من الـ middleware وبدون Cache أو Rate Limit (عرضة لإغراق DB)؛ غياب Content-Security-Policy؛ تسريب رسائل Postgres الخام للعميل في 10+ مواضع؛ وتفعيل HaveIBeenPwned (Leaked Password Protection) معطّل في Supabase Auth. |
-| **S-10** | **LOW** | **كود ميت يوسّع سطح الهجوم + بريد شخصي في القوالب** | `src/features/categories/actions.ts` (8 Server Actions ميتة)، `.env.example:44,46`، `supabase/config.toml:51,53`، `src/config/site.ts:19-23` | حذف الـ Server Actions الميتة واستبدال البريد الشخصي `moha12nadd@gmail.com` وبيانات `ownerDemo` بقيم عامة قبل الإطلاق. |
+| **V2-S01** | **CRITICAL (تشغيلي/أمني)** | **غياب `OTP_HASH_SECRET` في بيئة الإنتاج و`.env.local`** | `src/lib/env.ts:142-146`، `.env.local` | `getOtpHashSecret()` يرمي استثناءً قاتلاً في `NODE_ENV=production` عند غياب `OTP_HASH_SECRET` (`>=16` حرفاً) — مما يعطّل التسجيل واستعادة كلمة المرور على الإنتاج إذا لم يُضف في Vercel! **الحل:** توليد سر عشوائي قوي (`openssl rand -hex 32`) وإضافته كـ Secret في Vercel Production و`.env.local` ثم Redeploy. |
+| **V2-S02** | **HIGH** | **الهجرة `034` غير مطبّقة في Supabase الحي** | الفحص الحي: `revoke_user_auth_sessions` → `PGRST202` | سياسات حظر الكتابة على حاويات Storage الـ 5 وإبطال جلسات الموقوفين في `20261128000034` ليست مفعّلة في القاعدة الحية بعد! *(ولاحظ أن `034:248,256` يبلع `insufficient_privilege` صمتاً على `auth.sessions`/`auth.refresh_tokens` — يجب اختبار صلاحية التنفيذ فعلياً)*. |
+| **V2-S03** | **HIGH** | **كشف حالة تعليق أي مستخدم عبر `public.is_account_active(uuid)`** | `20261127000030:347-364` | دالة `SECURITY DEFINER` في `public` متاحة للـ `authenticated` بأي `check_user_id` عشوائي، تسمح بتعداد كل الحسابات الموقوفة عبر `/rest/v1/rpc/is_account_active`. **الحل:** نقلها إلى `app_private` أو قصرها على `check_user_id = auth.uid() OR is_moderator_or_admin()`. |
+| **V2-S04** | **HIGH** | **4 سطوح ما زالت تفتقد فحص `is_account_active` للمستخدم الموقوف خلال صلاحية JWT (ساعة)** | `20261128000031:91-150` (`get_request_counterpart_profile`), `035:197-218` + `notification-actions.ts:59,121,158,227`, `035:228-238` + `026:994-1015` (Storage SELECT), `providers/actions.ts:893`, `payment-receipt-actions.ts:973` | مستخدم موقوف يحمل JWT صالحاً ما زال يمكنه عبر REST/Storage سحب هاتف/بريد الطرف الآخر في طلب سابق، وقراءة/تعديل `notifications`، وتحميل مستندات وإيصالات خاصة. **الحل:** إضافة `is_account_active((select auth.uid()))` في تلك الدوال والسياسات الـ 4. |
+| **V2-S05** | **MEDIUM** | **إدخالات مصفوفات غير محدودة في RPC `search_marketplace` للـ `anon` (ثغرة DoS)** | `20261128000033:249-299,805-807` | يمكن لأي زائر `anon` تجاوز Rate Limit الخاص بـ `/api/search` واستدعاء `/rest/v1/rpc/search_marketplace` مباشرة بمصفوفات `p_tokens` ضخمة لإجهاد CPU في Postgres. **الحل:** فرض `array_length <= 12` وطول نص `<= 120` داخل SQL في بداية الدالة. |
+| **V2-S06** | **MEDIUM** | **تجاهل `admin_roles` في فحص صلاحيات الدفع + 10 سياسات إدارية بـ `TO public`** | `payment-receipt-actions.ts:200-221`، `005:140-154,223-226`، `008:32-48,70-86` | `verifyRequestPaymentParticipant` يفحص `profiles.role` فقط دون `checkUserIsAdmin` (يمنع مديري `admin_roles` من رؤية الإيصالات)؛ و10 سياسات كتابة إدارية على `locations`/`categories`/`subcategories`/`profiles` لم تحدد `TO authenticated`. |
+| **V2-S07** | **MEDIUM** | **غياب IP Rate Limit على OTP/Auth + غياب `CSP` + الثقة بـ `request.nextUrl.origin` + فحص HaveIBeenPwned** | `otp-service.ts:151-215`, `next.config.ts:41-59`, `auth/callback/route.ts:38`, `api/search/route.ts:24-37`, `providers/actions.ts:678` | Rate Limit في `/api/search` محفوظ بذاكرة العملية (لا يصمد عبر Serverless instances ويعتمد `X-Forwarded-For`)؛ ولا يوجد IP Rate Limit على OTP ولا CSP؛ و`auth/callback` يثق بـ `request.nextUrl.origin`؛ و`providers/actions.ts:678` يخزن `documentEntry.name` دون تطهير؛ ويحتاج تفعيل Leaked Password Protection في لوحة Supabase. |
 
 ---
 
-## 14. Performance Audit (تدقيق الأداء والتحميل)
+## 14. Performance Audit (تدقيق الأداء والتحميل — محدّث)
 
-| المجال | الملاحظة المؤكدة بالأدلة | الأثر الفعلي | التحسين المقترح |
-| --- | --- | --- | --- |
-| **الحزمة البرمجية و`SmoothScrollProvider`** | `src/app/[locale]/layout.tsx:120` يغلف **كل الصفحات** بـ `SmoothScrollProvider`، مما يحمّل `lenis` + `gsap` + `ScrollTrigger` ويشغّل حلقة `gsap.ticker` RAF دائمة على كل صفحة كمبيوتر (حتى `/login` و`/admin` ولوحات التحكم!) رغم أن GSAP مستخدم فقط في الرئيسية. إجمالي `.next/static/chunks` هو `2,751 KB` مع مكونات عميل ضخمة غير مقسّمة (`provider-onboarding-journey.tsx` 95.8 KB، `header-search.tsx` 78.3 KB، `request-payment-panel.tsx` 70.4 KB). | استهلاك CPU وJS غير مبرر على جميع الصفحات وتباطؤ TTI. | حصر `SmoothScrollProvider` في الصفحة الرئيسية فقط (`src/app/[locale]/page.tsx`) واستخدام `next/dynamic` للنماذج الثقيلة والـ Lightbox. |
-| **تحسين الصور (`next/image`)** | **`0` استخدام لـ `next/image`** مقابل **`14` وسم `<img>` خام** في `src/`، وغياب `images.remotePatterns` في `next.config.ts`. | تحميل صور بأحجام أصلية (تصل إلى 5 MB) بدون تحويل WebP/AVIF أو `srcset` متجاوب أو منع CLS. | إضافة نطاق Supabase Storage في `next.config.ts` واستبدال `<img>` بـ `next/image` مع `sizes` مناسبة. |
-| **استعلامات مكررة (`generateMetadata` + Auth Round-trips)** | `providers/[slug]/page.tsx:24,74` و`services/[id]/page.tsx:25,82` تستدعيان دالة الجلب الكاملة **مرتين** بلا `React.cache()` (~16–20 استعلاماً لكل زيارة). ومسارات `/admin/*` تكرر `getUser()` + `profiles` حتى **5 مرات** في الطلب الواحد (`middleware` → `proxy` → `admin/layout` → `page` → `action`)! و`customer/provider dashboard` تستدعي `getCurrentAuthUser()` 3 مرات. | زمن استجابة TTFB مرتفع وإهدار اتصالات Supabase Auth وPostgres. | تغليف دوال القراءة بـ `React.cache()`، منع تنفيذ `proxy.ts` بعد redirect، وتمرير السياق المُتحقَّق منه دون إعادة فحصه 5 مرات. |
-| **الجلب المفرط والفهارس غير المستغلة** | **83 استدعاء `.select("*")`**, بحث داخل الذاكرة بسقف 100 صف يتجاهل 5 فهارس `pg_trgm`/`GIN`, استعلامات `getCustomerRequests`/`getProviderRequests` بلا `.limit()` (تُقص لاحقاً لـ 5 في اللوحات!), وحلقات 1,000 صف في `admin/categories/actions/category-actions.ts:309-371` لحساب العدادات في JS. | تدهور حاد في الأداء عند تجاوز 100–500 سجل وفقدان نتائج البحث الأقدم. | الانتقال لبحث SQL مفهرس مع `LIMIT/OFFSET`، تحديد الأعمدة المطلوبة، واستخدام `GROUP BY` / count RPC. |
-| **سياسات RLS وPerformance Advisor** | **25 سياسة RLS** مبلَّغ عنها (`auth_rls_initplan`) تعيد تقييم `auth.uid()` لكل صف، ومفتاحان أجنبيان بلا فهرس (`qualifications.verified_by` و`services(subcategory_id, category_id)`). | بطء متصاعد في استعلامات Postgres مع نمو البيانات. | استبدال `auth.uid()` بـ `(select auth.uid())` في السياسات وإضافة الفهرسين الناقصين. |
-| **التخزين المؤقت (SSR vs ISR) والأصول** | 6 مسارات ثابتة فقط في `.next/prerender-manifest.json` و`0` إعدادات `revalidate` لأن التخطيطات تقرأ `cookies()` في كل صفحة عامة. أما مجلد `public/` فممتاز وخفيف (`81.4 KB` لخط Cairo فقط؛ يمكن تحسين تحميل ملف الخط حسب اللغة). | إعادة بناء SSR كامل لكل زيارة عامة للصفحة الرئيسية والتصنيفات والدليل. | فصل جلب بيانات الكتالوج العامة عبر `unstable_cache` / `revalidateTag` مع إبقاء حالة المستخدم خفيفة في الرأس. |
+### المكاسب المؤكدة في `29b566b`
+- [x] **عزل `SmoothScrollProvider` (Lenis + GSAP)** داخل الصفحة الرئيسية فقط (`src/app/[locale]/page.tsx:5,90`).
+- [x] **تحسين الصور (`next/image`):** إضافة `avif`/`webp` و`remotePatterns` في `next.config.ts` وتحديث 9 مكونات لـ `next/image` مع `shouldBypassImageOptimization`.
+- [x] **`React.cache()`:** إزالة ازدواجية الجلب بين `generateMetadata` والصفحة على `/providers/[slug]` و`/services/[id]` وتقليص تكرار فحوص المصادقة والإدارة.
+- [x] **البحث المفهرس في PostgreSQL (`search_marketplace`):** استغلال فهارس `pg_trgm` وإضافة ترقيم صفحات حقيقي في `/search` و`/services` و`/categories/[slug]` والطلبات.
+- [x] **إعادة توليد `src/types/database.ts` وحذف 14 ملفاً ميتاً + `@radix-ui/react-checkbox`**.
 
----
-
-## 15. Bugs & Technical Debt (سجل الأخطاء المؤكدة والديون التقنية)
-
-### 15.1 أخطاء مؤكدة (Confirmed Bugs) مقابل ملاحظات تحتاج اختباراً (Needs Runtime Verification)
-
-| المعرّف | التصنيف | الوصف والدليل (`file:line`) | التأكيد |
-| --- | --- | --- | --- |
-| **BUG-01** | `BROKEN` (P0) | هجرتا `024_admin_roles.sql` (مكررة مع `20261110000024_admin_roles.sql`) و`025_user_account_status.sql` غير مطبّقتين في DB الحي؛ وترتيب بادئتهما يكسر `supabase db reset`؛ و`024` تنشئ overload متعارض لـ `is_admin()`؛ و`025` تسحب `EXECUTE` من `anon` على دوال مستخدمة في سياسات SELECT العامة فتكسر تصفح الزوار! | **مؤكد 100%** (SQL حي + قراءة الهجرات) |
-| **BUG-02** | `BROKEN` (P0) | `fetchReviews()` في `src/features/providers/queries.ts:380` يربط `reviews` مع العرض `public_profiles` بلا FK فيفشل صمتاً ويعرض `0` تقييمات في `/providers/[slug]` رغم وجود 4 تقييمات في DB الحي. | **مؤكد 100%** (قراءة الكود + Live DB) |
-| **BUG-03** | `BROKEN` (P0) | `profiles_select_own_or_staff` RLS تكسر عرض بيانات التواصل العامة في `providers/queries.ts:394` و`services/queries.ts:411`، وتجعل `request.customer = null` لمقدم الخدمة وتخفي صورة/تواصل مقدم الخدمة للعميل في `request-actions.ts:160, 233`. | **مؤكد 100%** (قراءة الكود + Live RLS) |
-| **BUG-04** | `BROKEN` (P0) | غياب `experimental.serverActions.bodySizeLimit` في `next.config.ts:61-69` يُسقط أي رفع صورة/مستند/إيصال أكبر من `1 MB` بـ HTTP 413 رغم حدود الواجهة (`2–5 MB`). | **مؤكد 100%** (قراءة `next.config.ts`) |
-| **BUG-05** | `BROKEN` (P0) | تباين `--destructive: #29434d` في الوضع الداكن (`src/styles/globals.css:341, 424`) يساوي `1.42:1` (غير مقروء في 127 موضعاً)؛ وتباين أيقونة `/account` في الفاتح (`account/page.tsx:156`) يساوي `1.3:1`. | **مؤكد 100%** (قراءة CSS) |
-| **BUG-06** | `BROKEN` (P1) | إشعارات مكررة مزدوجة عند كل تغيير حالة طلب (`request-status-actions.ts:244` + DB trigger `20261110000020:203` + RLS يخفي الصف عن التحقق المانع للتكرار في `notification-actions.ts:304-345`). | **مؤكد 100%** |
-| **BUG-07** | `BROKEN` (P1) | في البحث: `deliveryType="both"` يُحذف من الرابط (`search/utils.ts:1794`)، `sort="newest"` لمقدمي الخدمات يفرز بـ `isVerified` (`:1752`)، `hasRatings: false` يعطّل فلتر/فرز التقييم (`:1630`)، وفلتر المنطقة يقارن الاسم بدلاً من `slug` (`search-filter-panel.tsx:90`). | **مؤكد 100%** |
-| **BUG-08** | `BROKEN` (P1) | تفعيل مقدم الخدمة يمنع النشر إذا كانت الخدمة الأولى `custom_quote` (`onboarding.ts:93-106`)؛ ونموذج إضافة الخدمة يثبّت `pricing_model: "fixed"` (`services/actions.ts:393`). | **مؤكد 100%** |
-| **BUG-09** | `BROKEN` (P1) | حذف الصورة القديمة قبل نجاح تحديث DB في `portfolio-actions.ts:451-480` و`services/actions.ts:662-676`، وتسريب ملفات يتيمة في `users/actions.ts:323-361, 416-432` و`providers/actions.ts:624-671` و`services/actions.ts:408-416`. | **مؤكد 100%** |
-| **BUG-10** | `BROKEN` (P1) | `deleteReviewAction` يمنع المدير (`review-actions.ts:493-506`)؛ و`check_service_request_eligibility` (`025:656-663`) سيمنع مقدم الخدمة النشط من إكمال طلب مفتوح إذا عُلّق العميل لاحقاً. | **مؤكد 100%** |
-| **BUG-11** | `BROKEN` (P1) | عيوب UI وتنقل محددة: تنبيه خطأ ملوّن أخضر (`portfolio-manager.tsx:218`)؛ رابط «إرشادات الأخصائيين» في Footer يحوّل الزائر لتسجيل الدخول (`public-footer.tsx:124`)؛ اختفاء رابط الإدارة للمدير في `(customer)` و`(provider)` layouts؛ بلع `?error=admin_access_denied` في `/account`؛ نص خاطئ عند غياب `serviceId` في `/customer/requests/new:102`؛ تسرب `"عميل موثق"` بالإنجليزية (`providers/queries.ts:517`)؛ `<main>` متداخل في ~25 صفحة؛ وتكرار عنوان الخطأ في 4 ملفات `error.tsx`. | **مؤكد 100%** |
-| **BUG-12** | `NEEDS TESTING` | `verifyEmailOtpAction` يفحص `sentAt` المعتمد على ساعة جهاز العميل (`actions.ts:657-671`) — قد يرفض رمزاً صالحاً للأجهزة ذات الساعة المتأخرة/المتقدمة. | **يحتاج اختبار ساعة منحرفة** |
-| **BUG-13** | `NEEDS TESTING` | سكريبت `scripts/cleanup-demo-data.mjs:52-120` سيتعطل عند وجود صفوف في `payment_receipts` / `provider_payment_methods` بسبب `ON DELETE RESTRICT`. | **يحتاج اختبار بعد وجود بيانات دفع** |
-| **BUG-14** | `NEEDS TESTING` | يوجد مستخدم واحد في `auth.users` (13) بلا صف مقابل في `public.profiles` (12) في قاعدة البيانات الحية — يحتاج مراجعة لتأكيد سلامة Trigger `on_auth_user_created` وتنظيف الحساب اليتيم. | **مؤكد عددياً في DB الحي** |
-
-### 15.2 المكونات والملفات الميتة والديون التقنية
-- **حزمة غير مستخدمة:** `@radix-ui/react-checkbox` (`package.json:24`) + `src/components/ui/checkbox.tsx`.
-- **ملفات ميتة (0 استيرادات نشطة):** `src/components/shared/design-system-showcase.tsx` (35.7 KB)، `src/components/shared/scroll-choreography.tsx` (7.1 KB)، `src/components/layout/public-header.tsx`، `src/components/layout/public-footer.tsx`، `src/features/categories/actions.ts` (13.8 KB — 8 Server Actions ميتة!)، `src/features/providers/components/provider-portfolio.tsx`، `src/features/providers/components/provider-reviews.tsx`، `src/features/reviews/components/{review-card,review-list,review-summary}.tsx`، `src/features/authentication/components/sign-out-button.tsx`، `src/app/[locale]/(admin)/layout.tsx`، `supabase/full_setup.sql` (0 bytes)، و19 ملف `.gitkeep` داخل مجلدات غير فارغة، إضافة إلى `MASARAK_PROJECT_AUDIT.md` القديم.
-- **تكرار الكود:** نسختان من `LanguageSwitcher`؛ نسختان متطابقتان من `CustomerLayout` و`ProviderLayout`؛ تكرار منطق `signOut()` 4 مرات و`getInitials()` 5 مرات؛ 3 صيغ مختلفة لحساب نسبة اكتمال الملف المهني؛ 3 تطبيقات متباينة لفحص صلاحية المدير؛ نقص `src/types/database.ts` لـ 7 جداول (يضطر الكود لـ `as never`).
-- **فجوة `revalidatePath`:** 8 وحدات Server Actions تنسى إعادة تحقق `/customer/dashboard` و`/provider/dashboard` و`/` أو اللغة الأخرى بعد التعديلات، كما أن 4 صفحات لمقدم الخدمة تقرأ `YEMEN_CITIES_CATALOG` الثابت بدل جدول `locations`.
+### فرص الأداء المتبقية (P1/P2)
+1. **حاجز تحسين الاستعلامات (`Optimization Fence`) في `public_profiles` و`public_qualifications` (`20261128000032:153-270`):** دوال `SECURITY DEFINER` المرجِعة لجدول (`app_private.list_public_profiles()`) لا يُدمجها مخطّط PostgreSQL (`Function Scan` كامل على الجدول في كل Join أو فحص RLS للزائر) — مع نمو المستخدمين يُفضَّل تحويلها إلى دالة مُفلترة بمعرّف `id` أو سياسة عمودية مفهرسة.
+2. **الهجرة `035` (`idx_qualifications_verified_by`, `idx_services_subcategory_category`, وإعادة كتابة `auth_rls_initplan`):** مكتوبة بنظافة في المستودع لكن يجب التأكد من تطبيقها فعلياً على Supabase الحي.
+3. **استعلامات مهدرة ومحدودة:**
+   - `workspace/page.tsx:60-71` يجلب التصنيفات قبل فحص إعادة التوجيه؛ و`app/[locale]/page.tsx:90-95` لا يمرر `initialNotifications` إلى `PublicLayout`.
+   - `admin/categories/actions/category-actions.ts:290-352` ما زال يجمع العدادات في JS بحلقات 1,000 صف؛ و`providers/queries.ts:773-774` يقرأ 150 صفاً في الذاكرة لـ `/providers`.
+   - `69` استدعاء `.select("*")` ما زال موجوداً (انخفض من 83)، و`0` استخدام لـ `next/dynamic` للمكونات الثقيلة (`provider-onboarding-journey.tsx`، `header-search.tsx`، `request-payment-panel.tsx`).
+   - `BrandLogo` يحمّل صورتي الفاتح والداكن مع `priority` مزدوج؛ وصورة خام واحدة متبقية (`provider-onboarding-journey.tsx:2124`) لصورة منشورة.
 
 ---
 
-## 16. Missing Requirements (المتطلبات الناقصة — فصل صارم بين MVP والمستقبل)
+## 15. Bugs & Technical Debt (سجل الأخطاء والتراجعات المحدّث)
 
-### 16.1 نواقص لازمة لإغلاق النسخة الأولية (MVP Gaps)
-1. **مزامنة قاعدة البيانات الحية مع الكود (تطبيق هجرات الإدارة المصحّحة):** تطبيق نسخة مُصلَّحة من `admin_roles` و`user_account_status` (`admin_audit_logs` + `account_status` + RPCs) دون كسر `anon` ودون تعارض `is_admin()`.
-2. **نشر النسخة المحدّثة على Vercel وضبط متغيرات الإنتاج:** رفع التعديلات المحلية إلى `main`، وضبط `NEXT_PUBLIC_SITE_URL=https://masarak-hm.vercel.app` و`SUPABASE_SERVICE_ROLE_KEY` ومتغيرات البريد الإنتاجية (`SMTP_*` أو `RESEND_*`) و`OTP_HASH_SECRET`.
-3. **إصلاح العرض الفعلي للتقييمات وبيانات التواصل وطرفي الطلب** (عبر إصلاح استعلام `fetchReviews()` وإنشاء دالة/عرض آمن لملخص الطرف المقابل والتواصل المفعّل اختيارياً).
-4. **اختبار التشغيل الفعلي E2E لمسارات MVP الحيوية غير المُختبرة بعد:** التسجيل بـ 4 أرقام OTP، تعيين كلمة المرور الجديدة، دورة الدفع المحلي الكاملة (إضافة وسيلة دفع ← رفع إيصال ← معاينة ← تأكيد/رفض)، والتقييم بعد الإكمال.
-5. **اختيار نموذج تسعير الخدمة (`pricing_model`)** في نموذج إضافة/تعديل الخدمة (الموثّق والمُعرَض في تفاصيل الخدمة لكنه مفقود في النموذج)، **ومعاينة مستندات المؤهلات** عبر Signed URL.
-6. **توحيد وجهة المستخدم ومسارات التنقل في الجوال** (إضافة روابط `/provider/payment-methods` و`/workspace/profile` في `MobileNavigation`/`UserMenu`، وإصلاح رابط «إرشادات الأخصائيين» في الـ Footer).
-7. **تحديث التوثيق التقني المتأخر** (`ENVIRONMENT_VARIABLES.md`، `DATABASE_SCHEMA.md`، `ERD.md`، `AUTHENTICATION.md`، `DESIGN_SYSTEM.md`، `DEPLOYMENT.md`، `TECH_STACK.md`) حتى لا ينشر الفريق إعدادات خاطئة.
+### 15.1 الأخطاء والتراجعات الحية المؤكدة (محدّث لـ `29b566b`)
 
-### 16.2 ميزات مؤجلة وموثّقة صراحةً لما بعد MVP (ليست عيباً في MVP الحالي)
-- **المفضلة (`public.favorites`، `/account/favorites`)** — مؤجلة لما بعد MVP.
-- **البلاغات ووحدة المشرفين (`public.reports`، Moderator UI)** — مؤجلة لما بعد MVP.
-- **جدول المهارات المعياري (`public.skills`, `public.provider_skills`)** — MVP يكتفي بـ `provider_profiles.skills text[]`.
-- **رد مقدم الخدمة على التقييمات (`provider_reply`)** — مؤجل (يجب فقط إخفاء كتلة عرضه الفارغة أو تأكيد إضافته لاحقاً).
-- **الخرائط التفاعلية (Leaflet/OSM)**، **المحادثة الفورية داخل المنصة**، **إشعارات البريد/Push/WhatsApp لحالات الطلب**، **بوابات الدفع الإلكتروني**، و**أقسام الإدارة التوسعية** (`/admin/services`, `/admin/requests`, `/admin/reviews`, `/admin/settings`) — كلها توسعات ما بعد MVP *(أما `/admin/providers` لتوثيق مقدمي الخدمات فمطلوب قرار من المالك: هل يدخل MVP أم المرحلة الثانية؟)*.
+| المعرّف | الخطورة | النوع | الدليل (`file:line`) | الوصف المختصر |
+| --- | :---: | :---: | --- | --- |
+| **V2-BUG-01** | `P0` | **PRODUCTION OUTAGE RISK** | `src/lib/env.ts:142-146` + `.env.local` | رمي خطأ في الإنتاج عند غياب `OTP_HASH_SECRET` — سيعطّل التسجيل واستعادة كلمة المرور على Vercel ما لم يُضَف المتغير الآن. |
+| **V2-BUG-02** | `P0` | **LIVE DB DRIFT** | Live probe `PGRST202` + `20261128000034` | الهجرة `034` غير مطبّقة على Supabase الحي (`revoke_user_auth_sessions` غير موجودة حياً)، و`035` بحاجة للتحقق والتطبيق. |
+| **V2-BUG-03** | `P0` | **REGRESSION** | `src/app/[locale]/(provider)/workspace/page.tsx:66-71` | طرد مقدم الخدمة الجديد من معالج التفعيل (5 مراحل) إلى `/provider/dashboard` فور حفظ مسودة الخطوة 1! |
+| **V2-BUG-04** | `P1` | **REGRESSION** | `src/features/requests/actions/request-actions.ts:915,984,1039,1114` | إحصائيات لوحة العميل ومقدم الخدمة مقصوصة صمتاً عند 50 طلباً (`getPaginated*` يقيّد `pageSize` بـ 50 ويتجاهل `statusCounts`). |
+| **V2-BUG-05** | `P1` | **NEW BUG** | `service-card.tsx:80`, `public-provider-profile.tsx:648`, `provider-services-manager.tsx:277` | عدم تمرير `service.pricingModel` لـ `formatServicePrice` يجعل خدمات `custom_quote` تظهر كـ `"YER"` فقط في البطاقات! |
+| **V2-BUG-06** | `P1` | **REGRESSION (E2E)** | `tests/e2e/auth.spec.ts:145-151`, `service-requests.spec.ts:148`, `scripts/cleanup-demo-data.mjs:52-120` | تحويل `/account` كسر اختبار Sign Out على الجوال؛ واختبار التقييم و`cleanup-demo-data.mjs` لم يُحدَّثا. |
+| **V2-BUG-07** | `P1` | **STILL OPEN** | `payment-receipt-actions.ts:200-221`, `users/actions.ts:163-165`, `portfolio-actions.ts:61`, `portfolio-form.tsx:94` | تجاهل `admin_roles` في الدفع؛ عدم تصفير `location_id` عند مسح المدينة؛ رسالة `2 MB` بدل `5 MB` وتحقق عميل إنجليزي في المعرض. |
+| **V2-BUG-08** | `P1` | **STILL OPEN** | `customer/requests/new/page.tsx:102`, `route-error-boundary.tsx:44-57`, `admin-header.tsx:65`, `category-table.tsx:1323`, `auth-shell.tsx:55` | نسخ فارغ خاطئ لـ `serviceId`؛ تكرار عنوان/وصف الخطأ في 10 `error.tsx`؛ دور إنجليزي خام في `AdminHeader`؛ hover `4.28:1` في `category-table`؛ وغياب Skip Link في `AuthShell`. |
+| **V2-BUG-09** | `P2` | **STILL OPEN** | `admin/users/actions/user-management-actions.ts:990`, `notification-dropdown.tsx:48-50`, `database.ts:1521,1540`, Live `auth.users (20) vs profiles (19)` | معرّف تدقيق احتياطي وهمي؛ إهمال `initialUnreadCount` إذا فاق غير المقروء 10؛ alias قديمة (`declined` و9 أنواع إشعارات ناقصة) بأسفل `database.ts`؛ ومستخدم يتيم في `auth.users`. |
 
----
-
-## 17. Conflicts & Unclear Requirements (التعارضات بين الوثائق والتنفيذ)
-
-| # | المجال | ما تقوله الوثائق | الواقع الفعلي في الكود / قاعدة البيانات |
-| :---: | --- | --- | --- |
-| **C-01** | **متغيرات البيئة (خطير!)** | `docs/ENVIRONMENT_VARIABLES.md:15-23` و`DEPLOYMENT.md:199` و`PRODUCTION_CHECKLIST.md:44` تصرح أن `SUPABASE_SERVICE_ROLE_KEY` «غير مستخدم إطلاقاً ويمكن النشر بدونه»، ولا تذكر أياً من متغيرات `SMTP_*`/`RESEND_*`/`OTP_HASH_SECRET`. | `SUPABASE_SERVICE_ROLE_KEY` و`SMTP_*`/`RESEND_API_KEY` **إلزامية تماماً في الإنتاج**؛ بدونها يتعطل التسجيل واستعادة كلمة المرور بالكامل (`src/lib/supabase/admin.ts`, `actions.ts:234`). |
-| **C-02** | **آلية المصادقة وOTP** | `docs/AUTHENTICATION.md:38-41` يصف روابط التفعيل والاستعادة عبر `/auth/callback` و`resetPasswordForEmail`؛ و`docs/EMAIL_OTP_AND_SMTP_SETUP.md:39-42` ينصح بـ Custom SMTP في Supabase لاستعادة كلمة المرور؛ و`supabase/templates/magic_link.html` يصف تسجيل دخول بـ OTP. | تسجيل الدخول بكلمة مرور فقط؛ التسجيل والاستعادة يعملان برمز **4 أرقام** عبر `nodemailer`/Resend داخل دليلك مباشرة دون `resetPasswordForEmail` أو قوالب Supabase. |
-| **C-03** | **الهوية اللونية والخط و3D** | `MASARAK_PROJECT_AUDIT.md` يوثّق Warm Earth + Lemonada؛ `docs/DESIGN_SYSTEM.md` يوثّق Dark Emerald + Turquoise (T-030) مع بقايا Terracotta/Brown في سطور 112،120، ويوثّق Three.js / R3F (T-034) كنظام نشط؛ `docs/TECH_STACK.md` يذكر Lemonada ويقول GSAP/Playwright «مخطط» وLenis «غير معتمد». | الكود الفعلي هو **Petrol Blue & Silver (T-049)** + خط **Cairo** محلي + **صفر Three.js** (2D SVG) + **GSAP وLenis وPlaywright وNodemailer مثبّتة ونشطة**. |
-| **C-04** | **مخطط قاعدة البيانات وERD** | `DATABASE_SCHEMA.md` و`ERD.md` و`DEPLOYMENT.md` و`PRODUCTION_CHECKLIST.md` توثّق 6–14 جدولاً و4 حاويات تخزين و17 هجرة، وبأسماء أعمدة مختلفة تماماً (`reviewer_id` بدل `customer_id`, `declined` بدل `rejected`, عناوين ثنائية اللغة في `portfolio_items`/`notifications`). | يوجد 22 ملف هجرة (18 جدولاً بالمخطط، 16 جدولاً حياً في Supabase) و5 حاويات تخزين تشمل 3 جداول الدفع المحلي و`email_otp_challenges` و`payment-receipts` غير الموثقة إطلاقاً في `DATABASE_SCHEMA.md`/`ERD.md`. |
-| **C-05** | **دور `moderator` وصلاحيات `/admin`** | سياسات RLS (`is_moderator_or_admin()`) وتخطيط `(admin)/layout.tsx` الميت يسمحان لـ `moderator`. | `src/proxy.ts` و`src/app/[locale]/admin/layout.tsx` (`requireAdminUser`) يرفضان `moderator` بالكامل. |
-| **C-06** | **تعارض وجهة ما بعد تعيين كلمة المرور** | `MASARAK_PROJECT_AUDIT.md:336` يذكر التوجيه إلى `/login?status=password_updated`. | `actions.ts:456` يوجّه مباشرة إلى `/account`. |
-| **C-07** | **تعارض بيانات البذرة عند النشر** | `DEPLOYMENT.md:171-173` يذكر أن القاعدة تبدأ فارغة من التصنيفات. | هجرة `20261110000008` تبذر 5 تصنيفات و21 تخصصاً فرعياً تلقائياً وهجرة `000002` تبذر المواقع، كما يوجد `scripts/seed-demo-data.mjs`. |
+### 15.2 الديون التقنية المتبقية
+- **3 مكونات ميتة متبقية:** `src/features/reviews/components/{review-card,review-list,review-summary}.tsx`.
+- **ازدواجيات متبقية:** `src/components/shared/language-switcher.tsx` (تُستبدل بـ `navigation/language-switcher.tsx`)، `CustomerLayout`/`ProviderLayout`، 4 استدعاءات `signOut()`، 7 دوال `getInitials()`، 19 دالة مساعدة بـ `supabase: any` (رغم اكتمال `database.ts`)، 14 ملف `.gitkeep` زائداً، `categories/queries.ts:329` (`getAllCategoriesForAdmin` غير مستخدمة).
 
 ---
 
-## 18. Prioritized Development Backlog (قائمة الأعمال المتبقية المرتبة)
+## 16. Missing Requirements (المتطلبات الناقصة — MVP مقابل ما بعد MVP)
 
-> كل مهمة مصاغة لتكون **قابلة للتحويل مباشرة إلى Prompt مستقل للتنفيذ** مع معايير قبول قابلة للاختبار.
+### 16.1 نواقص لازمة لإغلاق الإطلاق العام (MVP Remaining)
+1. ضبط `OTP_HASH_SECRET` في Vercel Production و`.env.local` + تطبيق الهجرتين `034` و`035` على Supabase الحي.
+2. إصلاح تراجع معالج تفعيل مقدم الخدمة (`/workspace`)، وإحصائيات الـ 50 طلباً، وبطاقات `custom_quote`.
+3. تنفيذ الاختبار الحي E2E الكامل لـ: التسجيل بـ 4 أرقام OTP، تعيين كلمة مرور جديدة، دورة الدفع المحلي الكاملة (`payment_receipts` ما زال `0` صفوف!)، والتقييم بعد الإكمال، مع تثبيت Chromium وتشغيل `npm run test:e2e`.
+4. تحديث التوثيق المتأخر (خاصة `docs/PRODUCTION_CHECKLIST.md` و`docs/ARCHITECTURE.md` وتصحيح `5 MB` و`rejected` و`admin`).
+5. إكمال تبديل بريد إرسال الأكواد إلى `info.dalilak.softdevs@gmail.com` فور إصدار Google App Password (16 حرفاً) أو اعتماد Resend على نطاق مخصص.
 
----
-
-### المرحلة الأولى — P0: Critical Blockers (عوائق حرجة تمنع الإطلاق)
-
-#### - [ ] `DAL-001` — إصلاح وترتيب وتطبيق هجرات الإدارة وتعليق الحسابات (`024` و`025`) على قاعدة البيانات الحية
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** `024_admin_roles.sql` مكررة مع `20261110000024_admin_roles.sql`، وبادئتا `024_` و`025_` تسبقان `20261110000001_` فتكسران `supabase db reset`، ولم تُطبَّق أي منهما على Supabase الحي (`admin_roles`, `admin_audit_logs`, `account_status`, `admin_list_users` غير موجودة حياً). كما تنشئ `024` تعارض overload في `public.is_admin()`، وتسحب `025` صلاحية `anon` على `is_active_admin()`/`is_account_active()` رغم استخدامهما في سياسات SELECT العامة للزوار! كما تمنع `check_service_request_eligibility` مقدم الخدمة من إكمال طلب إذا عُلّق العميل لاحقاً.
-- **المطلوب تنفيذه:**
-  1. حذف المكررة `024_admin_roles.sql` والملف الفارغ `supabase/full_setup.sql`، وإعادة تسمية `025_user_account_status.sql` ببادئة زمنية صحيحة (أو إنشاء هجرة توحيدية نظيفة).
-  2. إزالة overload `is_admin()` وتوحيد الفحص على `is_active_admin()` (مع التحقق من `profiles.is_active = true` في كلا الفرعين `profiles` و`admin_roles`).
-  3. تقييد سياسات `RESTRICTIVE` في `025` بـ `TO authenticated` أو ضمان عدم كسر قراءة `anon` لـ `provider_profiles` و`services`، والسماح لمقدم الخدمة بتحديث حالة طلب قائم حتى لو عُلّق العميل (فحص نشاط العميل عند `INSERT` فقط)، وتغيير fallback `'MASARIK User'` إلى `'Dalilak User'`.
-  4. تطبيق الهجرة على Supabase الحي والتحقق من عمل `/admin/dashboard` و`/admin/users` وتصفح الزائر `anon`.
-- **سبب الأهمية:** لوحة إدارة المستخدمين وتعليق الحسابات وسجل التدقيق الإداري معطلة حياً الآن، وتطبيق الهجرة غير المصحّحة سيُسقط الموقع للزوار!
-- **الملفات المتأثرة:** `supabase/migrations/024_admin_roles.sql`, `20261110000024_admin_roles.sql`, `025_user_account_status.sql`, `supabase/full_setup.sql`, `src/features/admin/lib/admin-permissions.ts`.
-- **معايير القبول:**
-  - وجود الجداول `admin_roles` و`admin_audit_logs` وأعمدة `account_status` حياً في Supabase.
-  - استدعاء `/ar/providers` و`/ar/services` كزائر `anon` يعيد `200` ويعرض البيانات بدون أخطاء RLS.
-  - المدير الموقوف (`profiles.is_active = false`) يُرفض في `checkUserIsAdmin()` و`is_active_admin()` حتى لو كان في `admin_roles`.
-  - عمل `/ar/admin/users` وتعليق/إعادة تفعيل حساب تجريبي مع تسجيل صف حقيقي في `admin_audit_logs`.
-
-#### - [ ] `DAL-002` — إصلاح عطل عرض التقييمات (`reviews`) في صفحة مقدم الخدمة (`/providers/[slug]`)
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** `fetchReviews()` في `src/features/providers/queries.ts:380` يستخدم embedded join مع العرض `public_profiles` (`reviewer:public_profiles(...)`) الذي لا يملك Foreign Key في PostgREST، فيفشل الاستعلام صمتاً وتظهر جميع صفحات مقدمي الخدمات بـ **0 تقييمات ومتوسط `null`** رغم وجود 4 تقييمات حية.
-- **المطلوب تنفيذه:** استبدال الـ embedded join بجلب صفوف `reviews` ثم جلب بيانات المقيّمين بدفعة واحدة (`IN`) من `public_profiles` وربطها في خريطة `Map`، وإزالة النص العربي الثابت `"عميل موثق"` من `queries.ts:517` لصالح الترجمة المحلية في الواجهة، وإزالة/إخفاء كتلة `providerReply` غير المدعومة في DB.
-- **سبب الأهمية:** التقييمات عنصر ثقة أساسي في السوق وهي موجودة في قاعدة البيانات ولا تظهر للزوار إطلاقاً.
-- **الملفات المتأثرة:** `src/features/providers/queries.ts:376-389,517`, `src/features/providers/components/public-provider-profile.tsx:905-1017`.
-- **معايير القبول:**
-  - ظهور التقييمات الحقيقية ومتوسط النجوم وعدد المراجعات في `/ar/providers/[slug]` و`/en/providers/[slug]`.
-  - عدم تسرب أي نص عربي داخل النسخة الإنجليزية.
-
-#### - [ ] `DAL-003` — إصلاح عطل `profiles` RLS الذي يخفي بيانات العميل في الطلبات ووسائل التواصل المفعّلة
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** سياسة `profiles_select_own_or_staff` تمنع أي مستخدم من قراءة صف `profiles` لمستخدم آخر، ما يؤدي إلى: (1) رؤية مقدم الخدمة `request.customer = null` في `/provider/requests` و`/provider/requests/[id]`؛ (2) اختفاء صورة وتواصل مقدم الخدمة في `/customer/requests/[id]`؛ (3) اختفاء الهاتف/واتساب/البريد في `/providers/[slug]` و`/services/[id]` حتى عند تفعيل `is_phone_visible = true` / `is_email_visible = true`.
-- **المطلوب تنفيذه:**
-  1. استخدام `public_profiles` لقراءة الاسم/الصورة/المدينة الآمنة للطرف المقابل.
-  2. إنشاء دالة `SECURITY DEFINER` محكمة (أو عرض آمن) تعيد `phone` فقط عندما `is_phone_visible = true` و`contact_email` فقط عندما `is_email_visible = true` للعرض العام (ومعلومات التواصل المصرّح بها لطرفي طلب `accepted`/`in_progress`/`completed`) مع مراعاة قرار المالك في القسم 19.
-  3. تحديث `providers/queries.ts:391-402` و`services/queries.ts:409-424` و`requests/actions/request-actions.ts:159-164, 231-237` لاستخدامها.
-- **سبب الأهمية:** مقدم الخدمة حالياً لا يرى اسم العميل أو بيانات تواصله في الطلبات الواردة، ولا يمكن للزوار التواصل مع مقدم الخدمة حتى بعد موافقته.
-- **الملفات المتأثرة:** هجرة SQL جديدة، `src/features/providers/queries.ts`, `src/features/services/queries.ts`, `src/features/requests/actions/request-actions.ts`.
-- **معايير القبول:**
-  - ظهور اسم وصورة ومدينة العميل لمقدم الخدمة في `/ar/provider/requests` و`/ar/provider/requests/[id]`.
-  - ظهور الهاتف/واتساب/البريد فقط عند تفعيل `is_phone_visible` / `is_email_visible` واختفاؤها تماماً عند تعطيلها (مع عدم كشف أي حقل غير مصرّح به عبر PostgREST).
-
-#### - [ ] `DAL-004` — رفع حد حجم جسم Server Actions في `next.config.ts` لدعم رفع الصور والمستندات والإيصالات (حتى 5–6 MB)
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** غياب `experimental.serverActions.bodySizeLimit` يترك Next.js 15 على الحد الافتراضي `1 MB`، مما يُفشل رفع أي صورة شخصية (`2 MB`) أو صورة خدمة/معرض/مستند مؤهل/إيصال تحويل (`5 MB`) بخطأ `HTTP 413`.
-- **المطلوب تنفيذه:** إضافة `experimental: { serverActions: { bodySizeLimit: "6mb" }, optimizePackageImports: [...] }` في `next.config.ts` مع الحفاظ على فحص الحجم الدقيق (`2 MB` للصور الشخصية و`5 MB` لباقي المرفقات) داخل كل Server Action.
-- **سبب الأهمية:** أغلب صور الهواتف لإيصالات التحويل البنكي والخدمات تتراوح بين `1.5 MB` و`4.5 MB` وستفشل جميعها بدون هذا التعديل.
-- **الملفات المتأثرة:** `next.config.ts:61-69`.
-- **معايير القبول:** نجاح رفع صورة `2.5 MB` في إيصال دفع وصورة خدمة ومعرض أعمال ورفض ملف `6 MB` برسالة خطأ مترجمة واضحة.
-
-#### - [ ] `DAL-005` — تحصين أمان OTP (عداد محاولات ذري في SQL + `OTP_HASH_SECRET` مستقل + إصلاحات التحقق)
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** عداد `attempts` في `otp-service.ts:307-317` غير ذري (ثغرة brute-force متوازية على 4 أرقام)، ومفتاح HMAC يسقط على `SUPABASE_SERVICE_ROLE_KEY`، و`verifyEmailOtpAction` يعتمد ساعة العميل `sentAt` (`actions.ts:657-671`)، و`resendEmailOtpAction(signup)` يسمح بإصدار OTP لحساب مؤكد بالفعل.
-- **المطلوب تنفيذه:**
-  1. دالة SQL ذرية `consume_or_increment_otp_attempt` (مقصورة على `service_role`) تنفّذ زيادة `attempts` والتحقق من `expires_at` و`max_attempts` و`consumed_at` في عملية `UPDATE ... RETURNING` واحدة.
-  2. إزالة فحص ساعة العميل `sentAt` والاعتماد الكامل على `expires_at` في Postgres.
-  3. رفض `resendEmailOtpAction` بوضع `signup` إذا كان `email_confirmed_at IS NOT NULL`، ورفض الحسابات الموقوفة (`is_active = false`).
-  4. إلزام وجود `OTP_HASH_SECRET` في الإنتاج وعدم إعادة استخدام `SUPABASE_SERVICE_ROLE_KEY`، وإضافة Rate Limit حسب IP.
-- **سبب الأهمية:** رمز 4 أرقام فضاء بحثه 10,000 احتمال فقط؛ بدون قفل ذري صارم يسهل كسره بطلبات متوازية.
-- **الملفات المتأثرة:** هجرة SQL جديدة، `src/features/authentication/otp-service.ts`, `src/features/authentication/actions.ts`.
-- **معايير القبول:** إرسال 10 طلبات تحقق متوازية برمز خاطئ يغلق التحدي بدقة عند المحاولة الخامسة (`attempts = 5, consumed_at IS NOT NULL`)؛ والرمز الصحيح ينجح حتى مع تقديم/تأخير ساعة جهاز العميل 10 دقائق.
-
-#### - [ ] `DAL-006` — إغلاق الثغرات الأمنية العالية في Server Actions وقاعدة البيانات (`notifications`، `qualifications`، `SECURITY DEFINER`)
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** (1) `createNotificationAction` و`notifyNewRequestReceivedAction` و`notifyRequestStatusChangedAction` و`getServiceRequestInitData` و`getProviderPortfolioItems` مصدّرة في ملفات `"use server"` بلا تحقق هوية (تزوير إشعارات)؛ (2) `src/features/categories/actions.ts` تحوي 8 Server Actions ميتة؛ (3) RLS `qualifications` يكشف `document_storage_path` لـ `anon`؛ (4) تحذيرات Supabase Security Advisor: عارضان `SECURITY DEFINER` (`ERROR`) و10 دوال `SECURITY DEFINER` قابلة للتنفيذ عبر `/rest/v1/rpc/*` و`sync_service_publication_status` بلا `search_path`.
-- **المطلوب تنفيذه:**
-  1. نقل الدوال الداخلية (`createNotification`, `getServiceRequestInitData`, `getProviderPortfolioItems`) خارج `"use server"` إلى وحدات `server-only`، وحذف `src/features/categories/actions.ts` الميتة، وإلغاء سياسة `notifications_insert_participant` لصالح Triggers فقط (مما يصلح أيضاً عطل الإشعارات المكررة!).
-  2. تقييد SELECT على `public.qualifications` بالمالك والموظفين فقط وجعل القراءة العامة عبر `public.public_qualifications`.
-  3. معالجة تحذيرات Security Advisor: `REVOKE ALL FROM PUBLIC, anon` على الدوال الإدارية/الداخلية، تثبيت `SET search_path = public` على `sync_service_publication_status`، معالجة `security_definer_view` على `public_profiles` و`public_qualifications`، وتفعيل **Leaked Password Protection** في Supabase Auth.
-- **سبب الأهمية:** يمنع تزوير إشعارات تأكيد الدفع، وكشف مسارات الوثائق الخاصة، وتعداد المديرين/الحسابات عبر RPC.
-- **الملفات المتأثرة:** `src/features/notifications/actions/notification-actions.ts`, `src/features/requests/actions/request-actions.ts`, `src/features/requests/actions/request-status-actions.ts`, `src/features/portfolio/actions/portfolio-actions.ts`, `src/features/categories/actions.ts`, هجرة تحصين SQL.
-- **معايير القبول:** انخفاض `ERROR` في `get_advisors(security)` إلى `0`؛ استحالة استدعاء `createNotificationAction` من عميل خارجي؛ عدم ظهور إشعارات مكررة عند تغيير حالة الطلب؛ وعدم قدرة `anon` على قراءة `document_storage_path`.
-
-#### - [ ] `DAL-007` — إصلاح عيب التباين الحرج في الوضع الداكن (`--destructive`) والوضع الفاتح (`/account`)
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** `--palette-error: #29434d` في `.dark` (`src/styles/globals.css:341, 419, 424`) يعطي تباين `1.42:1` غير مقروء في 127 موضعاً (كل أخطاء النماذج وتسجيل الخروج والحذف)؛ وأيقونة `/account` (`account/page.tsx:156`) بتباين `1.3:1` في الوضع الفاتح؛ وتنبيه خطأ `portfolio-manager.tsx:218` ملوّن بالأخضر!
-- **المطلوب تنفيذه:** تعديل `--palette-error` في `.dark` (مثلاً أحمر دلالي متزن `#ef6461` / `#f87171` أو لون تباين ≥ `4.5:1` مع `#142b35`، وتقييم تمييز `--success` و`--warning` الدلالية بالتوافق مع Petrol Blue & Silver)، وإصلاح أيقونة `account/page.tsx:156` وتلوين تنبيه الخطأ في `portfolio-manager.tsx:218`.
-- **سبب الأهمية:** المستخدم في الوضع الداكن لا يستطيع قراءة رسائل أخطاء تسجيل الدخول أو الحقول المطلوبة أو زر تسجيل الخروج!
-- **الملفات المتأثرة:** `src/styles/globals.css`, `src/app/[locale]/(customer)/account/page.tsx`, `src/features/portfolio/components/portfolio-manager.tsx`.
-- **معايير القبول:** نسبة تباين WCAG AA (`>= 4.5:1`) لكل رسائل `text-destructive` وأزرار الحذف وتسجيل الخروج في الوضعين الداكن والفاتح.
-
-#### - [ ] `DAL-008` — نشر النسخة المحدّثة على Vercel وضبط متغيرات الإنتاج والتوثيق الحرج
-- **الأولوية:** `P0`
-- **المشكلة الحالية:** `https://masarak-hm.vercel.app` يعمل على Commit `bd44279` القديم؛ وVercel يفتقر لمتغيرات `SMTP_*`/`RESEND_*` و`OTP_HASH_SECRET` وتأكيد `NEXT_PUBLIC_SITE_URL=https://masarak-hm.vercel.app`؛ و`docs/ENVIRONMENT_VARIABLES.md` يضلل المطورين بأن `SUPABASE_SERVICE_ROLE_KEY` غير مستخدم.
-- **المطلوب تنفيذه:** بعد إغلاق `DAL-001`–`DAL-007`، ضبط المتغيرات في Vercel Production (مع مزود بريد إنتاجي موثوق)، وتحديث `docs/ENVIRONMENT_VARIABLES.md` و`.env.example` (إزالة البريد الشخصي و`ownerDemo`)، وعمل Commit منظم ورفع إلى `origin/main` والتحقق من الموقع المنشور حياً.
-- **سبب الأهمية:** لا فائدة من الإصلاحات المحلية ما لم تُنشر ببيئة صحيحة على نطاق الإنتاج العام.
-- **الملفات المتأثرة:** Vercel Environment Variables، `.env.example`، `src/config/site.ts`، `docs/ENVIRONMENT_VARIABLES.md`، `docs/DEPLOYMENT.md`.
-- **معايير القبول:** فتح `https://masarak-hm.vercel.app/ar` و`/en` يعرض «دليلك» فورياً بدون أخطاء، واختبار التسجيل واستعادة كلمة المرور بـ 4 أرقام يعمل على الإنتاج دون تحويل إلى `vercel.com/login`.
+### 16.2 ميزات مؤجلة وموثّقة لما بعد MVP (ليست عيباً في MVP)
+- `DAL-017`: لوحة توثيق مقدمي الخدمات ومراجعة مستندات المؤهلات (`/admin/providers`) *(تحتاج قرار المالك: MVP أم المرحلة الثانية)*.
+- `DAL-018`: بقية وحدات الإدارة (`/admin/{services,requests,reviews,settings}`، نزاعات الدفع، وإدارة `admin_roles`/`moderator`).
+- `DAL-019`: صفحة سجل المدفوعات الموحّد.
+- `DAL-020`: المفضلة (`favorites`)، البلاغات (`reports`)، رد مقدم الخدمة (`provider_reply`)، الخرائط التفاعلية، الإشعارات الفورية Realtime وإشعارات البريد/Push/WhatsApp.
 
 ---
 
-### المرحلة الثانية — P1: MVP Essentials (استكمال الوظائف الأساسية قبل الإطلاق)
+## 17. Conflicts & Unclear Requirements (التعارضات المتبقية بين الوثائق والكود)
 
-#### - [ ] `DAL-009` — إصلاح فلاتر وترتيب وبحث السوق (الانتقال لبحث SQL مفهرس مع Pagination)
+أُغلقت معظم تعارضات V1 (`ENVIRONMENT_VARIABLES.md`، `ERD.md`، `TECH_STACK.md`، `.env.example`، `site.ts`)، وبقيت التعارضات التالية فقط:
+
+| # | الوثيقة | التعارض الدقيق مع الكود الحالي |
+| :---: | --- | --- |
+| **V2-C01** | `docs/PRODUCTION_CHECKLIST.md:44,59,32,36-41,70,89-100` *(لم تُحدّث في `29b566b`)* | **خطير:** ما زالت تنص على أن `SUPABASE_SERVICE_ROLE_KEY` غير مستخدم، وتغفل `OTP_HASH_SECRET` و`SMTP_*` من قائمة Vercel، وتذكر 14 جدولاً و4 حاويات و4 حدود خطأ فقط ومشكلات قديمة تم إصلاحها! |
+| **V2-C02** | `docs/ARCHITECTURE.md:23,68,75-94,168,233` *(لم تُحدّث)* | ما زالت تذكر `(admin)` و`components/layout/public-*` المحذوفين، و`(public)/page.tsx` غير الموجود، و`declined` بدل `rejected`، وتغفل `payments` و`home` و`customer/provider-dashboard`. |
+| **V2-C03** | `docs/DATABASE_SCHEMA.md:85,144` و`docs/DEPLOYMENT.md:113` | تذكر حد `payment-receipts` كـ **`10 MB`** بينما الهجرة `026` والكود يحدّانه بـ **`5 MB`** (`5242880`)؛ و`DATABASE_SCHEMA.md:85` يكتب `declined` بدل `rejected`. |
+| **V2-C04** | `docs/AUTHENTICATION.md:85` | يذكر أن `/admin/*` يسمح لـ `admin / moderator` ويسمّي الدالة `requireAdminAccess()`، بينما الفعلي هو `requireAdminUser()` ويرفض `moderator`. |
+| **V2-C05** | `docs/DESIGN_SYSTEM.md:133,141-142` | يدّعي وجود `<SkipToContentLink />` و`id="main-content"` داخل `AuthShell` (غير موجودين!) وصفر نصوص خام (بقي 3 نصوص). |
+| **V2-C06** | `docs/EMAIL_OTP_AND_SMTP_SETUP.md:39-42` + `supabase/templates/magic_link.html` | ما زالت تصف Custom SMTP في Supabase كخيار لاستعادة كلمة المرور، بينما الاستعادة ترسل مباشرة من خادم دليلك بـ 4 أرقام. |
+| **V2-C07** | `docs/PROJECT_CONTEXT.md:28-53` و`docs/TESTING.md:141-149` و`README.md:14-23` | `PROJECT_CONTEXT` يتوقف عند `T-015`؛ `TESTING.md` يعرض تقرير `2026-11-21` (`58` صفحة)؛ `README.md` ينقصه `verify`/`test:e2e`/`seed:demo` و4 وثائق. |
+
+---
+
+## 18. Prioritized Development Backlog — V2 (قائمة الأعمال المتبقية المحدّثة)
+
+> جميع مهام V1 السابقة التي أُغلقت بالكامل (`DAL-002`, `DAL-004`, `BUG-02`, `BUG-04`, `BUG-06`, `BUG-09`, `BUG-10`, `BUG-12`, `S-02`, `S-03`, `S-04`, `S-07`, `S-10`) أُخرجت من قائمة العمل المتبقي وأُبقي فقط ما تبقّى فعلياً أو ظهر كتراجع جديد في `29b566b`. كل مهمة جاهزة للتحويل مباشرة إلى Prompt مستقل.
+
+---
+
+### المرحلة الأولى — P0: Critical Blockers (عوائق إنتاجية فورية — تقدير التنفيذ: ساعات قليلة!)
+
+#### - [ ] `V2-P0-01` — ضبط متغير `OTP_HASH_SECRET` في Vercel Production و`.env.local` وتبديل بريد الإرسال
+- **الأولوية:** `P0`
+- **المشكلة الحالية:** `src/lib/env.ts:142-146` يرمي خطأً في `NODE_ENV === "production"` عند غياب `OTP_HASH_SECRET` (`>= 16` حرفاً)، وهو غير موجود في `.env.local` ويُرجَّح غيابه عن Vercel Production مما يعطّل التسجيل واستعادة كلمة المرور على `https://dalilak-ye.vercel.app`.
+- **المطلوب تنفيذه:** توليد مفتاح عشوائي قوي (`openssl rand -hex 32`) وإضافته في `.env.local` وفي **Vercel (`dalilak` → Environment Variables → Production)** كـ Secret، وتحديث `SMTP_USER`/`SMTP_FROM_EMAIL`/`SMTP_PASS` إلى `info.dalilak.softdevs@gmail.com` فور توفر 16-char App Password، ثم تنفيذ Redeploy واختبار إرسال واستلام رمز 4 أرقام على الإنتاج الحي.
+- **سبب الأهمية:** بدونه يتوقف إنشاء الحسابات واستعادة كلمة المرور تماماً على الإنتاج.
+- **الملفات/البيئات المتأثرة:** `.env.local`، Vercel Production Env Vars، `src/lib/env.ts:130-156`.
+- **معايير القبول:** نجاح إرسال وتحقق رمز 4 أرقام على `https://dalilak-ye.vercel.app/ar/forgot-password` و`/ar/register` بحالة HTTP `200` دون أي خطأ `Missing server-only OTP_HASH_SECRET`.
+
+#### - [ ] `V2-P0-02` — تطبيق الهجرتين `034` و`035` على Supabase الحي وإغلاق الثغرات الأربع المتبقية في SQL/RLS
+- **الأولوية:** `P0`
+- **المشكلة الحالية:** (1) الهجرة `20261128000034` غير مطبّقة في Supabase الحي (`revoke_user_auth_sessions` يعيد `PGRST202`) و`035` غير مؤكدة حياً؛ (2) `public.is_account_active(uuid)` (`030:347`) قابلة للاستدعاء من `authenticated` على أي UUID؛ (3) `get_request_counterpart_profile` (`031:91`) و`notifications` RLS (`035:197`) وقراءة Storage الخاص (`035:228`, `026:994`) لا تفحص `is_account_active` للمستدعي؛ (4) `search_marketplace` (`033:249`) يقبل مصفوفات غير محدودة الطول من `anon`؛ (5) 10 سياسات كتابة إدارية ما زالت `TO public`.
+- **المطلوب تنفيذه:** تطبيق `034` و`035` على المشروع الحي (`ocokitggghbaienhgqgs`)، وإنشاء وتطبيق هجرة تحصين `036` تُصلح النقاط الأربع (تقييد `is_account_active` بـ `auth.uid() OR is_moderator_or_admin()` أو نقله إلى `app_private`، إضافة `is_account_active` للمستدعي في `get_request_counterpart_profile` و`notifications` وStorage SELECT، فرض حدود `array_length <= 12` في `search_marketplace`، وتحديد `TO authenticated` على الـ 10 سياسات الإدارية)، مع التحقق من عمل `revoke_user_auth_sessions` حياً وتفعيل HaveIBeenPwned في Supabase Auth.
+- **الملفات المتأثرة:** `supabase/migrations/20261128000034*.sql`, `20261128000035*.sql`, هجرة `036` جديدة، `src/features/notifications/actions/notification-actions.ts`, `src/features/providers/actions.ts:893`, `src/features/payments/actions/payment-receipt-actions.ts:200-221,973`.
+- **معايير القبول:** استدعاء `revoke_user_auth_sessions` بـ `service_role` ينجح بلا `PGRST202`؛ المستخدم الموقوف يُرفض في `get_request_counterpart_profile` و`notifications` والـ Signed URLs؛ واستدعاء `is_account_active` من مستخدم عادي على UUID آخر مرفوض؛ وتصفح الزائر `anon` يعمل بسلام.
+
+#### - [ ] `V2-P0-03` — إصلاح تراجع طرد مقدم الخدمة الجديد من معالج التفعيل في `/workspace`
+- **الأولوية:** `P0`
+- **المشكلة الحالية:** `src/app/[locale]/(provider)/workspace/page.tsx:66-71` يعيد التوجيه إلى `/provider/dashboard` لكل من لديه `workspace.hasProviderProfile === true`، فيطرد مقدم الخدمة الجديد فوراً بعد حفظ مسودة الخطوة 1 (قبل إكمال الخطوات 2–5 والنشر) ويهدر استعلامَي تصنيفات قبل التحويل.
+- **المطلوب تنفيذه:** تغيير شرط التحويل إلى `if (workspace.hasProviderProfile && workspace.providerProfile?.is_published)` (والاحتفاظ ببقاء أصحاب المسودات غير المنشورة داخل المعالج حتى إتمام النشر)، ونقل فحص التحويل **قبل** جلب التصنيفات في `Promise.all` (مع استخدام `getCitiesAndAreasCatalog()` بدلاً من الثابت `YEMEN_CITIES_CATALOG`).
+- **الملفات المتأثرة:** `src/app/[locale]/(provider)/workspace/page.tsx:55-80`.
+- **معايير القبول:** مستخدم جديد يبدأ التفعيل في `/ar/workspace`، يحفظ الخطوة 1 كمسودة، ويبقى داخل الخطوات 2 → 5 بسلاسة حتى النشر، وبعد النشر يُحوّل زيارة `/ar/workspace` إلى `/ar/provider/dashboard`.
+
+---
+
+### المرحلة الثانية — P1: MVP Essentials (إصلاح التراجعات واستكمال اختبارات الإطلاق)
+
+#### - [ ] `V2-P1-01` — إصلاح سقف الـ 50 طلباً في إحصائيات لوحتَي العميل ومقدم الخدمة
 - **الأولوية:** `P1`
-- **المشكلة الحالية:** البحث يقرأ 100 صف فقط في الذاكرة ويتجاهل فهارس `pg_trgm`/`GIN`، وفلتر `deliveryType="both"` يُحذف (`search/utils.ts:1794`)، وفرز `newest` لمقدمي الخدمات وهمي (`:1752`)، وفلتر/فرز التقييم معطّل (`hasRatings: false` في `:1630`)، وفلتر المنطقة يقارن الاسم بدل `slug` (`search-filter-panel.tsx:90`)، و`/services` محدود بـ 48 صفاً و`/categories/[slug]` بـ 12 مقدم خدمة فقط.
-- **المطلوب تنفيذه:** إصلاح الفلاتر المكسورة (`both`, `newest`, `area`, `minRating`/`sort="rating"` بتجميع حقيقي من `reviews`)، وتنفيذ بحث وترقيم صفحات (Pagination) على مستوى PostgreSQL RPC باستخدام الفهارس الموجودة، وإضافة Pagination لـ `/services` و`/categories/[slug]` و`/customer/requests` و`/provider/requests`.
-- **الملفات المتأثرة:** `src/features/search/queries.ts`, `src/features/search/utils.ts`, `src/features/search/components/search-filter-panel.tsx`, `src/features/services/queries.ts`, `src/features/categories/queries.ts`, `src/features/providers/queries.ts`.
-- **معايير القبول:** فلتر `both` وفرز `newest` وفرز/فلتر التقييم وفلتر المنطقة تعمل بدقة؛ والبحث يجد عنصراً ترتيبه #120 مع Pagination صحيح.
+- **المشكلة الحالية:** `getCustomerRequests` و`getProviderRequests` (`request-actions.ts:915,984,1039,1114`) تُقصان صمتاً عند 50 صفاً وتتجاهلان `statusCounts` الدقيق، ما يفسد إحصائيات اللوحات لمن لديه أكثر من 50 طلباً.
+- **المطلوب تنفيذه:** تعديل `customer-dashboard/actions/dashboard-actions.ts` و`provider-dashboard/actions/dashboard-actions.ts` لقراءة `statusCounts` + أحدث 5 طلبات فقط مباشرة من `getPaginated*Requests({ page: 1, pageSize: 5 })`.
+- **معايير القبول:** حساب لديه 60 طلباً يعرض الإجمالي `60` بدقة في اللوحة مع جلب 5 صفوف فقط للعرض الأخير.
 
-#### - [ ] `DAL-010` — استكمال صلاحيات الإنفاذ للمستخدم الموقوف وتنظيف أخطاء التوجيه في الـ Middleware
+#### - [ ] `V2-P1-02` — إصلاح عرض أسعار `custom_quote` / `starting_at` / `hourly` في 3 بطاقات + عيوب نماذج متفرقة
 - **الأولوية:** `P1`
-- **المشكلة الحالية:** إنفاذ `is_active = false` به 4 ثغرات (الصفحات العامة، `/auth/callback`، `updatePasswordAction`، `signOut()` الصامت في Server Component) ومنطق Fail-Open؛ و`middleware.ts` يشغّل `handleAdminProxy` حتى بعد Redirect فيُسقط `?error=account_deactivated`؛ و`storage` لا يفحص `is_account_active`.
-- **المطلوب تنفيذه:** تحويل الفحوصات إلى Fail-Closed، منع تنفيذ `handleAdminProxy` عند وجود `Location` header، فحص `is_active` في `/auth/callback` و`updatePasswordAction`، استدعاء `admin.auth.admin.signOut` عند تعليق حساب، وإضافة `is_account_active` لسياسات Storage و`notifications`.
-- **الملفات المتأثرة:** `src/middleware.ts`, `src/proxy.ts`, `src/lib/supabase/middleware.ts`, `src/app/[locale]/(auth)/auth/callback/route.ts`, `src/features/authentication/actions.ts`, `src/features/authentication/queries.ts`, `src/features/admin/users/actions/user-management-actions.ts`.
-- **معايير القبول:** بمجرد تعليق مستخدم، تُرفض كل طلباته وعمليات الرفع والكتابة فوراً ويُحوَّل إلى `/login?error=account_deactivated`.
+- **المشكلة الحالية:** (1) `service-card.tsx:80-85`، `public-provider-profile.tsx:648-653`، و`provider-services-manager.tsx:277-282` تنسى تمرير `service.pricingModel` لـ `formatServicePrice` فتطبع `"YER"` فقط لخدمات `custom_quote`؛ (2) `users/actions.ts:163-165` لا يصفّر `location_id` عند مسح المدينة؛ (3) `portfolio-actions.ts:61` يعرض رسالة `2 MB` بدل `5 MB` و`portfolio-form.tsx:94` يظهر تحقق عميل إنجليزي؛ (4) `payment-receipt-actions.ts:200-221` يتجاهل `admin_roles`؛ (5) `customer/requests/new/page.tsx:102` يعرض نصاً فارغاً خاطئاً عند غياب `serviceId`.
+- **المطلوب تنفيذه:** معالجة النقاط الـ 5 أعلاه وتطهير `documentEntry.name` في `providers/actions.ts:678` وإزالة المعرّف الوهمي `audit-${Date.now()}` من `user-management-actions.ts:990`.
+- **معايير القبول:** خدمة `custom_quote` تعرض «عرض سعر مخصص» / `"Custom quote"` في كل البطاقات؛ ومسح المدينة يصفّر `location_id`؛ ورفع صورة معرض `>5MB` يظهر رسالة `5 MB` بالعربية والإنجليزية.
 
-#### - [ ] `DAL-011` — إصلاح أخطاء التحقق والملفات اليتيمة في الملف الشخصي والخدمات والطلبات والمعرض والتقييمات
+#### - [ ] `V2-P1-03` — استكمال وتنفيذ حزمة الاختبارات الحية E2E (Playwright + التسجيل + الدفع المحلي + `cleanup-demo-data.mjs`)
 - **الأولوية:** `P1`
-- **المشكلة الحالية:** (1) `.or()` غير مهرب في 5 مواضع (`users/actions.ts:137`, `providers/actions.ts:196,919`, `services/actions.ts:369,685`)؛ (2) حذف الصور القديمة قبل نجاح تحديث DB (`portfolio-actions.ts:451`, `services/actions.ts:662`) وتسرب صور يتيمة في `avatars`/`provider-documents`/`services`/`portfolio`؛ (3) `existingImageUrl` غير متحقق منه في `portfolio-actions.ts:268`؛ (4) `onboarding.ts:93-106` يمنع نشر `custom_quote`؛ (5) `service-form.tsx` لا يتيح اختيار `pricing_model`؛ (6) `createServiceRequestAction` لا يفحص `is_available`/`is_published`/`delivery_type`؛ (7) `deleteReviewAction` يمنع المدير و`updateReviewAction` لا يفحص `Number.isInteger`؛ (8) تسريب `error.message` الخام للعميل في عدة أفعال.
-- **المطلوب تنفيذه:** معالجة كل النقاط الـ 8 أعلاه، إضافة زر معاينة Signed URL للمؤهلات في مساحة مقدم الخدمة، واستخدام `crypto.randomUUID()` لأسماء الملفات.
-- **الملفات المتأثرة:** `src/features/users/actions.ts`, `src/features/providers/actions.ts`, `src/features/providers/onboarding.ts`, `src/features/services/actions.ts`, `src/features/services/components/service-form.tsx`, `src/features/portfolio/actions/portfolio-actions.ts`, `src/features/requests/actions/request-actions.ts`, `src/features/requests/components/request-form.tsx`, `src/features/reviews/actions/review-actions.ts`.
-- **معايير القبول:** مدخل مدينة يحتوي فاصلة/اقتباس (`Sana'a, Center`) لا يكسر الحفظ؛ فشل تحديث DB لا يحذف الصورة القديمة؛ إنشاء خدمة `custom_quote` ونشر مقدم الخدمة ينجحان؛ ولا تظهر أي رسائل Postgres خام في الواجهة.
+- **المشكلة الحالية:** لم تُحدَّث `tests/e2e/*` أو `scripts/cleanup-demo-data.mjs` في `29b566b`؛ Chromium غير مثبّت محلياً؛ `auth.spec.ts:145-151` انكسر على الجوال بعد تحويل `/account`؛ `service-requests.spec.ts:148` يبحث عن التقييم في `/providers/[slug]` بدل `/customer/requests/[id]`؛ ودورة الدفع المحلي (`0` إيصالات حية) والتسجيل بـ 4 أرقام OTP غير مختبرة E2E.
+- **المطلوب تنفيذه:** إصلاح `auth.spec.ts` و`service-requests.spec.ts` و`cleanup-demo-data.mjs` (دعم جداول `payment_*`)، إضافة E2E specs للدفع المحلي (وسيلة دفع + رفع إيصال `>1MB` + معاينة + رفض/تأكيد) وOTP والتعليق، تثبيت Chromium (`npm run test:e2e:install`) وتشغيل الحزمة الكاملة على Staging.
+- **معايير القبول:** مرور 100% من `npm run test:e2e` (ديسكتوب + جوال) وإثبات دورة دفع وتقييم وتسجيل حقيقية كاملة.
 
-#### - [ ] `DAL-012` — توحيد مسارات التنقل وإصلاح روابط الجوال والمدير و`revalidatePath`
+#### - [ ] `V2-P1-04` — تحديث الوثائق المتأخرة لإزالة التضليل التشغيلي (`PRODUCTION_CHECKLIST.md`، `ARCHITECTURE.md`، إلخ)
 - **الأولوية:** `P1`
-- **المشكلة الحالية:** تشتت بين `/account` و`/customer/dashboard` وبين `/workspace` و`/provider/dashboard`؛ غياب `/provider/payment-methods` و`/workspace/profile` و`/profile/edit` في `MobileNavigation`/`UserMenu`؛ اختفاء رابط الإدارة للمدير في `(customer)` و`(provider)` layouts؛ رابط «إرشادات الأخصائيين» في `public-footer.tsx:124` يوجّه إلى `/provider/services` المحمية؛ تجاهل `?error=admin_access_denied` في `/account`؛ غياب جرس الإشعارات في `PublicHeader`؛ بطاقات `admin-overview.tsx:100-143` قديمة؛ نقص `revalidatePath` للوحات التحكم بعد تغييرات الطلبات والدفع والخدمات.
-- **المطلوب تنفيذه:** تمرير `role` في جميع التخطيطات، إضافة الروابط الناقصة في الجوال و`UserMenu`، إصلاح رابط الـ Footer، عرض تنبيه رفض الصلاحية، تمرير `NotificationBell` في `PublicHeader` للمستخدم المسجّل، تحديث بطاقات `admin-overview.tsx`، وإضافة `revalidatePath` الناقصة (مع توحيد `/account` و`/workspace` بعد موافقة المالك).
-- **الملفات المتأثرة:** `src/app/[locale]/(customer)/layout.tsx`, `(provider)/layout.tsx`, `(customer)/account/page.tsx`, `(public)/layout.tsx`, `src/components/navigation/{mobile-navigation,user-menu}.tsx`, `src/components/layouts/public-footer.tsx`, `src/features/admin/components/admin-overview.tsx`, وملفات Actions.
-- **معايير القبول:** مقدم الخدمة على شاشة 375px يصل لكل صفحاته بما فيها وسائل الدفع وتعديل الملف المهني؛ المدير يرى رابط الإدارة في كل صفحة؛ وتحديث طلب/دفع ينعكس فوراً في لوحات التحكم.
-
-#### - [ ] `DAL-013` — تثبيت Playwright Chromium وإعداد `.env.e2e` وتنفيذ حزمة اختبارات E2E الحية (بما فيها التسجيل والدفع المحلي والتقييم)
-- **الأولوية:** `P1`
-- **المشكلة الحالية:** فشل 80 اختباراً محلياً لغياب ثنائي Chromium؛ لا يوجد `.env.e2e`؛ ولا توجد اختبارات E2E لـ OTP الـ 4 أرقام أو الدفع المحلي (`payment-methods` + `payment_receipts`) أو تعليق المستخدمين؛ واختبار التقييم في `tests/e2e/service-requests.spec.ts:148` يبحث عن زر التقييم في `/providers/[slug]` بدل `/customer/requests/[id]`.
-- **المطلوب تنفيذه:** تثبيت Chromium (`npm run test:e2e:install`)، إعداد حسابات اختبار في staging داخل `.env.e2e`، تحديث `service-requests.spec.ts`، وإضافة specs لتدفق الدفع المحلي الكامل، OTP التسجيل/الاستعادة، وأمان رفع الملفات وOpen Redirect بعد الدخول.
-- **الملفات المتأثرة:** `tests/e2e/*`, `scripts/cleanup-demo-data.mjs` (دعم حذف جداول الدفع).
-- **معايير القبول:** مرور 100% من اختبارات `npm run test:e2e` (ديسكتوب وجوال) على بيئة Staging بحسابات Customer/Provider/Admin حقيقية.
+- **المشكلة الحالية:** `docs/PRODUCTION_CHECKLIST.md:44,59` ما زالت تزعم أن `SUPABASE_SERVICE_ROLE_KEY` غير مستخدم وتغفل `OTP_HASH_SECRET` و`SMTP_*`؛ و`ARCHITECTURE.md` تذكر مسارات محذوفة؛ و`DATABASE_SCHEMA.md:85,144` و`DEPLOYMENT.md:113` تذكر `10 MB` بدل `5 MB` و`declined` بدل `rejected`؛ و`AUTHENTICATION.md:85` يذكر `moderator` و`requireAdminAccess()`.
+- **المطلوب تنفيذه:** تحديث الملفات الـ 7 المذكورة في القسم 17 ومطابقتها تماماً مع الكود والهجرات الـ 26.
+- **معايير القبول:** صفر تعارضات بين `docs/*` والكود الفعلي، وقائمة إطلاق Vercel في `PRODUCTION_CHECKLIST.md` دقيقة 100%.
 
 ---
 
-### المرحلة الثالثة — P2: Quality Improvements (تحسينات الجودة والتصميم والأداء والاستقرار)
+### المرحلة الثالثة — P2: Quality Improvements (تحسينات الجودة، الأداء، وإتاحة الوصول)
 
-#### - [ ] `DAL-014` — معالجة مخالفات إتاحة الوصول (WCAG 2.1) وتجربة الجوال والترجمة
+#### - [ ] `V2-P2-01` — إغلاق ما تبقى من مخالفات WCAG وتلميع الواجهة والشعار
 - **الأولوية:** `P2`
-- **المشكلة الحالية:** `<main>` متداخل في ~25 صفحة؛ غياب Skip-to-Content؛ غياب Focus Trap في `MobileNavigation` و`MediaLightbox`؛ `AdminSidebar` قابل للتركيز وهو مخفي على الجوال؛ 3 مفاتيح `<Switch>` و`NotificationDropdown` بلا `aria-label`؛ تجاوز `NotificationDropdown` عرض 320px؛ 13 `<select>` خام؛ نصوص خام غير مترجمة في `request-form.tsx`, `review-form.tsx`, `pagination.tsx`, `account/page.tsx`, `dashboard-sidebar.tsx`؛ خطأ نسخ مكرر في 4 ملفات `error.tsx`؛ وغياب `loading.tsx`/`error.tsx` في 32 صفحة.
-- **المطلوب تنفيذه:** إزالة `<Container as="main">` المكررة داخل الصفحات، إضافة Skip Link وFocus Trap و`inert` و`aria-label`، إصلاح عرض `NotificationDropdown` بـ `max-w-[calc(100vw-2rem)]`، ترجمة كل النصوص الخام، وتوفير `loading.tsx`/`error.tsx` للوحات التحكم والطلبات والإدارة.
-- **معايير القبول:** نجاح فحص Lighthouse Accessibility ≥ 95 و0 أخطاء HTML landmark و0 نصوص إنجليزية داخل `/ar` أو عربية داخل `/en`.
+- **المطلوب تنفيذه:** إضافة `<SkipToContentLink />` و`id="main-content"` في `AuthShell`؛ إزالة تكرار عنوان/وصف الخطأ في `RouteErrorBoundary` و4 ملفات `error.tsx`؛ إصلاح hover تباين `category-table.tsx:1323` وتباين `--success` الداكن (`#4b91a1` → ≥ `4.5:1`)؛ تعريب `admin-header.tsx:65` و`service-form.tsx:881` و`dashboard-header.tsx:56`؛ استبدال الحرف في `route-loading-skeleton.tsx:47` بـ `<BrandLogo variant="mark" />` ومنع dual-preload في `BrandLogo` وإنشاء بطاقة OG `1200×630` غير شفافة؛ تمرير `initialNotifications` من `app/[locale]/page.tsx` وإصلاح `initialUnreadCount` في `NotificationDropdown`؛ ترقية `13` `<select>` خام وأهداف اللمس `<40px` و`app/not-found.tsx` (الوضع الداكن).
 
-#### - [ ] `DAL-015` — تحسينات الأداء (`next/image`، عزل `SmoothScrollProvider`، `React.cache()`، وتقليل استعلامات DB)
+#### - [ ] `V2-P2-02` — تحسينات البحث والدليل والأداء المتبقية
 - **الأولوية:** `P2`
-- **المشكلة الحالية:** `SmoothScrollProvider` يشغّل Lenis+GSAP في كل المسارات؛ `0` استخدام لـ `next/image` مقابل 14 `<img>`؛ استدعاءات مكررة في `generateMetadata` والـ middleware و5x auth في `/admin`؛ 83 `.select("*")`؛ 25 سياسة `auth_rls_initplan` وفهرسان ناقصان؛ وغياب caching للكتالوج العام.
-- **المطلوب تنفيذه:** نقل `SmoothScrollProvider` للرئيسية فقط، اعتماد `next/image` مع `remotePatterns`، تغليف دوال الجلب بـ `React.cache()`، استبدال `select("*")` بأعمدة محددة، تحسين الـ 25 سياسة بـ `(select auth.uid())` وإضافة فهرسي `qualifications.verified_by` و`services(subcategory_id, category_id)`، وإضافة Rate Limiting لـ `/api/search` وCSP مع nonce/hash.
-- **معايير القبول:** اختفاء تحذيرات `auth_rls_initplan` و`unindexed_foreign_keys` في Supabase Advisor؛ وتقليص استعلامات `/providers/[slug]` و`/admin/dashboard` بأكثر من 50%.
+- **المطلوب تنفيذه:** ربط `/providers` directory بـ `search_marketplace` لعرض التقييمات وإلغاء سقف 150 صفاً؛ عرض خدمات التصنيف في `/categories/[slug]`؛ إظهار التقييمات على بطاقات البحث وتوطين أسماء المدن في `search-active-filters-bar.tsx`؛ معالجة optimization fence لـ `app_private.list_public_*`؛ استبدال حلقات 1,000 صف في `admin/categories` بـ `GROUP BY`؛ تحويل `provider-onboarding-journey.tsx:2124` إلى `next/image`؛ إضافة `next/dynamic` للمكونات الثقيلة وتقليل `.select("*")` الـ 69 وإضافة CSP مع nonce/hash وRate Limit موزع (Redis/Upstash).
 
-#### - [ ] `DAL-016` — تنظيف الديون التقنية وتوليد `src/types/database.ts` وتحديث جميع الوثائق
+#### - [ ] `V2-P2-03` — تنظيف آخر الديون التقنية وإضافة اختبارات الوحدة (Vitest)
 - **الأولوية:** `P2`
-- **المشكلة الحالية:** `src/types/database.ts` ناقص 7 جداول؛ وجود ~15 ملفاً ميتاً ومكرراً (`design-system-showcase.tsx`, `scroll-choreography.tsx`, `components/layout/public-*`, `(admin)/layout.tsx`, `provider-reviews.tsx`, `sign-out-button.tsx`, `@radix-ui/react-checkbox`, إلخ)؛ وتعارضات واسعة في 10 ملفات داخل `docs/`.
-- **المطلوب تنفيذه:** توليد `src/types/database.ts` تلقائياً عبر Supabase CLI وإزالة `as never`؛ حذف الملفات والحزمة الميتة وتوحيد `LanguageSwitcher` و`Customer/ProviderLayout` و`SignOutButton`؛ وتحديث جميع ملفات `docs/` لتعكس الواقع الفعلي (Petrol Blue & Silver، Cairo، 4-digit OTP، الدفع المحلي T-050، المخطط الفعلي، و`TESTING.md`)، بالإضافة إلى إعداد Vitest لاختبارات الوحدة للوظائف الحساسة.
-- **معايير القبول:** 0 جداول ناقصة في `database.ts`، 0 تعارضات بين `docs/` والكود، واجتياز `npm run verify` واختبارات الوحدة.
+- **المطلوب تنفيذه:** حذف `src/features/reviews/components/{review-card,review-list,review-summary}.tsx` و`src/components/shared/language-switcher.tsx`؛ تصحيح `ServiceRequestStatus` (`rejected`) و`NotificationType` (+9 أنواع) بأسفل `src/types/database.ts` وإزالة `supabase: any` الـ 19؛ مراجعة الحساب اليتيم في `auth.users` (20 مقابل 19 `profiles`)؛ وتثبيت Vitest لاختبارات الوحدة للوظائف الحساسة (`sanitizeRedirectPath`, magic bytes, `formatServicePrice`, `deriveOverallPaymentStatus`, Zod schemas).
 
 ---
 
 ### المرحلة الرابعة — P3: Future Enhancements (توسعات ما بعد MVP)
 
-- [ ] **`DAL-017` — وحدة توثيق مقدمي الخدمات ومراجعة المؤهلات في لوحة الإدارة (`/admin/providers`):** عرض مقدمي الخدمات بحالة `pending/unverified`، معاينة مستندات `provider-documents` عبر Signed URL، واعتماد/رفض التوثيق مع سجل تدقيق وإشعار *(قد ترتقي إلى P1 حسب قرار المالك في القسم 19)*.
-- [ ] **`DAL-018` — بقية وحدات لوحة الإدارة (`/admin/services`, `/admin/requests`, `/admin/reviews`, `/admin/settings`، وإشراف نزاعات الدفع المحلي، وإدارة `admin_roles` ودور `moderator`)**.
-- [ ] **`DAL-019` — صفحة سجل المدفوعات الموحد للعميل ومقدم الخدمة** (عرض كل إيصالات التحويل عبر جميع الطلبات في صفحة واحدة).
-- [ ] **`DAL-020` — الميزات المؤجلة الموثّقة في خطة المنتج:** المفضلة (`favorites` / `/account/favorites`)، نظام البلاغات والإشراف (`reports`)، رد مقدم الخدمة على التقييمات (`provider_reply`)، الخرائط التفاعلية (Leaflet/OSM)، إشعارات البريد/Push/WhatsApp لحالات الطلب، وتوسّع الإشعارات الفورية (Supabase Realtime).
+- [ ] **`DAL-017` — وحدة توثيق مقدمي الخدمات ومراجعة مستندات المؤهلات في لوحة الإدارة (`/admin/providers`)**.
+- [ ] **`DAL-018` — بقية وحدات لوحة الإدارة (`/admin/{services,requests,reviews,settings}`، نزاعات الدفع، وإدارة `admin_roles`/`moderator`)**.
+- [ ] **`DAL-019` — صفحة سجل المدفوعات الموحد للعميل ومقدم الخدمة**.
+- [ ] **`DAL-020` — الميزات المؤجلة الموثّقة:** المفضلة (`favorites`)، البلاغات (`reports`)، رد مقدم الخدمة (`provider_reply`)، الخرائط التفاعلية، والإشعارات الفورية Realtime/Email/WhatsApp.
 
 ---
 
 ## 19. Owner Decisions Required (قرارات تحتاج موافقة صاحب المشروع)
 
-القرارات التالية لا يمكن حسمها تلقائياً من الكود أو الوثائق، وتحتاج توجيهاً صريحاً من صاحب المشروع:
+القرارات التي حُسمت بالفعل في `29b566b`: توحيد `/account → /customer/dashboard` و`/workspace → /provider/dashboard`، إزالة `moha12nadd@gmail.com` و`ownerDemo` من الكود/الوثائق، وإظهار التواصل المفعّل اختيارياً عبر `get_public_provider_contact` وطرفي الطلب بعد `accepted`.
 
-1. **سياسة ظهور بيانات التواصل (الهاتف/واتساب/البريد):**
-   - هل يُسمح للزائر غير المسجّل برؤية هاتف وبريد مقدم الخدمة على `/providers/[slug]` و`/services/[id]` متى فعّل مقدم الخدمة خيار الظهور العام (`is_phone_visible` / `is_email_visible`)؟ أم تُظهر فقط للمستخدم المسجّل أو بعد قبول الطلب (`accepted`)؟
-   - وبالنسبة لرقم وبريد العميل: هل يظهر لمقدم الخدمة فقط بعد قبول الطلب (`accepted`) أم أيضاً في حالة `pending`؟
-2. **توقيت بناء وحدة توثيق مقدمي الخدمات (`/admin/providers`):**
-   - هل يكفي في إطلاق MVP أن ينشر مقدم الخدمة ملفه فور اكتماله بنسبة 100% بشارة «غير موثّق» على أن تُبنى واجهة توثيق الإدارة في المرحلة الثانية، أم يشترط الإطلاق وجود لوحة مراجعة المؤهلات ومنح شارة التوثيق؟
-3. **سياسة نزاعات الدفع المحلي (T-050):**
-   - إذا رفع العميل إيصال تحويل حقيقي ورفضه مقدم الخدمة تعسفاً أو تأخر في مراجعته، هل يُسمح للمدير (`admin`) بتجاوز القرار أو فتح نزاع، أم يقتصر دور المنصة على التوثيق فقط دون تدخل مالي؟
-   - وهل يُسمح بإكمال الطلب (`completed`) مع وجود إيصال مرفوض/غير مؤكد، وهل يُسمح بتعدد العملات (`YER`/`SAR`/`USD`) داخل نفس الطلب؟
-4. **توحيد نقاط الدخول للعميل ومقدم الخدمة:**
-   - هل توافق على تحويل `/account` إلى Redirect نحو `/customer/dashboard` وتحويل `/workspace` إلى Redirect نحو `/provider/dashboard` (بعد نقل مفاتيح التوفر والنشر إليها) لإلغاء الازدواجية؟
-5. **سياسة تعداد الحسابات (`Account Enumeration`) في «نسيت كلمة المرور»:**
-   - حالياً يخبر النظام المستخدم صراحةً `لا يوجد حساب مسجّل بهذا البريد` (أسهل للمستخدم، لكنه يكشف هل البريد مسجل أم لا). هل تفضل الإبقاء على الوضوح أم استخدام رسالة عامة محايدة أمنياً؟
-6. **مزود البريد الرسمي للإنتاج وطول رمز OTP:**
-   - Gmail SMTP ممتاز ومجاني للتجربة والانطلاق المبدئي (500 رسالة/يوم)، لكن للإنتاج التجاري يُفضَّل **Resend** أو **Brevo** على نطاق رسمي (مثل `no-reply@dalilak.ye`). أي مزود تعتمد للإنتاج؟ وهل توافق على حذف `moha12nadd@gmail.com` و`siteConfig.ownerDemo` من ملفات المستودع؟
-7. **سياسة دور المشرف (`moderator`):**
-   - هل يُمنح `moderator` صلاحيات محددة داخل `/admin/*` أم يبقى معطلاً حتى مرحلة الإشراف المستقبلية؟
-8. **مصير `src/app/[locale]/(auth)/auth/callback/route.ts` و`supabase/templates/*.html`:**
-   - بعد انتقال التسجيل واستعادة كلمة المرور بالكامل إلى رمز 4 أرقام داخل دليلك، هل نحتفظ بـ `/auth/callback` كمسار احتياطي أم نوقفه؟
+**القرارات التي ما زالت تحتاج توجيهاً صريحاً من صاحب المشروع:**
+1. **مزود البريد الرسمي للإنتاج (`info.dalilak.softdevs@gmail.com` مقابل Resend):** هل نعتمد `info.dalilak.softdevs@gmail.com` (بعد إصدار 16-char Google App Password) للانطلاق الأولي، أم ننتقل مباشرة إلى **Resend** / **Brevo** على نطاق رسمي؟
+2. **سياسة توقيت وحدة توثيق مقدمي الخدمات (`/admin/providers` — `DAL-017`):** هل تدخل MVP أم تبقى للمرحلة الثانية؟
+3. **سياسة نزاعات الدفع المحلي (T-050):** هل يُسمح للمدير بالتدخل عند رفض مقدم الخدمة لإيصال تحويل صحيح، وهل يُسمح بتعدد العملات (`YER`/`SAR`/`USD`) داخل نفس الطلب؟
+4. **سياسة تعداد الحسابات في «نسيت كلمة المرور»:** الإبقاء على رسالة `لا يوجد حساب مسجّل بهذا البريد` (أوضح للمستخدم) أم رسالة محايدة أمنياً؟
+5. **ألوان الدلالة في الوضع الفاتح (`--palette-light-error`):** هل توافق على اعتماد أحمر دلالي متزن للخطأ في الوضع الفاتح (كما تم في الوضع الداكن `#f57c7c`) بدلاً من البترولي `#102a36` المطابق للنص العادي؟
+6. **دور المشرف (`moderator`) ومسار `/auth/callback`:** هل يبقى `moderator` مؤجلاً و`/auth/callback` كمسار احتياطي، أم يُغلقان؟
 
 ---
 
-## 20. QA & Testing Plan (خطة الاختبار العملية)
+## 20. QA & Testing Plan (خطة الاختبار العملية المحدّثة — 2026-11-28)
 
-> علامة `- [x]` تُستخدم **فقط** لما تم اختباره والتحقق منه فعلياً، وعلامة `- [ ]` لما يحتاج تنفيذاً لاحقاً.
+> `- [x]` فقط لما تم اختباره والتحقق منه فعلياً على الكود أو القاعدة الحية؛ `- [ ]` لما يحتاج تنفيذاً لاحقاً.
 
-### 20.1 البناء والفحص الساكن (Static Checks)
-- [x] `npm run typecheck` (`tsc --noEmit`) — اجتاز بـ **0 أخطاء**.
-- [x] `npm run lint` (`eslint`) — اجتاز بـ **0 أخطاء و0 تحذيرات**.
-- [x] `npm run build` (`next build`) — اجتاز وبنى **61/61 صفحة**.
-- [x] مطابقة مفاتيح الترجمة `messages/ar.json` vs `messages/en.json` — تطابق **100%** (`2,111 / 2,111`).
-- [x] فحص الهوية القديمة (`مسارك`/`Masarak`/`MASARIK`) في `src/`, `messages/`, `public/` — **`0` إشارات ظاهرة للمستخدم**.
+### 20.1 الفحص الساكن والبناء (Static Checks)
+- [x] `npm run typecheck` (`tsc --noEmit`) على `29b566b` — **0 أخطاء**.
+- [x] `npm run lint` (`eslint`) على `29b566b` — **0 أخطاء و0 تحذيرات**.
+- [x] `npm run build` (`next build`) على `29b566b` — **نجاح كامل (`63/63` صفحة)**.
+- [x] تطابق `messages/ar.json` vs `messages/en.json` — **100%** (`2,181 / 2,181` مفتاحاً)، `0` أخطاء RTL فيزيائية.
+- [x] فحص التسريبات الشخصية (`moha12nadd@gmail.com` و`ownerDemo`) في `src/` و`docs/` و`.env.example` و`supabase/` — **`0` إشارات**.
 
-### 20.2 اختبارات الصفحات والتوجيه (Public & Routes)
-- [x] اختبار `/ar` و`/en` و`/ar/categories` و`/ar/providers` و`/ar/services` و`/ar/search` و`/ar/login` و`/en/login` و`/ar/register` و`/ar/forgot-password` على `http://localhost:3006` — كلها HTTP `200` بظهور فوري و`0` أخطاء Console/4xx/5xx.
-- [ ] اختبار صفحات التفاصيل (`/providers/[slug]`، `/services/[id]`، `/categories/[slug]`) بعد إصلاح `DAL-002` و`DAL-003` للتحقق من ظهور التقييمات والتواصل.
-- [ ] اختبار `404` للمسارات غير الموجودة والمسارات غير الموطّنة (في الوضعين الفاتح والداكن).
+### 20.2 فحص قاعدة البيانات الحية (`ocokitggghbaienhgqgs`)
+- [x] التحقق الحي من وجود `admin_roles`, `admin_audit_logs`, `profiles.{account_status,email,suspended_*}` وعمل `admin_list_users`, `admin_get_user_detail`, `get_admin_platform_stats`, واختفاء `is_admin(uuid)` المزدوجة.
+- [x] التحقق الحي من عمل `anon` على `provider_profiles`, `services`, `categories`, `public_profiles`, `public_qualifications`, `reviews`, `get_public_provider_contact`, `search_marketplace`.
+- [x] التحقق الحي من حجب `anon` (`42501`) عن `qualifications` (الجدول الأساسي), `email_otp_challenges`, `admin_roles`, `get_request_counterpart_profile`, `verify_or_increment_otp_attempt`, `is_active_admin`, `is_account_active`.
+- [ ] التحقق الحي من تطبيق `20261128000034` (`revoke_user_auth_sessions` يعيد حالياً `PGRST202`!) و`20261128000035` + هجرة `036` المقترحة.
 
-### 20.3 اختبارات التسجيل والدخول وOTP والجلسات
-- [x] اختبار صفحة الدخول `/ar/login` و`/en/login`: حقول بريد + كلمة مرور فقط (صفر تبويب OTP).
-- [x] اختبار اتصال Gmail SMTP (`SMTP_VERIFY_OK`).
-- [x] اختبار استعادة كلمة المرور بـ 4 أرقام (`/ar/forgot-password`): وصول البريد، رفض الرمز الخاطئ (`0000`، `attempts: 1`)، قبول الرمز الصحيح واستهلاكه (`consumed_at`) دون تحويل لـ Vercel.
-- [ ] اختبار **إنشاء حساب جديد كامل** (`/ar/register`) → وصول رمز 4 أرقام → رفض خاطئ → إدخال الصحيح → تأكيد التفعيل والدخول → تحديث الصفحة للتأكد من استمرار الجلسة.
-- [ ] اختبار حفظ كلمة المرور الجديدة في `/ar/reset-password` ثم تسجيل الدخول بها.
-- [ ] اختبار تسجيل الدخول بكلمة مرور خاطئة، وبحساب غير مؤكد، وبحساب موقوف (`is_active = false`).
-- [ ] اختبار انتهاء صلاحية رمز OTP (بعد 5 دقائق)، وحد الـ 5 محاولات المتوازية (بعد `DAL-005`)، وزر إعادة الإرسال بعد 60 ثانية.
-
-### 20.4 اختبارات الصلاحيات والعميل ومقدم الخدمة والطلبات والدفع ورفع الملفات
-- [ ] اختبار وصول الزائر لـ 12+ مساراً محمياً وإعادة التوجيه مع حفظ `next` و`?serviceId=...`.
-- [ ] اختبار منع العميل العادي من `/admin/*` ومنع المدير الموقوف بعد `DAL-001`.
-- [ ] اختبار تعديل الملف الشخصي ورفع/تغيير/حذف صورة `> 1 MB` (بعد `DAL-004`).
-- [ ] اختبار رحلة تفعيل مقدم الخدمة (5 مراحل) بما فيها خدمة `custom_quote` وإضافة/حذف مؤهل ومعرض أعمال.
-- [ ] اختبار دورة الطلب الكاملة: إنشاء طلب → قبول → بدء تنفيذ → إكمال → التحقق من عدم تكرار الإشعارات → التحقق من سجل `request_status_history` → كتابة تقييم وتعديله ومنع التقييم المكرر وتقييم النفس.
-- [ ] اختبار دورة الدفع المحلي الكاملة: إضافة/تفعيل وسيلة دفع في `/provider/payment-methods` → تحقق أن الزائر لا يراها → قبول الطلب → تحديد شروط الدفع → رفع العميل إيصال PDF/صورة `> 1 MB` → معاينة Signed URL → رفض إيصال أول (بسبب) → رفع إيصال ثانٍ وتأكيده → التحقق من `payment_receipt_audit_logs` وعدم قابلية تعديل الإيصال بعد المراجعة.
-
-### 20.5 اختبارات الشاشات واللغة وقاعدة البيانات والأمان والأداء
-- [ ] تشغيل حزمة Playwright الكاملة (`desktop-chromium` 1280×800 و`mobile-chromium` 390×844) بعد `npm run test:e2e:install` وإعداد `.env.e2e`.
-- [ ] اختبار التباين في الوضعين الفاتح والداكن (خاصة `text-destructive` بعد `DAL-007`) والتنقل بلوحة المفاتيح (`Tab` / `Escape`).
-- [ ] اختبار `supabase db reset` نظيف على قاعدة بيانات تجريبية بعد `DAL-001` وفحص `get_advisors(security)` و`get_advisors(performance)`.
-- [ ] فحص أمني: اختبار IDOR على الطلبات والإيصالات والمؤهلات والخدمات، واختبار استدعاء PostgREST المباشر على `qualifications` و`notifications` و`profiles` و`email_otp_challenges`.
-- [ ] قياس Lighthouse (Performance / Accessibility / Best Practices / SEO) على نسخة Vercel الإنتاجية بعد النشر.
+### 20.3 الاختبارات الوظيفية وE2E المطلوب تنفيذها لإغلاق الإطلاق
+- [ ] اختبار التسجيل واستعادة كلمة المرور بـ 4 أرقام OTP على `https://dalilak-ye.vercel.app` بعد ضبط `OTP_HASH_SECRET` في Vercel.
+- [ ] اختبار معالج تفعيل مقدم الخدمة (الخطوات 1 → 5 → النشر) بعد إصلاح `V2-P0-03`.
+- [ ] اختبار رفع صورة/مستند/إيصال بحجم `2–4 MB` (بعد رفع الحد إلى `6mb`).
+- [ ] اختبار دورة الدفع المحلي الكاملة حياً (`payment_receipts` حالياً `0` صفوف): وسيلة دفع ← قبول طلب ← رفع إيصال ← معاينة Signed URL ← رفض بسبب ← إعادة رفع وتأكيد ← `payment_receipt_audit_logs`.
+- [ ] اختبار دورة الطلب الكاملة + التقييم بعد الإكمال + التأكد من ظهور التقييمات والتواصل المفعّل على `/providers/[slug]` و`/services/[id]` وبيانات العميل على `/provider/requests/[id]`.
+- [ ] اختبار تعليق مستخدم في `/admin/users/[id]` والتحقق من إبطال جلسته فوراً ومنعه من API/Storage.
+- [ ] تثبيت Chromium وتشغيل `npm run test:e2e` الكامل (ديسكتوب + جوال) بعد تحديث `auth.spec.ts` و`service-requests.spec.ts` وإضافة specs الدفع وOTP.
+- [ ] فحص Lighthouse (Performance / Accessibility / Best Practices / SEO) على `https://dalilak-ye.vercel.app`.
 
 ---
 
-## 21. Release Readiness Assessment (تقييم جاهزية الإطلاق — MVP Go / No-Go)
+## 21. Release Readiness Assessment (تقييم جاهزية الإطلاق V2 — Go / No-Go)
 
-| محور الجاهزية | التقييم الحالي | الحالة | سبب التقييم |
-| --- | :---: | :---: | --- |
-| البناء، TypeScript، ESLint، والهوية البصرية «دليلك» | **95%** | `GO` | `npm run verify` ناجح (`61/61`)، 0 أخطاء، هوية موحدة 100%، تطابق ترجمة 100%. |
-| المصادقة ورمز OTP ذي الـ 4 أرقام | **80%** | `CONDITIONAL` | يعمل حياً بالبريد الفعلي؛ يحتاج `DAL-005` (عداد محاولات ذري + `OTP_HASH_SECRET`) واختبار التسجيل E2E. |
-| قاعدة البيانات وRLS ومزامنة الهجرات الحية | **55%** | `NO-GO` | غياب `024`/`025` عن Supabase الحي، عطل `profiles` RLS و`fetchReviews()`، و`2 × ERROR` في Security Advisor. |
-| الوظائف الأساسية (الطلبات، الدفع المحلي، التقييمات، رفع الملفات) | **70%** | `NO-GO` | الكود غني ومبني جيداً، لكن حد 1MB في `next.config.ts` وعطل RLS للعميل والتقييمات وغياب اختبار الدفع الحي تمنع الإطلاق. |
-| تجربة المستخدم والوضع الداكن وإتاحة الوصول | **72%** | `NO-GO` | التصميم جميل ومتناسق، لكن تباين `text-destructive` (`1.42:1`) في الوضع الداكن عائق واضح مع روابط جوال ناقصة. |
-| الأمان التطبيقي | **68%** | `NO-GO` | يحتاج إغلاق `S-01`–`S-06` (سباق OTP، تجاوز تعليق المدير، `createNotificationAction`، كشف مسار المؤهلات). |
-| النشر الإنتاجي (Vercel) والاختبارات الآلية | **45%** | `NO-GO` | الإنتاج على Commit قديم، متغيرات SMTP لم تُضَف في Vercel، وPlaywright يحتاج تشغيل حزمة E2E الكاملة. |
+| محور الجاهزية | تقييم V1 (أمس) | تقييم V2 (اليوم) | الحالة | الملاحظة الحاسمة |
+| --- | :---: | :---: | :---: | --- |
+| البناء، الأنواع، الشعار والهوية «دليلك» | 95% | **98%** | `GO` | `63/63` صفحة، `0` أخطاء، الشعار الرسمي + `2,181/2,181` ترجمة. |
+| قاعدة البيانات وRLS ومزامنة الهجرات | 55% | **84%** | `CONDITIONAL` | `024` و`030`–`033` حية وسليمة؛ ينقص تطبيق `034`/`035` وإغلاق `V2-P0-02`. |
+| المصادقة ورمز OTP ذي الـ 4 أرقام | 80% | **78%** *(معلّق على env)* | `NO-GO` *(فوري الحل)* | الكود والـ SQL الذري ممتازان (95%+)، لكن **إضافة `OTP_HASH_SECRET` في Vercel Production مطلوبة فوراً**! |
+| الوظائف الأساسية (الطلبات، البحث، الدفع، التفعيل) | 70% | **82%** | `NO-GO` *(سريع الحل)* | إصلاح `V2-P0-03` (طرد معالج التفعيل) و`V2-P1-01/02` (سقف 50 طلباً + بطاقات `custom_quote`) واختبار إيصال دفع حي. |
+| تجربة المستخدم وإتاحة الوصول والأداء | 72% | **90%** | `GO (Beta)` | قفزة هائلة: تباين داكن AA/AAA، `0` `<main>` متداخل، `focus-trap`، `inert`، `next/image`، عزل Lenis/GSAP، `React.cache()`. |
+| الأمان التطبيقي | 68% | **85%** | `CONDITIONAL` | أُغلقت معظم الثغرات العالية؛ ينقص تطبيق `034` وإغلاق `V2-S03`–`V2-S06`. |
+| الاختبارات الآلية والتوثيق التشغيلي | 45% | **55%** | `CONDITIONAL` | `PRODUCTION_CHECKLIST.md` يحتاج تحديثاً عاجلاً، وPlaywright E2E بحاجة للتشغيل الفعلي. |
 
-**الحكم النهائي:** **NO-GO مؤقتاً** — المنصة قطعت شوطاً هندسياً ممتازاً ولا تحتاج إعادة بناء، بل تحتاج **سباق إغلاق مركز (Sprint 1: مهام P0 `DAL-001` إلى `DAL-008`)** لتنتقل مباشرة إلى حالة **GO للإطلاق التجريبي (MVP Beta)**، تليها مهام **P1 (`DAL-009` إلى `DAL-013`)** لإطلاق الإنتاج العام بثقة كاملة.
+**الحكم النهائي:** **قفزة نوعية ممتازة — المنصة على بُعد خطوات محددة جداً (نصف يوم عمل تقريباً) من حالة `GO` للإطلاق التجريبي (MVP Beta)** بمجرد إغلاق **`V2-P0-01` (`OTP_HASH_SECRET` في Vercel) + `V2-P0-02` (تطبيق `034`/`035`/`036` في Supabase) + `V2-P0-03` (إصلاح تحويل `/workspace`)**.
 
 ---
 
 ## 22. Final Recommendations (التوصيات النهائية وخارطة الطريق المرتبة)
 
-1. **الأولوية القصوى الفورية (إغلاق P0 — المقدر: 2–3 أيام عمل مركزة):**
-   - حسم قرارات المالك الحرجة أولاً (خاصة **القرار 1** لسياسة ظهور التواصل و**القرار 5/6** لمزود البريد الإنتاجي).
-   - تنفيذ `DAL-001` (تصحيح وتطبيق هجرات الإدارة على Supabase الحي) + `DAL-002` (إصلاح عرض التقييمات) + `DAL-003` (إصلاح `profiles` RLS للتواصل وطرفي الطلب) + `DAL-004` (رفع `bodySizeLimit` إلى `6mb`).
-   - تنفيذ `DAL-005` + `DAL-006` (تحصين OTP الذري وإغلاق ثغرات الإشعارات و`qualifications` والمدير الموقوف وSecurity Advisors) + `DAL-007` (إصلاح تباين الوضع الداكن).
-   - تنفيذ `DAL-008` (ضبط متغيرات Vercel Production ورفع التعديلات على `origin/main` والتحقق من `https://masarak-hm.vercel.app`).
-2. **استكمال جودة MVP قبل الفتح للجمهور (إغلاق P1 — 2–4 أيام عمل):**
-   - تنفيذ `DAL-009` (إصلاح الفلاتر والانتقال لبحث SQL مفهرس مع Pagination) + `DAL-010` (إغلاق فجوات تعليق الحساب) + `DAL-011` (إصلاح التحقق والملفات اليتيمة و`pricing_model`) + `DAL-012` (توحيد التنقل وروابط الجوال و`revalidatePath`) + `DAL-013` (تشغيل Playwright E2E الكامل شاملاً التسجيل والدفع المحلي).
-3. **التلميع والأداء والتوثيق (إغلاق P2 — أسبوع لاحق):**
-   - تنفيذ `DAL-014` (WCAG 2.1 و`loading/error.tsx`) + `DAL-015` (عزل `SmoothScrollProvider` واعتماد `next/image` و`React.cache()` وتحسين سياسات RLS الـ 25) + `DAL-016` (توليد `database.ts` وحذف الكود الميت وتحديث `docs/` وإضافة Vitest).
-4. **التوسع المنظم لما بعد MVP (P3):**
-   - البدء بـ `DAL-017` (واجهة توثيق مقدمي الخدمات والمؤهلات للإدارة) ثم بقية وحدات الإدارة والمفضلة والبلاغات حسب أولويات النمو الفعلي للسوق.
+1. **اليوم — قبل أي إعلان أو استخدام حي (إغلاق P0 في 2–4 ساعات):**
+   - تنفيذ **`V2-P0-01`** فوراً: توليد `OTP_HASH_SECRET` وإضافته في Vercel Production و`.env.local` (مع تبديل البريد إلى `info.dalilak.softdevs@gmail.com` بمجرد إصدار App Password) ثم Redeploy والتحقق من OTP على `https://dalilak-ye.vercel.app`.
+   - تنفيذ **`V2-P0-02`**: تطبيق `20261128000034` و`20261128000035` وهجرة التحصين الصغيرة `036` على Supabase الحي.
+   - تنفيذ **`V2-P0-03`**: تعديل سطر شرط التحويل في `workspace/page.tsx:66` حتى لا يُطرد مقدم الخدمة الجديد بعد الخطوة 1.
+2. **الخطوة التالية المباشرة (إغلاق P1 — يوم عمل واحد):**
+   - تنفيذ **`V2-P1-01`** (إصلاح سقف 50 طلباً في اللوحات) + **`V2-P1-02`** (بطاقات `custom_quote` + `location_id` + `portfolio` + `admin_roles` في الدفع) + **`V2-P1-04`** (تحديث `PRODUCTION_CHECKLIST.md` وبقية الوثائق).
+   - تنفيذ **`V2-P1-03`**: تشغيل Playwright E2E الكامل واختبار دورة دفع محلي وتقييم حية لإثبات جاهزية 100% من تدفقات MVP.
+3. **بعد الإطلاق التجريبي (P2 → P3):**
+   - إغلاق تلميعات `V2-P2-01`..`03` (Skip Link في `AuthShell`، إزالة تكرار `error.tsx`، `Vitest`، `next/dynamic`)، ثم الانتقال لوحدة توثيق مقدمي الخدمات (`/admin/providers` — `DAL-017`) وبقية وحدات الإدارة والتوسعات.
 
 ---
-*أُعدّت هذه الوثيقة بناءً على الفحص المباشر للكود المصدري، وملفات التوثيق، وبيئة التشغيل، وقاعدة البيانات الحية في Supabase دون تعديل أي ملفات برمجية أو إعدادات.*
+*أُعدّ هذا الإصدار المحدّث (2.0) بناءً على الفحص المباشر للكود المصدري (`29b566b`)، ونتائج `npm run verify` (`63/63`)، والفحص القرائي المباشر لقاعدة البيانات الحية في Supabase (`ocokitggghbaienhgqgs`) بتاريخ `2026-11-28` دون تعديل أي ملفات برمجية أو إعدادات.*
