@@ -197,7 +197,6 @@ export function createVerifyOtpSchema(
       .regex(OTP_REGEX, { message: m.otpInvalidFormat }),
     mode: z.enum(["signup", "recovery"]),
     next: z.string().optional(),
-    sentAt: z.number().optional(),
   });
 }
 

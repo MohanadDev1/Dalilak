@@ -187,35 +187,43 @@ export async function updateSessionAndEnforceAuth(
     } = await supabase.auth.getUser();
 
     if (!error && user) {
-      authenticatedUser = user;
+      // Fail-Closed active account enforcement across ALL routes (public, protected,
+      // guest-only auth, and password recovery): any missing profile, query error,
+      // `is_active !== true`, or `account_status === "suspended"` immediately revokes
+      // the session cookie and redirects to login with `?error=account_deactivated`.
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("is_active, account_status")
+        .eq("id", user.id)
+        .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
 
-      // Enforce active account state for protected and auth-entry routes:
-      // suspended users cannot continue using an existing session cookie.
-      if (
-        isProtectedRoutePath(pathnameWithoutLocale) ||
-        isGuestOnlyAuthRoutePath(pathnameWithoutLocale)
-      ) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("is_active")
-          .eq("id", user.id)
-          .maybeSingle<Pick<ProfileRow, "is_active">>();
+      const isAccountActive = Boolean(
+        !profileError &&
+          profile &&
+          profile.is_active === true &&
+          profile.account_status !== "suspended",
+      );
 
-        if (profile && !profile.is_active) {
-          await supabase.auth.signOut();
-          authenticatedUser = null;
+      if (!isAccountActive) {
+        await supabase.auth.signOut();
+        authenticatedUser = null;
 
-          if (isProtectedRoutePath(pathnameWithoutLocale)) {
-            const loginUrl = request.nextUrl.clone();
-            loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
-            loginUrl.search = "";
-            loginUrl.searchParams.set("error", "account_deactivated");
+        const isAlreadyOnDeactivatedLogin =
+          pathnameWithoutLocale === ROUTES.auth.login &&
+          request.nextUrl.searchParams.get("error") === "account_deactivated";
 
-            const redirectResponse = NextResponse.redirect(loginUrl);
-            copyCookies(i18nResponse, redirectResponse);
-            return redirectResponse;
-          }
+        if (!isAlreadyOnDeactivatedLogin) {
+          const loginUrl = request.nextUrl.clone();
+          loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
+          loginUrl.search = "";
+          loginUrl.searchParams.set("error", "account_deactivated");
+
+          const redirectResponse = NextResponse.redirect(loginUrl);
+          copyCookies(i18nResponse, redirectResponse);
+          return redirectResponse;
         }
+      } else {
+        authenticatedUser = user;
       }
     }
   }

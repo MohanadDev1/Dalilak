@@ -1,4 +1,5 @@
 import type * as React from "react";
+import Image from "next/image";
 
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,22 @@ const MARK_SIZE_CLASSES: Record<BrandLogoSize, string> = {
   xl: "size-12",
 };
 
+const FULL_SIZES_ATTR: Record<BrandLogoSize, string> = {
+  xs: "80px",
+  sm: "(max-width: 640px) 96px, 112px",
+  md: "(max-width: 640px) 96px, 128px",
+  lg: "(max-width: 640px) 140px, 160px",
+  xl: "(max-width: 640px) 168px, 196px",
+};
+
+const MARK_SIZES_ATTR: Record<BrandLogoSize, string> = {
+  xs: "24px",
+  sm: "32px",
+  md: "40px",
+  lg: "44px",
+  xl: "52px",
+};
+
 /**
  * Unified Theme-Aware Brand Logo (`src/components/shared/brand-logo.tsx`).
  *
@@ -58,6 +75,7 @@ export function BrandLogo({
   const width = isMark ? 512 : 967;
   const height = isMark ? 512 : 309;
   const sizeClass = isMark ? MARK_SIZE_CLASSES[size] : FULL_SIZE_CLASSES[size];
+  const sizesAttr = isMark ? MARK_SIZES_ATTR[size] : FULL_SIZES_ATTR[size];
   const resolvedAlt = decorative ? "" : alt;
 
   return (
@@ -65,26 +83,24 @@ export function BrandLogo({
       data-brand-logo={variant}
       className={cn("inline-flex shrink-0 items-center select-none", className)}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src={lightSrc}
         alt={resolvedAlt}
         width={width}
         height={height}
-        decoding="async"
-        fetchPriority={priority ? "high" : undefined}
+        sizes={sizesAttr}
+        priority={priority}
         draggable={false}
         aria-hidden={decorative || undefined}
         className={cn(sizeClass, "block object-contain dark:hidden")}
       />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src={darkSrc}
         alt={resolvedAlt}
         width={width}
         height={height}
-        decoding="async"
-        fetchPriority={priority ? "high" : undefined}
+        sizes={sizesAttr}
+        priority={priority}
         draggable={false}
         aria-hidden={decorative || undefined}
         className={cn(sizeClass, "hidden object-contain dark:block")}

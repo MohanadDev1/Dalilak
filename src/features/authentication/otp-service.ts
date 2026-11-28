@@ -1,12 +1,14 @@
+import "server-only";
+
 import crypto from "node:crypto";
 
 import { sendDalilakOtpEmail, isOtpMailerConfigured } from "@/lib/email/otp-mailer";
-import { getServerServiceRoleKey } from "@/lib/env";
+import { getOtpHashSecret } from "@/lib/env";
 import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
-import type { Locale } from "@/types";
+import type { Locale, ProfileRow } from "@/types";
 import {
   AUTH_ERROR_CODES,
   OTP_DEFAULT_EXPIRY_MINUTES,
@@ -24,25 +26,16 @@ interface AuthUserSummaryRow {
   email_confirmed_at: string | null;
 }
 
-interface EmailOtpChallengeRow {
+interface EmailOtpChallengeLookupRow {
   id: string;
-  email: string;
-  purpose: EmailOtpFlowMode;
-  code_hash: string;
   salt: string;
-  attempts: number;
-  max_attempts: number;
-  expires_at: string;
-  consumed_at: string | null;
-  created_at: string;
 }
 
-function getOtpHashSecret(): string {
-  const customSecret = (process.env.OTP_HASH_SECRET ?? "").trim();
-  if (customSecret.length >= 16) {
-    return customSecret;
-  }
-  return getServerServiceRoleKey();
+interface AtomicOtpAttemptResultRow {
+  status: "matched" | "invalid" | "locked" | "expired" | "not_found";
+  attempts: number;
+  max_attempts: number;
+  consumed_at: string | null;
 }
 
 function computeOtpHash(
@@ -57,20 +50,24 @@ function computeOtpHash(
     .digest("hex");
 }
 
-function constantTimeHashEqual(hashA: string, hashB: string): boolean {
-  if (hashA.length !== hashB.length) {
-    return false;
-  }
-  const bufA = Buffer.from(hashA, "hex");
-  const bufB = Buffer.from(hashB, "hex");
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
 function generateFourDigitOtp(): string {
   return crypto.randomInt(0, 10 ** OTP_LENGTH).toString().padStart(OTP_LENGTH, "0");
+}
+
+async function isAuthAccountSuspended(userId: string): Promise<boolean> {
+  const admin = createSupabaseAdminClient();
+  const { data: profile, error } = await admin
+    .from("profiles")
+    .select("is_active, account_status")
+    .eq("id", userId)
+    .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
+
+  // Fail-Closed: missing profile or query error is treated as suspended/inactive.
+  if (error || !profile) {
+    return true;
+  }
+
+  return profile.is_active !== true || profile.account_status === "suspended";
 }
 
 export async function lookupAuthUserByEmail(
@@ -100,6 +97,8 @@ export type IssueOtpResult =
       ok: false;
       code:
         | typeof AUTH_ERROR_CODES.USER_NOT_FOUND
+        | typeof AUTH_ERROR_CODES.EMAIL_ALREADY_REGISTERED
+        | typeof AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED
         | typeof AUTH_ERROR_CODES.RATE_LIMITED
         | typeof AUTH_ERROR_CODES.OTP_SEND_FAILED
         | typeof AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED;
@@ -134,6 +133,14 @@ export async function issueAndSendFourDigitOtp(params: {
     const userSummary = await lookupAuthUserByEmail(normalizedEmail);
     if (!userSummary) {
       return { ok: false, code: AUTH_ERROR_CODES.USER_NOT_FOUND };
+    }
+
+    if (params.purpose === "signup" && Boolean(userSummary.email_confirmed_at)) {
+      return { ok: false, code: AUTH_ERROR_CODES.EMAIL_ALREADY_REGISTERED };
+    }
+
+    if (await isAuthAccountSuspended(userSummary.user_id)) {
+      return { ok: false, code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED };
     }
   }
 
@@ -240,6 +247,7 @@ export type VerifyFourDigitOtpResult =
       code:
         | typeof AUTH_ERROR_CODES.OTP_INVALID
         | typeof AUTH_ERROR_CODES.OTP_EXPIRED
+        | typeof AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED
         | typeof AUTH_ERROR_CODES.USER_NOT_FOUND
         | typeof AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED
         | typeof AUTH_ERROR_CODES.UNKNOWN_AUTH_ERROR;
@@ -247,8 +255,9 @@ export type VerifyFourDigitOtpResult =
 
 /**
  * Verifies a 4-digit OTP challenge against `public.email_otp_challenges`
- * using constant-time HMAC comparison, enforces attempt limits & expiry,
- * atomically consumes the challenge, and issues a single-use server-side
+ * atomically inside PostgreSQL via `verify_or_increment_otp_attempt` (closing
+ * TOCTOU race conditions on the 4-digit code space), enforces attempt limits &
+ * expiry, consumes the challenge once, and issues a single-use server-side
  * Supabase Auth `token_hash` ready for SSR `supabase.auth.verifyOtp()`.
  */
 export async function verifyFourDigitOtpChallenge(params: {
@@ -266,79 +275,62 @@ export async function verifyFourDigitOtpChallenge(params: {
 
   const { data: challenge, error: fetchError } = await admin
     .from("email_otp_challenges")
-    .select("*")
+    .select("id, salt")
     .eq("email", normalizedEmail)
     .eq("purpose", params.purpose)
-    .is("consumed_at", null)
     .order("created_at", { ascending: false })
     .limit(1)
-    .maybeSingle<EmailOtpChallengeRow>();
+    .maybeSingle<EmailOtpChallengeLookupRow>();
 
   if (fetchError || !challenge) {
     return { ok: false, code: AUTH_ERROR_CODES.OTP_INVALID };
   }
 
-  const nowIso = new Date().toISOString();
-
-  if (new Date(challenge.expires_at).getTime() <= Date.now()) {
-    await admin
-      .from("email_otp_challenges")
-      .update({ consumed_at: nowIso })
-      .eq("id", challenge.id);
-    return { ok: false, code: AUTH_ERROR_CODES.OTP_EXPIRED };
-  }
-
-  if (challenge.attempts >= challenge.max_attempts) {
-    await admin
-      .from("email_otp_challenges")
-      .update({ consumed_at: nowIso })
-      .eq("id", challenge.id);
-    return { ok: false, code: AUTH_ERROR_CODES.OTP_EXPIRED };
-  }
-
-  const expectedHash = computeOtpHash(
+  const candidateHash = computeOtpHash(
     challenge.salt,
     normalizedEmail,
     params.purpose,
     normalizedCode,
   );
-  const isMatch = constantTimeHashEqual(expectedHash, challenge.code_hash);
 
-  if (!isMatch) {
-    const nextAttempts = challenge.attempts + 1;
-    const isExhausted = nextAttempts >= challenge.max_attempts;
-    await admin
-      .from("email_otp_challenges")
-      .update({
-        attempts: nextAttempts,
-        ...(isExhausted ? { consumed_at: nowIso } : {}),
-      })
-      .eq("id", challenge.id);
+  // Atomically check expiry/attempts, compare HMAC hash, and either consume
+  // the challenge or increment attempts in a single row-locked SQL UPDATE.
+  const { data: rpcData, error: rpcError } = await admin.rpc(
+    "verify_or_increment_otp_attempt",
+    {
+      p_challenge_id: challenge.id,
+      p_code_hash: candidateHash,
+    },
+  );
 
-    return {
-      ok: false,
-      code: isExhausted
-        ? AUTH_ERROR_CODES.OTP_EXPIRED
-        : AUTH_ERROR_CODES.OTP_INVALID,
-    };
+  if (rpcError) {
+    console.error("[Dalilak OTP] Atomic verification RPC failed:", rpcError.message);
+    return { ok: false, code: AUTH_ERROR_CODES.UNKNOWN_AUTH_ERROR };
   }
 
-  // Atomically consume the challenge (guards against concurrent replay)
-  const { data: consumedRow, error: consumeError } = await admin
-    .from("email_otp_challenges")
-    .update({ consumed_at: nowIso })
-    .eq("id", challenge.id)
-    .is("consumed_at", null)
-    .select("id")
-    .maybeSingle<{ id: string }>();
+  const attemptResult = Array.isArray(rpcData)
+    ? (rpcData[0] as AtomicOtpAttemptResultRow | undefined)
+    : (rpcData as AtomicOtpAttemptResultRow | null);
 
-  if (consumeError || !consumedRow) {
+  if (!attemptResult || attemptResult.status === "not_found") {
+    return { ok: false, code: AUTH_ERROR_CODES.OTP_INVALID };
+  }
+
+  if (attemptResult.status === "invalid") {
+    return { ok: false, code: AUTH_ERROR_CODES.OTP_INVALID };
+  }
+
+  if (attemptResult.status === "locked" || attemptResult.status === "expired") {
     return { ok: false, code: AUTH_ERROR_CODES.OTP_EXPIRED };
   }
 
   const userSummary = await lookupAuthUserByEmail(normalizedEmail);
   if (!userSummary) {
     return { ok: false, code: AUTH_ERROR_CODES.USER_NOT_FOUND };
+  }
+
+  if (await isAuthAccountSuspended(userSummary.user_id)) {
+    return { ok: false, code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED };
   }
 
   // Confirm email for unconfirmed signup accounts before issuing the live session

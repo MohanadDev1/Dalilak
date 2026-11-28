@@ -1,62 +1,70 @@
-# Environment Variables
+# Environment Variables — Dalilak
 
 Reference for every environment variable Dalilak reads. The template lives in
 [`.env.example`](../.env.example); real values go in `.env.local` (local) or in
 **Vercel → Project → Settings → Environment Variables** (deployed). `.env*`
 files are git-ignored except `.env.example`.
 
-## Application variables
+## 1. Public / Shared Application Variables
 
 | Variable | Scope | Required | Purpose |
 |---|---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | Browser + server | Yes (defaults to `http://localhost:3000`) | Canonical site origin used for SEO metadata and auth e-mail callback links. **Must equal the production origin in production.** No trailing slash (it is normalised). |
+| `NEXT_PUBLIC_SITE_URL` | Browser + server | Yes (defaults to `http://localhost:3000`) | Canonical site origin used for SEO metadata and auth email callback links. **Must equal the production origin in production.** No trailing slash (normalized automatically). |
 | `NEXT_PUBLIC_SUPABASE_URL` | Browser + server | Yes | Supabase project URL (`https://<project-ref>.supabase.co`). |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser + server | Yes | Supabase **anon/public** key. Safe to expose; all data access it grants is constrained by Row Level Security. |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Server only** | No (see note) | Supabase service-role secret. Bypasses RLS. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser + server | Yes | Supabase **anon/public** key. Safe to expose; all data access it grants is constrained by Row Level Security (RLS). |
 
-> **Note on the service-role key.** `src/lib/env.ts` exposes
-> `getServerServiceRoleKey()`, but at the time of T-029 **no application code
-> calls it** (verified by searching `src/` for `SERVICE_ROLE` /
-> `getServerServiceRoleKey`; only `src/lib/env.ts` references it). All data access
-> uses the anon key plus the signed-in user's session under RLS. You can therefore
-> deploy **without** setting this variable. If you set it, never prefix it with
-> `NEXT_PUBLIC_`.
+## 2. Server-Only Variables (NEVER prefix with `NEXT_PUBLIC_`)
 
-### Built-in guards
+| Variable | Scope | Required | Purpose |
+|---|---|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | **Server only** | **Yes** (for OTP & admin session revocation) | Supabase `service_role` secret used strictly on the server via [`src/lib/supabase/admin.ts`](../src/lib/supabase/admin.ts) (`createSupabaseAdminClient()`) to manage 4-digit Email OTP verification (`public.email_otp_challenges`, `verify_or_increment_otp_attempt`, `get_auth_user_for_otp`) and immediately ban/revoke active auth sessions when an administrator suspends a user (`revoke_user_auth_sessions`). |
+| `OTP_HASH_SECRET` | **Server only** | **Yes in production** (`>= 16` chars) | Dedicated HMAC-SHA256 secret used by [`src/features/authentication/otp-service.ts`](../src/features/authentication/otp-service.ts) to hash 4-digit OTP challenges alongside a per-challenge random salt. Generate with `openssl rand -hex 32`. **Never falls back to `SUPABASE_SERVICE_ROLE_KEY`.** In local development (`NODE_ENV !== "production"`), a dev-only fallback is used with a console warning. |
 
-- `src/lib/env.ts` throws at import time if `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`
-  exists, preventing accidental exposure through a `NEXT_PUBLIC_` prefix.
-- `getServerServiceRoleKey()` throws if called in a browser context and rejects
-  placeholder values (`your-service-role-key-here`, `changeme`, …).
-- `isSupabaseConfigured()` rejects empty values, placeholders and non-HTTP(S)
-  URLs, so a misconfigured deployment fails closed (admin routes redirect to
-  login; data queries return empty results).
-- The `security.spec.ts` Playwright test scans the client bundles and rendered
-  HTML for the real service-role key, `sb_secret_` keys and any JWT whose
-  `role` claim is `service_role`.
+### Email Delivery for 4-Digit OTP Codes (Server Only)
 
-### Where to find the values
+[`src/lib/email/otp-mailer.ts`](../src/lib/email/otp-mailer.ts) sends branded 4-digit OTP emails for registration and password recovery. Configure **either** Custom SMTP (Option A) **or** Resend API (Option B):
+
+| Variable | Option | Required | Purpose |
+|---|---|---|---|
+| `SMTP_HOST` | Option A (SMTP) | Yes (with SMTP) | SMTP server hostname (e.g., `smtp.gmail.com` or your transactional mail host). |
+| `SMTP_PORT` | Option A (SMTP) | Yes (with SMTP) | SMTP port (`465` for implicit TLS, `587` for STARTTLS). |
+| `SMTP_USER` | Option A (SMTP) | Yes (with SMTP) | SMTP login username (e.g., `noreply@dalilak.example`). |
+| `SMTP_PASS` | Option A (SMTP) | Yes (with SMTP) | SMTP password or 16-character App Password. |
+| `SMTP_FROM_EMAIL` | Option A (SMTP) | Yes (with SMTP) | Sender email address displayed in the `From` header (e.g., `noreply@dalilak.example`). |
+| `SMTP_FROM_NAME` | Option A & B | Optional | Sender display name (defaults to `دليلك | Dalilak`). |
+| `RESEND_API_KEY` | Option B (Resend) | Yes (with Resend) | Resend secret API key for transactional email delivery. |
+| `RESEND_FROM_EMAIL` | Option B (Resend) | Yes (with Resend) | Verified Resend sender address (e.g., `noreply@dalilak.example`). |
+
+See [`docs/EMAIL_OTP_AND_SMTP_SETUP.md`](./EMAIL_OTP_AND_SMTP_SETUP.md) for step-by-step SMTP / Resend setup instructions.
+
+### Built-In Security Guards (`src/lib/env.ts`)
+
+- Throws immediately at module import time if `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY` or `NEXT_PUBLIC_OTP_HASH_SECRET` is defined.
+- `getServerServiceRoleKey()`, `getOtpHashSecret()`, and `createSupabaseAdminClient()` throw immediately if invoked in a browser environment (`typeof window !== "undefined"`).
+- Rejects placeholder strings (`your-anon-key-here`, `your-service-role-key-here`, `your-otp-hash-secret-here`, `changeme`, etc.).
+- `isSupabaseConfigured()` fails closed when credentials are missing or invalid (protected/admin routes redirect to login; public queries return empty results).
+- `tests/e2e/security.spec.ts` verifies that no `service_role` secret or JWT is ever leaked into client bundles or rendered HTML.
+
+### Where to Find Supabase Values
 
 1. Supabase Dashboard → **Project Settings → API**.
 2. `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`.
 3. `anon` / `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-4. `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (only if you decide to use it; treat as a password).
+4. `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (server-only secret; treat as a root password).
 
-## Per-environment guidance (Vercel)
+## 3. Per-Environment Guidance (Vercel)
 
-| Environment | `NEXT_PUBLIC_SITE_URL` | Supabase project |
-|---|---|---|
-| Production | `https://<your-production-domain>` | Production project |
-| Preview | The preview URL (or a stable staging domain) | **Separate** staging project — never point previews at production data |
-| Development | `http://localhost:3000` | Local CLI stack or a dev project |
+| Environment | `NEXT_PUBLIC_SITE_URL` | Supabase Project | Notes |
+|---|---|---|---|
+| Production | `https://<your-production-domain>` | Production project | Must configure `SUPABASE_SERVICE_ROLE_KEY`, `OTP_HASH_SECRET`, and SMTP or Resend credentials. |
+| Preview | Preview URL (or stable staging domain) | **Separate** staging project | Never point preview builds at production user data. |
+| Development | `http://localhost:3000` | Local CLI stack or dev project | Stored in git-ignored `.env.local`. |
 
-`NEXT_PUBLIC_*` variables are inlined **at build time**. After changing one in
-Vercel you must **redeploy** (not just restart) for it to take effect.
+`NEXT_PUBLIC_*` variables are inlined **at build time**. After changing any `NEXT_PUBLIC_*` variable in Vercel, trigger a **redeploy** for the new value to take effect.
 
-## Testing-only variables (Playwright)
+## 4. Testing-Only Variables (Playwright)
 
-Never set these in Vercel production. They belong in a git-ignored `.env.e2e`
-file or your shell. Full usage is in [TESTING.md](./TESTING.md).
+Never set these in Vercel production. Place them in a git-ignored `.env.e2e` file or export them in your shell. Full usage is documented in [TESTING.md](./TESTING.md).
 
 | Variable | Purpose |
 |---|---|
@@ -68,10 +76,8 @@ file or your shell. Full usage is in [TESTING.md](./TESTING.md).
 | `E2E_SERVICE_ID` | A published service owned by the E2E provider account (for request tests). |
 | `E2E_ALLOW_WRITES` | Set to `1` to allow tests that create requests/reviews in the connected database. |
 
-## Rotation and incident handling
+## 5. Rotation and Incident Handling
 
-- If a service-role key or any secret is ever committed, pasted in a ticket, or
-  shown in a build log: **rotate it immediately** in Supabase (Project Settings →
-  API → regenerate), update Vercel, and redeploy.
-- Rotating the anon key invalidates all deployed builds that embedded it; redeploy
-  after rotation.
+- If `SUPABASE_SERVICE_ROLE_KEY`, `OTP_HASH_SECRET`, or SMTP/Resend credentials are ever exposed in logs, screenshots, or commits: **rotate them immediately** (Supabase Dashboard → Project Settings → API / mail provider), update Vercel Environment Variables, and redeploy.
+- Rotating `OTP_HASH_SECRET` safely invalidates only outstanding 5-minute OTP codes (users simply request a new code).
+- Rotating `NEXT_PUBLIC_SUPABASE_ANON_KEY` invalidates deployed builds that embedded the previous key; redeploy immediately after rotation.

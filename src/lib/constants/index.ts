@@ -38,7 +38,9 @@ export const ROUTES = {
     signUp: "/register",
   },
   customer: {
-    root: "/account",
+    root: "/customer/dashboard",
+    dashboard: "/customer/dashboard",
+    account: "/account",
     requests: "/customer/requests",
     favorites: "/account/favorites",
     profile: "/profile",
@@ -49,7 +51,9 @@ export const ROUTES = {
     edit: "/profile/edit",
   },
   provider: {
-    root: "/workspace",
+    root: "/provider/dashboard",
+    dashboard: "/provider/dashboard",
+    workspace: "/workspace",
     profile: "/workspace/profile",
     services: "/provider/services",
     serviceNew: "/provider/services/new",
@@ -67,10 +71,10 @@ export const ROUTES = {
  * Route prefixes (without locale prefix) that require an authenticated user session.
  */
 export const PROTECTED_ROUTE_PREFIXES: readonly string[] = [
-  ROUTES.customer.root,
+  "/account",
   "/customer",
   ROUTES.profile.root,
-  ROUTES.provider.root,
+  "/workspace",
   "/provider",
   ROUTES.admin.root,
   "/dashboard",

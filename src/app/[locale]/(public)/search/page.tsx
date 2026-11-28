@@ -86,6 +86,7 @@ export default async function SearchPage({
     maxPrice: getFirstParamValue(rawSearchParams.maxPrice),
     minRating: getFirstParamValue(rawSearchParams.minRating),
     sort: getFirstParamValue(rawSearchParams.sort),
+    page: getFirstParamValue(rawSearchParams.page),
   });
 
   const parsed = normalizedUrlParams.success ? normalizedUrlParams.data : {};
@@ -117,10 +118,11 @@ export default async function SearchPage({
     maxPrice: parsed.maxPrice ? Number(parsed.maxPrice) : undefined,
     minRating: parsed.minRating ? Number(parsed.minRating) : undefined,
     sort: resolvedSort,
+    page: parsed.page ? Number(parsed.page) : undefined,
   });
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-5 sm:py-8 lg:py-10">
       <UnifiedSearchView searchModel={searchModel} locale={resolvedLocale} />
     </Container>
   );

@@ -6,7 +6,7 @@ import { ProviderProfileSkeleton } from "@/features/providers";
  */
 export default function ProviderProfileLoading() {
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProviderProfileSkeleton />
     </Container>
   );

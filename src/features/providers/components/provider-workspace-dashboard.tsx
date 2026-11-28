@@ -333,6 +333,7 @@ export function ProviderWorkspaceDashboard({
                   </span>
                 </div>
                 <Switch
+                  aria-label={tProvider("form.isAvailableLabel")}
                   checked={isAvailable}
                   disabled={isToggling}
                   onCheckedChange={(checked) => {
@@ -354,6 +355,7 @@ export function ProviderWorkspaceDashboard({
                   </span>
                 </div>
                 <Switch
+                  aria-label={tProvider("form.isPublishedLabel")}
                   checked={isPublished}
                   disabled={isToggling}
                   onCheckedChange={(checked) => {

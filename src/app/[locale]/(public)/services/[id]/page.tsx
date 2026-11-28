@@ -86,7 +86,7 @@ export default async function PublicServiceDetailPage({
   }
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <PublicServiceDetail detail={detail} locale={resolvedLocale} />
     </Container>
   );

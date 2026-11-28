@@ -1,6 +1,5 @@
 "use server";
 
-import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
@@ -8,11 +7,15 @@ import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication";
-import { createNotificationAction } from "@/features/notifications/actions/notification-actions";
-import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { createNotification } from "@/features/notifications/server/create-notification";
+import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import {
+  buildUuidStoragePath,
+  createSupabaseServerClient,
+  safeRemoveStoragePaths,
+} from "@/lib/supabase";
 import type { ActionResult, Locale, ProfileRow } from "@/types";
 import { normalizeRequestStatus } from "@/types/request-status";
 import {
@@ -125,15 +128,19 @@ function resolveSafeLocale(locale?: string): Locale {
 }
 
 function revalidatePaymentRequestRoutes(requestId: string): void {
-  revalidatePath(`/ar${ROUTES.customer.root}`);
-  revalidatePath(`/en${ROUTES.customer.root}`);
+  revalidatePath("/ar/customer/dashboard");
+  revalidatePath("/en/customer/dashboard");
+  revalidatePath("/ar/account");
+  revalidatePath("/en/account");
   revalidatePath("/ar/customer/requests");
   revalidatePath("/en/customer/requests");
   revalidatePath(`/ar/customer/requests/${requestId}`);
   revalidatePath(`/en/customer/requests/${requestId}`);
 
-  revalidatePath(`/ar${ROUTES.provider.root}`);
-  revalidatePath(`/en${ROUTES.provider.root}`);
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
   revalidatePath("/ar/provider/requests");
   revalidatePath("/en/provider/requests");
   revalidatePath(`/ar/provider/requests/${requestId}`);
@@ -527,7 +534,7 @@ export async function updateRequestPaymentTermsAction(
 
   // Notify customer that payment terms / amount agreement was updated
   try {
-    await createNotificationAction(
+    await createNotification(
       {
         recipient_id: access.requestRow.customer_id,
         type: "payment_terms_updated",
@@ -696,8 +703,10 @@ export async function uploadPaymentReceiptAction(
   }
 
   const ext = RECEIPT_MIME_TO_EXTENSION[fileMeta.mimeType] ?? "jpg";
-  const uniqueToken = crypto.randomUUID().slice(0, 12);
-  const storagePath = `${values.requestId}/${user.id}/${Date.now()}-${uniqueToken}.${ext}`;
+  const storagePath = buildUuidStoragePath(
+    `${values.requestId}/${user.id}`,
+    ext,
+  );
   const safeFileName =
     receiptFile.name.replace(/[^\w.\-\u0600-\u06FF\s]/g, "_").slice(0, 140) ||
     `receipt.${ext}`;
@@ -719,29 +728,44 @@ export async function uploadPaymentReceiptAction(
     };
   }
 
-  const { error: insertError } = await getReceiptsTable(supabase).insert({
-    request_id: values.requestId,
-    customer_id: user.id,
-    provider_id: access.requestRow.provider_id,
-    payment_method_id: values.paymentMethodId,
-    uploaded_by: user.id,
-    transferred_amount: values.transferredAmount,
-    currency_code: values.currencyCode,
-    transfer_channel_name: values.transferChannelName,
-    transfer_reference: values.transferReference,
-    transfer_date: values.transferDate,
-    sender_name: values.senderName,
-    customer_note: values.customerNote,
-    receipt_storage_path: storagePath,
-    receipt_file_name: safeFileName,
-    receipt_mime_type: fileMeta.mimeType,
-    receipt_file_size: receiptFile.size,
-    status: "pending_review",
-  });
+  try {
+    const { error: insertError } = await getReceiptsTable(supabase).insert({
+      request_id: values.requestId,
+      customer_id: user.id,
+      provider_id: access.requestRow.provider_id,
+      payment_method_id: values.paymentMethodId,
+      uploaded_by: user.id,
+      transferred_amount: values.transferredAmount,
+      currency_code: values.currencyCode,
+      transfer_channel_name: values.transferChannelName,
+      transfer_reference: values.transferReference,
+      transfer_date: values.transferDate,
+      sender_name: values.senderName,
+      customer_note: values.customerNote,
+      receipt_storage_path: storagePath,
+      receipt_file_name: safeFileName,
+      receipt_mime_type: fileMeta.mimeType,
+      receipt_file_size: receiptFile.size,
+      status: "pending_review",
+    });
 
-  if (insertError) {
-    // Clean up orphan file if DB insert failed
-    await supabase.storage.from(PAYMENT_RECEIPTS_BUCKET).remove([storagePath]);
+    if (insertError) {
+      // Clean up orphan file if DB insert failed
+      await safeRemoveStoragePaths(supabase, PAYMENT_RECEIPTS_BUCKET, [
+        storagePath,
+      ]);
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: tPay("feedback.uploadFailedError"),
+        },
+      };
+    }
+  } catch {
+    await safeRemoveStoragePaths(supabase, PAYMENT_RECEIPTS_BUCKET, [
+      storagePath,
+    ]);
     return {
       success: false,
       error: {

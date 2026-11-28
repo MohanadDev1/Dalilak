@@ -6,6 +6,7 @@ import type {
   UserMenuProfile,
   UserMenuProviderProfile,
 } from "@/components/navigation/user-menu";
+import { SkipToContentLink } from "@/components/shared/skip-to-content";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { NotificationItem } from "@/types/notification";
@@ -38,11 +39,11 @@ export function ProviderLayout({
 }: ProviderLayoutProps) {
   const effectiveUser: UserMenuProfile = user ?? {
     id: "current-provider",
-    fullName: "Provider",
   };
 
   return (
     <div className={cn("flex min-h-screen flex-col bg-background", className)}>
+      <SkipToContentLink />
       <DashboardHeader
         role="provider"
         user={effectiveUser}
@@ -61,7 +62,11 @@ export function ProviderLayout({
           locale={locale}
         />
 
-        <main className="flex-1 overflow-x-hidden">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 overflow-x-hidden focus:outline-none"
+        >
           {children}
         </main>
       </div>

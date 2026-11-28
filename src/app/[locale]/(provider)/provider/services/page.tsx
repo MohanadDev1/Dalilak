@@ -54,7 +54,7 @@ export default async function ProviderServicesPage({
   );
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProviderServicesManager
         workspace={workspace}
         locale={resolvedLocale}

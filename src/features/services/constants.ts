@@ -1,5 +1,6 @@
 import type {
   ProviderDeliveryPreference,
+  ServicePricingModel,
   ServicePublicationStatus,
 } from "@/types";
 
@@ -35,6 +36,13 @@ export const SERVICE_DELIVERY_TYPES: readonly ProviderDeliveryPreference[] = [
   "in_person",
   "remote",
   "both",
+] as const;
+
+export const SERVICE_PRICING_MODELS: readonly ServicePricingModel[] = [
+  "fixed",
+  "starting_at",
+  "hourly",
+  "custom_quote",
 ] as const;
 
 export const SUPPORTED_SERVICE_CURRENCIES = ["YER", "USD", "SAR"] as const;

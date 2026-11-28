@@ -16,11 +16,12 @@ import type { Locale } from "@/types";
 
 interface CustomerDashboardPageProps {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ error?: string }>;
 }
 
 export async function generateMetadata({
   params,
-}: CustomerDashboardPageProps): Promise<Metadata> {
+}: Omit<CustomerDashboardPageProps, "searchParams">): Promise<Metadata> {
   const { locale } = await params;
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
 
@@ -49,8 +50,14 @@ export async function generateMetadata({
  */
 export default async function CustomerDashboardPage({
   params,
+  searchParams,
 }: CustomerDashboardPageProps) {
   const { locale } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const rawError = resolvedSearchParams.error?.trim();
+  const adminAccessDenied =
+    rawError === "admin_access_denied" || rawError === "unauthorized_admin";
+
   const resolvedLocale: Locale = isValidLocale(locale)
     ? (locale as Locale)
     : (routing.defaultLocale as Locale);
@@ -99,8 +106,12 @@ export default async function CustomerDashboardPage({
   }
 
   return (
-    <Container as="main" className="py-10">
-      <CustomerDashboard initialData={initialData} locale={resolvedLocale} />
+    <Container as="div" className="py-10">
+      <CustomerDashboard
+        initialData={initialData}
+        locale={resolvedLocale}
+        adminAccessDenied={adminAccessDenied}
+      />
     </Container>
   );
 }

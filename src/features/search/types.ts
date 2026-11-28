@@ -78,6 +78,8 @@ export interface NormalizedSearchCriteria {
   maxPrice: number | null;
   minRating: number | null;
   sort: SearchSortOption;
+  page: number;
+  pageSize: number;
   hasActiveSearch: boolean;
 }
 
@@ -88,6 +90,9 @@ export interface SearchServiceResultItem {
   service: ServiceItemViewModel;
   relevanceScore: number;
   matchedReasons: readonly SearchMatchReason[];
+  /** Real average of visible provider reviews (1-5), or `null` when unrated. */
+  averageRating?: number | null;
+  reviewCount?: number;
 }
 
 /**
@@ -125,6 +130,11 @@ export interface SearchProviderResultItem {
   }[];
   relevanceScore: number;
   matchedReasons: readonly SearchMatchReason[];
+  /** ISO creation timestamp used for `newest` ordering. */
+  createdAt?: string;
+  /** Real average of visible reviews (1-5), or `null` when unrated. */
+  averageRating?: number | null;
+  reviewCount?: number;
 }
 
 /**
@@ -171,6 +181,9 @@ export interface MarketplaceSearchViewModel {
   totalServicesCount: number;
   totalProvidersCount: number;
   totalResultsCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
   matchedCategories: readonly CategoryItem[];
   matchedSubcategories: readonly SubcategoryItem[];
   categories: readonly CategoryWithSubcategories[];
@@ -198,4 +211,5 @@ export interface BuildSearchHrefParams {
   maxPrice?: number | null;
   minRating?: number | null;
   sort?: SearchSortOption | null;
+  page?: number | null;
 }

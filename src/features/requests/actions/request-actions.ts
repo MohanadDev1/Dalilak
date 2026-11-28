@@ -13,7 +13,7 @@ import type {
   PaymentReceiptStatus,
 } from "@/features/payments/types";
 import { deriveOverallPaymentStatus } from "@/features/payments/utils";
-import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
@@ -22,6 +22,7 @@ import type {
   Locale,
   ProfileRow,
   ProviderProfileRow,
+  PublicProfileViewRow,
   ServiceRow,
 } from "@/types";
 import {
@@ -106,18 +107,20 @@ async function getServerRequestValidationMessages(
 }
 
 function revalidateRequestRoutes(requestId?: string): void {
-  revalidatePath(`/ar${ROUTES.customer.root}`);
-  revalidatePath(`/en${ROUTES.customer.root}`);
-  revalidatePath(`/ar${ROUTES.customer.requests}`);
-  revalidatePath(`/en${ROUTES.customer.requests}`);
+  revalidatePath("/ar/customer/dashboard");
+  revalidatePath("/en/customer/dashboard");
+  revalidatePath("/ar/account");
+  revalidatePath("/en/account");
   revalidatePath("/ar/customer/requests");
   revalidatePath("/en/customer/requests");
-  revalidatePath(`/ar${ROUTES.provider.root}`);
-  revalidatePath(`/en${ROUTES.provider.root}`);
-  revalidatePath(`/ar${ROUTES.provider.requests}`);
-  revalidatePath(`/en${ROUTES.provider.requests}`);
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
   revalidatePath("/ar/provider/requests");
   revalidatePath("/en/provider/requests");
+  revalidatePath("/ar/admin/dashboard");
+  revalidatePath("/en/admin/dashboard");
 
   if (requestId) {
     revalidatePath(`/ar/customer/requests/${requestId}`);
@@ -127,46 +130,91 @@ function revalidateRequestRoutes(requestId?: string): void {
   }
 }
 
+interface RequestCounterpartProfileRpcRow {
+  user_id: string;
+  counterpart_role: "customer" | "provider";
+  full_name: string | null;
+  avatar_url: string | null;
+  city: string | null;
+  area: string | null;
+  phone: string | null;
+  contact_email: string | null;
+  is_phone_visible: boolean;
+  is_email_visible: boolean;
+}
+
+/**
+ * Fetches counterpart safe profile & permission-gated contact details for a single
+ * service request using the tightly scoped `get_request_counterpart_profile` RPC.
+ */
+async function fetchRequestCounterpartProfile(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  requestId: string,
+): Promise<RequestCounterpartProfileRpcRow | null> {
+  try {
+    const { data, error } = await supabase.rpc(
+      "get_request_counterpart_profile",
+      { p_request_id: requestId },
+    );
+
+    if (error || !data) {
+      return null;
+    }
+
+    const row = Array.isArray(data)
+      ? (data[0] as RequestCounterpartProfileRpcRow | undefined)
+      : (data as RequestCounterpartProfileRpcRow);
+
+    return row ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Enriches a list of raw service_request rows with their related service,
- * provider, and customer summaries.
+ * provider, and customer summaries using `public.public_profiles` and the
+ * tightly scoped `get_request_counterpart_profile` RPC (never querying raw
+ * `public.profiles` rows belonging to other users).
  */
 async function enrichServiceRequests(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any,
   rows: RawServiceRequestRow[],
+  options?: { includeCounterpartContact?: boolean },
 ): Promise<ServiceRequest[]> {
   if (rows.length === 0) {
     return [];
   }
 
+  const includeCounterpartContact = Boolean(options?.includeCounterpartContact);
   const requestIds = rows.map((r) => r.id);
   const serviceIds = Array.from(new Set(rows.map((r) => r.service_id)));
   const providerIds = Array.from(new Set(rows.map((r) => r.provider_id)));
   const customerIds = Array.from(new Set(rows.map((r) => r.customer_id)));
 
-  const [servicesRes, providersRes, customersRes, receiptsRes] = await Promise.all([
-    supabase
-      .from("services")
-      .select(
-        "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, cover_image_url",
-      )
-      .in("id", serviceIds),
-    supabase
-      .from("provider_profiles")
-      .select("id, slug, display_name, headline_ar, headline_en, user_id")
-      .in("id", providerIds),
-    supabase
-      .from("profiles")
-      .select(
-        "id, full_name, avatar_url, city, area, phone, contact_email, is_phone_visible, is_email_visible",
-      )
-      .in("id", customerIds),
-    supabase
-      .from("payment_receipts")
-      .select("request_id, status, created_at")
-      .in("request_id", requestIds),
-  ]);
+  const [servicesRes, providersRes, customersPublicRes, receiptsRes] =
+    await Promise.all([
+      supabase
+        .from("services")
+        .select(
+          "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, cover_image_url",
+        )
+        .in("id", serviceIds),
+      supabase
+        .from("provider_profiles")
+        .select("id, slug, display_name, headline_ar, headline_en, user_id")
+        .in("id", providerIds),
+      supabase
+        .from("public_profiles")
+        .select("id, full_name, avatar_url, city, area")
+        .in("id", customerIds),
+      supabase
+        .from("payment_receipts")
+        .select("request_id, status, created_at")
+        .in("request_id", requestIds),
+    ]);
 
   const receiptsByRequestId = new Map<
     string,
@@ -210,109 +258,137 @@ async function enrichServiceRequests(
     });
   }
 
-  // Also fetch provider user avatars from `profiles`
-  const providerUserIds = Array.from(
-    new Set(
-      ((providersRes.data ?? []) as Array<{ user_id: string }>).map(
-        (p) => p.user_id,
-      ),
-    ),
-  );
-  const providerUserContactMap = new Map<
-    string,
-    {
-      avatar_url: string | null;
-      phone: string | null;
-      contact_email: string | null;
-      is_phone_visible: boolean;
-      is_email_visible: boolean;
-    }
-  >();
-  if (providerUserIds.length > 0) {
-    const { data: providerUserProfiles } = await supabase
-      .from("profiles")
-      .select(
-        "id, avatar_url, phone, contact_email, is_phone_visible, is_email_visible",
-      )
-      .in("id", providerUserIds);
-    for (const p of (providerUserProfiles ?? []) as Array<
-      Pick<
-        ProfileRow,
-        | "id"
-        | "avatar_url"
-        | "phone"
-        | "contact_email"
-        | "is_phone_visible"
-        | "is_email_visible"
-      >
-    >) {
-      const isPhoneVisible = Boolean(p.is_phone_visible);
-      const isEmailVisible = Boolean(p.is_email_visible);
-      providerUserContactMap.set(p.id, {
-        avatar_url: p.avatar_url,
-        phone: isPhoneVisible ? p.phone : null,
-        contact_email: isEmailVisible ? p.contact_email : null,
-        is_phone_visible: isPhoneVisible,
-        is_email_visible: isEmailVisible,
-      });
-    }
-  }
-
-  const providerMap = new Map<string, ServiceRequestProviderSummary>();
-  for (const p of (providersRes.data ?? []) as Array<
+  const providerRows = (providersRes.data ?? []) as Array<
     Pick<
       ProviderProfileRow,
       "id" | "slug" | "display_name" | "headline_ar" | "headline_en" | "user_id"
     >
-  >) {
-    const userContact = providerUserContactMap.get(p.user_id);
-    providerMap.set(p.id, {
-      id: p.id,
-      slug: p.slug,
-      display_name: p.display_name,
-      headline_ar: p.headline_ar,
-      headline_en: p.headline_en,
-      avatar_url: userContact?.avatar_url ?? null,
-      phone: userContact?.phone ?? null,
-      contact_email: userContact?.contact_email ?? null,
-      is_phone_visible: userContact?.is_phone_visible ?? false,
-      is_email_visible: userContact?.is_email_visible ?? false,
-    });
+  >;
+
+  const providerRowById = new Map<
+    string,
+    Pick<
+      ProviderProfileRow,
+      "id" | "slug" | "display_name" | "headline_ar" | "headline_en" | "user_id"
+    >
+  >();
+  for (const p of providerRows) {
+    providerRowById.set(p.id, p);
   }
 
-  const customerMap = new Map<string, ServiceRequestCustomerSummary>();
-  for (const c of (customersRes.data ?? []) as Array<
-    Pick<
-      ProfileRow,
-      | "id"
-      | "full_name"
-      | "avatar_url"
-      | "city"
-      | "area"
-      | "phone"
-      | "contact_email"
-      | "is_phone_visible"
-      | "is_email_visible"
-    >
+  const customerPublicMap = new Map<
+    string,
+    Pick<PublicProfileViewRow, "id" | "full_name" | "avatar_url" | "city" | "area">
+  >();
+  for (const c of (customersPublicRes.data ?? []) as Array<
+    Pick<PublicProfileViewRow, "id" | "full_name" | "avatar_url" | "city" | "area">
   >) {
-    const isPhoneVisible = Boolean(c.is_phone_visible);
-    const isEmailVisible = Boolean(c.is_email_visible);
-    customerMap.set(c.id, {
-      id: c.id,
-      full_name: c.full_name,
-      avatar_url: c.avatar_url,
-      city: c.city,
-      area: c.area,
-      phone: isPhoneVisible ? c.phone : null,
-      contact_email: isEmailVisible ? c.contact_email : null,
-      is_phone_visible: isPhoneVisible,
-      is_email_visible: isEmailVisible,
-    });
+    customerPublicMap.set(c.id, c);
+  }
+
+  // Fetch provider user avatars from `public_profiles` (safe public projection)
+  const providerUserIds = Array.from(
+    new Set(providerRows.map((p) => p.user_id)),
+  );
+  const providerPublicMap = new Map<
+    string,
+    Pick<PublicProfileViewRow, "id" | "avatar_url">
+  >();
+  if (providerUserIds.length > 0) {
+    const { data: providerPublicProfiles } = await supabase
+      .from("public_profiles")
+      .select("id, avatar_url")
+      .in("id", providerUserIds);
+    for (const p of (providerPublicProfiles ?? []) as Array<
+      Pick<PublicProfileViewRow, "id" | "avatar_url">
+    >) {
+      providerPublicMap.set(p.id, p);
+    }
+  }
+
+  // Call `get_request_counterpart_profile` on detail views (for opt-in/status-gated
+  // contact info) and as fallback for any list row whose counterpart is absent from
+  // `public_profiles` (e.g., an account suspended after submitting the request).
+  const counterpartByRequestId = new Map<string, RequestCounterpartProfileRpcRow>();
+  const rowsNeedingRpc = rows.filter((row) => {
+    if (includeCounterpartContact) return true;
+    const hasCustomer = customerPublicMap.has(row.customer_id);
+    const providerRow = providerRowById.get(row.provider_id);
+    const hasProviderAvatar = providerRow
+      ? providerPublicMap.has(providerRow.user_id)
+      : true;
+    return !hasCustomer || !hasProviderAvatar;
+  });
+
+  if (rowsNeedingRpc.length > 0) {
+    const rpcEntries = await Promise.all(
+      rowsNeedingRpc.map(async (row) => ({
+        requestId: row.id,
+        profile: await fetchRequestCounterpartProfile(supabase, row.id),
+      })),
+    );
+    for (const entry of rpcEntries) {
+      if (entry.profile) {
+        counterpartByRequestId.set(entry.requestId, entry.profile);
+      }
+    }
   }
 
   return rows.map((row) => {
     const paymentStatus: OverallRequestPaymentStatus =
       deriveOverallPaymentStatus(receiptsByRequestId.get(row.id) ?? []);
+    const counterpart = counterpartByRequestId.get(row.id) ?? null;
+
+    const providerRow = providerRowById.get(row.provider_id);
+    const providerPublic = providerRow
+      ? providerPublicMap.get(providerRow.user_id)
+      : undefined;
+    const providerCounterpart =
+      counterpart?.counterpart_role === "provider" ? counterpart : null;
+
+    const providerSummary: ServiceRequestProviderSummary | null = providerRow
+      ? {
+          id: providerRow.id,
+          slug: providerRow.slug,
+          display_name: providerRow.display_name,
+          headline_ar: providerRow.headline_ar,
+          headline_en: providerRow.headline_en,
+          avatar_url:
+            providerCounterpart?.avatar_url ??
+            providerPublic?.avatar_url ??
+            null,
+          phone: providerCounterpart?.phone ?? null,
+          contact_email: providerCounterpart?.contact_email ?? null,
+          is_phone_visible: Boolean(providerCounterpart?.is_phone_visible),
+          is_email_visible: Boolean(providerCounterpart?.is_email_visible),
+        }
+      : null;
+
+    const customerPublic = customerPublicMap.get(row.customer_id);
+    const customerCounterpart =
+      counterpart?.counterpart_role === "customer" ? counterpart : null;
+
+    const customerSummary: ServiceRequestCustomerSummary | null =
+      customerPublic || customerCounterpart
+        ? {
+            id: row.customer_id,
+            full_name:
+              customerCounterpart?.full_name ??
+              customerPublic?.full_name ??
+              null,
+            avatar_url:
+              customerCounterpart?.avatar_url ??
+              customerPublic?.avatar_url ??
+              null,
+            city: customerCounterpart?.city ?? customerPublic?.city ?? null,
+            area: customerCounterpart?.area ?? customerPublic?.area ?? null,
+            phone: customerCounterpart?.phone ?? null,
+            contact_email: customerCounterpart?.contact_email ?? null,
+            is_phone_visible: Boolean(customerCounterpart?.is_phone_visible),
+            is_email_visible: Boolean(customerCounterpart?.is_email_visible),
+          }
+        : null;
+
     return {
       id: row.id,
       customer_id: row.customer_id,
@@ -325,8 +401,8 @@ async function enrichServiceRequests(
       created_at: row.created_at,
       updated_at: row.updated_at,
       service: serviceMap.get(row.service_id) ?? null,
-      provider: providerMap.get(row.provider_id) ?? null,
-      customer: customerMap.get(row.customer_id) ?? null,
+      provider: providerSummary,
+      customer: customerSummary,
       payment_status: paymentStatus,
     };
   });
@@ -558,14 +634,24 @@ export async function createServiceRequestAction(
     };
   }
 
-  // Ensure the target provider's account is active (not suspended)
-  const { data: providerOwnerProfile } = await supabase
-    .from("profiles")
-    .select("is_active")
-    .eq("id", provider.user_id)
-    .maybeSingle<Pick<ProfileRow, "is_active">>();
+  if (!provider.is_published || !provider.is_available) {
+    return {
+      success: false,
+      error: {
+        code: REQUEST_ERROR_CODES.PROVIDER_UNAVAILABLE,
+        message: tReq("feedback.providerUnavailableError"),
+      },
+    };
+  }
 
-  if (providerOwnerProfile && !providerOwnerProfile.is_active) {
+  // Ensure the target provider's account is active (not suspended) via safe `public_profiles` view
+  const { data: activeProviderOwner } = await supabase
+    .from("public_profiles")
+    .select("id")
+    .eq("id", provider.user_id)
+    .maybeSingle<Pick<PublicProfileViewRow, "id">>();
+
+  if (!activeProviderOwner) {
     return {
       success: false,
       error: {
@@ -575,11 +661,11 @@ export async function createServiceRequestAction(
     };
   }
 
-  // 2. Validate Service
+  // 2. Validate Service publication status, ownership, and delivery mode compatibility
   const { data: service, error: serviceError } = await supabase
     .from("services")
     .select(
-      "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, is_active, provider_id",
+      "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, delivery_type, status, is_active, provider_id",
     )
     .eq("id", values.service_id)
     .maybeSingle<
@@ -593,6 +679,8 @@ export async function createServiceRequestAction(
         | "price_amount"
         | "currency_code"
         | "pricing_unit"
+        | "delivery_type"
+        | "status"
         | "is_active"
         | "provider_id"
       >
@@ -602,13 +690,32 @@ export async function createServiceRequestAction(
     serviceError ||
     !service ||
     !service.is_active ||
+    service.status !== "published" ||
     service.provider_id !== provider.id
   ) {
     return {
       success: false,
       error: {
-        code: REQUEST_ERROR_CODES.SERVICE_NOT_FOUND,
+        code: REQUEST_ERROR_CODES.SERVICE_UNAVAILABLE,
         message: tReq("feedback.serviceUnavailableError"),
+      },
+    };
+  }
+
+  const serviceDeliveryType = service.delivery_type ?? "both";
+  const isDeliveryCompatible =
+    serviceDeliveryType === "both" ||
+    serviceDeliveryType === values.delivery_type;
+
+  if (!isDeliveryCompatible) {
+    return {
+      success: false,
+      error: {
+        code: REQUEST_ERROR_CODES.VALIDATION_ERROR,
+        message: tReq("feedback.deliveryTypeMismatchError"),
+        fieldErrors: {
+          delivery_type: [tReq("feedback.deliveryTypeMismatchError")],
+        },
       },
     };
   }
@@ -654,7 +761,7 @@ export async function createServiceRequestAction(
       success: false,
       error: {
         code: REQUEST_ERROR_CODES.SAVE_FAILED,
-        message: insertError?.message ?? tReq("feedback.genericError"),
+        message: tReq("feedback.genericError"),
       },
     };
   }
@@ -736,55 +843,132 @@ export async function createServiceRequestAction(
   };
 }
 
+export interface GetCustomerRequestsOptions {
+  status?: RequestStatus | "all";
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaginatedCustomerRequestsResult {
+  requests: ServiceRequest[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  statusCounts: Record<RequestStatus | "all", number>;
+}
+
+export interface GetProviderRequestsOptions {
+  status?: RequestStatus | "all";
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaginatedProviderRequestsResult {
+  hasProviderProfile: boolean;
+  providerId: string | null;
+  requests: ServiceRequest[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  statusCounts: Record<RequestStatus | "all", number>;
+}
+
 /**
- * Query helper to prepare the request form page data.
+ * Fetches paginated service requests submitted by the currently authenticated customer,
+ * including per-status counts.
  */
-export async function getServiceRequestInitData(
-  serviceId: string,
-  userId: string,
-) {
+export async function getPaginatedCustomerRequests(
+  options?: GetCustomerRequestsOptions,
+): Promise<PaginatedCustomerRequestsResult> {
+  const defaultCounts: Record<RequestStatus | "all", number> = {
+    all: 0,
+    pending: 0,
+    accepted: 0,
+    in_progress: 0,
+    completed: 0,
+    rejected: 0,
+    cancelled: 0,
+  };
+
+  const emptyResult: PaginatedCustomerRequestsResult = {
+    requests: [],
+    totalCount: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
+    statusCounts: defaultCounts,
+  };
+
+  if (!isSupabaseConfigured()) {
+    return emptyResult;
+  }
+
   try {
+    const user = await getCurrentAuthUser();
+    if (!user) {
+      return emptyResult;
+    }
+
+    const page = Math.max(1, options?.page ?? 1);
+    const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
+    const effectiveStatus = options?.status ?? "all";
+
     const supabase = await createSupabaseServerClient();
 
-    const [serviceRes, profileRes] = await Promise.all([
-      supabase
-        .from("services")
-        .select(
-          "id, slug, title_ar, title_en, description_ar, description_en, pricing_model, price_amount, currency_code, pricing_unit, delivery_type, city, area, cover_image_url, is_active, provider_id",
-        )
-        .eq("id", serviceId)
-        .maybeSingle<ServiceRow>(),
-      supabase
-        .from("profiles")
-        .select("id, full_name, avatar_url, city, area, phone")
-        .eq("id", userId)
-        .maybeSingle<ProfileRow>(),
-    ]);
+    // 1. Fetch lightweight status distribution for tabs
+    const { data: statusRows } = await getServiceRequestsTable(supabase)
+      .select("status")
+      .eq("customer_id", user.id);
 
-    const service = serviceRes.data;
-    if (!service || !service.is_active) {
-      return null;
+    const statusCounts: Record<RequestStatus | "all", number> = {
+      ...defaultCounts,
+      all: statusRows?.length ?? 0,
+    };
+    for (const r of (statusRows ?? []) as Array<{ status: string }>) {
+      const norm = normalizeRequestStatus(r.status);
+      statusCounts[norm] = (statusCounts[norm] ?? 0) + 1;
     }
 
-    const { data: provider } = await supabase
-      .from("provider_profiles")
-      .select(
-        "id, slug, display_name, headline_ar, headline_en, user_id, is_available",
-      )
-      .eq("id", service.provider_id)
-      .maybeSingle<ProviderProfileRow>();
+    // 2. Fetch paginated slice
+    let query = getServiceRequestsTable(supabase)
+      .select("*", { count: "exact" })
+      .eq("customer_id", user.id)
+      .order("created_at", { ascending: false });
 
-    if (!provider) {
-      return null;
+    if (effectiveStatus !== "all") {
+      query = query.eq("status", effectiveStatus);
     }
+
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    const { data, count, error } = await query.range(from, to);
+
+    if (error || !data) {
+      return {
+        ...emptyResult,
+        statusCounts,
+      };
+    }
+
+    const totalCount = count ?? statusCounts[effectiveStatus] ?? 0;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const requests = await enrichServiceRequests(
+      supabase,
+      data as RawServiceRequestRow[],
+    );
 
     return {
-      service,
-      provider,
-      customerProfile: profileRes.data ?? null,
+      requests,
+      totalCount,
+      page,
+      pageSize,
+      totalPages,
+      statusCounts,
     };
   } catch {
-    return null;
+    return emptyResult;
   }
 }
 
@@ -794,34 +978,123 @@ export async function getServiceRequestInitData(
 export async function getCustomerRequests(
   statusFilter?: RequestStatus | "all",
 ): Promise<ServiceRequest[]> {
+  const result = await getPaginatedCustomerRequests({
+    status: statusFilter,
+    page: 1,
+    pageSize: 1000,
+  });
+  return result.requests;
+}
+
+/**
+ * Fetches paginated incoming service requests assigned to the currently authenticated provider,
+ * including per-status counts.
+ */
+export async function getPaginatedProviderRequests(
+  options?: GetProviderRequestsOptions,
+): Promise<PaginatedProviderRequestsResult> {
+  const defaultCounts: Record<RequestStatus | "all", number> = {
+    all: 0,
+    pending: 0,
+    accepted: 0,
+    in_progress: 0,
+    completed: 0,
+    rejected: 0,
+    cancelled: 0,
+  };
+
+  const emptyResult: PaginatedProviderRequestsResult = {
+    hasProviderProfile: false,
+    providerId: null,
+    requests: [],
+    totalCount: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
+    statusCounts: defaultCounts,
+  };
+
   if (!isSupabaseConfigured()) {
-    return [];
+    return emptyResult;
   }
 
   try {
     const user = await getCurrentAuthUser();
     if (!user) {
-      return [];
+      return emptyResult;
     }
 
     const supabase = await createSupabaseServerClient();
+    const { data: providerProfile } = await supabase
+      .from("provider_profiles")
+      .select("id")
+      .eq("user_id", user.id)
+      .maybeSingle<{ id: string }>();
+
+    if (!providerProfile) {
+      return emptyResult;
+    }
+
+    const page = Math.max(1, options?.page ?? 1);
+    const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
+    const effectiveStatus = options?.status ?? "all";
+
+    // 1. Fetch lightweight status distribution for tabs
+    const { data: statusRows } = await getServiceRequestsTable(supabase)
+      .select("status")
+      .eq("provider_id", providerProfile.id);
+
+    const statusCounts: Record<RequestStatus | "all", number> = {
+      ...defaultCounts,
+      all: statusRows?.length ?? 0,
+    };
+    for (const r of (statusRows ?? []) as Array<{ status: string }>) {
+      const norm = normalizeRequestStatus(r.status);
+      statusCounts[norm] = (statusCounts[norm] ?? 0) + 1;
+    }
+
+    // 2. Fetch paginated slice
     let query = getServiceRequestsTable(supabase)
-      .select("*")
-      .eq("customer_id", user.id)
+      .select("*", { count: "exact" })
+      .eq("provider_id", providerProfile.id)
       .order("created_at", { ascending: false });
 
-    if (statusFilter && statusFilter !== "all") {
-      query = query.eq("status", statusFilter);
+    if (effectiveStatus !== "all") {
+      query = query.eq("status", effectiveStatus);
     }
 
-    const { data, error } = await query;
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+    const { data, count, error } = await query.range(from, to);
+
     if (error || !data) {
-      return [];
+      return {
+        ...emptyResult,
+        hasProviderProfile: true,
+        providerId: providerProfile.id,
+        statusCounts,
+      };
     }
 
-    return await enrichServiceRequests(supabase, data as RawServiceRequestRow[]);
+    const totalCount = count ?? statusCounts[effectiveStatus] ?? 0;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const requests = await enrichServiceRequests(
+      supabase,
+      data as RawServiceRequestRow[],
+    );
+
+    return {
+      hasProviderProfile: true,
+      providerId: providerProfile.id,
+      requests,
+      totalCount,
+      page,
+      pageSize,
+      totalPages,
+      statusCounts,
+    };
   } catch {
-    return [];
+    return emptyResult;
   }
 }
 
@@ -835,58 +1108,16 @@ export async function getProviderRequests(
   providerId: string | null;
   requests: ServiceRequest[];
 }> {
-  if (!isSupabaseConfigured()) {
-    return { hasProviderProfile: false, providerId: null, requests: [] };
-  }
-
-  try {
-    const user = await getCurrentAuthUser();
-    if (!user) {
-      return { hasProviderProfile: false, providerId: null, requests: [] };
-    }
-
-    const supabase = await createSupabaseServerClient();
-    const { data: providerProfile } = await supabase
-      .from("provider_profiles")
-      .select("id")
-      .eq("user_id", user.id)
-      .maybeSingle<{ id: string }>();
-
-    if (!providerProfile) {
-      return { hasProviderProfile: false, providerId: null, requests: [] };
-    }
-
-    let query = getServiceRequestsTable(supabase)
-      .select("*")
-      .eq("provider_id", providerProfile.id)
-      .order("created_at", { ascending: false });
-
-    if (statusFilter && statusFilter !== "all") {
-      query = query.eq("status", statusFilter);
-    }
-
-    const { data, error } = await query;
-    if (error || !data) {
-      return {
-        hasProviderProfile: true,
-        providerId: providerProfile.id,
-        requests: [],
-      };
-    }
-
-    const requests = await enrichServiceRequests(
-      supabase,
-      data as RawServiceRequestRow[],
-    );
-
-    return {
-      hasProviderProfile: true,
-      providerId: providerProfile.id,
-      requests,
-    };
-  } catch {
-    return { hasProviderProfile: false, providerId: null, requests: [] };
-  }
+  const result = await getPaginatedProviderRequests({
+    status: statusFilter,
+    page: 1,
+    pageSize: 1000,
+  });
+  return {
+    hasProviderProfile: result.hasProviderProfile,
+    providerId: result.providerId,
+    requests: result.requests,
+  };
 }
 
 /**
@@ -920,7 +1151,9 @@ export async function getCustomerRequestById(
     const typedRow = row as RawServiceRequestRow;
     const [enrichedList, history, paymentCoordination, review] =
       await Promise.all([
-        enrichServiceRequests(supabase, [typedRow]),
+        enrichServiceRequests(supabase, [typedRow], {
+          includeCounterpartContact: true,
+        }),
         fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
         getRequestPaymentCoordinationData(typedRow.id),
         fetchRequestReview(supabase, typedRow.id),
@@ -983,7 +1216,9 @@ export async function getProviderRequestById(
     const typedRow = row as RawServiceRequestRow;
     const [enrichedList, history, paymentCoordination, review] =
       await Promise.all([
-        enrichServiceRequests(supabase, [typedRow]),
+        enrichServiceRequests(supabase, [typedRow], {
+          includeCounterpartContact: true,
+        }),
         fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
         getRequestPaymentCoordinationData(typedRow.id),
         fetchRequestReview(supabase, typedRow.id),

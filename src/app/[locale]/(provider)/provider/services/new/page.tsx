@@ -55,7 +55,7 @@ export default async function CreateServicePage({
   ]);
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ServiceForm
         mode="create"
         workspace={workspace}

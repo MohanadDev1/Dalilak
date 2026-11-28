@@ -61,6 +61,12 @@ export interface PaginatedResult<T> {
 }
 
 export type {
+  Json,
+  Tables,
+  TablesInsert,
+  TablesUpdate,
+  Enums,
+  CompositeTypes,
   LocationLevel,
   ProviderVerificationStatus,
   ProviderDeliveryPreference,
@@ -86,8 +92,17 @@ export type {
   ServiceRow,
   PortfolioItemRow,
   ReviewRow,
+  ServiceRequestRow,
+  RequestStatusHistoryRow,
+  NotificationRow,
+  ProviderPaymentMethodRow,
+  PaymentReceiptRow,
+  PaymentReceiptAuditLogRow,
+  EmailOtpChallengeRow,
   Database,
 } from "./database";
+
+export { Constants } from "./database";
 
 export type {
   AdminRole,

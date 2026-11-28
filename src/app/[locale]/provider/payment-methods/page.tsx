@@ -70,7 +70,7 @@ export default async function ProviderPaymentMethodsPage({
 
   if (!authContext.providerProfile) {
     return (
-      <Container as="main" className="py-12">
+      <Container as="div" className="py-12">
         <Card className="mx-auto max-w-xl border border-brand/30 bg-emerald-card-gradient p-10 text-center">
           <CardContent className="space-y-4 pt-2">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-brand/30 bg-brand-subtle text-brand-text">
@@ -97,7 +97,7 @@ export default async function ProviderPaymentMethodsPage({
   }
 
   return (
-    <Container as="main" className="py-10 space-y-6">
+    <Container as="div" className="py-10 space-y-6">
       <div className="space-y-1">
         <Heading variant="page" as="h1">
           {tPay("providerMethods.pageTitle")}

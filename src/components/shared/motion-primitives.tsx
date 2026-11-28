@@ -31,8 +31,9 @@ import {
   type DrawerSide,
   type RevealDirection,
 } from "@/lib/motion";
-import { useSmoothScroll } from "@/components/shared/smooth-scroll-provider";
+import { useSmoothScroll } from "@/components/shared/smooth-scroll-context";
 import { cn } from "@/lib/utils";
+import { trapFocusOnTab } from "@/lib/utils/focus-trap";
 
 export interface FadeInProps extends HTMLMotionProps<"div"> {
   delay?: number;
@@ -264,13 +265,14 @@ export function DrawerPresence({
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { lenis } = useSmoothScroll();
   const [isClient, setIsClient] = React.useState(false);
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     setIsClient(true);
   }, []);
 
   // Lock background page scroll (documentElement + touchAction + Lenis) while drawer is open
-  // without resetting window.scrollY, and restore previous styles cleanly on close/unmount.
+  // without resetting window.scrollY, and trap Tab focus within the drawer panel.
   React.useEffect(() => {
     if (!isOpen || typeof document === "undefined") {
       return;
@@ -287,11 +289,19 @@ export function DrawerPresence({
     body.style.touchAction = "none";
     lenis?.stop();
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        trapFocusOnTab(panelRef.current, event);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+
     return () => {
       html.style.overflow = previousHtmlOverflow;
       html.style.overscrollBehavior = previousHtmlOverscroll;
       body.style.touchAction = previousBodyTouchAction;
       lenis?.start();
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, lenis]);
 
@@ -350,6 +360,8 @@ export function DrawerPresence({
             )}
           />
           <motion.div
+            ref={panelRef}
+            tabIndex={-1}
             variants={panelVariants}
             initial={prefersReducedMotion ? false : "hidden"}
             animate="visible"

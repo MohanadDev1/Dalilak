@@ -39,6 +39,11 @@ export async function handleAdminProxy(
   request: NextRequest,
   i18nResponse: NextResponse,
 ): Promise<NextResponse> {
+  // Never overwrite an earlier redirect (e.g. `?error=account_deactivated` or locale redirect)
+  if (i18nResponse.headers.has("location")) {
+    return i18nResponse;
+  }
+
   const { locale, pathnameWithoutLocale } = extractLocaleAndPath(
     request.nextUrl.pathname,
   );
@@ -106,9 +111,9 @@ export async function handleAdminProxy(
   const [profileResult, adminRoleResult] = await Promise.all([
     supabase
       .from("profiles")
-      .select("role, is_active")
+      .select("role, is_active, account_status")
       .eq("id", user.id)
-      .maybeSingle<Pick<ProfileRow, "role" | "is_active">>(),
+      .maybeSingle<Pick<ProfileRow, "role" | "is_active" | "account_status">>(),
     supabase
       .from("admin_roles")
       .select("id, is_active")
@@ -117,15 +122,35 @@ export async function handleAdminProxy(
       .maybeSingle<{ id: string; is_active: boolean }>(),
   ]);
 
-  const profile = profileResult.data;
-  const adminRole = adminRoleResult.data;
+  const profile = profileResult.error ? null : profileResult.data;
+  const adminRole = adminRoleResult.error ? null : adminRoleResult.data;
 
-  const isProfileActive = profile ? profile.is_active : true;
+  // Fail-Closed: missing profile, query error, `is_active !== true`, or suspended status
+  // immediately signs out the session and redirects to login with `?error=account_deactivated`.
+  const isProfileActive = Boolean(
+    !profileResult.error &&
+      profile &&
+      profile.is_active === true &&
+      profile.account_status !== "suspended",
+  );
+
+  if (!isProfileActive) {
+    await supabase.auth.signOut();
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
+    loginUrl.search = "";
+    loginUrl.searchParams.set("error", "account_deactivated");
+
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    copyCookies(i18nResponse, redirectResponse);
+    return redirectResponse;
+  }
+
   const isProfileAdmin = profile?.role === "admin";
-  const isExplicitAdmin = Boolean(adminRole && adminRole.is_active);
+  const isExplicitAdmin = Boolean(adminRole && adminRole.is_active === true);
 
-  if (!isProfileActive || (!isProfileAdmin && !isExplicitAdmin)) {
-    // Authenticated user is not an administrator: redirect to customer dashboard
+  if (!isProfileAdmin && !isExplicitAdmin) {
+    // Active authenticated user is not an administrator: redirect to customer dashboard
     const customerUrl = request.nextUrl.clone();
     customerUrl.pathname = `/${locale}${ROUTES.customer.root}`;
     customerUrl.search = "";

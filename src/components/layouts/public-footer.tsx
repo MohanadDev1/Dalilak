@@ -119,7 +119,7 @@ export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
               </li>
               <li>
                 <Link
-                  href={ROUTES.provider.services}
+                  href="/#how-it-works"
                   className="hover:text-foreground transition-colors"
                 >
                   {tNav("footer.guidelinesLink")}

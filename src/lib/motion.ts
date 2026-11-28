@@ -26,10 +26,10 @@ import type {
  *    or `@/components/shared/motion-primitives` instead of duplicating inline
  *    animation objects.
  * 5. Engine Isolation (T-032): Motion owns UI micro-interactions, modals,
- *    hover/press, and layout transitions. For scroll-driven cinematic timelines,
- *    scrubbed transforms, or pinned storytelling, use `src/lib/gsap.ts` and
- *    `@/components/shared/scroll-choreography` on separate DOM nodes (never both
- *    engines on the same element).
+ *    hover/press, and layout transitions. For scroll-driven cinematic timelines
+ *    on the home page, use `src/lib/gsap.ts` and
+ *    `@/features/home/components/home-scroll-choreography` on separate DOM
+ *    nodes (never both engines on the same element).
  */
 
 /* ----------------------------------------------------------------------------

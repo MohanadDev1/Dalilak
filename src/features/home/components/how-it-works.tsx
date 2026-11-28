@@ -63,10 +63,11 @@ export async function HowItWorks({ locale }: HowItWorksProps) {
 
   return (
     <HomeWorkflowStory
+      id="how-it-works"
       data-home-chapter="workflow"
       isRtl={isRtl}
       aria-labelledby="home-how-it-works-heading"
-      className="border-y border-border/75 bg-surface/48 py-16 sm:py-22 lg:py-24"
+      className="scroll-mt-24 border-y border-border/75 bg-surface/48 py-10 sm:py-22 lg:py-24"
     >
       {/* Subtle atmospheric emerald sweep across the workflow canvas */}
       <div
@@ -79,27 +80,27 @@ export async function HowItWorks({ locale }: HowItWorksProps) {
         }}
       />
 
-      <Container className="relative z-10 space-y-12">
+      <Container className="relative z-10 space-y-7 sm:space-y-12">
         <div
           data-gsap-header=""
-          className="motion-reduce-visible mx-auto max-w-2xl space-y-3 text-center"
+          className="motion-reduce-visible mx-auto max-w-2xl space-y-2 sm:space-y-3 text-center"
         >
           <Badge
             variant="accent"
-            className="gap-1.5 border border-brand/25 bg-brand-subtle/80 text-xs text-brand-text"
+            className="gap-1.5 border border-brand/25 bg-brand-subtle/80 text-[11px] sm:text-xs text-brand-text"
           >
-            <Compass className="size-3.5 text-brand" aria-hidden="true" />
+            <Compass className="size-3 sm:size-3.5 text-brand" aria-hidden="true" />
             <span>{tHome("howItWorks.badge")}</span>
           </Badge>
           <Heading
             id="home-how-it-works-heading"
             variant="section"
             as="h2"
-            className="text-2xl sm:text-3xl"
+            className="text-xl sm:text-3xl"
           >
             {tHome("howItWorks.title")}
           </Heading>
-          <Text variant="muted" className="text-sm sm:text-base">
+          <Text variant="muted" className="text-xs sm:text-base">
             {tHome("howItWorks.subtitle")}
           </Text>
         </div>
@@ -117,14 +118,14 @@ export async function HowItWorks({ locale }: HowItWorksProps) {
             />
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-4">
             {FLOW_STEPS.map((step) => {
               const Icon = step.icon;
               return (
                 <div
                   key={step.key}
                   data-gsap-step=""
-                  className="motion-reduce-visible relative h-full"
+                  className="motion-reduce-visible relative h-full min-w-0"
                 >
                   <HoverLift className="h-full">
                     <Card className="group relative h-full overflow-hidden border-border/90 bg-card/90 backdrop-blur-xs transition-colors hover:border-brand/45">
@@ -134,30 +135,30 @@ export async function HowItWorks({ locale }: HowItWorksProps) {
                         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/40 to-transparent opacity-60 transition-opacity group-hover:opacity-100"
                       />
 
-                      <CardContent className="flex h-full flex-col gap-5 p-6">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="relative z-10 flex size-12 items-center justify-center rounded-xl bg-brand-subtle text-brand ring-1 ring-brand/25 shadow-2xs transition-shadow group-hover:shadow-[var(--glow-turquoise-sm)]">
-                            <Icon className="size-5" aria-hidden="true" />
+                      <CardContent className="flex h-full flex-col gap-3 sm:gap-5 p-3.5 sm:p-6">
+                        <div className="flex items-center justify-between gap-2 sm:gap-3">
+                          <div className="relative z-10 flex size-9 sm:size-12 items-center justify-center rounded-xl bg-brand-subtle text-brand ring-1 ring-brand/25 shadow-2xs transition-shadow group-hover:shadow-[var(--glow-turquoise-sm)]">
+                            <Icon className="size-4 sm:size-5" aria-hidden="true" />
                           </div>
                           <span
                             dir="ltr"
-                            className="font-numeric inline-flex items-center justify-center rounded-lg border border-brand/25 bg-surface/90 px-2.5 py-1 text-xs font-semibold text-brand-text"
+                            className="font-numeric inline-flex items-center justify-center rounded-lg border border-brand/25 bg-surface/90 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-brand-text"
                           >
                             {step.number}
                           </span>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-1 sm:space-y-2">
                           <Heading
                             variant="subsection"
                             as="h3"
-                            className="text-base font-semibold text-foreground"
+                            className="text-[13px] sm:text-base font-semibold leading-snug text-foreground"
                           >
                             {tHome(`howItWorks.steps.${step.key}.title`)}
                           </Heading>
                           <Text
                             variant="muted"
-                            className="text-xs leading-relaxed sm:text-sm"
+                            className="text-[11px] sm:text-sm leading-relaxed"
                           >
                             {tHome(`howItWorks.steps.${step.key}.description`)}
                           </Text>

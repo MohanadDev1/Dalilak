@@ -5,14 +5,13 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   Clock,
-  Loader2,
   MailCheck,
   RefreshCw,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
   Alert,
   AlertDescription,
@@ -20,6 +19,7 @@ import {
   Button,
   Label,
 } from "@/components/ui";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -327,7 +327,6 @@ export function EmailOtpVerification({
           token: normalizedCode,
           mode,
           next: nextPath,
-          sentAt,
         },
         locale,
       );
@@ -347,11 +346,16 @@ export function EmailOtpVerification({
       }
 
       setDeliveryState("verified");
+      const redirectLabel =
+        mode === "recovery"
+          ? tAuth("loading.redirectingToReset")
+          : tAuth("redirectingToAccount");
       setStatusMessage(
         mode === "recovery"
           ? tAuth("otp.verifiedRecoveryRedirecting")
           : tAuth("otp.verifiedRedirecting"),
       );
+      startNavigationProgress(redirectLabel);
       router.push(result.data.redirectTo);
       router.refresh();
     } finally {
@@ -362,11 +366,56 @@ export function EmailOtpVerification({
   const BackIcon = locale === "ar" ? ArrowRight : ArrowLeft;
   const remainingMinutes = Math.max(1, Math.ceil(expirySecondsLeft / 60));
   const isCodeComplete = digits.every((d) => /^\d$/.test(d));
+  const isOtpRedirecting = deliveryState === "verified";
+  const isOtpProgressActive =
+    deliveryState === "sending" || isVerifying || isOtpRedirecting;
 
   return (
     <div data-otp-verification="true" className="space-y-4">
-      {/* Status Banner: Explicitly reflects Sending / Sent / Invalid / Expired / Send Failed */}
-      {deliveryState === "idle" && (
+      {/* Engaging Multi-Stage Progress Banner while Sending, Verifying, or Redirecting */}
+      <ActionLoadingBanner
+        active={isOtpProgressActive}
+        phase={
+          isOtpRedirecting
+            ? "redirecting"
+            : deliveryState === "sending"
+              ? "sending"
+              : "verifying"
+        }
+        title={
+          isOtpRedirecting
+            ? tAuth("otp.verifiedTitle")
+            : deliveryState === "sending"
+              ? tAuth("otp.sendingTitle")
+              : tAuth("loading.otpVerifyingTitle")
+        }
+        description={
+          isOtpRedirecting
+            ? mode === "recovery"
+              ? tAuth("otp.verifiedRecoveryRedirecting")
+              : tAuth("otp.verifiedRedirecting")
+            : deliveryState === "sending"
+              ? tAuth("otp.sendingDescription", { email })
+              : tAuth("loading.otpVerifyingDesc")
+        }
+        steps={
+          deliveryState === "sending"
+            ? undefined
+            : [
+                {
+                  label: tAuth("loading.otpStepCheck"),
+                  state: isOtpRedirecting ? "done" : "active",
+                },
+                {
+                  label: tAuth("loading.otpStepSession"),
+                  state: isOtpRedirecting ? "active" : "pending",
+                },
+              ]
+        }
+      />
+
+      {/* Status Banner: Explicitly reflects Idle / Sent / Invalid / Expired / Send Failed */}
+      {deliveryState === "idle" && !isVerifying && (
         <Alert variant="info" data-otp-state="idle">
           <MailCheck aria-hidden="true" />
           <AlertTitle>{tAuth("otp.unconfirmedPromptTitle")}</AlertTitle>
@@ -376,17 +425,7 @@ export function EmailOtpVerification({
         </Alert>
       )}
 
-      {deliveryState === "sending" && (
-        <Alert variant="info" data-otp-state="sending">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          <AlertTitle>{tAuth("otp.sendingTitle")}</AlertTitle>
-          <AlertDescription>
-            {tAuth("otp.sendingDescription", { email })}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {deliveryState === "sent" && (
+      {deliveryState === "sent" && !isVerifying && (
         <Alert variant="success" data-otp-state="sent">
           <MailCheck aria-hidden="true" />
           <AlertTitle>{tAuth("otp.sentTitle")}</AlertTitle>
@@ -400,7 +439,7 @@ export function EmailOtpVerification({
         </Alert>
       )}
 
-      {deliveryState === "invalid_code" && (
+      {deliveryState === "invalid_code" && !isVerifying && (
         <Alert variant="destructive" data-otp-state="invalid">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{tAuth("otp.invalidTitle")}</AlertTitle>
@@ -410,7 +449,7 @@ export function EmailOtpVerification({
         </Alert>
       )}
 
-      {deliveryState === "expired_code" && (
+      {deliveryState === "expired_code" && !isVerifying && (
         <Alert variant="destructive" data-otp-state="expired">
           <Clock aria-hidden="true" />
           <AlertTitle>{tAuth("otp.expiredTitle")}</AlertTitle>
@@ -420,24 +459,12 @@ export function EmailOtpVerification({
         </Alert>
       )}
 
-      {deliveryState === "send_failed" && (
+      {deliveryState === "send_failed" && !isVerifying && (
         <Alert variant="destructive" data-otp-state="send_failed">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{tAuth("otp.sendFailedTitle")}</AlertTitle>
           <AlertDescription>
             {statusMessage ?? tAuth("errors.otpSendFailed")}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {deliveryState === "verified" && (
-        <Alert variant="success" data-otp-state="verified">
-          <CheckCircle2 aria-hidden="true" />
-          <AlertTitle>{tAuth("otp.verifiedTitle")}</AlertTitle>
-          <AlertDescription>
-            {mode === "recovery"
-              ? tAuth("otp.verifiedRecoveryRedirecting")
-              : tAuth("otp.verifiedRedirecting")}
           </AlertDescription>
         </Alert>
       )}
@@ -530,14 +557,18 @@ export function EmailOtpVerification({
         <Button
           type="submit"
           className="w-full"
-          isLoading={isVerifying}
+          isLoading={isVerifying || isOtpRedirecting}
           disabled={isDisabled || !isCodeComplete}
         >
-          {isVerifying
-            ? tAuth("otp.verifyingButton")
-            : mode === "recovery"
-              ? tAuth("otp.verifyRecoveryButton")
-              : tAuth("otp.verifyButton")}
+          {isOtpRedirecting
+            ? mode === "recovery"
+              ? tAuth("loading.redirectingToReset")
+              : tAuth("redirectingToAccount")
+            : isVerifying
+              ? tAuth("otp.verifyingButton")
+              : mode === "recovery"
+                ? tAuth("otp.verifyRecoveryButton")
+                : tAuth("otp.verifyButton")}
         </Button>
       </form>
 

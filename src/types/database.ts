@@ -1,63 +1,1522 @@
 import type { Locale, PlatformRole } from "./index";
-import type { AdminRoleRow } from "./admin";
-import type { AdminAuditLogRow, UserAccountStatus } from "./admin-user";
+import type { UserAccountStatus } from "./admin-user";
 
 /**
- * PostgreSQL ENUM contracts defined in `20261110000001_foundation_extensions_and_types.sql`.
+ * Generated from the live Supabase PostgreSQL schema (`ocokitggghbaienhgqgs`,
+ * PostgREST 14.18) with backwards-compatible domain row & enum aliases.
  */
-export type LocationLevel = "city" | "district";
 
-export type ProviderVerificationStatus =
-  | "unverified"
-  | "pending"
-  | "verified"
-  | "rejected";
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
 
-export type ServicePricingModel =
-  | "fixed"
-  | "hourly"
-  | "starting_at"
-  | "custom_quote";
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.18";
+  };
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json;
+          operationName?: string;
+          query?: string;
+          variables?: Json;
+        };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+  public: {
+    Tables: {
+      admin_audit_logs: {
+        Row: {
+          action_type: string;
+          admin_id: string;
+          created_at: string;
+          id: string;
+          new_status: string;
+          previous_status: string | null;
+          reason: string | null;
+          target_user_id: string;
+        };
+        Insert: {
+          action_type: string;
+          admin_id: string;
+          created_at?: string;
+          id?: string;
+          new_status: string;
+          previous_status?: string | null;
+          reason?: string | null;
+          target_user_id: string;
+        };
+        Update: {
+          action_type?: string;
+          admin_id?: string;
+          created_at?: string;
+          id?: string;
+          new_status?: string;
+          previous_status?: string | null;
+          reason?: string | null;
+          target_user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_admin_audit_logs_admin";
+            columns: ["admin_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_admin_audit_logs_target_user";
+            columns: ["target_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      admin_roles: {
+        Row: {
+          assigned_by: string | null;
+          created_at: string;
+          id: string;
+          is_active: boolean;
+          notes: string | null;
+          permissions: string[];
+          role: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          assigned_by?: string | null;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          notes?: string | null;
+          permissions?: string[];
+          role?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          assigned_by?: string | null;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          notes?: string | null;
+          permissions?: string[];
+          role?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_admin_roles_assigned_by";
+            columns: ["assigned_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_admin_roles_user";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      categories: {
+        Row: {
+          created_at: string;
+          description_ar: string | null;
+          description_en: string | null;
+          icon_name: string | null;
+          id: string;
+          is_active: boolean;
+          name_ar: string;
+          name_en: string;
+          slug: string;
+          sort_order: number;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          description_ar?: string | null;
+          description_en?: string | null;
+          icon_name?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name_ar: string;
+          name_en: string;
+          slug: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description_ar?: string | null;
+          description_en?: string | null;
+          icon_name?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name_ar?: string;
+          name_en?: string;
+          slug?: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      email_otp_challenges: {
+        Row: {
+          attempts: number;
+          code_hash: string;
+          consumed_at: string | null;
+          created_at: string;
+          email: string;
+          expires_at: string;
+          id: string;
+          max_attempts: number;
+          purpose: string;
+          salt: string;
+        };
+        Insert: {
+          attempts?: number;
+          code_hash: string;
+          consumed_at?: string | null;
+          created_at?: string;
+          email: string;
+          expires_at: string;
+          id?: string;
+          max_attempts?: number;
+          purpose: string;
+          salt: string;
+        };
+        Update: {
+          attempts?: number;
+          code_hash?: string;
+          consumed_at?: string | null;
+          created_at?: string;
+          email?: string;
+          expires_at?: string;
+          id?: string;
+          max_attempts?: number;
+          purpose?: string;
+          salt?: string;
+        };
+        Relationships: [];
+      };
+      locations: {
+        Row: {
+          country_code: string;
+          created_at: string;
+          id: string;
+          is_active: boolean;
+          latitude: number | null;
+          level: Database["public"]["Enums"]["location_level"];
+          longitude: number | null;
+          name_ar: string;
+          name_en: string;
+          parent_id: string | null;
+          slug: string;
+          sort_order: number;
+          updated_at: string;
+        };
+        Insert: {
+          country_code?: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          latitude?: number | null;
+          level: Database["public"]["Enums"]["location_level"];
+          longitude?: number | null;
+          name_ar: string;
+          name_en: string;
+          parent_id?: string | null;
+          slug: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Update: {
+          country_code?: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          latitude?: number | null;
+          level?: Database["public"]["Enums"]["location_level"];
+          longitude?: number | null;
+          name_ar?: string;
+          name_en?: string;
+          parent_id?: string | null;
+          slug?: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_locations_parent";
+            columns: ["parent_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      notifications: {
+        Row: {
+          created_at: string;
+          id: string;
+          is_read: boolean;
+          message: string;
+          recipient_id: string;
+          related_entity_id: string | null;
+          title: string;
+          type: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          is_read?: boolean;
+          message: string;
+          recipient_id: string;
+          related_entity_id?: string | null;
+          title: string;
+          type: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          is_read?: boolean;
+          message?: string;
+          recipient_id?: string;
+          related_entity_id?: string | null;
+          title?: string;
+          type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_notifications_recipient";
+            columns: ["recipient_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      payment_receipt_audit_logs: {
+        Row: {
+          action: string;
+          actor_id: string;
+          actor_role: string;
+          amount_snapshot: number;
+          created_at: string;
+          currency_snapshot: string;
+          id: string;
+          new_status: string;
+          previous_status: string | null;
+          reason: string | null;
+          receipt_id: string;
+          request_id: string;
+        };
+        Insert: {
+          action: string;
+          actor_id: string;
+          actor_role: string;
+          amount_snapshot: number;
+          created_at?: string;
+          currency_snapshot: string;
+          id?: string;
+          new_status: string;
+          previous_status?: string | null;
+          reason?: string | null;
+          receipt_id: string;
+          request_id: string;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string;
+          actor_role?: string;
+          amount_snapshot?: number;
+          created_at?: string;
+          currency_snapshot?: string;
+          id?: string;
+          new_status?: string;
+          previous_status?: string | null;
+          reason?: string | null;
+          receipt_id?: string;
+          request_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_payment_receipt_audit_actor";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipt_audit_receipt";
+            columns: ["receipt_id"];
+            isOneToOne: false;
+            referencedRelation: "payment_receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipt_audit_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      payment_receipts: {
+        Row: {
+          created_at: string;
+          currency_code: string;
+          customer_id: string;
+          customer_note: string | null;
+          id: string;
+          payment_method_id: string | null;
+          provider_id: string;
+          provider_review_note: string | null;
+          receipt_file_name: string;
+          receipt_file_size: number;
+          receipt_mime_type: string;
+          receipt_storage_path: string;
+          rejection_reason: string | null;
+          request_id: string;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          sender_name: string;
+          status: string;
+          transfer_channel_name: string;
+          transfer_date: string;
+          transfer_reference: string | null;
+          transferred_amount: number;
+          updated_at: string;
+          uploaded_by: string;
+        };
+        Insert: {
+          created_at?: string;
+          currency_code?: string;
+          customer_id: string;
+          customer_note?: string | null;
+          id?: string;
+          payment_method_id?: string | null;
+          provider_id: string;
+          provider_review_note?: string | null;
+          receipt_file_name: string;
+          receipt_file_size: number;
+          receipt_mime_type: string;
+          receipt_storage_path: string;
+          rejection_reason?: string | null;
+          request_id: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          sender_name: string;
+          status?: string;
+          transfer_channel_name: string;
+          transfer_date: string;
+          transfer_reference?: string | null;
+          transferred_amount: number;
+          updated_at?: string;
+          uploaded_by: string;
+        };
+        Update: {
+          created_at?: string;
+          currency_code?: string;
+          customer_id?: string;
+          customer_note?: string | null;
+          id?: string;
+          payment_method_id?: string | null;
+          provider_id?: string;
+          provider_review_note?: string | null;
+          receipt_file_name?: string;
+          receipt_file_size?: number;
+          receipt_mime_type?: string;
+          receipt_storage_path?: string;
+          rejection_reason?: string | null;
+          request_id?: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          sender_name?: string;
+          status?: string;
+          transfer_channel_name?: string;
+          transfer_date?: string;
+          transfer_reference?: string | null;
+          transferred_amount?: number;
+          updated_at?: string;
+          uploaded_by?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_payment_receipts_customer";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipts_payment_method";
+            columns: ["payment_method_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_payment_methods";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipts_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipts_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipts_reviewed_by";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_payment_receipts_uploaded_by";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      portfolio_items: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          id: string;
+          image_url: string;
+          is_published: boolean;
+          provider_id: string;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          image_url: string;
+          is_published?: boolean;
+          provider_id: string;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          image_url?: string;
+          is_published?: boolean;
+          provider_id?: string;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_portfolio_items_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          account_status: string;
+          area: string | null;
+          avatar_url: string | null;
+          bio: string | null;
+          city: string | null;
+          contact_email: string | null;
+          created_at: string;
+          email: string | null;
+          full_name: string;
+          id: string;
+          is_active: boolean;
+          is_email_visible: boolean;
+          is_phone_visible: boolean;
+          location_id: string | null;
+          phone: string | null;
+          preferred_locale: string;
+          role: Database["public"]["Enums"]["platform_role"];
+          suspended_at: string | null;
+          suspended_by: string | null;
+          suspension_reason: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          account_status?: string;
+          area?: string | null;
+          avatar_url?: string | null;
+          bio?: string | null;
+          city?: string | null;
+          contact_email?: string | null;
+          created_at?: string;
+          email?: string | null;
+          full_name: string;
+          id: string;
+          is_active?: boolean;
+          is_email_visible?: boolean;
+          is_phone_visible?: boolean;
+          location_id?: string | null;
+          phone?: string | null;
+          preferred_locale?: string;
+          role?: Database["public"]["Enums"]["platform_role"];
+          suspended_at?: string | null;
+          suspended_by?: string | null;
+          suspension_reason?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          account_status?: string;
+          area?: string | null;
+          avatar_url?: string | null;
+          bio?: string | null;
+          city?: string | null;
+          contact_email?: string | null;
+          created_at?: string;
+          email?: string | null;
+          full_name?: string;
+          id?: string;
+          is_active?: boolean;
+          is_email_visible?: boolean;
+          is_phone_visible?: boolean;
+          location_id?: string | null;
+          phone?: string | null;
+          preferred_locale?: string;
+          role?: Database["public"]["Enums"]["platform_role"];
+          suspended_at?: string | null;
+          suspended_by?: string | null;
+          suspension_reason?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_profiles_location";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_profiles_suspended_by";
+            columns: ["suspended_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      provider_payment_methods: {
+        Row: {
+          account_identifier: string;
+          account_label: string | null;
+          beneficiary_name: string;
+          created_at: string;
+          currency_code: string;
+          id: string;
+          instructions: string | null;
+          is_active: boolean;
+          method_type: string;
+          provider_id: string;
+          provider_name: string;
+          sort_order: number;
+          updated_at: string;
+        };
+        Insert: {
+          account_identifier: string;
+          account_label?: string | null;
+          beneficiary_name: string;
+          created_at?: string;
+          currency_code?: string;
+          id?: string;
+          instructions?: string | null;
+          is_active?: boolean;
+          method_type: string;
+          provider_id: string;
+          provider_name: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Update: {
+          account_identifier?: string;
+          account_label?: string | null;
+          beneficiary_name?: string;
+          created_at?: string;
+          currency_code?: string;
+          id?: string;
+          instructions?: string | null;
+          is_active?: boolean;
+          method_type?: string;
+          provider_id?: string;
+          provider_name?: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_provider_payment_methods_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      provider_profiles: {
+        Row: {
+          area: string | null;
+          bio_ar: string | null;
+          bio_en: string | null;
+          city: string | null;
+          created_at: string;
+          delivery_preference: Database["public"]["Enums"]["provider_delivery_preference"];
+          display_name: string;
+          experience_summary: string | null;
+          headline_ar: string | null;
+          headline_en: string | null;
+          id: string;
+          is_available: boolean;
+          is_published: boolean;
+          location_id: string | null;
+          primary_category_id: string | null;
+          primary_specialization: string | null;
+          skills: string[];
+          slug: string;
+          updated_at: string;
+          user_id: string;
+          verification_status: Database["public"]["Enums"]["provider_verification_status"];
+          verified_at: string | null;
+          years_of_experience: number;
+        };
+        Insert: {
+          area?: string | null;
+          bio_ar?: string | null;
+          bio_en?: string | null;
+          city?: string | null;
+          created_at?: string;
+          delivery_preference?: Database["public"]["Enums"]["provider_delivery_preference"];
+          display_name: string;
+          experience_summary?: string | null;
+          headline_ar?: string | null;
+          headline_en?: string | null;
+          id?: string;
+          is_available?: boolean;
+          is_published?: boolean;
+          location_id?: string | null;
+          primary_category_id?: string | null;
+          primary_specialization?: string | null;
+          skills?: string[];
+          slug: string;
+          updated_at?: string;
+          user_id: string;
+          verification_status?: Database["public"]["Enums"]["provider_verification_status"];
+          verified_at?: string | null;
+          years_of_experience?: number;
+        };
+        Update: {
+          area?: string | null;
+          bio_ar?: string | null;
+          bio_en?: string | null;
+          city?: string | null;
+          created_at?: string;
+          delivery_preference?: Database["public"]["Enums"]["provider_delivery_preference"];
+          display_name?: string;
+          experience_summary?: string | null;
+          headline_ar?: string | null;
+          headline_en?: string | null;
+          id?: string;
+          is_available?: boolean;
+          is_published?: boolean;
+          location_id?: string | null;
+          primary_category_id?: string | null;
+          primary_specialization?: string | null;
+          skills?: string[];
+          slug?: string;
+          updated_at?: string;
+          user_id?: string;
+          verification_status?: Database["public"]["Enums"]["provider_verification_status"];
+          verified_at?: string | null;
+          years_of_experience?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_provider_profiles_location";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_provider_profiles_primary_category";
+            columns: ["primary_category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_provider_profiles_user";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      qualifications: {
+        Row: {
+          created_at: string;
+          credential_type: Database["public"]["Enums"]["qualification_type"];
+          document_file_name: string | null;
+          document_storage_path: string | null;
+          id: string;
+          institution_name: string;
+          issue_year: number | null;
+          provider_id: string;
+          title: string;
+          updated_at: string;
+          verification_status: Database["public"]["Enums"]["qualification_verification_status"];
+          verified_at: string | null;
+          verified_by: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          credential_type?: Database["public"]["Enums"]["qualification_type"];
+          document_file_name?: string | null;
+          document_storage_path?: string | null;
+          id?: string;
+          institution_name: string;
+          issue_year?: number | null;
+          provider_id: string;
+          title: string;
+          updated_at?: string;
+          verification_status?: Database["public"]["Enums"]["qualification_verification_status"];
+          verified_at?: string | null;
+          verified_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          credential_type?: Database["public"]["Enums"]["qualification_type"];
+          document_file_name?: string | null;
+          document_storage_path?: string | null;
+          id?: string;
+          institution_name?: string;
+          issue_year?: number | null;
+          provider_id?: string;
+          title?: string;
+          updated_at?: string;
+          verification_status?: Database["public"]["Enums"]["qualification_verification_status"];
+          verified_at?: string | null;
+          verified_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_qualifications_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_qualifications_verified_by";
+            columns: ["verified_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      request_status_history: {
+        Row: {
+          changed_by: string;
+          created_at: string;
+          id: string;
+          new_status: string;
+          previous_status: string | null;
+          request_id: string;
+        };
+        Insert: {
+          changed_by: string;
+          created_at?: string;
+          id?: string;
+          new_status: string;
+          previous_status?: string | null;
+          request_id: string;
+        };
+        Update: {
+          changed_by?: string;
+          created_at?: string;
+          id?: string;
+          new_status?: string;
+          previous_status?: string | null;
+          request_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_status_history_changed_by";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_request_status_history_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      reviews: {
+        Row: {
+          comment: string;
+          created_at: string;
+          customer_id: string;
+          id: string;
+          is_visible: boolean;
+          provider_id: string;
+          rating: number;
+          service_request_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          comment: string;
+          created_at?: string;
+          customer_id: string;
+          id?: string;
+          is_visible?: boolean;
+          provider_id: string;
+          rating: number;
+          service_request_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          comment?: string;
+          created_at?: string;
+          customer_id?: string;
+          id?: string;
+          is_visible?: boolean;
+          provider_id?: string;
+          rating?: number;
+          service_request_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_reviews_customer";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_reviews_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_reviews_service_request";
+            columns: ["service_request_id"];
+            isOneToOne: true;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      service_requests: {
+        Row: {
+          agreed_amount: number | null;
+          agreed_currency: string;
+          created_at: string;
+          customer_id: string;
+          delivery_type: string;
+          description: string;
+          id: string;
+          location: string | null;
+          payment_terms_note: string | null;
+          payment_timing: string;
+          provider_id: string;
+          service_id: string;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          agreed_amount?: number | null;
+          agreed_currency?: string;
+          created_at?: string;
+          customer_id: string;
+          delivery_type?: string;
+          description: string;
+          id?: string;
+          location?: string | null;
+          payment_terms_note?: string | null;
+          payment_timing?: string;
+          provider_id: string;
+          service_id: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          agreed_amount?: number | null;
+          agreed_currency?: string;
+          created_at?: string;
+          customer_id?: string;
+          delivery_type?: string;
+          description?: string;
+          id?: string;
+          location?: string | null;
+          payment_terms_note?: string | null;
+          payment_timing?: string;
+          provider_id?: string;
+          service_id?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_service_requests_customer";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_service_requests_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_service_requests_service";
+            columns: ["service_id"];
+            isOneToOne: false;
+            referencedRelation: "services";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      services: {
+        Row: {
+          area: string | null;
+          category_id: string;
+          city: string | null;
+          cover_image_url: string | null;
+          created_at: string;
+          currency_code: string;
+          delivery_mode: Database["public"]["Enums"]["service_delivery_mode"];
+          delivery_type: Database["public"]["Enums"]["provider_delivery_preference"];
+          description_ar: string;
+          description_en: string | null;
+          id: string;
+          is_active: boolean;
+          location_id: string | null;
+          price_amount: number | null;
+          pricing_model: Database["public"]["Enums"]["service_pricing_model"];
+          pricing_unit: string | null;
+          provider_id: string;
+          slug: string;
+          status: Database["public"]["Enums"]["service_publication_status"];
+          subcategory_id: string | null;
+          title_ar: string;
+          title_en: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          area?: string | null;
+          category_id: string;
+          city?: string | null;
+          cover_image_url?: string | null;
+          created_at?: string;
+          currency_code?: string;
+          delivery_mode?: Database["public"]["Enums"]["service_delivery_mode"];
+          delivery_type?: Database["public"]["Enums"]["provider_delivery_preference"];
+          description_ar: string;
+          description_en?: string | null;
+          id?: string;
+          is_active?: boolean;
+          location_id?: string | null;
+          price_amount?: number | null;
+          pricing_model?: Database["public"]["Enums"]["service_pricing_model"];
+          pricing_unit?: string | null;
+          provider_id: string;
+          slug: string;
+          status?: Database["public"]["Enums"]["service_publication_status"];
+          subcategory_id?: string | null;
+          title_ar: string;
+          title_en?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          area?: string | null;
+          category_id?: string;
+          city?: string | null;
+          cover_image_url?: string | null;
+          created_at?: string;
+          currency_code?: string;
+          delivery_mode?: Database["public"]["Enums"]["service_delivery_mode"];
+          delivery_type?: Database["public"]["Enums"]["provider_delivery_preference"];
+          description_ar?: string;
+          description_en?: string | null;
+          id?: string;
+          is_active?: boolean;
+          location_id?: string | null;
+          price_amount?: number | null;
+          pricing_model?: Database["public"]["Enums"]["service_pricing_model"];
+          pricing_unit?: string | null;
+          provider_id?: string;
+          slug?: string;
+          status?: Database["public"]["Enums"]["service_publication_status"];
+          subcategory_id?: string | null;
+          title_ar?: string;
+          title_en?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_services_category";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_services_location";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_services_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_services_subcategory_category";
+            columns: ["subcategory_id", "category_id"];
+            isOneToOne: false;
+            referencedRelation: "subcategories";
+            referencedColumns: ["id", "category_id"];
+          },
+        ];
+      };
+      subcategories: {
+        Row: {
+          category_id: string;
+          created_at: string;
+          description_ar: string | null;
+          description_en: string | null;
+          icon_name: string | null;
+          id: string;
+          is_active: boolean;
+          name_ar: string;
+          name_en: string;
+          slug: string;
+          sort_order: number;
+          updated_at: string;
+        };
+        Insert: {
+          category_id: string;
+          created_at?: string;
+          description_ar?: string | null;
+          description_en?: string | null;
+          icon_name?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name_ar: string;
+          name_en: string;
+          slug: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string;
+          description_ar?: string | null;
+          description_en?: string | null;
+          icon_name?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name_ar?: string;
+          name_en?: string;
+          slug?: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_subcategories_category";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      public_profiles: {
+        Row: {
+          area: string | null;
+          avatar_url: string | null;
+          bio: string | null;
+          city: string | null;
+          created_at: string | null;
+          full_name: string | null;
+          id: string | null;
+          location_id: string | null;
+        };
+        Relationships: [];
+      };
+      public_qualifications: {
+        Row: {
+          created_at: string | null;
+          credential_type:
+            | Database["public"]["Enums"]["qualification_type"]
+            | null;
+          has_supporting_document: boolean | null;
+          id: string | null;
+          institution_name: string | null;
+          issue_year: number | null;
+          provider_id: string | null;
+          title: string | null;
+          verification_status:
+            | Database["public"]["Enums"]["qualification_verification_status"]
+            | null;
+          verified_at: string | null;
+        };
+        Relationships: [];
+      };
+    };
+    Functions: {
+      admin_get_user_detail: {
+        Args: { p_target_user_id: string };
+        Returns: Json;
+      };
+      admin_list_users: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+          p_role?: string;
+          p_search?: string;
+          p_status?: string;
+        };
+        Returns: Json;
+      };
+      admin_set_user_account_status: {
+        Args: {
+          p_new_status: string;
+          p_reason?: string;
+          p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      current_user_role: {
+        Args: never;
+        Returns: Database["public"]["Enums"]["platform_role"];
+      };
+      get_admin_platform_stats: { Args: never; Returns: Json };
+      get_auth_user_for_otp: {
+        Args: { p_email: string };
+        Returns: {
+          email: string;
+          email_confirmed_at: string;
+          user_id: string;
+        }[];
+      };
+      get_public_provider_contact: {
+        Args: { p_provider_user_id: string };
+        Returns: {
+          contact_email: string;
+          is_email_visible: boolean;
+          is_phone_visible: boolean;
+          phone: string;
+        }[];
+      };
+      get_request_counterpart_profile: {
+        Args: { p_request_id: string };
+        Returns: {
+          area: string;
+          avatar_url: string;
+          city: string;
+          contact_email: string;
+          counterpart_role: string;
+          full_name: string;
+          is_email_visible: boolean;
+          is_phone_visible: boolean;
+          phone: string;
+          user_id: string;
+        }[];
+      };
+      is_account_active: { Args: { check_user_id: string }; Returns: boolean };
+      is_active_admin: { Args: never; Returns: boolean };
+      is_admin: { Args: never; Returns: boolean };
+      is_moderator_or_admin: { Args: never; Returns: boolean };
+      revoke_user_auth_sessions: {
+        Args: { p_target_user_id: string };
+        Returns: undefined;
+      };
+      search_marketplace: {
+        Args: {
+          p_area_aliases?: string[];
+          p_category_slug?: string;
+          p_city_aliases?: string[];
+          p_core_tokens?: string[];
+          p_delivery_type?: string;
+          p_max_price?: number;
+          p_min_experience?: number;
+          p_min_price?: number;
+          p_min_rating?: number;
+          p_normalized_query?: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_scope?: string;
+          p_sort?: string;
+          p_subcategory_slug?: string;
+          p_tokens?: string[];
+        };
+        Returns: Json;
+      };
+      show_limit: { Args: never; Returns: number };
+      show_trgm: { Args: { "": string }; Returns: string[] };
+      verify_or_increment_otp_attempt: {
+        Args: { p_challenge_id: string; p_code_hash: string };
+        Returns: {
+          attempts: number;
+          consumed_at: string;
+          max_attempts: number;
+          status: string;
+        }[];
+      };
+    };
+    Enums: {
+      location_level: "city" | "district";
+      platform_role: PlatformRole;
+      provider_delivery_preference: "in_person" | "remote" | "both";
+      provider_verification_status:
+        | "unverified"
+        | "pending"
+        | "verified"
+        | "rejected";
+      qualification_type:
+        | "academic_degree"
+        | "professional_license"
+        | "certificate"
+        | "training";
+      qualification_verification_status: "pending" | "verified" | "rejected";
+      service_delivery_mode: "onsite" | "remote" | "office" | "hybrid";
+      service_pricing_model: "fixed" | "hourly" | "starting_at" | "custom_quote";
+      service_publication_status: "draft" | "published" | "inactive";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
 
-export type ServiceDeliveryMode =
-  | "onsite"
-  | "remote"
-  | "office"
-  | "hybrid";
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
 
-/**
- * Service publication workflow statuses (`20261110000009_services_management.sql`).
- * Strictly supports: Draft, Published, Inactive.
- */
-export type ServicePublicationStatus = "draft" | "published" | "inactive";
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">];
 
-/**
- * Provider-level service delivery preference (`20261110000007_provider_profile_management.sql`).
- * Supports strictly In-person, Remote, or Both.
- */
-export type ProviderDeliveryPreference =
-  | "in_person"
-  | "remote"
-  | "both";
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
 
-/**
- * Planned Phase-2 ENUM contracts documented in `docs/DATABASE_SCHEMA.md`.
- */
-export type SkillProficiencyLevel =
-  | "intermediate"
-  | "advanced"
-  | "expert";
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
 
-export type QualificationType =
-  | "academic_degree"
-  | "professional_license"
-  | "certificate"
-  | "training";
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
 
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      location_level: ["city", "district"],
+      platform_role: ["user", "moderator", "admin"],
+      provider_delivery_preference: ["in_person", "remote", "both"],
+      provider_verification_status: [
+        "unverified",
+        "pending",
+        "verified",
+        "rejected",
+      ],
+      qualification_type: [
+        "academic_degree",
+        "professional_license",
+        "certificate",
+        "training",
+      ],
+      qualification_verification_status: ["pending", "verified", "rejected"],
+      service_delivery_mode: ["onsite", "remote", "office", "hybrid"],
+      service_pricing_model: ["fixed", "hourly", "starting_at", "custom_quote"],
+      service_publication_status: ["draft", "published", "inactive"],
+    },
+  },
+} as const;
+
+/* ============================================================================
+ * Domain Enum & Row Aliases (derived from `Database` above)
+ * ========================================================================== */
+
+export type LocationLevel = Enums<"location_level">;
+export type ProviderVerificationStatus = Enums<"provider_verification_status">;
+export type ProviderDeliveryPreference = Enums<"provider_delivery_preference">;
+export type ServicePricingModel = Enums<"service_pricing_model">;
+export type ServiceDeliveryMode = Enums<"service_delivery_mode">;
+export type ServicePublicationStatus = Enums<"service_publication_status">;
+export type QualificationType = Enums<"qualification_type">;
 export type QualificationVerificationStatus =
-  | "pending"
-  | "verified"
-  | "rejected";
+  Enums<"qualification_verification_status">;
+
+export type SkillProficiencyLevel = "intermediate" | "advanced" | "expert";
 
 export type ServiceRequestStatus =
   | "pending"
@@ -67,11 +1526,7 @@ export type ServiceRequestStatus =
   | "completed"
   | "cancelled";
 
-export type ReportTargetType =
-  | "provider"
-  | "service"
-  | "review"
-  | "request";
+export type ReportTargetType = "provider" | "service" | "review" | "request";
 
 export type ReportReasonCategory =
   | "inaccurate_credentials"
@@ -80,11 +1535,7 @@ export type ReportReasonCategory =
   | "harassment"
   | "other";
 
-export type ReportStatus =
-  | "open"
-  | "under_review"
-  | "resolved"
-  | "dismissed";
+export type ReportStatus = "open" | "under_review" | "resolved" | "dismissed";
 
 export type NotificationType =
   | "request_received"
@@ -93,49 +1544,15 @@ export type NotificationType =
   | "verification_updated"
   | "system_announcement";
 
-/**
- * Foundation Table Row Types (`public.*`)
- */
+export type LocationRow = Tables<"locations">;
 
-export interface LocationRow {
-  id: string;
-  parent_id: string | null;
-  level: LocationLevel;
-  slug: string;
-  name_ar: string;
-  name_en: string;
-  country_code: string;
-  latitude: number | null;
-  longitude: number | null;
-  sort_order: number;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProfileRow {
-  id: string;
-  full_name: string;
-  email?: string | null;
-  avatar_url: string | null;
-  bio: string | null;
-  city: string | null;
-  area: string | null;
-  phone: string | null;
-  contact_email: string | null;
-  is_phone_visible: boolean;
-  is_email_visible: boolean;
-  location_id: string | null;
-  role: PlatformRole;
+export type ProfileRow = Omit<
+  Tables<"profiles">,
+  "preferred_locale" | "account_status"
+> & {
   preferred_locale: Locale;
-  is_active: boolean;
-  account_status?: UserAccountStatus;
-  suspended_at?: string | null;
-  suspended_by?: string | null;
-  suspension_reason?: string | null;
-  created_at: string;
-  updated_at: string;
-}
+  account_status: UserAccountStatus;
+};
 
 /**
  * Sanitized public projection view (`public.public_profiles`) that omits
@@ -152,80 +1569,14 @@ export interface PublicProfileViewRow {
   created_at: string;
 }
 
-export interface CategoryRow {
-  id: string;
-  slug: string;
-  name_ar: string;
-  name_en: string;
-  description_ar: string | null;
-  description_en: string | null;
-  icon_name: string | null;
-  sort_order: number;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface SubcategoryRow {
-  id: string;
-  category_id: string;
-  slug: string;
-  name_ar: string;
-  name_en: string;
-  description_ar: string | null;
-  description_en: string | null;
-  icon_name: string | null;
-  sort_order: number;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProviderProfileRow {
-  id: string;
-  user_id: string;
-  slug: string;
-  display_name: string;
-  headline_ar: string | null;
-  headline_en: string | null;
-  bio_ar: string | null;
-  bio_en: string | null;
-  primary_category_id: string | null;
-  primary_specialization: string | null;
-  skills: string[];
-  experience_summary: string | null;
-  city: string | null;
-  area: string | null;
-  delivery_preference: ProviderDeliveryPreference;
-  location_id: string | null;
-  years_of_experience: number;
-  verification_status: ProviderVerificationStatus;
-  verified_at: string | null;
-  is_available: boolean;
-  is_published: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface QualificationRow {
-  id: string;
-  provider_id: string;
-  verified_by: string | null;
-  title: string;
-  institution_name: string;
-  credential_type: QualificationType;
-  issue_year: number | null;
-  document_storage_path: string | null;
-  document_file_name: string | null;
-  verification_status: QualificationVerificationStatus;
-  verified_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
+export type CategoryRow = Tables<"categories">;
+export type SubcategoryRow = Tables<"subcategories">;
+export type ProviderProfileRow = Tables<"provider_profiles">;
+export type QualificationRow = Tables<"qualifications">;
 
 /**
  * Sanitized public projection view (`public.public_qualifications`) that omits
- * private `document_storage_path` and `document_file_name`.
+ * private `document_storage_path`, `document_file_name`, and `verified_by`.
  */
 export interface PublicQualificationViewRow {
   id: string;
@@ -240,332 +1591,13 @@ export interface PublicQualificationViewRow {
   created_at: string;
 }
 
-export interface ServiceRow {
-  id: string;
-  provider_id: string;
-  category_id: string;
-  subcategory_id: string | null;
-  location_id: string | null;
-  slug: string;
-  title_ar: string;
-  title_en: string | null;
-  description_ar: string;
-  description_en: string | null;
-  pricing_model: ServicePricingModel;
-  price_amount: number | null;
-  currency_code: string;
-  pricing_unit: string | null;
-  delivery_mode: ServiceDeliveryMode;
-  delivery_type: ProviderDeliveryPreference;
-  city: string | null;
-  area: string | null;
-  cover_image_url: string | null;
-  status: ServicePublicationStatus;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-/**
- * Portfolio items model documented in `docs/DATABASE_SCHEMA.md` Section 5.4.
- */
-export interface PortfolioItemRow {
-  id: string;
-  provider_id: string;
-  service_id: string | null;
-  category_id: string | null;
-  title_ar: string;
-  title_en: string | null;
-  description_ar: string;
-  description_en: string | null;
-  cover_image_url: string;
-  project_url: string | null;
-  completed_at: string | null;
-  sort_order: number;
-  is_published: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-/**
- * Verified customer reviews model documented in `docs/DATABASE_SCHEMA.md` Section 5.6.
- */
-export interface ReviewRow {
-  id: string;
-  service_request_id: string;
-  reviewer_id: string;
-  provider_id: string;
-  service_id: string;
-  rating: number;
-  comment: string;
-  provider_reply: string | null;
-  provider_replied_at: string | null;
-  is_visible: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-/**
- * Supabase Database Schema Type Map for Foundation Tables & Views.
- */
-export interface Database {
-  public: {
-    Tables: {
-      locations: {
-        Row: LocationRow;
-        Insert: Omit<
-          LocationRow,
-          "id" | "country_code" | "sort_order" | "is_active" | "created_at" | "updated_at"
-        > & {
-          id?: string;
-          country_code?: string;
-          sort_order?: number;
-          is_active?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<LocationRow, "id" | "created_at">>;
-      };
-      profiles: {
-        Row: ProfileRow;
-        Insert: Omit<
-          ProfileRow,
-          | "bio"
-          | "city"
-          | "area"
-          | "contact_email"
-          | "is_phone_visible"
-          | "is_email_visible"
-          | "role"
-          | "preferred_locale"
-          | "is_active"
-          | "created_at"
-          | "updated_at"
-        > & {
-          bio?: string | null;
-          city?: string | null;
-          area?: string | null;
-          contact_email?: string | null;
-          is_phone_visible?: boolean;
-          is_email_visible?: boolean;
-          role?: PlatformRole;
-          preferred_locale?: Locale;
-          is_active?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<ProfileRow, "id" | "created_at">>;
-      };
-      categories: {
-        Row: CategoryRow;
-        Insert: Omit<
-          CategoryRow,
-          "id" | "sort_order" | "is_active" | "created_at" | "updated_at"
-        > & {
-          id?: string;
-          sort_order?: number;
-          is_active?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<CategoryRow, "id" | "created_at">>;
-      };
-      subcategories: {
-        Row: SubcategoryRow;
-        Insert: Omit<
-          SubcategoryRow,
-          "id" | "icon_name" | "sort_order" | "is_active" | "created_at" | "updated_at"
-        > & {
-          id?: string;
-          icon_name?: string | null;
-          sort_order?: number;
-          is_active?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<SubcategoryRow, "id" | "created_at">>;
-      };
-      provider_profiles: {
-        Row: ProviderProfileRow;
-        Insert: Omit<
-          ProviderProfileRow,
-          | "id"
-          | "primary_specialization"
-          | "skills"
-          | "experience_summary"
-          | "city"
-          | "area"
-          | "delivery_preference"
-          | "years_of_experience"
-          | "verification_status"
-          | "verified_at"
-          | "is_available"
-          | "is_published"
-          | "created_at"
-          | "updated_at"
-        > & {
-          id?: string;
-          primary_specialization?: string | null;
-          skills?: string[];
-          experience_summary?: string | null;
-          city?: string | null;
-          area?: string | null;
-          delivery_preference?: ProviderDeliveryPreference;
-          years_of_experience?: number;
-          verification_status?: ProviderVerificationStatus;
-          verified_at?: string | null;
-          is_available?: boolean;
-          is_published?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<ProviderProfileRow, "id" | "user_id" | "created_at">>;
-      };
-      qualifications: {
-        Row: QualificationRow;
-        Insert: Omit<
-          QualificationRow,
-          | "id"
-          | "verified_by"
-          | "credential_type"
-          | "issue_year"
-          | "document_storage_path"
-          | "document_file_name"
-          | "verification_status"
-          | "verified_at"
-          | "created_at"
-          | "updated_at"
-        > & {
-          id?: string;
-          verified_by?: string | null;
-          credential_type?: QualificationType;
-          issue_year?: number | null;
-          document_storage_path?: string | null;
-          document_file_name?: string | null;
-          verification_status?: QualificationVerificationStatus;
-          verified_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<QualificationRow, "id" | "provider_id" | "created_at">>;
-      };
-      services: {
-        Row: ServiceRow;
-        Insert: Omit<
-          ServiceRow,
-          | "id"
-          | "pricing_model"
-          | "currency_code"
-          | "pricing_unit"
-          | "delivery_mode"
-          | "delivery_type"
-          | "city"
-          | "area"
-          | "cover_image_url"
-          | "status"
-          | "is_active"
-          | "created_at"
-          | "updated_at"
-        > & {
-          id?: string;
-          pricing_model?: ServicePricingModel;
-          currency_code?: string;
-          pricing_unit?: string | null;
-          delivery_mode?: ServiceDeliveryMode;
-          delivery_type?: ProviderDeliveryPreference;
-          city?: string | null;
-          area?: string | null;
-          cover_image_url?: string | null;
-          status?: ServicePublicationStatus;
-          is_active?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<ServiceRow, "id" | "provider_id" | "created_at">>;
-      };
-      portfolio_items: {
-        Row: PortfolioItemRow;
-        Insert: Omit<
-          PortfolioItemRow,
-          "id" | "sort_order" | "is_published" | "created_at" | "updated_at"
-        > & {
-          id?: string;
-          sort_order?: number;
-          is_published?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<
-          Omit<PortfolioItemRow, "id" | "provider_id" | "created_at">
-        >;
-      };
-      reviews: {
-        Row: ReviewRow;
-        Insert: Omit<
-          ReviewRow,
-          | "id"
-          | "provider_reply"
-          | "provider_replied_at"
-          | "is_visible"
-          | "created_at"
-          | "updated_at"
-        > & {
-          id?: string;
-          provider_reply?: string | null;
-          provider_replied_at?: string | null;
-          is_visible?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<
-          Omit<
-            ReviewRow,
-            | "id"
-            | "service_request_id"
-            | "reviewer_id"
-            | "provider_id"
-            | "service_id"
-            | "created_at"
-          >
-        >;
-      };
-      admin_roles: {
-        Row: AdminRoleRow;
-        Insert: Omit<AdminRoleRow, "id" | "created_at" | "updated_at"> & {
-          id?: string;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: Partial<Omit<AdminRoleRow, "id" | "user_id" | "created_at">>;
-      };
-      admin_audit_logs: {
-        Row: AdminAuditLogRow;
-        Insert: Omit<AdminAuditLogRow, "id" | "created_at"> & {
-          id?: string;
-          created_at?: string;
-        };
-        Update: Partial<Omit<AdminAuditLogRow, "id" | "created_at">>;
-        Relationships: [];
-      };
-    };
-    Views: {
-      public_profiles: {
-        Row: PublicProfileViewRow;
-      };
-      public_qualifications: {
-        Row: PublicQualificationViewRow;
-      };
-    };
-    Enums: {
-      platform_role: PlatformRole;
-      location_level: LocationLevel;
-      provider_verification_status: ProviderVerificationStatus;
-      provider_delivery_preference: ProviderDeliveryPreference;
-      qualification_type: QualificationType;
-      qualification_verification_status: QualificationVerificationStatus;
-      service_pricing_model: ServicePricingModel;
-      service_delivery_mode: ServiceDeliveryMode;
-      service_publication_status: ServicePublicationStatus;
-    };
-  };
-}
+export type ServiceRow = Tables<"services">;
+export type PortfolioItemRow = Tables<"portfolio_items">;
+export type ReviewRow = Tables<"reviews">;
+export type ServiceRequestRow = Tables<"service_requests">;
+export type RequestStatusHistoryRow = Tables<"request_status_history">;
+export type NotificationRow = Tables<"notifications">;
+export type ProviderPaymentMethodRow = Tables<"provider_payment_methods">;
+export type PaymentReceiptRow = Tables<"payment_receipts">;
+export type PaymentReceiptAuditLogRow = Tables<"payment_receipt_audit_logs">;
+export type EmailOtpChallengeRow = Tables<"email_otp_challenges">;

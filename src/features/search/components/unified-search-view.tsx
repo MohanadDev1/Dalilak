@@ -16,6 +16,7 @@ import {
   StaggerItem,
   StateTransition,
 } from "@/components/shared/motion-primitives";
+import { PaginationNav } from "@/components/shared/pagination-nav";
 import {
   Alert,
   AlertDescription,
@@ -84,6 +85,8 @@ export function UnifiedSearchView({
     totalServicesCount,
     totalProvidersCount,
     totalResultsCount,
+    page,
+    totalPages,
     matchedCategories,
     matchedSubcategories,
     categories,
@@ -288,6 +291,23 @@ export function UnifiedSearchView({
     });
   };
 
+  const hrefForPage = (targetPage: number) =>
+    buildSearchHref({
+      query: criteria.sanitizedQuery,
+      scope: criteria.scope,
+      categorySlug: criteria.categorySlug,
+      subcategorySlug: criteria.subcategorySlug,
+      city: criteria.city,
+      area: criteria.area,
+      deliveryType: criteria.deliveryType,
+      minExperience: criteria.minExperience,
+      minPrice: criteria.minPrice,
+      maxPrice: criteria.maxPrice,
+      minRating: criteria.minRating,
+      sort: criteria.sort,
+      page: targetPage,
+    });
+
   const activeCategoryObj = criteria.categorySlug
     ? (categories.find((c) => c.slug === criteria.categorySlug) ?? null)
     : null;
@@ -330,29 +350,29 @@ export function UnifiedSearchView({
   const resultsStateKey =
     totalResultsCount === 0
       ? `no-results:${criteria.sanitizedQuery}:${criteria.categorySlug ?? ""}`
-      : `results:${criteria.scope}:${criteria.categorySlug ?? ""}:${criteria.subcategorySlug ?? ""}:${criteria.sort}:${totalResultsCount}`;
+      : `results:${criteria.scope}:${criteria.categorySlug ?? ""}:${criteria.subcategorySlug ?? ""}:${criteria.sort}:${totalResultsCount}:${page}`;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Search Page Header & Reusable Search Bar */}
-      <FadeIn className="space-y-6">
-        <div className="space-y-2">
+      <FadeIn className="space-y-4 sm:space-y-6">
+        <div className="space-y-1.5 sm:space-y-2">
           <Badge
             variant="secondary"
-            className="border border-brand/25 bg-brand-subtle/80 text-brand-text"
+            className="border border-brand/25 bg-brand-subtle/80 text-[11px] sm:text-xs text-brand-text"
           >
             {tSearch("pageBadge")}
           </Badge>
-          <Heading variant="page" as="h1">
+          <Heading variant="page" as="h1" className="text-xl sm:text-3xl">
             {tSearch("pageTitle")}
           </Heading>
-          <Text variant="muted" className="max-w-2xl">
+          <Text variant="muted" className="max-w-2xl text-xs sm:text-sm lg:text-base">
             {tSearch("pageSubtitle")}
           </Text>
         </div>
 
         <Card className="border-border/90 bg-emerald-card-gradient shadow-sm">
-          <CardContent className="p-5 sm:p-6 space-y-4">
+          <CardContent className="p-3.5 sm:p-6 space-y-3 sm:space-y-4">
             <SearchBar
               value={queryInput}
               onValueChange={setQueryInput}
@@ -370,8 +390,8 @@ export function UnifiedSearchView({
 
             {/* Category Quick Filter Bar with Mobile Drawer Shortcut */}
             {categories.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0 max-w-full">
                   <Button
                     type="button"
                     size="sm"
@@ -379,6 +399,7 @@ export function UnifiedSearchView({
                       criteria.categorySlug === null ? "brand" : "outline"
                     }
                     onClick={() => handleSelectCategory(null)}
+                    className="shrink-0 whitespace-nowrap h-8 px-2.5 text-xs sm:h-9 sm:px-3"
                   >
                     {tSearch("allCategoriesFilter")}
                   </Button>
@@ -395,7 +416,7 @@ export function UnifiedSearchView({
                         onClick={() =>
                           handleSelectCategory(isSelected ? null : cat.slug)
                         }
-                        className="gap-1.5"
+                        className="shrink-0 whitespace-nowrap gap-1.5 h-8 px-2.5 text-xs sm:h-9 sm:px-3"
                       >
                         <CategoryIcon
                           iconName={cat.iconName}
@@ -629,7 +650,7 @@ export function UnifiedSearchView({
               </aside>
 
               {/* Results Content Area with Non-Blocking State Transitions */}
-              <main className="lg:col-span-3 min-w-0">
+              <div className="lg:col-span-3 min-w-0">
                 <StateTransition stateKey={resultsStateKey} className="space-y-12">
                   {totalResultsCount === 0 ? (
                     /* No Results State with active filter clearing */
@@ -689,7 +710,7 @@ export function UnifiedSearchView({
                               <StaggerContainer
                                 staggerChildren={0.03}
                                 delayChildren={0.01}
-                                className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3"
+                                className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
                               >
                                 {services
                                   .slice(0, ALL_SCOPE_SECTION_LIMIT)
@@ -756,7 +777,7 @@ export function UnifiedSearchView({
                               <StaggerContainer
                                 staggerChildren={0.03}
                                 delayChildren={0.01}
-                                className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3"
+                                className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
                               >
                                 {providers
                                   .slice(0, ALL_SCOPE_SECTION_LIMIT)
@@ -821,7 +842,7 @@ export function UnifiedSearchView({
                             <StaggerContainer
                               staggerChildren={0.03}
                               delayChildren={0.01}
-                              className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3"
+                              className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
                             >
                               {services.map((item) => (
                                 <StaggerItem key={item.service.id}>
@@ -883,7 +904,7 @@ export function UnifiedSearchView({
                             <StaggerContainer
                               staggerChildren={0.03}
                               delayChildren={0.01}
-                              className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3"
+                              className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
                             >
                               {providers.map((provider) => (
                                 <StaggerItem key={provider.id}>
@@ -897,10 +918,24 @@ export function UnifiedSearchView({
                           )}
                         </section>
                       )}
+
+                      {/* Pagination (single-scope tabs) */}
+                      {criteria.scope !== "all" && (
+                        <PaginationNav
+                          page={page}
+                          totalPages={totalPages}
+                          totalCount={
+                            criteria.scope === "services"
+                              ? totalServicesCount
+                              : totalProvidersCount
+                          }
+                          hrefForPage={hrefForPage}
+                        />
+                      )}
                     </>
                   )}
                 </StateTransition>
-              </main>
+              </div>
             </div>
           </div>
         )}

@@ -80,16 +80,12 @@ export async function getAdminOverviewStatsAction(): Promise<
       success: true,
       data: stats,
     };
-  } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to load administrative overview statistics.";
+  } catch {
     return {
       success: false,
       error: {
         code: "SERVER_ERROR",
-        message,
+        message: "Failed to load administrative overview statistics.",
       },
     };
   }
@@ -131,12 +127,12 @@ export async function verifyAdminAccessAction(): Promise<
         userId: user.id,
       },
     };
-  } catch (error) {
+  } catch {
     return {
       success: false,
       error: {
         code: "SERVER_ERROR",
-        message: error instanceof Error ? error.message : "Verification failed",
+        message: "Verification failed.",
       },
     };
   }

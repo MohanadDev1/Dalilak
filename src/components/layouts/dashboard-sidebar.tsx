@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Layers,
   LogOut,
+  ShieldCheck,
   User,
   UserCheck,
   UserPen,
@@ -30,6 +31,7 @@ import {
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import { MOTION_EASING, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type {
@@ -63,17 +65,28 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const tNav = useTranslations("Navigation");
+  const tCommon = useTranslations("Common");
   const tAuth = useTranslations("Authentication");
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [isSigningOut, setIsSigningOut] = React.useState(false);
 
-  const displayName = user.fullName?.trim() || user.email?.split("@")[0] || "User";
+  const displayName =
+    user.fullName?.trim() ||
+    user.email?.split("@")[0] ||
+    tCommon("defaultUserName");
   const initials = getInitials(displayName);
   const hasProvider = Boolean(providerProfile);
+  const roleBadgeLabel =
+    role === "provider"
+      ? tNav("roleBadge.provider")
+      : tNav("roleBadge.customer");
+  const navAriaLabel =
+    role === "customer" ? tNav("customerNav") : tNav("providerNav");
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
     setIsSigningOut(true);
+    startNavigationProgress(tAuth("signingOut"));
     try {
       const { createSupabaseBrowserClient } = await import(
         "@/lib/supabase/browser"
@@ -143,7 +156,7 @@ export function DashboardSidebar({
     },
     {
       href: ROUTES.provider.profile,
-      label: tNav("profile"),
+      label: tNav("editProviderProfile"),
       icon: UserPen,
     },
   ];
@@ -186,18 +199,18 @@ export function DashboardSidebar({
         <Badge
           variant="outline"
           className={cn(
-            "shrink-0 px-2 py-0.5 font-mono text-[10px] capitalize",
+            "shrink-0 px-2 py-0.5 text-[10px] font-medium",
             role === "provider"
               ? "border-brand/35 bg-brand-subtle text-brand-text"
               : "border-info/30 bg-info-subtle text-info-subtle-foreground",
           )}
         >
-          {role}
+          {roleBadgeLabel}
         </Badge>
       </div>
 
       {/* Main Workspace Navigation */}
-      <nav aria-label={role} className="flex-1 space-y-1 p-3">
+      <nav aria-label={navAriaLabel} className="flex-1 space-y-1 p-3">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = item.exact
@@ -296,9 +309,20 @@ export function DashboardSidebar({
           </>
         )}
 
-        <Separator className="my-3 bg-sidebar-border/75" />
+        {user.role === "admin" && (
+          <>
+            <Separator className="my-3 bg-sidebar-border/75" />
+            <Link
+              href="/admin/dashboard"
+              className="flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary/10"
+            >
+              <ShieldCheck className="size-4 shrink-0" />
+              <span>{tNav("adminConsole")}</span>
+            </Link>
+          </>
+        )}
 
-        {/* Public Discovery Shortcuts */}
+        <Separator className="my-3 bg-sidebar-border/75" />
         <div className="space-y-1">
           <span className="mb-1 block px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {tNav("browseMarketplace")}

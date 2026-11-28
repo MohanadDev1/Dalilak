@@ -39,6 +39,16 @@
       "rights": "جميع الحقوق محفوظة لمنصة دليلك.",
       "builtWith": "تم التطوير بواسطة فريق سوفت ديفز (SoftDevs).",
       "teamName": "سوفت ديفز"
+    },
+    "defaultUserName": "مستخدم",
+    "activeBadge": "نشط",
+    "retry": "إعادة المحاولة",
+    "loadingExperience": {
+      "navigating": "جارٍ الانتقال إلى الصفحة...",
+      "preparingPage": "جارٍ تجهيز المحتوى لك...",
+      "slowNetworkHint": "الاتصال بطيء قليلاً، لحظات وتكتمل الصفحة...",
+      "redirecting": "جارٍ التوجيه الآن...",
+      "progressAriaLabel": "حالة تحميل الصفحة"
     }
   },
   "Navigation": {
@@ -71,6 +81,7 @@
     "switchToCustomer": "التبديل إلى مساحة العميل",
     "accountSettings": "إعدادات الحساب",
     "editProfile": "تعديل الملف الشخصي",
+    "editProviderProfile": "تعديل ملف مقدم الخدمة",
     "openUserMenu": "فتح قائمة المستخدم",
     "toggleMobileMenu": "فتح وإغلاق القائمة",
     "closeMobileMenu": "إغلاق القائمة",
@@ -94,6 +105,11 @@
       "designSystemLink": "نظام التصميم",
       "profileLink": "الملف الشخصي",
       "privacyNotice": "تم التطوير وفق أعلى معايير حماية البيانات وأمان الجلسات."
+    },
+    "skipToContent": "تخطي إلى المحتوى الرئيسي",
+    "roleBadge": {
+      "customer": "عميل",
+      "provider": "مقدم خدمة"
     }
   },
   "Authentication": {
@@ -227,6 +243,26 @@
       "providerActiveBadge": "ملف مقدم الخدمة مفعّل",
       "providerNotActivatedBadge": "وضع طالب الخدمة (لم يتم تفعيل ملف مقدم الخدمة بعد)",
       "providerSeparationNote": "يمكنك تفعيل ملفك المهني كمقدم خدمة في أي وقت لاحقاً باستخدام نفس هذا الحساب."
+    },
+    "redirectingToAccount": "جارٍ فتح مساحة حسابك...",
+    "loading": {
+      "signingInTitle": "جارٍ التحقق من بياناتك...",
+      "signingInDesc": "نؤمّن جلستك ونتأكد من تفاصيل حسابك خلال لحظات.",
+      "loginStepVerify": "التحقق من الحساب",
+      "loginStepRedirect": "فتح مساحة حسابك",
+      "signingUpTitle": "جارٍ إنشاء حسابك في دليلك...",
+      "signingUpDesc": "نُعدّ ملفك الموحد ونجهّز خطوة التحقق خلال لحظات.",
+      "registerStepCreate": "إنشاء الحساب",
+      "registerStepVerify": "التحقق والتفعيل",
+      "sendingRecoveryTitle": "جارٍ إرسال رمز الاستعادة...",
+      "sendingRecoveryDesc": "نرسل رمزاً رقمياً من 4 أرقام إلى بريدك الإلكتروني.",
+      "updatingPasswordTitle": "جارٍ حفظ كلمة المرور الجديدة...",
+      "updatingPasswordDesc": "نحدّث بيانات الأمان ونجهّز عودتك إلى حسابك.",
+      "otpVerifyingTitle": "جارٍ التحقق من الرمز...",
+      "otpVerifyingDesc": "نتأكد من صلاحية الرمز ونفعّل جلستك بأمان.",
+      "otpStepCheck": "التحقق من الرمز",
+      "otpStepSession": "تفعيل الجلسة",
+      "redirectingToReset": "جارٍ نقلك لتعيين كلمة المرور..."
     }
   },
   "Errors": {
@@ -458,6 +494,10 @@
       "addingQualificationButton": "جاري الحفظ...",
       "deleteQualificationButton": "حذف",
       "documentAttachedBadge": "مرفق مستند توثيق خاص",
+      "previewDocumentButton": "معاينة المستند",
+      "hidePreviewButton": "إخفاء المعاينة",
+      "openFullDocumentButton": "فتح الملف الكامل",
+      "documentPreviewUnavailable": "تعذّر إنشاء رابط المعاينة لهذا المستند. يرجى المحاولة مرة أخرى.",
       "emptyOwnerText": "لم تقم بإضافة مؤهلات علمية بعد. إضافة الشهادات يعزز موثوقية ملفك لدى العملاء.",
       "privacyNotice": "تُخزن المستندات المرفقة في حاوية خاصة (provider-documents) ولا يمكن للزوار العامين الوصول إليها مطلقاً."
     },
@@ -828,6 +868,19 @@
       "both": "كلاهما (حضوري وعن بُعد)",
       "bothDesc": "متاحة حضورياً أو عن بُعد حسب تفضيل العميل."
     },
+    "pricingModels": {
+      "label": "نموذج التسعير",
+      "fixed": "سعر ثابت",
+      "fixedDesc": "سعر محدد وثابت للخدمة بالكامل.",
+      "starting_at": "يبدأ من",
+      "starting_atDesc": "سعر ابتدائي يتغير حسب نطاق المشروع.",
+      "hourly": "سعر بالساعة",
+      "hourlyDesc": "احتساب التكلفة بناءً على عدد ساعات العمل.",
+      "custom_quote": "تسعير مخصص",
+      "custom_quoteDesc": "يُحدّد السعر بالاتفاق بعد مراجعة تفاصيل الطلب.",
+      "optionalPriceLabel": "السعر التقديري (اختياري)",
+      "customQuotePriceHint": "يمكنك ترك السعر فارغاً ليظهر للعملاء كـ «عرض سعر مخصص»، أو كتابة سعر ابتدائي اختياري."
+    },
     "pricingUnits": {
       "session": "لكل جلسة",
       "hour": "لكل ساعة",
@@ -1144,6 +1197,15 @@
     "tabSkeleton": "حالة هيكل التحميل",
     "motionFootnote": "تحترم عناصر الحركة تلقائياً إعدادات تقليل الحركة (prefers-reduced-motion) لسهولة الوصول."
   },
+  "Pagination": {
+    "ariaLabel": "التنقل بين الصفحات",
+    "previous": "السابق",
+    "next": "التالي",
+    "goToPage": "الانتقال إلى الصفحة {page}",
+    "pageOf": "صفحة {page} من {total}",
+    "totalResults": "{count} نتيجة",
+    "morePages": "المزيد من الصفحات"
+  },
   "Search": {
     "pageBadge": "البحث الموحّد في المنصة",
     "pageTitle": "ابحث عن الخدمات ومقدمي الخدمات",
@@ -1378,6 +1440,11 @@
       "unverifiedRequestError": "لا يمكن تقديم التقييم إلا للعملاء أصحاب طلبات الخدمة المكتملة.",
       "unauthorizedError": "يرجى تسجيل الدخول لتقديم التقييم.",
       "genericError": "حدث خطأ أثناء حفظ التقييم. يرجى المحاولة مرة أخرى."
+    },
+    "minCharactersHint": "الحد الأدنى {min} أحرف",
+    "validation": {
+      "commentMinLength": "يجب أن لا يقل التعليق عن {min} أحرف.",
+      "commentMaxLength": "يجب أن لا يتجاوز التعليق {max} حرفًا."
     }
   },
   "Requests": {
@@ -1496,8 +1563,16 @@
       "selfRequestError": "لا يمكنك تقديم طلب خدمة لنفسك كمزود خدمة.",
       "duplicateRequestError": "لقد قمت بإرسال هذا الطلب مؤخراً. يرجى الانتظار حتى يرد مقدم الخدمة.",
       "serviceUnavailableError": "هذه الخدمة غير متاحة حالياً أو غير مفعلة.",
+      "providerUnavailableError": "مزود الخدمة غير متاح لاستقبال طلبات جديدة حالياً.",
+      "deliveryTypeMismatchError": "طريقة التقديم المختارة غير متاحة لهذه الخدمة.",
       "unauthorizedError": "يرجى تسجيل الدخول لتقديم طلب خدمة.",
       "genericError": "حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى."
+    },
+    "minCharactersHint": "الحد الأدنى {min} أحرف",
+    "validation": {
+      "descriptionRequired": "يرجى كتابة وصف الطلب.",
+      "descriptionMinLength": "يجب أن لا يقل وصف الطلب عن {min} أحرف.",
+      "descriptionMaxLength": "يجب أن لا يتجاوز وصف الطلب {max} حرفًا."
     }
   },
   "Notifications": {
@@ -1538,6 +1613,8 @@
   "CustomerDashboard": {
     "pageTitle": "لوحة تحكم العميل",
     "pageDescription": "إدارة بيانات ملفك الشخصي، ومتابعة طلبات الخدمة، والاطلاع على آخر المستجدات في المنصة.",
+    "adminAccessDeniedTitle": "لا تملك صلاحية الوصول إلى لوحة الإدارة",
+    "adminAccessDeniedDesc": "هذا القسم مخصص لمشرفي المنصة المعتمدين فقط. تم توجيهك إلى لوحة تحكم حسابك.",
     "welcomeTitle": "مرحباً بعودتك، {name}",
     "welcomeFallbackName": "عضو دليلك",
     "welcomeSubtitle": "إليك نظرة شاملة على طلبات الخدمة الخاصة بك، وحالة ملفك الشخصي، وآخر التحديثات.",
@@ -1744,15 +1821,18 @@
       "escalationGuarded": "مشغلات الحماية نشطة"
     },
     "modulesCard": {
-      "title": "وحدات الإدارة المستقبلية",
-      "description": "الأساس المعماري والملاحي جاهز لوحدات الإدارة القادمة في المهام التالية.",
+      "title": "وحدات إدارة المنصة",
+      "description": "انتقل مباشرة إلى وحدات الإدارة النشطة لمتابعة المستخدمين والتصنيفات ومقدمي الخدمات والخدمات المنشورة.",
       "foundationBadge": "أساس معماري",
+      "activeBadge": "وحدات نشطة",
       "comingSoon": "قريباً"
     },
     "modules": {
+      "activeBadge": "نشط",
       "foundationReady": "قريباً",
       "usersTitle": "إدارة المستخدمين",
       "usersDesc": "دليل المستخدمين وإدارة حالة الحسابات وتعيين الأدوار.",
+      "categoriesTitle": "إدارة التصنيفات والتخصصات",
       "categoriesDesc": "إدارة التصنيفات الرئيسية والفرعية باللغتين العربية والإنجليزية وحماية ارتباطات الخدمات.",
       "providersTitle": "توثيق مقدمي الخدمات",
       "providersDesc": "مراجعة وثائق ومؤهلات مقدمي الخدمات ومنح شارات التوثيق.",
@@ -1764,7 +1844,13 @@
       "reviewsDesc": "مراجعة التقييمات المبلغ عنها والحفاظ على نزاهة التقييم.",
       "settingsTitle": "إعدادات المنصة",
       "settingsDesc": "معايير النظام وسجلات التدقيق والتكوين التشغيلي."
-    }
+    },
+    "roles": {
+      "admin": "مشرف",
+      "super_admin": "مشرف عام",
+      "moderator": "مراقب"
+    },
+    "defaultAdminName": "مشرف"
   },
   "AdminUsers": {
     "pageTitle": "إدارة حسابات المستخدمين ومقدمي الخدمات",

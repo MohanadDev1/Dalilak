@@ -21,7 +21,6 @@ export interface LocalizedAuthErrorMessages {
 
 export interface MapAuthErrorOptions {
   flow?: "default" | "otp_send" | "otp_verify";
-  isPastExpiryWindow?: boolean;
 }
 
 /**
@@ -88,9 +87,8 @@ export function mapSupabaseAuthError(
 
   if (options?.flow === "otp_verify") {
     if (
-      options.isPastExpiryWindow ||
-      (rawMessage.includes("expired") &&
-        !rawMessage.includes("or is invalid"))
+      rawMessage.includes("expired") &&
+      !rawMessage.includes("or is invalid")
     ) {
       return {
         code: AUTH_ERROR_CODES.OTP_EXPIRED,
@@ -142,6 +140,17 @@ export function mapSupabaseAuthError(
     return {
       code: AUTH_ERROR_CODES.OTP_SEND_FAILED,
       message: messages.otpSendFailed ?? messages.genericError,
+    };
+  }
+
+  if (
+    rawCode === "user_banned" ||
+    rawMessage.includes("user is banned") ||
+    rawMessage.includes("account has been deactivated")
+  ) {
+    return {
+      code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED,
+      message: messages.accountDeactivated,
     };
   }
 

@@ -16,7 +16,7 @@ import {
   Text,
 } from "@/components/ui";
 import { requireAuthenticatedUser } from "@/features/authentication";
-import { getProviderPortfolioItems } from "@/features/portfolio/actions/portfolio-actions";
+import { getProviderPortfolioItems } from "@/features/portfolio/queries";
 import { PortfolioManager } from "@/features/portfolio/components/portfolio-manager";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -80,7 +80,7 @@ export default async function ProviderPortfolioPage({
   // If user has not yet activated a provider profile
   if (!provider) {
     return (
-      <Container as="main" className="py-12">
+      <Container as="div" className="py-12">
         <Card className="mx-auto max-w-xl text-center p-8 border-border/80">
           <CardContent className="space-y-4 p-0">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -94,7 +94,7 @@ export default async function ProviderPortfolioPage({
             </Text>
             <div className="pt-2">
               <Button asChild className="gap-2">
-                <Link href={ROUTES.provider.root}>
+                <Link href={ROUTES.provider.profile}>
                   <span>{tProvider("becomeProviderCta")}</span>
                 </Link>
               </Button>
@@ -155,7 +155,7 @@ export default async function ProviderPortfolioPage({
         </Container>
       </div>
 
-      <Container as="main" className="py-8">
+      <Container as="div" className="py-8">
         <PortfolioManager initialItems={items} locale={resolvedLocale} />
       </Container>
     </div>

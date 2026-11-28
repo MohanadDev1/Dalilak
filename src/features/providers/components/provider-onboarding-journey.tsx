@@ -56,7 +56,11 @@ import {
   createServiceAction,
   updateServiceAction,
 } from "@/features/services/actions";
-import { SUPPORTED_SERVICE_CURRENCIES } from "@/features/services/constants";
+import {
+  SERVICE_PRICING_MODELS,
+  SUPPORTED_SERVICE_CURRENCIES,
+} from "@/features/services/constants";
+import { formatServicePrice } from "@/features/services/utils";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
 import { Link, useRouter } from "@/lib/i18n/navigation";
@@ -66,7 +70,11 @@ import {
   REDUCED_MOTION_TRANSITION,
 } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import type { Locale, ProviderDeliveryPreference } from "@/types";
+import type {
+  Locale,
+  ProviderDeliveryPreference,
+  ServicePricingModel,
+} from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 import {
   publishProviderOnboardingAction,
@@ -198,6 +206,10 @@ export function ProviderOnboardingJourney({
   );
   const [serviceSubcategoryId, setServiceSubcategoryId] =
     React.useState<string>("none");
+  const [servicePricingModel, setServicePricingModel] =
+    React.useState<ServicePricingModel>(
+      initialPrimaryService?.pricingModel ?? "fixed",
+    );
   const [servicePriceAmount, setServicePriceAmount] = React.useState<string>(
     initialPrimaryService?.priceAmount !== null &&
       initialPrimaryService?.priceAmount !== undefined
@@ -485,7 +497,9 @@ export function ProviderOnboardingJourney({
 
     const trimmedTitle = serviceTitleAr.trim();
     const trimmedDesc = serviceDescriptionAr.trim();
-    const parsedPrice = Number(servicePriceAmount);
+    const isCustomQuote = servicePricingModel === "custom_quote";
+    const trimmedPrice = servicePriceAmount.trim();
+    const parsedPrice = trimmedPrice === "" ? null : Number(trimmedPrice);
 
     if (trimmedTitle.length < 3) {
       errors.serviceTitleAr = tVal("serviceTitleMinLength");
@@ -496,11 +510,11 @@ export function ProviderOnboardingJourney({
     if (!serviceCategoryId.trim()) {
       errors.serviceCategoryId = tVal("serviceCategoryRequired");
     }
-    if (
-      servicePriceAmount.trim() === "" ||
-      Number.isNaN(parsedPrice) ||
-      parsedPrice < 0
-    ) {
+    if (parsedPrice === null) {
+      if (!isCustomQuote) {
+        errors.servicePriceAmount = tVal("servicePriceInvalid");
+      }
+    } else if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
       errors.servicePriceAmount = tVal("servicePriceInvalid");
     }
 
@@ -524,7 +538,11 @@ export function ProviderOnboardingJourney({
       formData.set("descriptionEn", "");
       formData.set("categoryId", serviceCategoryId.trim());
       formData.set("subcategoryId", serviceSubcategoryId || "none");
-      formData.set("priceAmount", String(parsedPrice));
+      formData.set("pricingModel", servicePricingModel);
+      formData.set(
+        "priceAmount",
+        parsedPrice === null ? "" : String(parsedPrice),
+      );
       formData.set("currencyCode", serviceCurrencyCode || "YER");
       formData.set("pricingUnit", servicePricingUnit.trim());
       formData.set("deliveryType", serviceDeliveryType);
@@ -572,7 +590,7 @@ export function ProviderOnboardingJourney({
         titleEn: null,
         descriptionAr: trimmedDesc,
         descriptionEn: null,
-        pricingModel: "fixed",
+        pricingModel: servicePricingModel,
         priceAmount: parsedPrice,
         currencyCode: serviceCurrencyCode || "YER",
         pricingUnit: servicePricingUnit.trim() || null,
@@ -1636,6 +1654,7 @@ export function ProviderOnboardingJourney({
                             setEditingServiceId(null);
                             setServiceTitleAr("");
                             setServiceDescriptionAr("");
+                            setServicePricingModel("fixed");
                             setServicePriceAmount("");
                             setShowServiceForm(true);
                           }}
@@ -1674,7 +1693,13 @@ export function ProviderOnboardingJourney({
                             </div>
                             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                               <span className="font-mono font-semibold text-foreground">
-                                {svc.priceAmount ?? 0} {svc.currencyCode}
+                                {formatServicePrice(
+                                  svc.priceAmount,
+                                  svc.currencyCode,
+                                  svc.pricingUnit ?? null,
+                                  locale,
+                                  svc.pricingModel,
+                                )}
                               </span>
                               <span>•</span>
                               <span>
@@ -1693,6 +1718,9 @@ export function ProviderOnboardingJourney({
                               setServiceDescriptionAr(svc.descriptionAr);
                               setServiceCategoryId(
                                 svc.categoryId || primaryCategoryId || "",
+                              );
+                              setServicePricingModel(
+                                svc.pricingModel ?? "fixed",
                               );
                               setServicePriceAmount(
                                 svc.priceAmount !== null &&
@@ -1847,10 +1875,53 @@ export function ProviderOnboardingJourney({
                         )}
                       </div>
 
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label>{tServices("pricingModels.label")}</Label>
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                          {SERVICE_PRICING_MODELS.map((pm) => {
+                            const active = servicePricingModel === pm;
+                            return (
+                              <button
+                                key={pm}
+                                type="button"
+                                onClick={() => {
+                                  setServicePricingModel(pm);
+                                  if (
+                                    pm === "custom_quote" &&
+                                    stepErrors.servicePriceAmount
+                                  ) {
+                                    setStepErrors((p) => {
+                                      const c = { ...p };
+                                      delete c.servicePriceAmount;
+                                      return c;
+                                    });
+                                  }
+                                }}
+                                disabled={isSaving}
+                                className={cn(
+                                  "rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-start",
+                                  active
+                                    ? "border-primary bg-primary/10 text-foreground"
+                                    : "border-border bg-card text-muted-foreground hover:text-foreground",
+                                )}
+                              >
+                                {tServices(`pricingModels.${pm}`)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
                       <div className="space-y-2">
                         <Label htmlFor="onb-svc-price">
-                          {tServices("form.priceAmountLabel")}{" "}
-                          <span className="text-destructive">*</span>
+                          {servicePricingModel === "custom_quote" ? (
+                            tServices("pricingModels.optionalPriceLabel")
+                          ) : (
+                            <>
+                              {tServices("form.priceAmountLabel")}{" "}
+                              <span className="text-destructive">*</span>
+                            </>
+                          )}
                         </Label>
                         <div className="flex gap-2">
                           <Input
@@ -1869,7 +1940,11 @@ export function ProviderOnboardingJourney({
                                 });
                               }
                             }}
-                            placeholder="15000"
+                            placeholder={
+                              servicePricingModel === "custom_quote"
+                                ? ""
+                                : "15000"
+                            }
                             disabled={isSaving}
                             aria-invalid={Boolean(stepErrors.servicePriceAmount)}
                           />
@@ -1889,6 +1964,12 @@ export function ProviderOnboardingJourney({
                             ))}
                           </select>
                         </div>
+                        {servicePricingModel === "custom_quote" &&
+                          !stepErrors.servicePriceAmount && (
+                            <p className="text-xs text-muted-foreground">
+                              {tServices("pricingModels.customQuotePriceHint")}
+                            </p>
+                          )}
                         {stepErrors.servicePriceAmount && (
                           <p role="alert" className="text-xs font-medium text-destructive">
                             {stepErrors.servicePriceAmount}

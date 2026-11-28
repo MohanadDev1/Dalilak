@@ -68,9 +68,13 @@ export function ReviewForm({
 
     const trimmedComment = comment.trim();
     if (trimmedComment.length < MIN_COMMENT_LENGTH) {
-      errors.comment = `${t("commentLabel")} must be at least ${MIN_COMMENT_LENGTH} characters.`;
+      errors.comment = t("validation.commentMinLength", {
+        min: MIN_COMMENT_LENGTH,
+      });
     } else if (trimmedComment.length > MAX_COMMENT_LENGTH) {
-      errors.comment = `${t("commentLabel")} cannot exceed ${MAX_COMMENT_LENGTH} characters.`;
+      errors.comment = t("validation.commentMaxLength", {
+        max: MAX_COMMENT_LENGTH,
+      });
     }
 
     if (Object.keys(errors).length > 0) {
@@ -201,7 +205,7 @@ export function ReviewForm({
           <span>{fieldErrors.comment ? (
             <span className="text-destructive">{fieldErrors.comment}</span>
           ) : (
-            `Min ${MIN_COMMENT_LENGTH} characters`
+            t("minCharactersHint", { min: MIN_COMMENT_LENGTH })
           )}</span>
           <span className="font-mono tabular-nums">
             {comment.length}/{MAX_COMMENT_LENGTH}

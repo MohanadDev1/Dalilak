@@ -5,6 +5,9 @@ import {
   AlertCircle,
   Award,
   CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileLock2,
   Plus,
   ShieldCheck,
@@ -30,6 +33,7 @@ import type { Locale, QualificationType } from "@/types";
 import {
   addQualificationAction,
   deleteQualificationAction,
+  getQualificationDocumentSignedUrlAction,
 } from "../actions";
 import {
   ALLOWED_DOCUMENT_MIME_TYPES,
@@ -63,6 +67,15 @@ export function ProviderQualificationsManager({
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [isAdding, setIsAdding] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [loadingPreviewId, setLoadingPreviewId] = React.useState<string | null>(
+    null,
+  );
+  const [previewState, setPreviewState] = React.useState<{
+    qualificationId: string;
+    signedUrl: string;
+    fileName: string;
+    mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+  } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null,
@@ -162,9 +175,41 @@ export function ProviderQualificationsManager({
       const nextItems = items.filter((item) => item.id !== id);
       setItems(nextItems);
       onQualificationsChange?.(nextItems);
+      if (previewState?.qualificationId === id) {
+        setPreviewState(null);
+      }
       setSuccessMessage(tProvider("feedback.qualificationRemoved"));
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleToggleDocumentPreview = async (qualificationId: string) => {
+    if (previewState?.qualificationId === qualificationId) {
+      setPreviewState(null);
+      return;
+    }
+
+    setError(null);
+    setLoadingPreviewId(qualificationId);
+    try {
+      const result = await getQualificationDocumentSignedUrlAction(
+        qualificationId,
+        locale,
+      );
+      if (!result.success) {
+        setError(result.error.message);
+        return;
+      }
+
+      setPreviewState({
+        qualificationId,
+        signedUrl: result.data.signedUrl,
+        fileName: result.data.fileName,
+        mimeType: result.data.mimeType,
+      });
+    } finally {
+      setLoadingPreviewId(null);
     }
   };
 
@@ -221,80 +266,162 @@ export function ProviderQualificationsManager({
           </div>
         ) : (
           <div className="space-y-3">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-surface/60 p-4"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-sm text-foreground">
-                      {item.title}
-                    </span>
-                    <Badge variant="outline" className="text-[11px]">
-                      {getTypeLabel(item.credentialType)}
-                    </Badge>
-                    <Badge
-                      variant={
-                        item.verificationStatus === "verified"
-                          ? "success"
-                          : item.verificationStatus === "rejected"
-                            ? "destructive"
-                            : "warning"
-                      }
-                      className="text-[11px]"
-                    >
-                      {item.verificationStatus === "verified"
-                        ? tProvider("status.verified")
-                        : item.verificationStatus === "rejected"
-                          ? tProvider("status.rejected")
-                          : tProvider("status.pending")}
-                    </Badge>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{item.institutionName}</span>
-                    {item.issueYear && (
-                      <>
-                        <span>·</span>
-                        <span className="font-mono">{item.issueYear}</span>
-                      </>
-                    )}
-                  </div>
-
-                  {item.hasSupportingDocument && (
-                    <div className="inline-flex items-center gap-1.5 text-xs text-primary font-medium pt-0.5">
-                      <FileLock2 className="size-3.5" aria-hidden="true" />
-                      <span>
-                        {tProvider("qualifications.documentAttachedBadge")}
-                      </span>
-                      {item.documentFileName && (
-                        <span className="font-mono text-muted-foreground">
-                          ({item.documentFileName})
+            {items.map((item) => {
+              const isPreviewOpen = previewState?.qualificationId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface/60 p-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-sm text-foreground">
+                          {item.title}
                         </span>
+                        <Badge variant="outline" className="text-[11px]">
+                          {getTypeLabel(item.credentialType)}
+                        </Badge>
+                        <Badge
+                          variant={
+                            item.verificationStatus === "verified"
+                              ? "success"
+                              : item.verificationStatus === "rejected"
+                                ? "destructive"
+                                : "warning"
+                          }
+                          className="text-[11px]"
+                        >
+                          {item.verificationStatus === "verified"
+                            ? tProvider("status.verified")
+                            : item.verificationStatus === "rejected"
+                              ? tProvider("status.rejected")
+                              : tProvider("status.pending")}
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{item.institutionName}</span>
+                        {item.issueYear && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono">{item.issueYear}</span>
+                          </>
+                        )}
+                      </div>
+
+                      {item.hasSupportingDocument && (
+                        <div className="inline-flex items-center gap-1.5 text-xs text-primary font-medium pt-0.5">
+                          <FileLock2 className="size-3.5" aria-hidden="true" />
+                          <span>
+                            {tProvider("qualifications.documentAttachedBadge")}
+                          </span>
+                          {item.documentFileName && (
+                            <span className="font-mono text-muted-foreground">
+                              ({item.documentFileName})
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                      {item.hasSupportingDocument && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          isLoading={loadingPreviewId === item.id}
+                          disabled={
+                            Boolean(loadingPreviewId) ||
+                            Boolean(deletingId) ||
+                            isAdding
+                          }
+                          onClick={() => handleToggleDocumentPreview(item.id)}
+                        >
+                          {loadingPreviewId !== item.id &&
+                            (isPreviewOpen ? (
+                              <EyeOff
+                                className="size-4"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Eye className="size-4" aria-hidden="true" />
+                            ))}
+                          <span>
+                            {isPreviewOpen
+                              ? tProvider("qualifications.hidePreviewButton")
+                              : tProvider(
+                                  "qualifications.previewDocumentButton",
+                                )}
+                          </span>
+                        </Button>
+                      )}
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        isLoading={deletingId === item.id}
+                        disabled={Boolean(deletingId) || isAdding}
+                        onClick={() => handleDeleteQualification(item.id)}
+                        className="text-destructive hover:text-destructive"
+                      >
+                        {deletingId !== item.id && (
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        )}
+                        <span>
+                          {tProvider(
+                            "qualifications.deleteQualificationButton",
+                          )}
+                        </span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {isPreviewOpen && previewState && (
+                    <div className="space-y-2.5 rounded-lg border border-border bg-card p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-mono text-muted-foreground truncate">
+                          {previewState.fileName}
+                        </span>
+                        <a
+                          href={previewState.signedUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                        >
+                          <span>
+                            {tProvider(
+                              "qualifications.openFullDocumentButton",
+                            )}
+                          </span>
+                          <ExternalLink
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      </div>
+
+                      {previewState.mimeType === "application/pdf" ? (
+                        <iframe
+                          src={previewState.signedUrl}
+                          title={previewState.fileName}
+                          className="h-80 w-full rounded-lg border border-border bg-background"
+                        />
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={previewState.signedUrl}
+                          alt={previewState.fileName}
+                          className="max-h-96 w-full rounded-lg border border-border bg-background object-contain"
+                        />
                       )}
                     </div>
                   )}
                 </div>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  isLoading={deletingId === item.id}
-                  disabled={Boolean(deletingId) || isAdding}
-                  onClick={() => handleDeleteQualification(item.id)}
-                  className="self-start sm:self-center text-destructive hover:text-destructive"
-                >
-                  {deletingId !== item.id && (
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    {tProvider("qualifications.deleteQualificationButton")}
-                  </span>
-                </Button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

@@ -3,15 +3,22 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories";
-import {
-  listPublishedServices,
-  PublicServicesDirectory,
-} from "@/features/services";
+import { executeMarketplaceSearch } from "@/features/search/queries";
+import { PublicServicesDirectory } from "@/features/services";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
+const SERVICES_PAGE_SIZE = 12;
+
 interface PublicServicesPageProps {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function firstValue(value: string | string[] | undefined): string | undefined {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+  return undefined;
 }
 
 export async function generateMetadata({
@@ -40,26 +47,49 @@ export async function generateMetadata({
 
 /**
  * Public Marketplace Services Directory Page (`/[locale]/services`).
- * Displays published services (`status = 'published'`) only.
+ * Server-side search, category filter, and pagination over published services
+ * using the indexed `search_marketplace` RPC (no fixed row cap).
  */
 export default async function PublicServicesPage({
   params,
+  searchParams,
 }: PublicServicesPageProps) {
-  const { locale } = await params;
+  const [{ locale }, rawSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
-  const [services, categories] = await Promise.all([
-    listPublishedServices(),
+  const queryText = (firstValue(rawSearchParams.q) ?? "").slice(0, 120);
+  const requestedPage = Number(firstValue(rawSearchParams.page));
+
+  const [model, categories] = await Promise.all([
+    executeMarketplaceSearch(
+      {
+        query: queryText,
+        scope: "services",
+        categorySlug: firstValue(rawSearchParams.category),
+        sort: queryText.trim() ? "relevance" : "newest",
+        page: Number.isFinite(requestedPage) ? requestedPage : 1,
+        pageSize: SERVICES_PAGE_SIZE,
+      },
+      { allowEmptyCriteria: true },
+    ),
     getActiveCategoriesWithSubcategories(),
   ]);
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-5 sm:py-8 lg:py-10">
       <PublicServicesDirectory
-        services={services}
+        services={model.services.map((item) => item.service)}
         categories={categories}
         locale={resolvedLocale}
+        page={model.page}
+        totalPages={model.totalPages}
+        totalCount={model.totalServicesCount}
+        query={model.criteria.sanitizedQuery}
+        categorySlug={model.criteria.categorySlug}
       />
     </Container>
   );

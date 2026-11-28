@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -12,6 +13,8 @@ import {
   REDUCED_MOTION_TRANSITION,
 } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { trapFocusOnTab } from "@/lib/utils/focus-trap";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 
 export interface MediaLightboxItem {
   id: string;
@@ -56,6 +59,7 @@ export function MediaLightbox({
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [isClient, setIsClient] = React.useState(false);
   const [direction, setDirection] = React.useState<1 | -1>(1);
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
@@ -107,12 +111,14 @@ export function MediaLightbox({
     }
   }, [isOpen]);
 
-  // Keyboard navigation (Escape, ArrowLeft/ArrowRight respecting RTL)
+  // Keyboard navigation (Escape, Tab focus trap, ArrowLeft/ArrowRight respecting RTL)
   React.useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Tab") {
+        trapFocusOnTab(dialogRef.current, event);
+      } else if (event.key === "Escape") {
         event.preventDefault();
         handleClose();
       } else if (event.key === "ArrowRight" && hasMultiple) {
@@ -160,6 +166,8 @@ export function MediaLightbox({
 
           {/* Lightbox Dialog Container */}
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={currentItem.title}
@@ -236,14 +244,17 @@ export function MediaLightbox({
                           ease: MOTION_EASING.standard,
                         }
                   }
-                  className="flex max-h-[62dvh] w-full items-center justify-center"
+                  className="relative flex h-[62dvh] w-full items-center justify-center"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image
                     src={currentItem.imageUrl}
                     alt={currentItem.title}
-                    decoding="async"
-                    className="max-h-[62dvh] max-w-full rounded-lg object-contain shadow-lg"
+                    fill
+                    sizes="(max-width: 768px) 95vw, 85vw"
+                    unoptimized={shouldBypassImageOptimization(
+                      currentItem.imageUrl,
+                    )}
+                    className="rounded-lg object-contain drop-shadow-lg"
                   />
                 </motion.div>
               </AnimatePresence>

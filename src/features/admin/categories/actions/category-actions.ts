@@ -26,7 +26,6 @@ import type {
   DeleteAdminSubcategoryInput,
   DeleteAdminSubcategoryResult,
   Locale,
-  ProfileRow,
   ReassignCategoryServicesInput,
   ReassignCategoryServicesResult,
   SubcategoryRow,
@@ -119,26 +118,8 @@ async function authorizeAdminActor(locale: Locale): Promise<
     };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { data: callerProfile } = await supabase
-    .from("profiles")
-    .select("is_active")
-    .eq("id", user.id)
-    .maybeSingle<Pick<ProfileRow, "is_active">>();
-
-  if (callerProfile && !callerProfile.is_active) {
-    return {
-      ok: false,
-      result: {
-        success: false,
-        error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.FORBIDDEN,
-          message: t("feedback.forbidden"),
-        },
-      },
-    };
-  }
-
+  // `checkUserIsAdmin` enforces Fail-Closed active profile verification and
+  // reuses per-request memoization (`React.cache`) when invoked during SSR.
   const isAdmin = await checkUserIsAdmin(user.id);
   if (!isAdmin) {
     return {
@@ -628,7 +609,7 @@ export async function createAdminCategoryAction(
         icon_name: values.iconName || null,
         sort_order: values.sortOrder,
         is_active: values.isActive,
-      } as never)
+      })
       .select("*")
       .single<CategoryRow>();
 
@@ -750,7 +731,7 @@ export async function updateAdminCategoryAction(
         icon_name: values.iconName || null,
         sort_order: values.sortOrder,
         is_active: values.isActive,
-      } as never)
+      })
       .eq("id", categoryId)
       .select("*")
       .single<CategoryRow>();
@@ -823,7 +804,7 @@ export async function toggleCategoryActiveStatusAction(
 
     const { data: updated, error } = await supabase
       .from("categories")
-      .update({ is_active: isActive } as never)
+      .update({ is_active: isActive })
       .eq("id", categoryId)
       .select("*")
       .maybeSingle<CategoryRow>();
@@ -989,7 +970,7 @@ export async function reassignCategoryServicesAction(
         .update({
           category_id: targetRes.data.id,
           subcategory_id: resolvedSubcategoryId,
-        } as never)
+        })
         .eq("category_id", sourceCategoryId);
 
       if (serviceUpdateError) {
@@ -1005,7 +986,7 @@ export async function reassignCategoryServicesAction(
         .from("provider_profiles")
         .update({
           primary_category_id: targetRes.data.id,
-        } as never)
+        })
         .eq("primary_category_id", sourceCategoryId);
 
       if (providerUpdateError) {
@@ -1189,7 +1170,7 @@ export async function deleteAdminCategoryAction(
           .update({
             category_id: targetCat.id,
             subcategory_id: resolvedSubId,
-          } as never)
+          })
           .eq("category_id", categoryId);
 
         if (reassignServicesErr) {
@@ -1206,7 +1187,7 @@ export async function deleteAdminCategoryAction(
           .from("provider_profiles")
           .update({
             primary_category_id: targetCat.id,
-          } as never)
+          })
           .eq("primary_category_id", categoryId);
 
         if (reassignProvidersErr) {
@@ -1370,7 +1351,7 @@ export async function createAdminSubcategoryAction(
         icon_name: values.iconName || null,
         sort_order: values.sortOrder,
         is_active: values.isActive,
-      } as never)
+      })
       .select("*")
       .single<SubcategoryRow>();
 
@@ -1543,7 +1524,7 @@ export async function updateAdminSubcategoryAction(
         icon_name: values.iconName || null,
         sort_order: values.sortOrder,
         is_active: values.isActive,
-      } as never)
+      })
       .eq("id", subcategoryId)
       .select("*")
       .single<SubcategoryRow>();
@@ -1625,7 +1606,7 @@ export async function toggleSubcategoryActiveStatusAction(
 
     const { data: updated, error } = await supabase
       .from("subcategories")
-      .update({ is_active: isActive } as never)
+      .update({ is_active: isActive })
       .eq("id", subcategoryId)
       .select("*")
       .maybeSingle<SubcategoryRow>();
@@ -1777,7 +1758,7 @@ export async function deleteAdminSubcategoryAction(
 
         const { error: reassignErr } = await supabase
           .from("services")
-          .update({ subcategory_id: targetSub.id } as never)
+          .update({ subcategory_id: targetSub.id })
           .eq("subcategory_id", subcategoryId);
 
         if (reassignErr) {
@@ -1790,7 +1771,7 @@ export async function deleteAdminSubcategoryAction(
       } else if (clearSubcategoryReference) {
         const { error: clearErr } = await supabase
           .from("services")
-          .update({ subcategory_id: null } as never)
+          .update({ subcategory_id: null })
           .eq("subcategory_id", subcategoryId);
 
         if (clearErr) {

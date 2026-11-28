@@ -5,23 +5,13 @@ import { usePathname } from "next/navigation";
 import type Lenis from "lenis";
 import type { LenisOptions } from "lenis";
 
-export interface SmoothScrollContextValue {
-  /** Active Lenis instance, or `null` when native scrolling is active (touch-only or reduced motion). */
-  lenis: Lenis | null;
-  /** Whether Lenis smooth wheel interpolation is currently active. */
-  isEnabled: boolean;
-  /** Accessible scroll helper honoring Lenis when active and native scroll otherwise. */
-  scrollTo: (
-    target: number | string | HTMLElement,
-    options?: { offset?: number; immediate?: boolean },
-  ) => void;
-}
+import {
+  SmoothScrollContext,
+  type SmoothScrollContextValue,
+  useSmoothScroll,
+} from "./smooth-scroll-context";
 
-const SmoothScrollContext = React.createContext<SmoothScrollContextValue>({
-  lenis: null,
-  isEnabled: false,
-  scrollTo: () => {},
-});
+export { useSmoothScroll, type SmoothScrollContextValue };
 
 /**
  * Restrained Lenis configuration calibrated for responsive, non-sluggish
@@ -266,8 +256,4 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
       {children}
     </SmoothScrollContext.Provider>
   );
-}
-
-export function useSmoothScroll(): SmoothScrollContextValue {
-  return React.useContext(SmoothScrollContext);
 }

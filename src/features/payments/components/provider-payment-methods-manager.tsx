@@ -401,6 +401,7 @@ export function ProviderPaymentMethodsManager({
                           {tPay("providerMethods.showToCustomersToggle")}
                         </span>
                         <Switch
+                          aria-label={`${tPay("providerMethods.showToCustomersToggle")}: ${item.beneficiaryName}`}
                           checked={item.isActive}
                           disabled={togglingId === item.id || isSaving}
                           onCheckedChange={(checked) =>
@@ -620,6 +621,7 @@ export function ProviderPaymentMethodsManager({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <label className="inline-flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer">
                 <Switch
+                  aria-label={tPay("providerMethods.activeOnSaveLabel")}
                   checked={isActive}
                   disabled={isSaving}
                   onCheckedChange={setIsActive}

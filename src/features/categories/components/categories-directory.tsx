@@ -119,24 +119,26 @@ export function CategoriesDirectory({
   };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6 sm:space-y-10">
       {/* Header & Interactive Filter Controls */}
-      <FadeIn className="space-y-6">
-        <div className="space-y-2">
+      <FadeIn className="space-y-4 sm:space-y-6">
+        <div className="space-y-1.5 sm:space-y-2">
           <Badge
             variant="secondary"
-            className="border border-brand/25 bg-brand-subtle/80 text-brand-text"
+            className="border border-brand/25 bg-brand-subtle/80 text-[11px] sm:text-xs text-brand-text"
           >
             {tCat("pageBadge")}
           </Badge>
-          <Heading variant="page">{tCat("pageTitle")}</Heading>
-          <Text variant="muted" className="max-w-2xl">
+          <Heading variant="page" className="text-xl sm:text-3xl">
+            {tCat("pageTitle")}
+          </Heading>
+          <Text variant="muted" className="max-w-2xl text-xs sm:text-sm lg:text-base">
             {tCat("pageSubtitle")}
           </Text>
         </div>
 
         <Card className="border-border/90 bg-emerald-card-gradient shadow-xs">
-          <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
+          <CardContent className="p-3.5 sm:p-5 flex flex-col md:flex-row gap-3 sm:gap-4 md:items-center md:justify-between">
             <div className="relative w-full md:max-w-md">
               <Search
                 className="size-4 text-brand absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -146,7 +148,7 @@ export function CategoriesDirectory({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={tCat("searchPlaceholder")}
-                className="ps-10 pe-9 bg-background/80 focus-visible:border-brand/70 focus-visible:shadow-[var(--glow-turquoise-sm)]"
+                className="h-9 sm:h-10 ps-10 pe-9 text-xs sm:text-sm bg-background/80 focus-visible:border-brand/70 focus-visible:shadow-[var(--glow-turquoise-sm)]"
                 aria-label={tCat("searchPlaceholder")}
               />
               {searchQuery && (
@@ -161,12 +163,13 @@ export function CategoriesDirectory({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0 max-w-full">
               <Button
                 type="button"
                 size="sm"
                 variant={selectedSlug === "all" ? "brand" : "outline"}
                 onClick={() => setSelectedSlug("all")}
+                className="shrink-0 whitespace-nowrap h-8 px-2.5 text-xs sm:h-9 sm:px-3"
               >
                 {tCat("allCategoriesFilter")}
               </Button>
@@ -181,7 +184,7 @@ export function CategoriesDirectory({
                     size="sm"
                     variant={isSelected ? "brand" : "outline"}
                     onClick={() => setSelectedSlug(cat.slug)}
-                    className="gap-1.5"
+                    className="shrink-0 whitespace-nowrap gap-1.5 h-8 px-2.5 text-xs sm:h-9 sm:px-3"
                   >
                     <CategoryIcon iconName={cat.iconName} className="size-3.5" />
                     <span>{name}</span>
@@ -200,15 +203,15 @@ export function CategoriesDirectory({
             ? `empty:${selectedSlug}`
             : `grid:${selectedSlug}`
         }
-        className="space-y-10"
+        className="space-y-6 sm:space-y-10"
       >
         {filteredCategories.length === 0 ? (
           <Card className="border-dashed border-border/90 bg-emerald-card-gradient">
-            <CardContent className="p-10 text-center space-y-4">
-              <Heading variant="section" as="h2">
+            <CardContent className="p-6 sm:p-10 text-center space-y-3 sm:space-y-4">
+              <Heading variant="section" as="h2" className="text-lg sm:text-2xl">
                 {tCat("emptyCategoriesTitle")}
               </Heading>
-              <Text variant="muted" className="max-w-md mx-auto">
+              <Text variant="muted" className="max-w-md mx-auto text-xs sm:text-sm">
                 {tCat("emptyCategoriesDesc")}
               </Text>
               <div>
@@ -228,7 +231,7 @@ export function CategoriesDirectory({
             <StaggerContainer
               staggerChildren={0.04}
               delayChildren={0.01}
-              className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-12 lg:gap-6"
+              className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
             >
               {filteredCategories.map((category, index) => {
                 const layout = getCategoryBentoLayout(
@@ -253,7 +256,7 @@ export function CategoriesDirectory({
             <Separator />
 
             {/* Detailed Specializations Breakdown by Category */}
-            <div className="space-y-10">
+            <div className="space-y-6 sm:space-y-10">
               {filteredCategories.map((category) => {
                 const { name, description } = resolveLocalizedCategoryText(
                   category,
@@ -264,22 +267,29 @@ export function CategoriesDirectory({
                   <section
                     key={category.id}
                     id={category.slug}
-                    className="space-y-4 scroll-mt-24"
+                    className="space-y-3 sm:space-y-4 scroll-mt-24"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="flex size-10 items-center justify-center rounded-xl bg-brand-subtle text-brand ring-1 ring-brand/25 shrink-0 mt-0.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                      <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                        <div className="flex size-9 sm:size-10 items-center justify-center rounded-xl bg-brand-subtle text-brand ring-1 ring-brand/25 shrink-0 mt-0.5">
                           <CategoryIcon
                             iconName={category.iconName}
-                            className="size-5"
+                            className="size-4 sm:size-5"
                           />
                         </div>
-                        <div className="space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Heading variant="section" as="h2" className="text-xl">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <Heading
+                              variant="section"
+                              as="h2"
+                              className="text-base sm:text-xl"
+                            >
                               {name}
                             </Heading>
-                            <Badge variant="secondary" className="text-xs">
+                            <Badge
+                              variant="secondary"
+                              className="text-[10px] sm:text-xs px-2 py-0.5"
+                            >
                               {category.subcategories.length > 0
                                 ? tCat("subcategoriesCount", {
                                     count: category.subcategories.length,
@@ -288,14 +298,22 @@ export function CategoriesDirectory({
                             </Badge>
                           </div>
                           {description && (
-                            <Text variant="muted" className="text-sm">
+                            <Text
+                              variant="muted"
+                              className="text-xs sm:text-sm line-clamp-2 sm:line-clamp-none"
+                            >
                               {description}
                             </Text>
                           )}
                         </div>
                       </div>
 
-                      <Button asChild variant="outline" size="sm">
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="self-start sm:self-auto h-8 px-2.5 text-xs sm:h-9 sm:px-3 sm:text-sm shrink-0"
+                      >
                         <Link href={`${ROUTES.categories}/${category.slug}`}>
                           <span>{tCat("exploreCategoryCta")}</span>
                           <ArrowRight
@@ -309,6 +327,7 @@ export function CategoriesDirectory({
                     <SubcategoryList
                       subcategories={category.subcategories}
                       locale={locale}
+                      categorySlug={category.slug}
                     />
                   </section>
                 );

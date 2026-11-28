@@ -3,8 +3,10 @@ import { setRequestLocale } from "next-intl/server";
 
 import { PublicLayout as PublicLayoutShell } from "@/components/layouts/public-layout";
 import { getAuthenticatedAccountContext } from "@/features/authentication";
+import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
+import type { NotificationItem } from "@/types/notification";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -25,7 +27,22 @@ export default async function PublicLayout({
     : (routing.defaultLocale as Locale);
   setRequestLocale(resolvedLocale);
 
-  const authContext = await getAuthenticatedAccountContext();
+  const rawAuthContext = await getAuthenticatedAccountContext();
+  const authContext = rawAuthContext?.isAccountActive ? rawAuthContext : null;
+
+  let initialNotifications: NotificationItem[] | undefined;
+  let initialUnreadCount = 0;
+
+  if (authContext) {
+    const notificationsRes = await getUserNotificationsAction(
+      10,
+      resolvedLocale,
+    );
+    if (notificationsRes.success) {
+      initialNotifications = notificationsRes.data.notifications;
+      initialUnreadCount = notificationsRes.data.unreadCount;
+    }
+  }
 
   const user = authContext
     ? {
@@ -33,7 +50,7 @@ export default async function PublicLayout({
         email: authContext.email,
         fullName: authContext.profile?.full_name,
         avatarUrl: authContext.profile?.avatar_url,
-        role: authContext.profile?.role ?? "user",
+        role: authContext.effectiveRole,
       }
     : null;
 
@@ -51,6 +68,8 @@ export default async function PublicLayout({
     <PublicLayoutShell
       user={user}
       providerProfile={providerProfile}
+      initialNotifications={initialNotifications}
+      initialUnreadCount={initialUnreadCount}
       locale={resolvedLocale}
     >
       {children}

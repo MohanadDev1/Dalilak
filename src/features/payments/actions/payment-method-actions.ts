@@ -7,7 +7,7 @@ import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication";
-import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
@@ -70,8 +70,10 @@ function mapPaymentMethodRow(
 }
 
 function revalidateProviderPaymentPaths(): void {
-  revalidatePath(`/ar${ROUTES.provider.root}`);
-  revalidatePath(`/en${ROUTES.provider.root}`);
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
   revalidatePath("/ar/provider/payment-methods");
   revalidatePath("/en/provider/payment-methods");
   revalidatePath("/ar/provider/requests");

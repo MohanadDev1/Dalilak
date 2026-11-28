@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/lib/i18n/navigation";
 import {
@@ -33,6 +34,7 @@ export function NotificationDropdown({
   locale = "ar",
   className,
 }: NotificationDropdownProps) {
+  const tNotifications = useTranslations("Notifications");
   const router = useRouter();
   const containerRef = React.useRef<HTMLDivElement>(null);
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -173,6 +175,7 @@ export function NotificationDropdown({
             key="notification-panel"
             role="dialog"
             aria-modal="false"
+            aria-label={tNotifications("title")}
             initial={
               prefersReducedMotion
                 ? { opacity: 1 }
@@ -192,7 +195,7 @@ export function NotificationDropdown({
                     ease: MOTION_EASING.standard,
                   }
             }
-            className="absolute end-0 z-50 mt-2 w-80 sm:w-96 origin-top ltr:origin-top-right rtl:origin-top-left overflow-hidden rounded-2xl border border-brand/25 bg-card/96 shadow-xl backdrop-blur-xl"
+            className="absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] sm:w-96 origin-top ltr:origin-top-right rtl:origin-top-left overflow-hidden rounded-2xl border border-brand/25 bg-card/96 shadow-xl backdrop-blur-xl"
           >
             <div
               aria-hidden="true"

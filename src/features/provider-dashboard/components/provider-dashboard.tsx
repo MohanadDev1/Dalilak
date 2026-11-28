@@ -22,13 +22,18 @@ import {
   Button,
   Card,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Heading,
+  Switch,
   Text,
 } from "@/components/ui";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
 } from "@/features/notifications/actions/notification-actions";
+import { toggleProviderStatusAction } from "@/features/providers/actions";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link, useRouter } from "@/lib/i18n/navigation";
@@ -52,16 +57,86 @@ export function ProviderDashboard({
   locale = "ar",
 }: ProviderDashboardProps) {
   const tDash = useTranslations("ProviderDashboard");
+  const tProvider = useTranslations("ProviderProfile");
   const router = useRouter();
 
   const [data, setData] = React.useState<ProviderDashboardData>(initialData);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [isTogglingStatus, setIsTogglingStatus] = React.useState(false);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setData(initialData);
   }, [initialData]);
+
+  const handleToggleProviderStatus = async (updates: {
+    isAvailable?: boolean;
+    isPublished?: boolean;
+  }) => {
+    if (isTogglingStatus || !data.provider) return;
+    setErrorMessage(null);
+    setIsTogglingStatus(true);
+
+    const prevAvailable = data.provider.is_available;
+    const prevPublished = data.provider.is_published;
+
+    // Optimistic UI update
+    setData((prev) =>
+      prev.provider
+        ? {
+            ...prev,
+            provider: {
+              ...prev.provider,
+              is_available:
+                typeof updates.isAvailable === "boolean"
+                  ? updates.isAvailable
+                  : prev.provider.is_available,
+              is_published:
+                typeof updates.isPublished === "boolean"
+                  ? updates.isPublished
+                  : prev.provider.is_published,
+            },
+          }
+        : prev,
+    );
+
+    try {
+      const result = await toggleProviderStatusAction(updates, locale);
+      if (result.success) {
+        setData((prev) =>
+          prev.provider
+            ? {
+                ...prev,
+                provider: {
+                  ...prev.provider,
+                  is_available: result.data.isAvailable,
+                  is_published: result.data.isPublished,
+                },
+              }
+            : prev,
+        );
+        router.refresh();
+      } else {
+        // Revert optimistic update on server validation failure (e.g. incomplete onboarding)
+        setData((prev) =>
+          prev.provider
+            ? {
+                ...prev,
+                provider: {
+                  ...prev.provider,
+                  is_available: prevAvailable,
+                  is_published: prevPublished,
+                },
+              }
+            : prev,
+        );
+        setErrorMessage(result.error.message);
+      }
+    } finally {
+      setIsTogglingStatus(false);
+    }
+  };
 
   const handleRefresh = async () => {
     if (isRefreshing) return;
@@ -236,6 +311,15 @@ export function ProviderDashboard({
                       ? tDash("availableBadge")
                       : tDash("unavailableBadge")}
                   </Badge>
+
+                  <Badge
+                    variant={provider.is_published ? "default" : "outline"}
+                    className="text-[11px]"
+                  >
+                    {provider.is_published
+                      ? tDash("publishedBadge")
+                      : tDash("draftBadge")}
+                  </Badge>
                 </div>
 
                 <Text
@@ -303,6 +387,64 @@ export function ProviderDashboard({
           <ProfileCompletion completion={data.profileCompletion} />
         </div>
       </div>
+
+      {/* Quick Availability & Profile Publication Controls */}
+      <Card
+        data-provider-status-controls="true"
+        className="border border-border/90 bg-emerald-card-gradient shadow-xs"
+      >
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-semibold text-foreground">
+            {tProvider("form.visibilitySectionTitle")}
+          </CardTitle>
+          <CardDescription className="text-xs">
+            {tProvider("form.visibilitySectionDesc")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/65 p-3.5">
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-foreground">
+                {tProvider("form.isAvailableLabel")}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {provider.is_available
+                  ? tProvider("status.available")
+                  : tProvider("status.unavailable")}
+              </span>
+            </div>
+            <Switch
+              aria-label={tProvider("form.isAvailableLabel")}
+              checked={provider.is_available}
+              disabled={isTogglingStatus}
+              onCheckedChange={(checked) => {
+                void handleToggleProviderStatus({ isAvailable: checked });
+              }}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/65 p-3.5">
+            <div className="space-y-0.5">
+              <span className="block text-xs font-semibold text-foreground">
+                {tProvider("form.isPublishedLabel")}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {provider.is_published
+                  ? tProvider("status.published")
+                  : tProvider("status.draft")}
+              </span>
+            </div>
+            <Switch
+              aria-label={tProvider("form.isPublishedLabel")}
+              checked={provider.is_published}
+              disabled={isTogglingStatus}
+              onCheckedChange={(checked) => {
+                void handleToggleProviderStatus({ isPublished: checked });
+              }}
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Workspace Statistics */}
       <ProviderStats stats={data.stats} isLoading={isRefreshing} />

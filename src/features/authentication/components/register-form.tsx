@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Compass, Info } from "lucide-react";
+import { AlertCircle, Compass, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
+import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
   Alert,
   AlertDescription,
@@ -21,6 +22,7 @@ import {
   Label,
 } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { registerAction } from "../actions";
@@ -86,7 +88,13 @@ export function RegisterForm({
     setVerificationEmail(null);
     setIsImmediateSuccess(false);
 
-    const result = await registerAction(values, locale);
+    let result;
+    try {
+      result = await registerAction(values, locale);
+    } catch {
+      setServerError(tAuth("errors.genericError"));
+      return;
+    }
 
     if (!result.success) {
       if (result.error.fieldErrors) {
@@ -116,9 +124,12 @@ export function RegisterForm({
     }
 
     setIsImmediateSuccess(true);
+    startNavigationProgress(tAuth("redirectingToAccount"));
     router.push(nextPath ?? result.data.redirectTo ?? ROUTES.customer.root);
     router.refresh();
   };
+
+  const isAuthBusy = isSubmitting || isImmediateSuccess;
 
   return (
     <Card className="border-border shadow-md">
@@ -147,15 +158,30 @@ export function RegisterForm({
           </Alert>
         )}
 
-        {isImmediateSuccess && (
-          <Alert variant="success">
-            <CheckCircle2 aria-hidden="true" />
-            <AlertTitle>{tAuth("feedback.registerSuccessTitle")}</AlertTitle>
-            <AlertDescription>
-              {tAuth("feedback.registerSuccessDescription")}
-            </AlertDescription>
-          </Alert>
-        )}
+        <ActionLoadingBanner
+          active={isAuthBusy}
+          phase={isImmediateSuccess ? "redirecting" : "submitting"}
+          title={
+            isImmediateSuccess
+              ? tAuth("feedback.registerSuccessTitle")
+              : tAuth("loading.signingUpTitle")
+          }
+          description={
+            isImmediateSuccess
+              ? tAuth("feedback.registerSuccessDescription")
+              : tAuth("loading.signingUpDesc")
+          }
+          steps={[
+            {
+              label: tAuth("loading.registerStepCreate"),
+              state: isImmediateSuccess ? "done" : "active",
+            },
+            {
+              label: tAuth("loading.registerStepVerify"),
+              state: isImmediateSuccess ? "active" : "pending",
+            },
+          ]}
+        />
 
         {verificationEmail ? (
           <EmailOtpVerification
@@ -181,7 +207,7 @@ export function RegisterForm({
                 type="text"
                 autoComplete="name"
                 placeholder={tAuth("fullNamePlaceholder")}
-                disabled={isSubmitting || isImmediateSuccess}
+                disabled={isAuthBusy}
                 aria-invalid={Boolean(errors.fullName)}
                 aria-describedby={
                   errors.fullName ? "register-full-name-error" : undefined
@@ -207,7 +233,7 @@ export function RegisterForm({
                 autoComplete="email"
                 dir="ltr"
                 placeholder={tAuth("emailPlaceholder")}
-                disabled={isSubmitting || isImmediateSuccess}
+                disabled={isAuthBusy}
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={
                   errors.email ? "register-email-error" : undefined
@@ -235,7 +261,7 @@ export function RegisterForm({
                 placeholder={tAuth("newPasswordPlaceholder")}
                 showPasswordLabel={tAuth("showPassword")}
                 hidePasswordLabel={tAuth("hidePassword")}
-                disabled={isSubmitting || isImmediateSuccess}
+                disabled={isAuthBusy}
                 aria-invalid={Boolean(errors.password)}
                 aria-describedby={
                   errors.password
@@ -272,7 +298,7 @@ export function RegisterForm({
                 placeholder={tAuth("confirmPasswordPlaceholder")}
                 showPasswordLabel={tAuth("showPassword")}
                 hidePasswordLabel={tAuth("hidePassword")}
-                disabled={isSubmitting || isImmediateSuccess}
+                disabled={isAuthBusy}
                 aria-invalid={Boolean(errors.confirmPassword)}
                 aria-describedby={
                   errors.confirmPassword
@@ -295,10 +321,14 @@ export function RegisterForm({
             <Button
               type="submit"
               className="w-full"
-              isLoading={isSubmitting}
-              disabled={isSubmitting || isImmediateSuccess}
+              isLoading={isAuthBusy}
+              disabled={isAuthBusy}
             >
-              {isSubmitting ? tAuth("signingUp") : tAuth("signUpSubmit")}
+              {isImmediateSuccess
+                ? tAuth("redirectingToAccount")
+                : isSubmitting
+                  ? tAuth("signingUp")
+                  : tAuth("signUpSubmit")}
             </Button>
           </form>
         )}

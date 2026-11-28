@@ -217,13 +217,17 @@ export function PortfolioManager({
       {/* 2. Feedback Notification */}
       {feedback && (
         <Alert
-          variant={feedback.type === "success" ? "default" : "destructive"}
-          className="border-success/40 bg-success-subtle"
+          variant={feedback.type === "success" ? "success" : "destructive"}
+          className={
+            feedback.type === "success"
+              ? "border-success/40 bg-success-subtle"
+              : "border-destructive/40 bg-destructive-subtle"
+          }
         >
           {feedback.type === "success" ? (
-            <CheckCircle2 className="size-4 text-success-subtle-foreground" />
+            <CheckCircle2 className="size-4" aria-hidden="true" />
           ) : (
-            <AlertCircle className="size-4" />
+            <AlertCircle className="size-4" aria-hidden="true" />
           )}
           <AlertTitle className="text-sm font-semibold">
             {feedback.message}

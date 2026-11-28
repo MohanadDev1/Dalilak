@@ -71,6 +71,10 @@ export interface CategoryDetailViewModel {
   category: CategoryWithSubcategories;
   allCategories: readonly CategoryItem[];
   providers: readonly CategoryProviderPreviewItem[];
+  page?: number;
+  pageSize?: number;
+  totalProviders?: number;
+  totalPages?: number;
 }
 
 export type CategoryAdminActionResult<T = undefined> =

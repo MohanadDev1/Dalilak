@@ -13,10 +13,7 @@ import {
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
 import type { ActionResult, Locale, ProfileRow } from "@/types";
-import {
-  AUTH_ERROR_CODES,
-  OTP_DEFAULT_EXPIRY_MINUTES,
-} from "./constants";
+import { AUTH_ERROR_CODES } from "./constants";
 import {
   issueAndSendFourDigitOtp,
   lookupAuthUserByEmail,
@@ -153,14 +150,21 @@ export async function loginAction(
       };
     }
 
-    // Verify account active state using server-resolved user ID
-    const { data: profile } = await supabase
+    // Verify account active state using server-resolved user ID (Fail-Closed)
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("is_active")
+      .select("is_active, account_status")
       .eq("id", data.user.id)
-      .maybeSingle<Pick<ProfileRow, "is_active">>();
+      .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
 
-    if (profile && !profile.is_active) {
+    const isAccountActive = Boolean(
+      !profileError &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+
+    if (!isAccountActive) {
       await supabase.auth.signOut();
       return {
         success: false,
@@ -437,6 +441,31 @@ export async function updatePasswordAction(
       };
     }
 
+    // Fail-Closed: suspended, deactivated, or missing-profile accounts cannot reset passwords.
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("is_active, account_status")
+      .eq("id", user.id)
+      .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
+
+    const isAccountActive = Boolean(
+      !profileError &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+
+    if (!isAccountActive) {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED,
+          message: authErrorMessages.accountDeactivated,
+        },
+      };
+    }
+
     const { error } = await supabase.auth.updateUser({
       password: parsed.data.password,
     });
@@ -513,6 +542,18 @@ function mapOtpServiceError(
     return {
       code: AUTH_ERROR_CODES.USER_NOT_FOUND,
       message: authErrorMessages.userNotFound ?? authErrorMessages.invalidCredentials,
+    };
+  }
+  if (code === AUTH_ERROR_CODES.EMAIL_ALREADY_REGISTERED) {
+    return {
+      code: AUTH_ERROR_CODES.EMAIL_ALREADY_REGISTERED,
+      message: authErrorMessages.emailAlreadyRegistered,
+    };
+  }
+  if (code === AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED) {
+    return {
+      code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED,
+      message: authErrorMessages.accountDeactivated,
     };
   }
   if (code === AUTH_ERROR_CODES.RATE_LIMITED) {
@@ -654,23 +695,9 @@ export async function verifyEmailOtpAction(
     };
   }
 
-  const isPastExpiryWindow =
-    typeof parsed.data.sentAt === "number" &&
-    parsed.data.sentAt > 0 &&
-    Date.now() - parsed.data.sentAt > OTP_DEFAULT_EXPIRY_MINUTES * 60 * 1000;
-
-  if (isPastExpiryWindow) {
-    return {
-      success: false,
-      error: {
-        code: AUTH_ERROR_CODES.OTP_EXPIRED,
-        message:
-          authErrorMessages.otpExpired ?? authErrorMessages.sessionExpired,
-      },
-    };
-  }
-
   try {
+    // Expiry and attempt lockout are enforced authoritatively in PostgreSQL
+    // (`verify_or_increment_otp_attempt`) so client clock skew cannot reject valid codes.
     const verified = await verifyFourDigitOtpChallenge({
       email: parsed.data.email,
       code: parsed.data.token,
@@ -695,18 +722,25 @@ export async function verifyEmailOtpAction(
         success: false,
         error: mapSupabaseAuthError(error, authErrorMessages, {
           flow: "otp_verify",
-          isPastExpiryWindow,
         }),
       };
     }
 
-    const { data: profile } = await supabase
+    // Fail-Closed: missing profile, query error, or suspended account invalidates the session.
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("is_active")
+      .select("is_active, account_status")
       .eq("id", data.user.id)
-      .maybeSingle<Pick<ProfileRow, "is_active">>();
+      .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
 
-    if (profile && !profile.is_active) {
+    const isAccountActive = Boolean(
+      !profileError &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+
+    if (!isAccountActive) {
       await supabase.auth.signOut();
       return {
         success: false,
@@ -733,7 +767,6 @@ export async function verifyEmailOtpAction(
       success: false,
       error: mapSupabaseAuthError(error, authErrorMessages, {
         flow: "otp_verify",
-        isPastExpiryWindow,
       }),
     };
   }

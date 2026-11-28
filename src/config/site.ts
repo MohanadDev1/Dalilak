@@ -16,11 +16,6 @@ export const siteConfig = {
     nameAr: "سوفت ديفز",
     nameEn: "SoftDevs",
   },
-  ownerDemo: {
-    displayName: "مهند هاني",
-    username: "mohaned",
-    phone: "7730300064",
-  },
 } as const;
 
 export type SiteConfig = typeof siteConfig;

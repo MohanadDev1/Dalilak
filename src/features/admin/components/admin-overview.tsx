@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import {
+  ArrowUpRight,
   Briefcase,
   CheckCircle2,
   Clock,
   Database,
   FileText,
   KeyRound,
+  Layers,
   Lock,
   Shield,
   ShieldAlert,
@@ -30,6 +32,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui";
+import { ROUTES } from "@/lib/constants";
+import { Link } from "@/lib/i18n/navigation";
 import type { AdminOverviewStats, AdminUserContext } from "@/types";
 
 export interface AdminOverviewProps {
@@ -39,6 +43,12 @@ export interface AdminOverviewProps {
 
 export function AdminOverview({ stats, admin }: AdminOverviewProps) {
   const tAdmin = useTranslations("Admin");
+  const adminRoleLabel =
+    admin.role === "super_admin"
+      ? tAdmin("roles.super_admin")
+      : admin.role === "moderator"
+        ? tAdmin("roles.moderator")
+        : tAdmin("roles.admin");
 
   const statCards = [
     {
@@ -97,48 +107,64 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
     },
   ];
 
-  const foundationModules = [
+  const platformModules: Array<{
+    id: string;
+    titleKey: string;
+    descKey: string;
+    icon: typeof Users;
+    href?: string;
+    isLive: boolean;
+    count?: number;
+  }> = [
     {
       id: "users-module",
       titleKey: "modules.usersTitle",
       descKey: "modules.usersDesc",
       icon: Users,
-      badgeKey: "modules.foundationReady",
+      href: "/admin/users",
+      isLive: true,
+      count: stats.totalUsers,
+    },
+    {
+      id: "categories-module",
+      titleKey: "modules.categoriesTitle",
+      descKey: "modules.categoriesDesc",
+      icon: Layers,
+      href: "/admin/categories",
+      isLive: true,
     },
     {
       id: "providers-module",
       titleKey: "modules.providersTitle",
       descKey: "modules.providersDesc",
       icon: ShieldCheck,
-      badgeKey: "modules.foundationReady",
+      href: "/admin/users?role=provider",
+      isLive: true,
+      count: stats.totalProviders,
     },
     {
       id: "services-module",
       titleKey: "modules.servicesTitle",
       descKey: "modules.servicesDesc",
       icon: Briefcase,
-      badgeKey: "modules.foundationReady",
-    },
-    {
-      id: "requests-module",
-      titleKey: "modules.requestsTitle",
-      descKey: "modules.requestsDesc",
-      icon: FileText,
-      badgeKey: "modules.foundationReady",
+      href: ROUTES.services,
+      isLive: true,
+      count: stats.totalServices,
     },
     {
       id: "reviews-module",
       titleKey: "modules.reviewsTitle",
       descKey: "modules.reviewsDesc",
       icon: Star,
-      badgeKey: "modules.foundationReady",
+      isLive: false,
+      count: stats.totalReviews,
     },
     {
       id: "settings-module",
       titleKey: "modules.settingsTitle",
       descKey: "modules.settingsDesc",
       icon: Lock,
-      badgeKey: "modules.foundationReady",
+      isLive: false,
     },
   ];
 
@@ -158,7 +184,7 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
                 className="border-primary/40 bg-primary/15 text-[11px] font-semibold text-primary"
               >
                 <Shield className="me-1 size-3" />
-                {admin.role.toUpperCase()}
+                {adminRoleLabel}
               </Badge>
               <Badge
                 variant="secondary"
@@ -315,15 +341,18 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
         </div>
       </section>
 
-      {/* Navigation Foundations for Future Admin Modules */}
+      {/* Operational Platform Modules */}
       <section className="space-y-4">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-base font-semibold text-foreground">
               {tAdmin("modulesCard.title")}
             </h3>
-            <Badge variant="outline" className="border-brand/30 text-[10px]">
-              {tAdmin("modulesCard.foundationBadge")}
+            <Badge
+              variant="secondary"
+              className="border border-success/30 bg-success-subtle text-[10px] text-success-subtle-foreground"
+            >
+              {tAdmin("modulesCard.activeBadge")}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -332,27 +361,54 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {foundationModules.map((mod) => {
+          {platformModules.map((mod) => {
             const Icon = mod.icon;
-            return (
+            const cardBody = (
               <Card
-                key={mod.id}
-                className="group border-dashed border-border/80 bg-surface/50 transition-colors duration-150 hover:border-brand/35 hover:bg-surface/80"
+                className={
+                  mod.isLive
+                    ? "group h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/45"
+                    : "group h-full border-dashed border-border/80 bg-surface/50 transition-colors duration-150"
+                }
               >
                 <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between">
-                    <div className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground transition-colors duration-150 group-hover:bg-brand-subtle group-hover:text-brand-text">
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      className={
+                        mod.isLive
+                          ? "flex size-8 items-center justify-center rounded-md bg-brand-subtle text-brand-text"
+                          : "flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground"
+                      }
+                    >
                       <Icon className="size-4" />
                     </div>
-                    <Badge
-                      variant="secondary"
-                      className="text-[10px] font-normal"
-                    >
-                      {tAdmin(mod.badgeKey as never)}
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      {typeof mod.count === "number" && (
+                        <Badge
+                          variant="outline"
+                          className="font-numeric text-[10px]"
+                        >
+                          {mod.count}
+                        </Badge>
+                      )}
+                      <Badge
+                        variant={mod.isLive ? "success" : "secondary"}
+                        className="text-[10px] font-normal"
+                      >
+                        {mod.isLive
+                          ? tAdmin("modules.activeBadge")
+                          : tAdmin("modules.foundationReady")}
+                      </Badge>
+                    </div>
                   </div>
-                  <CardTitle className="pt-2 text-sm font-semibold">
-                    {tAdmin(mod.titleKey as never)}
+                  <CardTitle className="flex items-center justify-between gap-2 pt-2 text-sm font-semibold">
+                    <span>{tAdmin(mod.titleKey as never)}</span>
+                    {mod.isLive && (
+                      <ArrowUpRight
+                        className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-text rtl:group-hover:-translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    )}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -361,6 +417,24 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
                   </CardDescription>
                 </CardContent>
               </Card>
+            );
+
+            if (mod.isLive && mod.href) {
+              return (
+                <Link
+                  key={mod.id}
+                  href={mod.href}
+                  className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+                >
+                  {cardBody}
+                </Link>
+              );
+            }
+
+            return (
+              <div key={mod.id} className="h-full">
+                {cardBody}
+              </div>
             );
           })}
         </div>

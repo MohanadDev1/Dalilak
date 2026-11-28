@@ -39,6 +39,16 @@
       "rights": "All rights reserved to Dalilak.",
       "builtWith": "Developed by SoftDevs.",
       "teamName": "SoftDevs"
+    },
+    "defaultUserName": "User",
+    "activeBadge": "Active",
+    "retry": "Try Again",
+    "loadingExperience": {
+      "navigating": "Navigating to page...",
+      "preparingPage": "Preparing your content...",
+      "slowNetworkHint": "Connection is a bit slow — almost there...",
+      "redirecting": "Redirecting now...",
+      "progressAriaLabel": "Page loading progress"
     }
   },
   "Navigation": {
@@ -71,6 +81,7 @@
     "switchToCustomer": "Switch to Customer",
     "accountSettings": "Account Settings",
     "editProfile": "Edit Profile",
+    "editProviderProfile": "Edit Provider Profile",
     "openUserMenu": "Open user menu",
     "toggleMobileMenu": "Toggle navigation menu",
     "closeMobileMenu": "Close navigation menu",
@@ -94,6 +105,11 @@
       "designSystemLink": "Design System",
       "profileLink": "Account Profile",
       "privacyNotice": "Built with enterprise-grade data protection and strict Row Level Security."
+    },
+    "skipToContent": "Skip to main content",
+    "roleBadge": {
+      "customer": "Customer",
+      "provider": "Provider"
     }
   },
   "Authentication": {
@@ -227,6 +243,26 @@
       "providerActiveBadge": "Provider Profile Active",
       "providerNotActivatedBadge": "Customer Mode Only (Provider Not Activated Yet)",
       "providerSeparationNote": "You can activate your professional provider profile at any time using this same account."
+    },
+    "redirectingToAccount": "Opening your account workspace...",
+    "loading": {
+      "signingInTitle": "Verifying your credentials...",
+      "signingInDesc": "Securing your session and checking your account details.",
+      "loginStepVerify": "Verify account",
+      "loginStepRedirect": "Open workspace",
+      "signingUpTitle": "Creating your Dalilak account...",
+      "signingUpDesc": "Setting up your unified profile and verification step.",
+      "registerStepCreate": "Create account",
+      "registerStepVerify": "Verify & activate",
+      "sendingRecoveryTitle": "Sending recovery code...",
+      "sendingRecoveryDesc": "Sending a 4-digit security code to your email.",
+      "updatingPasswordTitle": "Saving your new password...",
+      "updatingPasswordDesc": "Updating your security credentials and preparing your session.",
+      "otpVerifyingTitle": "Verifying your code...",
+      "otpVerifyingDesc": "Confirming your code and activating your session securely.",
+      "otpStepCheck": "Check code",
+      "otpStepSession": "Activate session",
+      "redirectingToReset": "Taking you to reset your password..."
     }
   },
   "Errors": {
@@ -458,6 +494,10 @@
       "addingQualificationButton": "Saving Qualification...",
       "deleteQualificationButton": "Remove",
       "documentAttachedBadge": "Private Verification Document Attached",
+      "previewDocumentButton": "Preview Document",
+      "hidePreviewButton": "Hide Preview",
+      "openFullDocumentButton": "Open Full File",
+      "documentPreviewUnavailable": "Unable to generate a preview link for this document. Please try again.",
       "emptyOwnerText": "You have not added any qualifications yet. Adding credentials strengthens client trust.",
       "privacyNotice": "Supporting documents are stored in the private provider-documents bucket and are never accessible to public visitors."
     },
@@ -828,6 +868,19 @@
       "both": "Both (In-person & Remote)",
       "bothDesc": "Available both in-person and remotely depending on client preference."
     },
+    "pricingModels": {
+      "label": "Pricing Model",
+      "fixed": "Fixed Price",
+      "fixedDesc": "A clear, fixed price for the complete service.",
+      "starting_at": "Starting At",
+      "starting_atDesc": "A baseline price that scales with scope.",
+      "hourly": "Hourly Rate",
+      "hourlyDesc": "Billed per hour of work or consultation.",
+      "custom_quote": "Custom Quote",
+      "custom_quoteDesc": "Price is agreed after reviewing client requirements.",
+      "optionalPriceLabel": "Estimated Price (Optional)",
+      "customQuotePriceHint": "Leave empty to display as a Custom Quote, or enter an optional starting estimate."
+    },
     "pricingUnits": {
       "session": "per session",
       "hour": "per hour",
@@ -1144,6 +1197,15 @@
     "tabSkeleton": "Skeleton Loading State",
     "motionFootnote": "Motion primitives automatically honor prefers-reduced-motion."
   },
+  "Pagination": {
+    "ariaLabel": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "goToPage": "Go to page {page}",
+    "pageOf": "Page {page} of {total}",
+    "totalResults": "{count} results",
+    "morePages": "More pages"
+  },
   "Search": {
     "pageBadge": "Unified Marketplace Discovery",
     "pageTitle": "Search Services & Providers",
@@ -1378,6 +1440,11 @@
       "unverifiedRequestError": "Only clients with a verified completed service request can submit a review.",
       "unauthorizedError": "Please sign in to submit a review.",
       "genericError": "An error occurred while saving your review."
+    },
+    "minCharactersHint": "Min {min} characters",
+    "validation": {
+      "commentMinLength": "Review comment must be at least {min} characters.",
+      "commentMaxLength": "Review comment cannot exceed {max} characters."
     }
   },
   "Requests": {
@@ -1496,8 +1563,16 @@
       "selfRequestError": "You cannot request a service from your own provider profile.",
       "duplicateRequestError": "You recently submitted this request. Please wait for the provider to respond.",
       "serviceUnavailableError": "This service is currently unavailable or inactive.",
+      "providerUnavailableError": "This provider is not currently available for new requests.",
+      "deliveryTypeMismatchError": "The selected delivery mode is not supported by this service.",
       "unauthorizedError": "Please sign in to submit a service request.",
       "genericError": "An error occurred while processing your request. Please try again."
+    },
+    "minCharactersHint": "Min {min} characters",
+    "validation": {
+      "descriptionRequired": "Request description is required.",
+      "descriptionMinLength": "Request description must be at least {min} characters.",
+      "descriptionMaxLength": "Request description cannot exceed {max} characters."
     }
   },
   "Notifications": {
@@ -1538,6 +1613,8 @@
   "CustomerDashboard": {
     "pageTitle": "Customer Dashboard",
     "pageDescription": "Manage your profile information, track service requests, and stay updated on marketplace activity.",
+    "adminAccessDeniedTitle": "Administrator Access Required",
+    "adminAccessDeniedDesc": "That section is restricted to authorized platform administrators. You have been redirected to your account dashboard.",
     "welcomeTitle": "Welcome back, {name}",
     "welcomeFallbackName": "Member",
     "welcomeSubtitle": "Here is an overview of your service requests, profile status, and recent marketplace updates.",
@@ -1744,15 +1821,18 @@
       "escalationGuarded": "Triggers Active"
     },
     "modulesCard": {
-      "title": "Future Admin Modules",
-      "description": "Architectural foundation and navigation ready for upcoming administration modules.",
+      "title": "Platform Administration Modules",
+      "description": "Jump directly into active administration tools for users, categories, specialists, and live marketplace listings.",
       "foundationBadge": "Architectural Foundation",
+      "activeBadge": "Live Modules",
       "comingSoon": "Upcoming"
     },
     "modules": {
+      "activeBadge": "Active",
       "foundationReady": "Upcoming",
       "usersTitle": "User Management",
       "usersDesc": "User directory, account status management, and role administration.",
+      "categoriesTitle": "Categories & Specializations",
       "categoriesDesc": "Manage marketplace categories, subcategories, bilingual labels, and service links.",
       "providersTitle": "Provider Verification",
       "providersDesc": "Reviewing credentials, qualifications, and approving verification badges.",
@@ -1764,7 +1844,13 @@
       "reviewsDesc": "Review moderation, feedback reporting, and ratings integrity.",
       "settingsTitle": "Platform Settings",
       "settingsDesc": "System parameters, audit logs, and operational configuration."
-    }
+    },
+    "roles": {
+      "admin": "Admin",
+      "super_admin": "Super Admin",
+      "moderator": "Moderator"
+    },
+    "defaultAdminName": "Admin"
   },
   "AdminUsers": {
     "pageTitle": "User & Provider Accounts",

@@ -71,7 +71,7 @@ export default async function ProviderProfileEditPage({
       : undefined;
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProviderProfileExperience
         workspace={workspace}
         categories={categories}

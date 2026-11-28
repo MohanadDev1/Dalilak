@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import { Expand, ExternalLink, Image as ImageIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -16,6 +17,7 @@ import {
 import { Button, Card, CardContent, Heading, Text } from "@/components/ui";
 import { formatProfileDate } from "@/features/users/utils";
 import { cn } from "@/lib/utils";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type { Locale } from "@/types";
 
 export interface NormalizedGalleryPortfolioItem {
@@ -114,13 +116,19 @@ export function ProviderPortfolioGallery({
                           )}
                           className="relative block h-full w-full text-start cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <Image
                             src={item.imageUrl}
                             alt={item.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.04]"
+                            fill
+                            sizes={
+                              columns === 3
+                                ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                : "(max-width: 640px) 100vw, 50vw"
+                            }
+                            unoptimized={shouldBypassImageOptimization(
+                              item.imageUrl,
+                            )}
+                            className="object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.04]"
                           />
                           {/* Subtle hover affordance pill without altering image tone */}
                           <span
@@ -131,13 +139,19 @@ export function ProviderPortfolioGallery({
                           </span>
                         </button>
                       ) : (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <Image
                           src={item.imageUrl}
                           alt={item.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-full w-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.04]"
+                          fill
+                          sizes={
+                            columns === 3
+                              ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                              : "(max-width: 640px) 100vw, 50vw"
+                          }
+                          unoptimized={shouldBypassImageOptimization(
+                            item.imageUrl,
+                          )}
+                          className="object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.04]"
                         />
                       )
                     ) : (

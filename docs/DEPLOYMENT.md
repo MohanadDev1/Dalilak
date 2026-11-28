@@ -7,6 +7,7 @@ production database) must only be done with explicit authorization from the
 project owner.
 
 Related documents: [ENVIRONMENT_VARIABLES.md](./ENVIRONMENT_VARIABLES.md) ·
+[EMAIL_OTP_AND_SMTP_SETUP.md](./EMAIL_OTP_AND_SMTP_SETUP.md) ·
 [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md) · [TESTING.md](./TESTING.md) ·
 [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) · [AUTHENTICATION.md](./AUTHENTICATION.md)
 
@@ -14,241 +15,170 @@ Related documents: [ENVIRONMENT_VARIABLES.md](./ENVIRONMENT_VARIABLES.md) ·
 
 | Requirement | Notes |
 |---|---|
-| Node.js ≥ 20 (project verified with 24.x) | Next.js 15.5 |
+| Node.js ≥ 20 (verified on 24.x) | Next.js `15.5.29` |
 | npm | `package-lock.json` is the source of truth; use `npm ci` in CI |
 | Supabase project | Cloud project (production) — separate project for staging/preview |
 | Vercel account + project | Framework preset: **Next.js** |
-| Domain (optional but recommended) | Needs DNS access |
-| Supabase CLI (optional) | Only if you apply migrations via CLI rather than the SQL editor |
+| Transactional Email Provider | Custom SMTP (e.g., Resend SMTP, Brevo, Postmark, or Gmail App Password for initial staging) or Resend API |
+| Domain (optional, recommended) | Needs DNS access |
+| Supabase CLI (optional) | Supported cleanly via `supabase db push` (all migrations use 14-digit timestamps) |
 
-## 2. Supabase setup
+## 2. Supabase Setup
 
-### 2.1 Create the project
+### 2.1 Create the Project
 1. Supabase Dashboard → **New project**. Choose the region closest to your users.
 2. Save the database password in a password manager.
-3. Copy **Project URL** and the **anon** key from **Project Settings → API**
+3. Copy **Project URL**, **anon** key, and **service_role** key from **Project Settings → API**
    (see [ENVIRONMENT_VARIABLES.md](./ENVIRONMENT_VARIABLES.md)).
 
-### 2.2 Authentication settings (Authentication → …)
+### 2.2 Authentication Settings (Authentication → …)
 | Setting | Value |
 |---|---|
 | **URL Configuration → Site URL** | `https://<your-production-domain>` |
 | **Redirect URLs** | `https://<your-production-domain>/ar/auth/callback`, `https://<your-production-domain>/en/auth/callback`, `https://<your-production-domain>/**` |
 | Preview/staging (separate project) | Add the staging origin the same way; add `https://*-<team>.vercel.app/**` only on the **staging** project |
-| **Providers → Email** | Enabled. Recommended: **Confirm email = ON** for production |
+| **Providers → Email** | Enabled with **Confirm email = ON** (Dalilak handles 4-digit OTP signup & recovery verification server-side via `email_otp_challenges`) |
 | **Password policy** | Minimum 8 characters (the app also enforces letters + numbers) |
-| **SMTP** | Configure a custom SMTP provider before launch — the built-in Supabase mailer is rate-limited and not meant for production |
+| **Custom SMTP** | Recommended in Supabase Dashboard as well as application env vars (see [EMAIL_OTP_AND_SMTP_SETUP.md](./EMAIL_OTP_AND_SMTP_SETUP.md)) |
 | **Rate limits** | Review sign-in / sign-up / email limits for expected traffic |
 
-The auth callback route is `src/app/[locale]/(auth)/auth/callback/route.ts`; it
-exchanges the PKCE `code` / OTP `token_hash` for a cookie-backed session.
+### 2.3 Apply Database Migrations
 
-### 2.3 Apply database migrations
+All **26 migrations** in `supabase/migrations/` use strictly ascending 14-digit timestamps and are written to be idempotent (`IF NOT EXISTS`, `DROP POLICY IF EXISTS`, `CREATE OR REPLACE`). They can be applied cleanly in lexical order via **Supabase CLI (`supabase db push`)**, **`psql`**, or the **Supabase SQL Editor**:
 
-All schema, RLS policies, triggers, RPCs and storage buckets are defined in
-`supabase/migrations/`.
+| # | Migration File | Summary |
+|---|---|---|
+| 1 | `20261110000001_foundation_extensions_and_types.sql` | Extensions (`pgcrypto`, `pg_trgm`) and core domain ENUMs |
+| 2 | `20261110000002_foundation_locations_and_catalog.sql` | `locations`, `categories`, `subcategories` |
+| 3 | `20261110000003_foundation_profiles_and_providers.sql` | `profiles`, `provider_profiles`, `public_profiles` view, auth signup trigger |
+| 4 | `20261110000004_foundation_services.sql` | `services` table, composite category/subcategory FK, pricing checks |
+| 5 | `20261110000005_foundation_rls_and_security.sql` | Core RLS policies, role helper functions, privilege-escalation triggers |
+| 6 | `20261110000006_user_profile_management_and_storage.sql` | Extended profile fields (`bio`, `city`, `area`, contact visibility) & `avatars` bucket |
+| 7 | `20261110000007_provider_profile_management.sql` | `qualifications`, `public_qualifications` view, `provider-documents` private bucket |
+| 8 | `20261110000008_categories_and_specializations.sql` | 5 official main categories & 21 subcategories seed + icon metadata |
+| 9 | `20261110000009_services_management.sql` | Service publication workflow (`draft`/`published`/`inactive`) & `service-images` bucket |
+| 10 | `20261110000010_core_search_foundation.sql` | Trigram (`pg_trgm`) & GIN search indexes for services and providers |
+| 11 | `20261110000016_create_portfolio_items.sql` | `portfolio_items` table, RLS, and `portfolio` bucket |
+| 12 | `20261110000017_create_reviews.sql` | `reviews` table and completed-request verification rules |
+| 13 | `20261110000018_create_service_requests.sql` | `service_requests` table, self-booking guard, RLS |
+| 14 | `20261110000019_request_status_history.sql` | `request_status_history` audit trail |
+| 15 | `20261110000020_create_notifications.sql` | `notifications` table and recipient-scoped RLS |
+| 16 | `20261110000024_admin_roles.sql` | `admin_roles`, `is_active_admin()`, `get_admin_platform_stats()` |
+| 17 | `20261126000026_local_transfer_payments_and_receipts.sql` | `provider_payment_methods`, `payment_receipts`, `payment_receipt_audit_logs`, `payment-receipts` private bucket |
+| 18 | `20261126000027_request_history_and_review_guards.sql` | Server-side triggers enforcing valid request state transitions and review eligibility |
+| 19 | `20261127000028_email_otp_challenges.sql` | `email_otp_challenges` table (RLS locked to `service_role`) & `get_auth_user_for_otp` |
+| 20 | `20261127000029_email_otp_recovery_purpose.sql` | Adds `'recovery'` purpose support to `email_otp_challenges` |
+| 21 | `20261127000030_user_account_status.sql` | `profiles.account_status`, `suspended_*` columns, `admin_audit_logs`, `admin_list_users`, `admin_get_user_detail`, `admin_set_user_account_status` |
+| 22 | `20261128000031_public_contact_and_request_counterpart_rpcs.sql` | Privacy-safe `get_public_provider_contact` & `get_request_counterpart_profile` RPCs |
+| 23 | `20261128000032_security_hardening_otp_rls_views.sql` | Atomic `verify_or_increment_otp_attempt` RPC, `security_invoker` public views via `app_private`, tightened `qualifications` RLS |
+| 24 | `20261128000033_indexed_marketplace_search.sql` | Indexed PostgreSQL `search_marketplace` RPC with pagination, rating aggregation, and ranking |
+| 25 | `20261128000034_fail_closed_storage_and_session_revocation.sql` | Fail-Closed active-account Storage RLS across all buckets & `revoke_user_auth_sessions` RPC |
+| 26 | `20261128000035_performance_fk_indexes_and_rls_initplan.sql` | Missing FK indexes (`qualifications.verified_by`, `services(subcategory_id, category_id)`) & `(select auth.uid())` RLS InitPlan optimizations |
 
-> ⚠️ **Read before running — migration ordering hazard.**
-> Two files use a short numeric prefix instead of the 14-digit timestamp used by
-> every other migration:
->
-> - `024_admin_roles.sql` (byte-identical duplicate of `20261110000024_admin_roles.sql`)
-> - `025_user_account_status.sql`
->
-> Tooling that orders migrations lexically (e.g. `supabase db push`) will sort
-> `024_…` and `025_…` **before** `20261110000001_…`, i.e. before the `profiles`
-> table exists, and `025` will fail. **Do not rely on automatic ordering.** Apply
-> the files in the explicit order below. See *Known issues* in
-> [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md) for the recommended
-> permanent fix (renaming) and why it was not applied automatically.
+**Deployment Rules**:
+- Apply and verify on **staging first**, then take a fresh backup (Dashboard → Database → Backups) before running against production.
+- With `psql`, always pass `-v ON_ERROR_STOP=1` and use the direct/session connection string (not the transaction pooler) for DDL.
 
-**Required order (fresh database):**
-
-| # | File |
-|---|---|
-| 1 | `20261110000001_foundation_extensions_and_types.sql` |
-| 2 | `20261110000002_foundation_locations_and_catalog.sql` |
-| 3 | `20261110000003_foundation_profiles_and_providers.sql` |
-| 4 | `20261110000004_foundation_services.sql` |
-| 5 | `20261110000005_foundation_rls_and_security.sql` |
-| 6 | `20261110000006_user_profile_management_and_storage.sql` |
-| 7 | `20261110000007_provider_profile_management.sql` |
-| 8 | `20261110000008_categories_and_specializations.sql` |
-| 9 | `20261110000009_services_management.sql` |
-| 10 | `20261110000010_core_search_foundation.sql` |
-| 11 | `20261110000016_create_portfolio_items.sql` |
-| 12 | `20261110000017_create_reviews.sql` |
-| 13 | `20261110000018_create_service_requests.sql` |
-| 14 | `20261110000019_request_status_history.sql` |
-| 15 | `20261110000020_create_notifications.sql` |
-| 16 | `20261110000024_admin_roles.sql` *(skip `024_admin_roles.sql` — identical duplicate)* |
-| 17 | `025_user_account_status.sql` |
-
-(There are no files numbered 11–15; the gap in the sequence is not a missing file.)
-
-**Option A — SQL editor (works on every project):** open each file in order in
-**SQL Editor**, run it, and confirm *Success* before the next.
-
-**Option B — `psql` against the Supabase connection string** (Dashboard →
-Project Settings → Database → Connection string; use the direct/session
-connection, not the transaction pooler, for DDL):
-```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261110000001_foundation_extensions_and_types.sql
-# …repeat for each file in the order above
-```
-`-v ON_ERROR_STOP=1` stops at the first failure so a later file never runs
-against a half-applied schema.
-
-**Option C — Supabase CLI `db push`:** only after the two short-prefix files
-have been renamed to timestamped names (see Known issues), otherwise it applies
-them out of order.
-
-**Rules**
-- Run against **staging first**, verify, then production.
-- Take a backup (Dashboard → Database → Backups) immediately before production migrations.
-- Migrations are written to be idempotent (`IF NOT EXISTS`, `DROP POLICY IF EXISTS`, `CREATE OR REPLACE`) but treat that as a safety net, not a rollback plan.
-- `supabase/full_setup.sql` is currently **empty (0 lines)** and must not be used.
-
-### 2.4 Verify the database after migrating
-Run in the SQL editor:
+### 2.4 Verify the Database After Migrating
 
 ```sql
--- 1. Every application table must have RLS enabled (expect rowsecurity = true for all rows)
+-- 1. Every application table must have RLS enabled (expect 18 tables, all rowsecurity = true)
 select tablename, rowsecurity
 from pg_tables
 where schemaname = 'public'
 order by tablename;
 
--- 2. Policies present per table
-select tablename, count(*) as policies
-from pg_policies
-where schemaname = 'public'
-group by tablename
-order by tablename;
+-- 2. Verify sanitized public views exist (expect public_profiles, public_qualifications)
+select viewname from pg_views where schemaname = 'public' order by viewname;
 
--- 3. Buckets and their visibility
+-- 3. Verify all 5 storage buckets and visibility flags
 select id, public, file_size_limit, allowed_mime_types
 from storage.buckets
 order by id;
 ```
 
-Expected tables (all RLS-enabled by the migrations): `admin_audit_logs`,
-`admin_roles`, `categories`, `locations`, `notifications`, `portfolio_items`,
-`profiles`, `provider_profiles`, `qualifications`, `request_status_history`,
-`reviews`, `service_requests`, `services`, `subcategories`.
+Expected **18 RLS-enabled tables**:
+`admin_audit_logs`, `admin_roles`, `categories`, `email_otp_challenges`, `locations`, `notifications`, `payment_receipt_audit_logs`, `payment_receipts`, `portfolio_items`, `profiles`, `provider_payment_methods`, `provider_profiles`, `qualifications`, `request_status_history`, `reviews`, `service_requests`, `services`, `subcategories`.
 
-### 2.5 Storage buckets
+### 2.5 Storage Buckets (5 Buckets)
 
-Created by migrations (no manual creation needed). Verify they match:
+Created automatically by migrations. All write (`INSERT`/`UPDATE`/`DELETE`) policies enforce `public.is_account_active((select auth.uid()))` so suspended users cannot mutate files:
 
-| Bucket | Public read | Size limit | MIME types | Write rule |
+| Bucket | Public Read | Size Limit | Allowed MIME Types | Access & Ownership Rule |
 |---|---|---|---|---|
-| `avatars` | Yes | 2 MB | jpeg, png, webp | Authenticated users, **own folder only** (`<auth.uid()>/…`) |
-| `service-images` | Yes | 5 MB | jpeg, png, webp | Authenticated, own folder; delete: owner or admin |
-| `portfolio` | Yes | 5 MB | jpeg, png, webp | Authenticated, own folder; delete: owner or admin |
-| `provider-documents` | **No (private)** | 5 MB | pdf, jpeg, png, webp | Owner folder only; read: owner or moderator/admin |
+| `avatars` | Yes | 2 MB | `jpeg`, `png`, `webp` | Active authenticated user, own folder (`<auth.uid()>/…`) |
+| `service-images` | Yes | 5 MB | `jpeg`, `png`, `webp` | Active authenticated user, own folder; delete: owner or admin |
+| `portfolio` | Yes | 5 MB | `jpeg`, `png`, `webp` | Active authenticated user, own folder; delete: owner or admin |
+| `provider-documents` | **No (private)** | 5 MB | `pdf`, `jpeg`, `png`, `webp` | Owner folder only; read: owner or moderator/admin |
+| `payment-receipts` | **No (private)** | 10 MB | `jpeg`, `png`, `webp`, `pdf` | Scoped to request participants (`customer` / `provider`) and admins; served via signed URLs |
 
-`provider-documents` must stay **private**. If the Dashboard shows it as public,
-re-run migration 7 (it forces `public = false`).
+### 2.6 Create the First Administrator
 
-### 2.6 Create the first administrator
-Admin access is granted by role, never by sign-up:
+Admin access is granted strictly in the database, never via public sign-up:
 1. Register the account normally through the site (or Dashboard → Authentication → Add user).
-2. In the SQL editor, promote it (replace the e-mail):
+2. In the SQL Editor, promote the account:
    ```sql
    update public.profiles set role = 'admin'
-   where id = (select id from auth.users where email = 'owner@example.com');
+   where id = (select id from auth.users where email = 'admin@dalilak.example');
    ```
-   (An active row in `public.admin_roles` is also accepted by the admin guard.)
-3. The privileged-column trigger (`protect_profile_privileged_columns`) only
-   blocks role changes when `auth.uid()` is non-null and the caller is not an
-   active admin. The SQL editor has no `auth.uid()`, so this bootstrap statement
-   is allowed; the same change made through the app by a normal user is rejected.
+   (An active row in `public.admin_roles` is also accepted by `is_active_admin()`.)
+3. `trg_protect_profile_privileged_columns` allows SQL Editor execution (where `auth.uid()` is null) while blocking any non-admin client from escalating its own `role` or `is_active`.
 
-### 2.7 Seed data
-The marketplace never fabricates categories, providers or reviews. The catalog
-(`categories`, `subcategories`, `locations`) is managed by administrators at
-`/<locale>/admin/categories`. A fresh deployment starts with an empty catalog
-unless your migrations seed it; create the initial categories after the first
-admin sign-in.
-
-## 3. Production build
+## 3. Production Build & Local Verification
 
 ```bash
 npm ci
-npm run typecheck
-npm run lint
-npm run build      # next build
-npm run start      # next start (serves the production build, default port 3000)
+npm run verify   # runs: npm run typecheck && npm run lint && npm run build
+npm run start    # serves the production build (default port 3000)
 ```
-Shortcut: `npm run verify` runs typecheck → lint → build.
 
-`NEXT_PUBLIC_*` values are embedded at build time, so the environment must be
-set **before** `npm run build`.
+`NEXT_PUBLIC_*` values are embedded at build time, so set all environment variables **before** running `npm run build`.
 
-## 4. Vercel deployment
+## 4. Vercel Deployment
 
-> Perform only with explicit authorization.
+> Perform only with explicit authorization from the project owner.
 
-1. **Import** the Git repository in Vercel → *Add New → Project*.
-2. Framework preset **Next.js** (auto-detected). Build command `npm run build`, install command `npm ci`, output directory default. Node.js version 20.x or later.
-3. **Environment Variables** — add for *Production* (and separate values for *Preview*):
-   - `NEXT_PUBLIC_SITE_URL` = `https://<your-production-domain>`
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` only if you intend to use it (currently unused by application code).
-   - Do **not** add any `E2E_*` / `PLAYWRIGHT_*` variables.
-4. Deploy. Wait for the build to finish; open the deployment URL.
-5. Run the **post-deployment verification** (section 6) against the deployment URL before attaching the production domain.
-6. Promote/assign the production domain (section 5).
+1. **Import** the Git repository in Vercel → *Add New → Project* (Framework preset: **Next.js**, Node.js `>= 20`, Install: `npm ci`, Build: `npm run build`).
+2. Configure **Environment Variables** for *Production* (and separate staging values for *Preview*):
+   - **Required Public**: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - **Required Server-Only**: `SUPABASE_SERVICE_ROLE_KEY`, `OTP_HASH_SECRET` (`openssl rand -hex 32`)
+   - **Required Email Delivery (Server-Only)**: Either `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` **or** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
+   - Do **not** add any `E2E_*` or `PLAYWRIGHT_*` variables to Vercel.
+3. Deploy and verify against the deployment URL before promoting the custom domain.
+4. Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) and `images.remotePatterns` are configured in `next.config.ts`.
 
-CLI alternative: `npx vercel link`, `npx vercel env pull`, `npx vercel --prod`.
+## 5. Domain Configuration
 
-Security headers (`X-Content-Type-Options`, `X-Frame-Options`,
-`Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) are set in
-`next.config.ts` and apply on Vercel automatically.
+1. Vercel → Project → **Settings → Domains → Add** your domain (`your-domain.example` and `www.your-domain.example`).
+2. Add the DNS records displayed by Vercel and choose one canonical host.
+3. Update **both** dependent settings after DNS propagation:
+   - Vercel `NEXT_PUBLIC_SITE_URL` → final `https://` origin, then **redeploy**.
+   - Supabase **Site URL** and **Redirect URLs** (§2.2) → final `https://` origin.
+4. Locale routing: `/` redirects to `/ar`; `/en` serves English automatically.
 
-## 5. Domain configuration
+## 6. Post-Deployment Verification
 
-1. Vercel → Project → **Settings → Domains → Add** `your-domain.example` (and `www.your-domain.example`).
-2. At your DNS provider, create the records Vercel shows:
-   - Apex (`@`): `A` → `76.76.21.21` (confirm the current value in the Vercel UI)
-   - `www`: `CNAME` → `cname.vercel-dns.com`
-3. Choose one canonical host (apex or `www`) and redirect the other to it in Vercel.
-4. Wait for the certificate to be issued (HTTPS is automatic).
-5. **Update dependent settings** — these are the most commonly forgotten steps:
-   - Vercel env `NEXT_PUBLIC_SITE_URL` → the final `https://` domain, then **redeploy**.
-   - Supabase **Site URL** and **Redirect URLs** (section 2.2) → the final domain.
-6. Locale routing: `/` redirects to the default locale (`/ar`); `/en` serves English. No per-locale domain setup is needed.
-
-## 6. Post-deployment verification
-
-Run through [PRODUCTION_CHECKLIST.md](./PRODUCTION_CHECKLIST.md) §5. Quick form:
-
-**Automated (read-only, safe on production):**
+**Automated (read-only, safe against production):**
 ```bash
 PLAYWRIGHT_BASE_URL=https://<deployment-url> npx playwright test \
   tests/e2e/security.spec.ts tests/e2e/accessibility-responsive.spec.ts \
   tests/e2e/auth.spec.ts tests/e2e/admin-access.spec.ts \
   tests/e2e/provider-discovery.spec.ts tests/e2e/service-details.spec.ts
 ```
-(PowerShell: `$env:PLAYWRIGHT_BASE_URL="https://…"; npx playwright test …`.)
-Do **not** set `E2E_ALLOW_WRITES=1` against production.
+Never set `E2E_ALLOW_WRITES=1` against production.
 
-**Manual:**
-1. `/ar` and `/en` load; language switch works; RTL/LTR correct.
-2. Register a new account → confirmation e-mail arrives (check spam) → link signs you in.
-3. Sign in/out; reset-password e-mail arrives and works.
-4. `/en/admin` as a guest → redirected to login; as a non-admin → denied.
-5. Admin can open `/en/admin/dashboard`, `/en/admin/users`, `/en/admin/categories`.
-6. Upload an avatar → image renders; `provider-documents` object URL is **not** publicly readable.
-7. Provider flow: create profile → publish → add service → upload portfolio item.
-8. Customer flow: submit a request → provider accepts/starts/completes → customer sees notification → customer leaves a review.
-9. Response headers on `/en` include the hardening headers (`curl -I https://<domain>/en`).
-10. Browser dev-tools → Network/Sources: no `service_role` string or JWT with `"role":"service_role"`.
+**Manual Smoke Checks:**
+1. `/ar` and `/en` load cleanly with RTL/LTR parity, Skip-to-Content link, and Cairo font.
+2. Register a new account → 4-digit OTP email arrives → entering code creates a verified session.
+3. Forgot-password flow → 4-digit OTP email arrives → password reset succeeds.
+4. Search filters (`q`, `category`, `city`, `area`, `deliveryType=both`, `minRating`, `sort=newest`, pagination) return indexed results.
+5. `/en/admin` as a guest redirects to login; as a standard user redirects to `/en/customer/dashboard?error=admin_access_denied`.
+6. Admin can inspect `/admin/dashboard`, `/admin/users`, and `/admin/categories`; suspending a test user immediately revokes their session and redirects them with `?error=account_deactivated`.
+7. Private buckets (`provider-documents` and `payment-receipts`) reject unauthenticated direct URL access.
+8. Browser DevTools → Sources/Network: zero `service_role` or `OTP_HASH_SECRET` strings present.
 
 ## 7. Rollback
 
-- **App:** Vercel → Deployments → previous good deployment → *Promote to Production* (instant).
-- **Database:** restore from the pre-migration backup (Supabase → Database → Backups) or apply a corrective migration. Schema changes are **not** automatically reversible.
-- **Secrets:** if exposure is suspected, rotate keys first (see ENVIRONMENT_VARIABLES.md), then redeploy.
+- **Application**: Vercel → Deployments → previous verified deployment → *Promote to Production* (instant).
+- **Database**: Restore from the pre-migration backup (Supabase → Database → Backups) or apply a forward corrective migration.
+- **Secrets**: Rotate compromised keys first (see [ENVIRONMENT_VARIABLES.md](./ENVIRONMENT_VARIABLES.md)), update Vercel, and redeploy.

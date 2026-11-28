@@ -13,6 +13,7 @@ import { isValidLocale, routing } from "@/lib/i18n/routing";
 
 interface CategoryDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams?: Promise<{ page?: string }>;
 }
 
 export async function generateMetadata({
@@ -59,19 +60,27 @@ export async function generateMetadata({
  */
 export default async function CategoryDetailPage({
   params,
+  searchParams,
 }: CategoryDetailPageProps) {
   const { locale, slug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const rawPage = Number(resolvedSearchParams.page);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
-  const detail = await getActiveCategoryDetailBySlug(slug);
+  const detail = await getActiveCategoryDetailBySlug(slug, {
+    page,
+    pageSize: 12,
+  });
 
   if (!detail) {
     notFound();
   }
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-5 sm:py-8 lg:py-10">
       <CategoryDetailView detail={detail} locale={resolvedLocale} />
     </Container>
   );

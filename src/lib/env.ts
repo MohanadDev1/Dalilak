@@ -12,12 +12,19 @@ const PLACEHOLDER_VALUES = new Set([
   "your-anon-key-here",
   "your-supabase-url-here",
   "your-service-role-key-here",
+  "your-otp-hash-secret-here",
   "changeme",
 ]);
 
 if (process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(
     "Security Violation: SUPABASE_SERVICE_ROLE_KEY must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
+if (process.env.NEXT_PUBLIC_OTP_HASH_SECRET) {
+  throw new Error(
+    "Security Violation: OTP_HASH_SECRET must never be exposed via a NEXT_PUBLIC_ prefix.",
   );
 }
 
@@ -106,4 +113,44 @@ export function getServerServiceRoleKey(): string {
     throw new Error("Missing server-only SUPABASE_SERVICE_ROLE_KEY.");
   }
   return key;
+}
+
+const DEV_ONLY_OTP_FALLBACK_SECRET =
+  "dalilak-local-dev-only-otp-hmac-secret-do-not-use-in-production";
+
+let warnedMissingDevOtpSecret = false;
+
+/**
+ * Server-only dedicated HMAC secret for 4-digit OTP challenge hashing.
+ *
+ * Security:
+ * - Strictly REQUIRED in production (`NODE_ENV === "production"`, >= 16 chars, non-placeholder).
+ * - NEVER falls back to `SUPABASE_SERVICE_ROLE_KEY` in any environment.
+ */
+export function getOtpHashSecret(): string {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getOtpHashSecret() cannot be called in client-side code.",
+    );
+  }
+
+  const secret = (process.env.OTP_HASH_SECRET ?? "").trim();
+  if (secret.length >= 16 && !PLACEHOLDER_VALUES.has(secret.toLowerCase())) {
+    return secret;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Missing server-only OTP_HASH_SECRET (must be at least 16 characters in production). Generate one with `openssl rand -hex 32`.",
+    );
+  }
+
+  if (!warnedMissingDevOtpSecret) {
+    warnedMissingDevOtpSecret = true;
+    console.warn(
+      "[Dalilak OTP] OTP_HASH_SECRET is not configured; using a development-only fallback secret. Set OTP_HASH_SECRET before deploying to production.",
+    );
+  }
+
+  return DEV_ONLY_OTP_FALLBACK_SECRET;
 }

@@ -1,7 +1,8 @@
 export const MIN_SEARCH_QUERY_LENGTH = 1;
 export const MAX_SEARCH_QUERY_LENGTH = 120;
 export const MAX_SEARCH_TOKENS = 10;
-export const MAX_SEARCH_CANDIDATE_ROWS = 100;
+export const DEFAULT_SEARCH_PAGE_SIZE = 24;
+export const MAX_SEARCH_PAGE_SIZE = 48;
 export const DEFAULT_SEARCH_RESULTS_LIMIT = 36;
 export const ALL_SCOPE_SECTION_LIMIT = 12;
 

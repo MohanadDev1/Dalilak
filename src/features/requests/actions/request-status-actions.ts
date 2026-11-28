@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication";
-import { notifyRequestStatusChangedAction } from "@/features/notifications/actions/notification-actions";
-import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
@@ -66,23 +65,26 @@ function resolveSafeLocale(locale?: string): Locale {
 }
 
 function revalidateStatusRoutes(requestId: string): void {
-  revalidatePath(`/ar${ROUTES.customer.root}`);
-  revalidatePath(`/en${ROUTES.customer.root}`);
-  revalidatePath(`/ar${ROUTES.customer.requests}`);
-  revalidatePath(`/en${ROUTES.customer.requests}`);
+  revalidatePath("/ar/customer/dashboard");
+  revalidatePath("/en/customer/dashboard");
+  revalidatePath("/ar/account");
+  revalidatePath("/en/account");
   revalidatePath("/ar/customer/requests");
   revalidatePath("/en/customer/requests");
   revalidatePath(`/ar/customer/requests/${requestId}`);
   revalidatePath(`/en/customer/requests/${requestId}`);
 
-  revalidatePath(`/ar${ROUTES.provider.root}`);
-  revalidatePath(`/en${ROUTES.provider.root}`);
-  revalidatePath(`/ar${ROUTES.provider.requests}`);
-  revalidatePath(`/en${ROUTES.provider.requests}`);
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
   revalidatePath("/ar/provider/requests");
   revalidatePath("/en/provider/requests");
   revalidatePath(`/ar/provider/requests/${requestId}`);
   revalidatePath(`/en/provider/requests/${requestId}`);
+
+  revalidatePath("/ar/admin/dashboard");
+  revalidatePath("/en/admin/dashboard");
 }
 
 /**
@@ -233,26 +235,13 @@ export async function updateRequestStatusAction(
       success: false,
       error: {
         code: REQUEST_ERROR_CODES.SAVE_FAILED,
-        message: updateError?.message ?? tReq("feedback.genericError"),
+        message: tReq("feedback.genericError"),
       },
     };
   }
 
-  // Status history entry is recorded atomically by database trigger `trg_service_requests_record_history`.
-
-  // 5. Create deduplicated in-app notification for the counterparty
-  try {
-    await notifyRequestStatusChangedAction({
-      requestId: existingRequest.id,
-      newStatus: targetStatus,
-      customerId: existingRequest.customer_id,
-      providerProfileId: existingRequest.provider_id,
-      serviceId: existingRequest.service_id,
-      locale,
-    });
-  } catch {
-    // Non-fatal if notification creation is handled by DB trigger
-  }
+  // Status history and counterparty notification are recorded atomically by
+  // database triggers `trg_service_requests_record_history` and `trg_service_requests_notify`.
 
   revalidateStatusRoutes(existingRequest.id);
 

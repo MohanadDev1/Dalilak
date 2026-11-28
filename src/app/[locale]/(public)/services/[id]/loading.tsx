@@ -6,7 +6,7 @@ import { PublicServiceDetailSkeleton } from "@/features/services";
  */
 export default function PublicServiceDetailLoading() {
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <PublicServiceDetailSkeleton />
     </Container>
   );

@@ -34,6 +34,7 @@ import {
   REDUCED_MOTION_TRANSITION,
 } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { trapFocusOnTab } from "@/lib/utils/focus-trap";
 import type { AdminUserContext } from "@/types";
 import { ADMIN_NAV_SECTIONS } from "../constants";
 
@@ -77,12 +78,49 @@ export function AdminSidebar({
   const tNav = useTranslations("Navigation");
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [isSigningOut, setIsSigningOut] = React.useState(false);
+  const [isDesktop, setIsDesktop] = React.useState(true);
+  const sidebarRef = React.useRef<HTMLElement | null>(null);
+  const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = React.useRef<HTMLElement | null>(null);
 
-  // Close mobile sidebar cleanly on Escape key and lock background scroll while open
+  // Track `md:` (768px) desktop breakpoint so closed mobile drawer is strictly inert/aria-hidden
   React.useEffect(() => {
-    if (!isOpen || typeof document === "undefined") {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return;
     }
+
+    const mq = window.matchMedia("(min-width: 768px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+
+    mq.addEventListener("change", update);
+    return () => {
+      mq.removeEventListener("change", update);
+    };
+  }, []);
+
+  const isMobileHidden = !isDesktop && !isOpen;
+  const isMobileDialogOpen = !isDesktop && isOpen;
+
+  // Close mobile sidebar cleanly on Escape, trap Tab focus, and lock background scroll while open
+  React.useEffect(() => {
+    if (!isMobileDialogOpen || typeof document === "undefined") {
+      if (previousFocusRef.current) {
+        const target = previousFocusRef.current;
+        previousFocusRef.current = null;
+        window.requestAnimationFrame(() => target.focus());
+      }
+      return;
+    }
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const frame = window.requestAnimationFrame(() => {
+      closeButtonRef.current?.focus({ preventScroll: true });
+    });
 
     const html = document.documentElement;
     const body = document.body;
@@ -97,20 +135,30 @@ export function AdminSidebar({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose?.();
+      } else if (e.key === "Tab") {
+        trapFocusOnTab(sidebarRef.current, e);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      window.cancelAnimationFrame(frame);
       html.style.overflow = prevHtmlOverflow;
       html.style.overscrollBehavior = prevHtmlOverscroll;
       body.style.touchAction = prevBodyTouchAction;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isMobileDialogOpen, onClose]);
 
-  const displayName = admin.fullName || admin.email.split("@")[0] || "Admin";
+  const displayName =
+    admin.fullName || admin.email.split("@")[0] || tAdmin("defaultAdminName");
   const initials = getInitials(displayName);
+  const roleLabel =
+    admin.role === "super_admin"
+      ? tAdmin("roles.super_admin")
+      : admin.role === "moderator"
+        ? tAdmin("roles.moderator")
+        : tAdmin("roles.admin");
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -160,6 +208,12 @@ export function AdminSidebar({
       </AnimatePresence>
 
       <aside
+        ref={sidebarRef}
+        aria-hidden={isMobileHidden || undefined}
+        inert={isMobileHidden}
+        role={isMobileDialogOpen ? "dialog" : undefined}
+        aria-modal={isMobileDialogOpen ? "true" : undefined}
+        aria-label={tAdmin("title")}
         className={cn(
           "fixed inset-y-0 start-0 z-50 flex w-72 flex-col border-e border-sidebar-border/90 bg-sidebar/98 text-sidebar-foreground transition-transform duration-300 ease-out md:static md:translate-x-0",
           isOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full md:translate-x-0",
@@ -199,6 +253,7 @@ export function AdminSidebar({
               {tAdmin("securityBadge")}
             </Badge>
             <Button
+              ref={closeButtonRef}
               type="button"
               variant="outline"
               size="icon-sm"
@@ -330,7 +385,7 @@ export function AdminSidebar({
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="size-3 text-primary" />
                 <span className="truncate text-[11px] text-muted-foreground">
-                  {admin.role.toUpperCase()}
+                  {roleLabel}
                 </span>
               </div>
             </div>

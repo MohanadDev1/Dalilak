@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
+import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
 import { resolveActiveMutationUser } from "@/features/authentication";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -63,8 +64,16 @@ function revalidateProviderProfileRoutes(
     revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
     revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
   }
-  revalidatePath(`/ar${ROUTES.provider.root}`);
-  revalidatePath(`/en${ROUTES.provider.root}`);
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/customer/dashboard");
+  revalidatePath("/en/customer/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
+  revalidatePath(`/ar${ROUTES.search}`);
+  revalidatePath(`/en${ROUTES.search}`);
+  revalidatePath("/ar/admin/dashboard");
+  revalidatePath("/en/admin/dashboard");
   if (serviceRequestId) {
     revalidatePath(`/ar/customer/requests/${serviceRequestId}`);
     revalidatePath(`/en/customer/requests/${serviceRequestId}`);
@@ -214,8 +223,7 @@ export async function createReviewAction(
   }
 
   // 4. Completed-Request Verification (payment confirmation alone NEVER unlocks reviews)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: reqData, error: reqError } = await (supabase as any)
+  const { data: reqData, error: reqError } = await supabase
     .from("service_requests")
     .select("id, customer_id, provider_id, status")
     .eq("id", service_request_id)
@@ -266,7 +274,7 @@ export async function createReviewAction(
       success: false,
       error: {
         code: REVIEW_ERROR_CODES.SAVE_FAILED,
-        message: insertError?.message ?? tRev("feedback.genericError"),
+        message: tRev("feedback.genericError"),
       },
     };
   }
@@ -379,7 +387,7 @@ export async function updateReviewAction(
       : existingReview.comment;
 
   if (
-    Number.isNaN(newRating) ||
+    !Number.isInteger(newRating) ||
     newRating < MIN_RATING ||
     newRating > MAX_RATING
   ) {
@@ -420,7 +428,7 @@ export async function updateReviewAction(
       success: false,
       error: {
         code: REVIEW_ERROR_CODES.SAVE_FAILED,
-        message: updateError?.message ?? tRev("feedback.genericError"),
+        message: tRev("feedback.genericError"),
       },
     };
   }
@@ -490,7 +498,10 @@ export async function deleteReviewAction(
     };
   }
 
-  if (existingReview.customer_id !== user.id) {
+  const isOwner = existingReview.customer_id === user.id;
+  const isAdmin = isOwner ? false : await checkUserIsAdmin(user.id);
+
+  if (!isOwner && !isAdmin) {
     return {
       success: false,
       error: {
@@ -500,17 +511,19 @@ export async function deleteReviewAction(
     };
   }
 
-  const { error: deleteError } = await getReviewsTable(supabase)
-    .delete()
-    .eq("id", id)
-    .eq("customer_id", user.id);
+  let deleteQuery = getReviewsTable(supabase).delete().eq("id", id);
+  if (!isAdmin) {
+    deleteQuery = deleteQuery.eq("customer_id", user.id);
+  }
+
+  const { error: deleteError } = await deleteQuery;
 
   if (deleteError) {
     return {
       success: false,
       error: {
         code: REVIEW_ERROR_CODES.DELETE_FAILED,
-        message: deleteError.message,
+        message: tRev("feedback.genericError"),
       },
     };
   }
@@ -542,7 +555,8 @@ export async function getProviderReviews(
   try {
     const supabase = await createSupabaseServerClient();
 
-    const { data: rawReviews, error } = await getReviewsTable(supabase)
+    const { data: rawReviews, error } = await supabase
+      .from("reviews")
       .select("*")
       .eq("provider_id", providerId)
       .eq("is_visible", true)
@@ -553,7 +567,7 @@ export async function getProviderReviews(
     }
 
     const customerIds = Array.from(
-      new Set(rawReviews.map((r: { customer_id: string }) => r.customer_id)),
+      new Set(rawReviews.map((r) => r.customer_id)),
     );
 
     const { data: profiles } = await supabase

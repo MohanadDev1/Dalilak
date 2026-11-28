@@ -1,5 +1,12 @@
 export { createSupabaseBrowserClient } from "./browser";
 export { createSupabaseServerClient } from "./server";
+export { resolveCityLocationId } from "./resolve-city-location";
+export {
+  buildUuidStoragePath,
+  extractProjectStorageObjectPath,
+  isValidProjectStoragePublicUrl,
+  safeRemoveStoragePaths,
+} from "./storage-utils";
 export {
   extractLocaleAndPath,
   isGuestOnlyAuthRoutePath,

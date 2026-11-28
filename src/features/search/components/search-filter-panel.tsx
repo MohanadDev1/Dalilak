@@ -36,6 +36,7 @@ import type {
   MarketplaceSearchMetadata,
   NormalizedSearchCriteria,
 } from "../types";
+import { resolveCitySlug } from "../utils";
 
 export interface SearchFilterPanelProps {
   criteria: NormalizedSearchCriteria;
@@ -89,11 +90,10 @@ export function SearchFilterPanel({
 
   const selectedCityAreas = React.useMemo(() => {
     if (!criteria.city) return [];
+    // Match areas strictly by the canonical city slug (never by display names).
+    const citySlug = resolveCitySlug(criteria.city) ?? criteria.city.toLowerCase();
     return metadata.availableAreas.filter(
-      (a) =>
-        a.citySlug.toLowerCase() === criteria.city?.toLowerCase() ||
-        a.nameAr.toLowerCase() === criteria.city?.toLowerCase() ||
-        a.nameEn.toLowerCase() === criteria.city?.toLowerCase(),
+      (a) => a.citySlug.toLowerCase() === citySlug.toLowerCase(),
     );
   }, [criteria.city, metadata.availableAreas]);
 

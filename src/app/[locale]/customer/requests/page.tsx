@@ -5,15 +5,17 @@ import { Search } from "lucide-react";
 import { Container } from "@/components/layout/container";
 import { Button, Heading, Text } from "@/components/ui";
 import { requireAuthenticatedUser } from "@/features/authentication";
-import { getCustomerRequests } from "@/features/requests/actions/request-actions";
+import { getPaginatedCustomerRequests } from "@/features/requests/actions/request-actions";
 import { RequestList } from "@/features/requests/components/request-list";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
+import { ALL_REQUEST_STATUSES, type RequestStatus } from "@/types/request-status";
 
 interface CustomerRequestsPageProps {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ page?: string; status?: string }>;
 }
 
 export async function generateMetadata({
@@ -46,8 +48,18 @@ export async function generateMetadata({
  */
 export default async function CustomerRequestsPage({
   params,
+  searchParams,
 }: CustomerRequestsPageProps) {
   const { locale } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const rawPage = Number(resolvedSearchParams.page);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+  const rawStatus = resolvedSearchParams.status;
+  const status: RequestStatus | "all" =
+    rawStatus && ALL_REQUEST_STATUSES.includes(rawStatus as RequestStatus)
+      ? (rawStatus as RequestStatus)
+      : "all";
+
   const resolvedLocale: Locale = isValidLocale(locale)
     ? (locale as Locale)
     : (routing.defaultLocale as Locale);
@@ -55,13 +67,17 @@ export default async function CustomerRequestsPage({
 
   await requireAuthenticatedUser(resolvedLocale, "/customer/requests");
 
-  const [tReq, requests] = await Promise.all([
+  const [tReq, paginatedData] = await Promise.all([
     getTranslations({ locale: resolvedLocale, namespace: "Requests" }),
-    getCustomerRequests(),
+    getPaginatedCustomerRequests({
+      status,
+      page,
+      pageSize: 10,
+    }),
   ]);
 
   return (
-    <Container as="main" className="py-10 space-y-8">
+    <Container as="div" className="py-10 space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
         <div className="space-y-1">
           <Heading variant="page" as="h1" className="text-2xl font-bold">
@@ -81,9 +97,15 @@ export default async function CustomerRequestsPage({
       </div>
 
       <RequestList
-        requests={requests}
+        requests={paginatedData.requests}
         role="customer"
         locale={resolvedLocale}
+        currentPage={paginatedData.page}
+        totalPages={paginatedData.totalPages}
+        totalCount={paginatedData.totalCount}
+        currentStatus={status}
+        statusCounts={paginatedData.statusCounts}
+        basePath={ROUTES.customer.requests}
       />
     </Container>
   );

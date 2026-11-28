@@ -7,8 +7,14 @@ import { resolveActiveMutationUser } from "@/features/authentication";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
-import { createSupabaseServerClient } from "@/lib/supabase";
-import type { ActionResult, Locale, LocationRow, ProfileRow } from "@/types";
+import {
+  buildUuidStoragePath,
+  createSupabaseServerClient,
+  extractProjectStorageObjectPath,
+  resolveCityLocationId,
+  safeRemoveStoragePaths,
+} from "@/lib/supabase";
+import type { ActionResult, Locale, ProfileRow } from "@/types";
 import {
   AVATARS_STORAGE_BUCKET,
   MIME_TYPE_TO_EXTENSION,
@@ -31,6 +37,17 @@ import {
 
 function resolveSafeLocale(locale: string | undefined): Locale {
   return locale && isValidLocale(locale) ? locale : DEFAULT_LOCALE;
+}
+
+function revalidateUserProfileRoutes(): void {
+  for (const loc of ["ar", "en"] as const) {
+    revalidatePath(`/${loc}${ROUTES.profile.root}`);
+    revalidatePath(`/${loc}${ROUTES.profile.edit}`);
+    revalidatePath(`/${loc}/customer/dashboard`);
+    revalidatePath(`/${loc}/account`);
+    revalidatePath(`/${loc}/provider/dashboard`);
+    revalidatePath(`/${loc}/workspace`);
+  }
 }
 
 async function getLocalizedProfileValidationMessages(
@@ -128,19 +145,10 @@ export async function updateUserProfileAction(
     const normalizedContactEmail = parsed.data.contactEmail.trim() || null;
 
     // Optionally link `location_id` if the city matches a row in `public.locations`
-    let resolvedLocationId: string | null = null;
-    if (normalizedCity) {
-      const { data: matchedLocation } = await supabase
-        .from("locations")
-        .select("id")
-        .eq("level", "city")
-        .or(`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}`)
-        .maybeSingle<Pick<LocationRow, "id">>();
-
-      if (matchedLocation?.id) {
-        resolvedLocationId = matchedLocation.id;
-      }
-    }
+    const resolvedLocationId = await resolveCityLocationId(
+      supabase,
+      normalizedCity,
+    );
 
     const updatePayload: DatabaseProfileUpdate = {
       full_name: parsed.data.fullName.trim(),
@@ -159,7 +167,7 @@ export async function updateUserProfileAction(
 
     const { data: updatedRow, error } = await supabase
       .from("profiles")
-      .update(updatePayload as never)
+      .update(updatePayload)
       .eq("id", user.id)
       .select("*")
       .single<ProfileRow>();
@@ -174,9 +182,7 @@ export async function updateUserProfileAction(
       };
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.profile.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.profile.edit}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.customer.root}`);
+    revalidateUserProfileRoutes();
 
     const completion = calculateProfileCompletion({
       fullName: updatedRow.full_name,
@@ -306,6 +312,10 @@ export async function uploadProfileAvatarAction(
     };
   }
 
+  let uploadedStoragePath: string | null = null;
+  let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null =
+    null;
+
   try {
     const bytes = new Uint8Array(await fileEntry.arrayBuffer());
 
@@ -320,15 +330,22 @@ export async function uploadProfileAvatarAction(
     }
 
     const extension = MIME_TYPE_TO_EXTENSION[metadataCheck.mimeType] ?? "jpg";
-    const storagePath = `${user.id}/avatar-${Date.now()}.${extension}`;
+    const storagePath = buildUuidStoragePath(user.id, extension);
 
-    const supabase = await createSupabaseServerClient();
+    supabase = await createSupabaseServerClient();
+
+    // Capture current avatar URL before DB update so old file is only removed after DB succeeds
+    const { data: existingProfile } = await supabase
+      .from("profiles")
+      .select("avatar_url")
+      .eq("id", user.id)
+      .maybeSingle<Pick<ProfileRow, "avatar_url">>();
 
     const { error: uploadError } = await supabase.storage
       .from(AVATARS_STORAGE_BUCKET)
       .upload(storagePath, bytes, {
         contentType: metadataCheck.mimeType,
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
@@ -341,16 +358,22 @@ export async function uploadProfileAvatarAction(
       };
     }
 
+    uploadedStoragePath = storagePath;
+
     const {
       data: { publicUrl },
     } = supabase.storage.from(AVATARS_STORAGE_BUCKET).getPublicUrl(storagePath);
 
     const { error: profileUpdateError } = await supabase
       .from("profiles")
-      .update({ avatar_url: publicUrl } as never)
+      .update({ avatar_url: publicUrl })
       .eq("id", user.id);
 
     if (profileUpdateError) {
+      await safeRemoveStoragePaths(supabase, AVATARS_STORAGE_BUCKET, [
+        uploadedStoragePath,
+      ]);
+      uploadedStoragePath = null;
       return {
         success: false,
         error: {
@@ -360,9 +383,22 @@ export async function uploadProfileAvatarAction(
       };
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.profile.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.profile.edit}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.customer.root}`);
+    // DB update succeeded — safely remove previous avatar file if stored in our bucket
+    const oldAvatarPath = extractProjectStorageObjectPath(
+      existingProfile?.avatar_url,
+      AVATARS_STORAGE_BUCKET,
+    );
+    if (
+      oldAvatarPath &&
+      oldAvatarPath.startsWith(`${user.id}/`) &&
+      oldAvatarPath !== storagePath
+    ) {
+      await safeRemoveStoragePaths(supabase, AVATARS_STORAGE_BUCKET, [
+        oldAvatarPath,
+      ]);
+    }
+
+    revalidateUserProfileRoutes();
 
     return {
       success: true,
@@ -371,6 +407,11 @@ export async function uploadProfileAvatarAction(
       },
     };
   } catch {
+    if (supabase && uploadedStoragePath) {
+      await safeRemoveStoragePaths(supabase, AVATARS_STORAGE_BUCKET, [
+        uploadedStoragePath,
+      ]);
+    }
     return {
       success: false,
       error: {
@@ -415,9 +456,16 @@ export async function removeProfileAvatarAction(
 
   try {
     const supabase = await createSupabaseServerClient();
+
+    const { data: existingProfile } = await supabase
+      .from("profiles")
+      .select("avatar_url")
+      .eq("id", user.id)
+      .maybeSingle<Pick<ProfileRow, "avatar_url">>();
+
     const { error } = await supabase
       .from("profiles")
-      .update({ avatar_url: null } as never)
+      .update({ avatar_url: null })
       .eq("id", user.id);
 
     if (error) {
@@ -430,9 +478,18 @@ export async function removeProfileAvatarAction(
       };
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.profile.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.profile.edit}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.customer.root}`);
+    // DB update succeeded — clean up removed avatar from storage
+    const oldAvatarPath = extractProjectStorageObjectPath(
+      existingProfile?.avatar_url,
+      AVATARS_STORAGE_BUCKET,
+    );
+    if (oldAvatarPath && oldAvatarPath.startsWith(`${user.id}/`)) {
+      await safeRemoveStoragePaths(supabase, AVATARS_STORAGE_BUCKET, [
+        oldAvatarPath,
+      ]);
+    }
+
+    revalidateUserProfileRoutes();
 
     return {
       success: true,

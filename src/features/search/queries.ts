@@ -7,26 +7,29 @@ import type {
   ServiceRow,
 } from "@/types";
 import {
-  DEFAULT_SEARCH_RESULTS_LIMIT,
-  MAX_SEARCH_CANDIDATE_ROWS,
-  MAX_SEARCH_QUERY_LENGTH,
   PUBLIC_PROFILE_SEARCH_COLUMNS,
   PUBLIC_PROVIDER_SEARCH_COLUMNS,
   PUBLIC_SERVICE_SEARCH_COLUMNS,
+  MAX_SEARCH_QUERY_LENGTH,
   SEARCH_ERROR_CODES,
+  SEARCH_MATCH_REASONS,
 } from "./constants";
 import type {
   MarketplaceSearchMetadata,
   MarketplaceSearchViewModel,
+  NormalizedSearchCriteria,
+  SearchMatchReason,
   SearchProviderResultItem,
   SearchQueryParams,
   SearchServiceResultItem,
 } from "./types";
 import {
+  buildMarketplaceSearchMetadata,
   buildSearchSuggestionChips,
   matchCategoriesAndSubcategories,
   parseNormalizedSearchCriteria,
   rankAndFilterMarketplaceCatalog,
+  resolveLocationAliases,
 } from "./utils";
 
 const DEFAULT_EMPTY_SEARCH_METADATA: MarketplaceSearchMetadata = {
@@ -38,21 +41,144 @@ const DEFAULT_EMPTY_SEARCH_METADATA: MarketplaceSearchMetadata = {
   maxExperienceInCatalog: 15,
 };
 
+interface RpcSearchItem {
+  id: string;
+  score: number;
+  avg_rating: number | string | null;
+  review_count: number;
+  reasons: string[] | null;
+}
+
+interface RpcSearchResult {
+  page: number;
+  page_size: number;
+  services: { total: number; items: RpcSearchItem[] };
+  providers: { total: number; items: RpcSearchItem[] };
+  metadata: {
+    has_ratings: boolean;
+    min_price: number | string | null;
+    max_price: number | string | null;
+    max_experience: number;
+    city_counts: { city: string; count: number }[];
+  };
+}
+
+export interface ExecuteMarketplaceSearchOptions {
+  /**
+   * Runs the database search even when no query/filter is active (used by
+   * browse pages such as `/services` and `/categories/[slug]`).
+   */
+  allowEmptyCriteria?: boolean;
+}
+
+function toNumberOrNull(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeReasons(
+  reasons: readonly string[] | null | undefined,
+): SearchMatchReason[] {
+  const valid = new Set<string>(SEARCH_MATCH_REASONS);
+  const out = (reasons ?? []).filter((r): r is SearchMatchReason =>
+    valid.has(r),
+  );
+  return out.length > 0 ? out : ["category"];
+}
+
+function buildEmptyModel(params: {
+  criteria: NormalizedSearchCriteria;
+  categories: Awaited<ReturnType<typeof getActiveCategoriesWithSubcategories>>;
+  suggestions: ReturnType<typeof buildSearchSuggestionChips>;
+  matchedCategories?: MarketplaceSearchViewModel["matchedCategories"];
+  matchedSubcategories?: MarketplaceSearchViewModel["matchedSubcategories"];
+  metadata?: MarketplaceSearchMetadata;
+  error?: MarketplaceSearchViewModel["error"];
+}): MarketplaceSearchViewModel {
+  return {
+    criteria: params.criteria,
+    services: [],
+    providers: [],
+    totalServicesCount: 0,
+    totalProvidersCount: 0,
+    totalResultsCount: 0,
+    page: params.criteria.page,
+    pageSize: params.criteria.pageSize,
+    totalPages: 1,
+    matchedCategories: params.matchedCategories ?? [],
+    matchedSubcategories: params.matchedSubcategories ?? [],
+    categories: params.categories,
+    suggestions: params.suggestions,
+    metadata: params.metadata ?? DEFAULT_EMPTY_SEARCH_METADATA,
+    error: params.error ?? null,
+  };
+}
+
+async function callSearchRpc(
+  criteria: NormalizedSearchCriteria,
+  page: number,
+): Promise<RpcSearchResult | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const cityAliases = criteria.city
+    ? resolveLocationAliases(criteria.city, "city")
+    : [];
+  const areaAliases = criteria.area
+    ? resolveLocationAliases(criteria.area, "area")
+    : [];
+
+  const { data, error } = await supabase.rpc("search_marketplace", {
+    p_scope: criteria.scope,
+    p_tokens: [...criteria.tokens],
+    p_core_tokens: [...criteria.coreTokens],
+    p_normalized_query: criteria.normalizedQuery,
+    p_category_slug: criteria.categorySlug ?? undefined,
+    p_subcategory_slug: criteria.subcategorySlug ?? undefined,
+    p_city_aliases: cityAliases.length > 0 ? cityAliases : undefined,
+    p_area_aliases: areaAliases.length > 0 ? areaAliases : undefined,
+    p_delivery_type: criteria.deliveryType ?? undefined,
+    p_min_price:
+      criteria.minPrice !== null && criteria.minPrice > 0
+        ? criteria.minPrice
+        : undefined,
+    p_max_price:
+      criteria.maxPrice !== null && criteria.maxPrice > 0
+        ? criteria.maxPrice
+        : undefined,
+    p_min_experience:
+      criteria.minExperience !== null && criteria.minExperience > 0
+        ? criteria.minExperience
+        : undefined,
+    p_min_rating:
+      criteria.minRating !== null && criteria.minRating > 0
+        ? criteria.minRating
+        : undefined,
+    p_sort: criteria.sort,
+    p_page: page,
+    p_page_size: criteria.pageSize,
+  });
+
+  if (error || !data) {
+    return null;
+  }
+
+  return data as unknown as RpcSearchResult;
+}
+
 /**
- * Executes a unified marketplace search across published services and published
- * provider profiles, supporting combined advanced filters and sorting (T-013).
+ * Executes the unified marketplace search against the indexed PostgreSQL RPC
+ * `public.search_marketplace`, which performs filtering, ranking, sorting,
+ * pagination and real rating aggregation INSIDE the database (no more
+ * "latest 100 rows in memory"). Only the requested page is hydrated with
+ * sanitized public columns.
  *
- * Security & Efficiency Guarantees:
- * - Validates and sanitizes search input before touching the database.
- * - Skips database queries on empty search queries to avoid unnecessary load.
- * - Queries ONLY published providers (`is_published = true`) and published
- *   services (`status = 'published'` AND `is_active = true`).
- * - Queries ONLY explicit public column projections and the sanitized
- *   `public_profiles` view; never accesses private `profiles` fields (`phone`,
- *   `contact_email`, `role`, `preferred_locale`) or private qualification documents.
+ * Security: the RPC is SECURITY INVOKER, so RLS keeps hiding unpublished or
+ * suspended-owner records from guests; private profile fields are never read.
  */
 export async function executeMarketplaceSearch(
   rawParams: SearchQueryParams = {},
+  options: ExecuteMarketplaceSearchOptions = {},
 ): Promise<MarketplaceSearchViewModel> {
   const isTooLong =
     typeof rawParams.query === "string" &&
@@ -63,134 +189,144 @@ export async function executeMarketplaceSearch(
   const suggestions = buildSearchSuggestionChips(categories);
 
   if (isTooLong) {
-    return {
+    return buildEmptyModel({
       criteria,
-      services: [],
-      providers: [],
-      totalServicesCount: 0,
-      totalProvidersCount: 0,
-      totalResultsCount: 0,
-      matchedCategories: [],
-      matchedSubcategories: [],
       categories,
       suggestions,
-      metadata: DEFAULT_EMPTY_SEARCH_METADATA,
       error: {
         code: SEARCH_ERROR_CODES.INVALID_QUERY,
         messageKey: "invalidQueryError",
       },
-    };
+    });
   }
 
-  // Empty query state: avoid unnecessary database queries to services/providers
-  if (!criteria.hasActiveSearch || !isSupabaseConfigured()) {
-    return {
-      criteria,
-      services: [],
-      providers: [],
-      totalServicesCount: 0,
-      totalProvidersCount: 0,
-      totalResultsCount: 0,
-      matchedCategories: [],
-      matchedSubcategories: [],
-      categories,
-      suggestions,
-      metadata: DEFAULT_EMPTY_SEARCH_METADATA,
-      error: null,
-    };
+  if (
+    (!criteria.hasActiveSearch && !options.allowEmptyCriteria) ||
+    !isSupabaseConfigured()
+  ) {
+    return buildEmptyModel({ criteria, categories, suggestions });
   }
 
   const { matchedCategories, matchedSubcategories } =
     matchCategoriesAndSubcategories(categories, criteria);
 
   try {
-    const supabase = await createSupabaseServerClient();
+    let result = await callSearchRpc(criteria, criteria.page);
 
-    const [providersRes, servicesRes] = await Promise.all([
-      supabase
-        .from("provider_profiles")
-        .select(PUBLIC_PROVIDER_SEARCH_COLUMNS)
-        .eq("is_published", true)
-        .order("created_at", { ascending: false })
-        .limit(MAX_SEARCH_CANDIDATE_ROWS)
-        .returns<ProviderProfileRow[]>(),
-      supabase
-        .from("services")
-        .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
-        .eq("status", "published")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false })
-        .limit(MAX_SEARCH_CANDIDATE_ROWS)
-        .returns<ServiceRow[]>(),
-    ]);
-
-    if (providersRes.error || servicesRes.error) {
-      return {
+    if (!result) {
+      return buildEmptyModel({
         criteria,
-        services: [],
-        providers: [],
-        totalServicesCount: 0,
-        totalProvidersCount: 0,
-        totalResultsCount: 0,
-        matchedCategories,
-        matchedSubcategories,
         categories,
         suggestions,
-        metadata: DEFAULT_EMPTY_SEARCH_METADATA,
+        matchedCategories,
+        matchedSubcategories,
         error: {
           code: SEARCH_ERROR_CODES.SEARCH_FAILED,
           messageKey: "searchFailedError",
         },
-      };
+      });
     }
 
-    const providerRows = providersRes.data ?? [];
-    const serviceRows = servicesRes.data ?? [];
+    const totalServicesCount = result.services.total;
+    const totalProvidersCount = result.providers.total;
 
-    if (providerRows.length === 0 && serviceRows.length === 0) {
-      return {
-        criteria,
-        services: [],
-        providers: [],
-        totalServicesCount: 0,
-        totalProvidersCount: 0,
-        totalResultsCount: 0,
-        matchedCategories,
-        matchedSubcategories,
-        categories,
-        suggestions,
-        metadata: DEFAULT_EMPTY_SEARCH_METADATA,
-        error: null,
-      };
+    const activeTotal =
+      criteria.scope === "services"
+        ? totalServicesCount
+        : criteria.scope === "providers"
+          ? totalProvidersCount
+          : Math.max(totalServicesCount, totalProvidersCount);
+    const totalPages = Math.max(1, Math.ceil(activeTotal / criteria.pageSize));
+
+    // Requested page is beyond the last page: re-run on the final page.
+    let effectivePage = criteria.page;
+    if (criteria.page > totalPages && activeTotal > 0) {
+      effectivePage = totalPages;
+      const retried = await callSearchRpc(criteria, effectivePage);
+      if (retried) {
+        result = retried;
+      }
     }
 
-    // First-pass ranking to determine which providers/services actually match
-    const emptyMap = new Map<string, string | null>();
-    const initialRanked = rankAndFilterMarketplaceCatalog({
-      providerRows,
-      serviceRows,
-      categoriesWithSubs: categories,
-      avatarByUserId: emptyMap,
-      criteria,
+    const metadata = buildMarketplaceSearchMetadata({
+      hasRatings: Boolean(result.metadata?.has_ratings),
+      minPrice: toNumberOrNull(result.metadata?.min_price),
+      maxPrice: toNumberOrNull(result.metadata?.max_price),
+      maxExperience: Number(result.metadata?.max_experience ?? 0),
+      cityCounts: result.metadata?.city_counts ?? [],
     });
 
-    const matchedUserIds = Array.from(
+    const supabase = await createSupabaseServerClient();
+
+    const serviceIds = result.services.items.map((i) => i.id);
+    const providerIds = result.providers.items.map((i) => i.id);
+
+    const [serviceRowsRes, providerServiceRowsRes] = await Promise.all([
+      serviceIds.length > 0
+        ? supabase
+            .from("services")
+            .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
+            .in("id", serviceIds)
+            .returns<ServiceRow[]>()
+        : Promise.resolve({ data: [] as ServiceRow[], error: null }),
+      providerIds.length > 0
+        ? supabase
+            .from("services")
+            .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
+            .in("provider_id", providerIds)
+            .eq("status", "published")
+            .eq("is_active", true)
+            .order("created_at", { ascending: false })
+            .returns<ServiceRow[]>()
+        : Promise.resolve({ data: [] as ServiceRow[], error: null }),
+    ]);
+
+    if (serviceRowsRes.error || providerServiceRowsRes.error) {
+      return buildEmptyModel({
+        criteria,
+        categories,
+        suggestions,
+        matchedCategories,
+        matchedSubcategories,
+        error: {
+          code: SEARCH_ERROR_CODES.SEARCH_FAILED,
+          messageKey: "searchFailedError",
+        },
+      });
+    }
+
+    const pageServiceRows = serviceRowsRes.data ?? [];
+    const providerServiceRows = providerServiceRowsRes.data ?? [];
+
+    const allProviderIds = Array.from(
       new Set([
-        ...initialRanked.providers.map((p) => p.userId),
-        ...initialRanked.services.map((s) => s.service.provider.userId),
+        ...providerIds,
+        ...pageServiceRows.map((row) => row.provider_id),
       ]),
     );
+
+    const providerRowsRes =
+      allProviderIds.length > 0
+        ? await supabase
+            .from("provider_profiles")
+            .select(PUBLIC_PROVIDER_SEARCH_COLUMNS)
+            .in("id", allProviderIds)
+            .eq("is_published", true)
+            .returns<ProviderProfileRow[]>()
+        : { data: [] as ProviderProfileRow[], error: null };
+
+    const providerRows = providerRowsRes.data ?? [];
+    const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
 
     const avatarByUserId = new Map<string, string | null>();
     const cityByUserId = new Map<string, string | null>();
     const areaByUserId = new Map<string, string | null>();
 
-    // Only query `public_profiles` for users that actually matched the search
-    if (matchedUserIds.length > 0) {
+    if (userIds.length > 0) {
       const { data: publicProfiles } = await supabase
         .from("public_profiles")
         .select(PUBLIC_PROFILE_SEARCH_COLUMNS)
-        .in("id", matchedUserIds)
+        .in("id", userIds)
         .returns<PublicProfileViewRow[]>();
 
       for (const pub of publicProfiles ?? []) {
@@ -200,75 +336,104 @@ export async function executeMarketplaceSearch(
       }
     }
 
-    // Hydrate matched services and providers with sanitized public profile metadata
-    const hydratedServices: SearchServiceResultItem[] =
-      initialRanked.services.map((item) => {
-        const userId = item.service.provider.userId;
-        const avatarUrl = avatarByUserId.get(userId) ?? null;
-        const fallbackCity =
-          item.service.provider.city ?? cityByUserId.get(userId) ?? null;
-        const fallbackArea =
-          item.service.provider.area ?? areaByUserId.get(userId) ?? null;
+    // Hydrate ONLY the current page. All filtering already happened in the database,
+    // so the in-memory ranker runs in unfiltered "browse" mode purely to map rows
+    // into view models.
+    const browseCriteria: NormalizedSearchCriteria = {
+      ...criteria,
+      normalizedQuery: "",
+      sanitizedQuery: "",
+      tokens: [],
+      coreTokens: [],
+      categorySlug: null,
+      subcategorySlug: null,
+      city: null,
+      area: null,
+      deliveryType: null,
+      minExperience: null,
+      minPrice: null,
+      maxPrice: null,
+      minRating: null,
+      sort: "relevance",
+    };
 
-        return {
-          ...item,
-          service: {
-            ...item.service,
-            city: item.service.city ?? fallbackCity,
-            area: item.service.area ?? fallbackArea,
-            provider: {
-              ...item.service.provider,
-              avatarUrl,
-              city: fallbackCity,
-              area: fallbackArea,
-            },
-          },
-        };
+    const mergedServiceRows = new Map<string, ServiceRow>();
+    for (const row of [...pageServiceRows, ...providerServiceRows]) {
+      mergedServiceRows.set(row.id, row);
+    }
+
+    const ranked = rankAndFilterMarketplaceCatalog({
+      providerRows,
+      serviceRows: Array.from(mergedServiceRows.values()),
+      categoriesWithSubs: categories,
+      avatarByUserId,
+      cityByUserId,
+      areaByUserId,
+      criteria: browseCriteria,
+      hasRatings: metadata.hasRatings,
+    });
+
+    const serviceViewById = new Map(
+      ranked.services.map((item) => [item.service.id, item]),
+    );
+    const providerViewById = new Map(
+      ranked.providers.map((item) => [item.id, item]),
+    );
+
+    const services: SearchServiceResultItem[] = [];
+    for (const entry of result.services.items) {
+      const base = serviceViewById.get(entry.id);
+      if (!base) continue;
+      services.push({
+        ...base,
+        relevanceScore: Number(entry.score) || 0,
+        matchedReasons: normalizeReasons(entry.reasons),
+        averageRating: toNumberOrNull(entry.avg_rating),
+        reviewCount: Number(entry.review_count) || 0,
       });
+    }
 
-    const hydratedProviders: SearchProviderResultItem[] =
-      initialRanked.providers.map((provider) => ({
-        ...provider,
-        avatarUrl: avatarByUserId.get(provider.userId) ?? null,
-        city: provider.city ?? cityByUserId.get(provider.userId) ?? null,
-        area: provider.area ?? areaByUserId.get(provider.userId) ?? null,
-      }));
-
-    const totalServicesCount = hydratedServices.length;
-    const totalProvidersCount = hydratedProviders.length;
-    const totalResultsCount = totalServicesCount + totalProvidersCount;
+    const providers: SearchProviderResultItem[] = [];
+    for (const entry of result.providers.items) {
+      const base = providerViewById.get(entry.id);
+      if (!base) continue;
+      providers.push({
+        ...base,
+        relevanceScore: Number(entry.score) || 0,
+        matchedReasons: normalizeReasons(entry.reasons),
+        averageRating: toNumberOrNull(entry.avg_rating),
+        reviewCount: Number(entry.review_count) || 0,
+      });
+    }
 
     return {
       criteria,
-      services: hydratedServices.slice(0, DEFAULT_SEARCH_RESULTS_LIMIT),
-      providers: hydratedProviders.slice(0, DEFAULT_SEARCH_RESULTS_LIMIT),
-      totalServicesCount,
-      totalProvidersCount,
-      totalResultsCount,
+      services,
+      providers,
+      totalServicesCount: result.services.total,
+      totalProvidersCount: result.providers.total,
+      totalResultsCount: result.services.total + result.providers.total,
+      page: effectivePage,
+      pageSize: criteria.pageSize,
+      totalPages,
       matchedCategories,
       matchedSubcategories,
       categories,
       suggestions,
-      metadata: initialRanked.metadata,
+      metadata,
       error: null,
     };
   } catch {
-    return {
+    return buildEmptyModel({
       criteria,
-      services: [],
-      providers: [],
-      totalServicesCount: 0,
-      totalProvidersCount: 0,
-      totalResultsCount: 0,
-      matchedCategories,
-      matchedSubcategories,
       categories,
       suggestions,
-      metadata: DEFAULT_EMPTY_SEARCH_METADATA,
+      matchedCategories,
+      matchedSubcategories,
       error: {
         code: SEARCH_ERROR_CODES.SEARCH_FAILED,
         messageKey: "searchFailedError",
       },
-    };
+    });
   }
 }

@@ -7,7 +7,13 @@ import { resolveActiveMutationUser } from "@/features/authentication";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import {
+  buildUuidStoragePath,
+  createSupabaseServerClient,
+  extractProjectStorageObjectPath,
+  isValidProjectStoragePublicUrl,
+  safeRemoveStoragePaths,
+} from "@/lib/supabase";
 import type { ActionResult, Locale, ProviderProfileRow } from "@/types";
 import type {
   PortfolioItem,
@@ -57,10 +63,12 @@ async function getServerPortfolioValidationMessages(
 }
 
 function revalidatePortfolioRoutes(providerSlug?: string): void {
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
   revalidatePath("/ar/provider/portfolio");
   revalidatePath("/en/provider/portfolio");
-  revalidatePath(`/ar${ROUTES.provider.root}`);
-  revalidatePath(`/en${ROUTES.provider.root}`);
   if (providerSlug) {
     revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
     revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
@@ -68,33 +76,25 @@ function revalidatePortfolioRoutes(providerSlug?: string): void {
 }
 
 /**
- * Extracts storage relative path from a Supabase Storage public URL.
+ * Extracts and validates the storage relative path from a project-owned
+ * Supabase Storage public URL for the `portfolio` bucket.
  */
 function extractPortfolioStoragePath(imageUrl: string): string | null {
-  try {
-    const bucketMarker = `/${PORTFOLIO_STORAGE_BUCKET}/`;
-    const markerIndex = imageUrl.indexOf(bucketMarker);
-    if (markerIndex === -1) {
-      return null;
-    }
-    const pathPart = imageUrl.substring(markerIndex + bucketMarker.length);
-    const cleanPath = pathPart.split("?")[0];
-    return cleanPath ? decodeURIComponent(cleanPath) : null;
-  } catch {
-    return null;
-  }
+  return extractProjectStorageObjectPath(imageUrl, PORTFOLIO_STORAGE_BUCKET);
 }
 
 /**
- * Uploads an image file to the `portfolio` storage bucket securely.
+ * Uploads an image file to the `portfolio` storage bucket securely using a
+ * `crypto.randomUUID()` filename.
  */
 async function uploadPortfolioImage(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   userId: string,
   file: File,
   messages: PortfolioValidationMessages,
+  genericUploadErrorMessage: string,
 ): Promise<
-  | { ok: true; publicUrl: string }
+  | { ok: true; publicUrl: string; storagePath: string }
   | { ok: false; code: string; message: string }
 > {
   const check = validatePortfolioImage(file, messages);
@@ -124,12 +124,10 @@ async function uploadPortfolioImage(
     };
   }
 
-  const ext =
-    isAllowedPortfolioImageMimeType(file.type)
-      ? PORTFOLIO_IMAGE_MIME_TO_EXT[file.type]
-      : "jpg";
-  const uniqueId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-  const storagePath = `${userId}/${uniqueId}.${ext}`;
+  const ext = isAllowedPortfolioImageMimeType(file.type)
+    ? PORTFOLIO_IMAGE_MIME_TO_EXT[file.type]
+    : "jpg";
+  const storagePath = buildUuidStoragePath(userId, ext);
 
   const { error: uploadError } = await supabase.storage
     .from(PORTFOLIO_STORAGE_BUCKET)
@@ -142,7 +140,7 @@ async function uploadPortfolioImage(
     return {
       ok: false,
       code: PORTFOLIO_ERROR_CODES.UPLOAD_FAILED,
-      message: uploadError.message,
+      message: genericUploadErrorMessage,
     };
   }
 
@@ -153,6 +151,7 @@ async function uploadPortfolioImage(
   return {
     ok: true,
     publicUrl: publicUrlData.publicUrl,
+    storagePath,
   };
 }
 
@@ -247,13 +246,16 @@ export async function createPortfolioItemAction(
     };
   }
 
-  // 2. Upload image if provided as File
+  let uploadedStoragePath: string | null = null;
+
+  // 2. Upload image if provided as File, or strictly validate existing storage URL
   if (imageEntry instanceof File && imageEntry.size > 0) {
     const uploadRes = await uploadPortfolioImage(
       supabase,
       user.id,
       imageEntry,
       validationMessages,
+      tPort("feedback.genericError"),
     );
     if (!uploadRes.ok) {
       return {
@@ -265,8 +267,31 @@ export async function createPortfolioItemAction(
       };
     }
     imageUrl = uploadRes.publicUrl;
-  } else if (typeof existingImageUrl === "string" && existingImageUrl.trim().length > 0) {
-    imageUrl = existingImageUrl.trim();
+    uploadedStoragePath = uploadRes.storagePath;
+  } else if (
+    typeof existingImageUrl === "string" &&
+    existingImageUrl.trim().length > 0
+  ) {
+    const candidateUrl = existingImageUrl.trim();
+    if (
+      !isValidProjectStoragePublicUrl(
+        candidateUrl,
+        PORTFOLIO_STORAGE_BUCKET,
+        `${user.id}/`,
+      )
+    ) {
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.IMAGE_INVALID_TYPE,
+          message: validationMessages.portfolioImageInvalidType,
+          fieldErrors: {
+            image: [validationMessages.portfolioImageInvalidType],
+          },
+        },
+      };
+    }
+    imageUrl = candidateUrl;
   }
 
   if (!imageUrl) {
@@ -283,35 +308,51 @@ export async function createPortfolioItemAction(
   }
 
   // 3. Insert record into `public.portfolio_items`
-  const { data: createdItem, error: insertError } = await getPortfolioTable(
-    supabase,
-  )
-    .insert({
-      provider_id: provider.id,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      image_url: imageUrl,
-      is_published: parsed.data.is_published,
-    })
-    .select("*")
-    .single();
+  try {
+    const { data: createdItem, error: insertError } = await getPortfolioTable(
+      supabase,
+    )
+      .insert({
+        provider_id: provider.id,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        image_url: imageUrl,
+        is_published: parsed.data.is_published,
+      })
+      .select("*")
+      .single();
 
-  if (insertError || !createdItem) {
+    if (insertError || !createdItem) {
+      await safeRemoveStoragePaths(supabase, PORTFOLIO_STORAGE_BUCKET, [
+        uploadedStoragePath,
+      ]);
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.SAVE_FAILED,
+          message: tPort("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidatePortfolioRoutes(provider.slug);
+
+    return {
+      success: true,
+      data: createdItem,
+    };
+  } catch {
+    await safeRemoveStoragePaths(supabase, PORTFOLIO_STORAGE_BUCKET, [
+      uploadedStoragePath,
+    ]);
     return {
       success: false,
       error: {
         code: PORTFOLIO_ERROR_CODES.SAVE_FAILED,
-        message: insertError?.message ?? tPort("feedback.genericError"),
+        message: tPort("feedback.genericError"),
       },
     };
   }
-
-  revalidatePortfolioRoutes(provider.slug);
-
-  return {
-    success: true,
-    data: createdItem,
-  };
 }
 
 /**
@@ -427,6 +468,7 @@ export async function updatePortfolioItemAction(
   }
 
   let finalImageUrl = existingItem.image_url;
+  let uploadedStoragePath: string | null = null;
   const imageEntry = formData.get("image");
 
   if (imageEntry instanceof File && imageEntry.size > 0) {
@@ -435,6 +477,7 @@ export async function updatePortfolioItemAction(
       user.id,
       imageEntry,
       validationMessages,
+      tPort("feedback.genericError"),
     );
     if (!uploadRes.ok) {
       return {
@@ -446,45 +489,70 @@ export async function updatePortfolioItemAction(
       };
     }
     finalImageUrl = uploadRes.publicUrl;
-
-    // Remove old image from storage if stored in portfolio bucket
-    const oldPath = extractPortfolioStoragePath(existingItem.image_url);
-    if (oldPath && oldPath.startsWith(`${user.id}/`)) {
-      void supabase.storage.from(PORTFOLIO_STORAGE_BUCKET).remove([oldPath]);
-    }
+    uploadedStoragePath = uploadRes.storagePath;
   }
 
-  const { data: updatedItem, error: updateError } = await getPortfolioTable(
-    supabase,
-  )
-    .update({
-      title: parsed.data.title,
-      description: parsed.data.description,
-      image_url: finalImageUrl,
-      is_published: parsed.data.is_published,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .eq("provider_id", provider.id)
-    .select("*")
-    .single();
+  try {
+    const { data: updatedItem, error: updateError } = await getPortfolioTable(
+      supabase,
+    )
+      .update({
+        title: parsed.data.title,
+        description: parsed.data.description,
+        image_url: finalImageUrl,
+        is_published: parsed.data.is_published,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("provider_id", provider.id)
+      .select("*")
+      .single();
 
-  if (updateError || !updatedItem) {
+    if (updateError || !updatedItem) {
+      await safeRemoveStoragePaths(supabase, PORTFOLIO_STORAGE_BUCKET, [
+        uploadedStoragePath,
+      ]);
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.SAVE_FAILED,
+          message: tPort("feedback.genericError"),
+        },
+      };
+    }
+
+    // DB update succeeded — now safely remove the replaced image from storage
+    if (uploadedStoragePath) {
+      const oldPath = extractPortfolioStoragePath(existingItem.image_url);
+      if (
+        oldPath &&
+        oldPath.startsWith(`${user.id}/`) &&
+        oldPath !== uploadedStoragePath
+      ) {
+        await safeRemoveStoragePaths(supabase, PORTFOLIO_STORAGE_BUCKET, [
+          oldPath,
+        ]);
+      }
+    }
+
+    revalidatePortfolioRoutes(provider.slug);
+
+    return {
+      success: true,
+      data: updatedItem,
+    };
+  } catch {
+    await safeRemoveStoragePaths(supabase, PORTFOLIO_STORAGE_BUCKET, [
+      uploadedStoragePath,
+    ]);
     return {
       success: false,
       error: {
         code: PORTFOLIO_ERROR_CODES.SAVE_FAILED,
-        message: updateError?.message ?? tPort("feedback.genericError"),
+        message: tPort("feedback.genericError"),
       },
     };
   }
-
-  revalidatePortfolioRoutes(provider.slug);
-
-  return {
-    success: true,
-    data: updatedItem,
-  };
 }
 
 /**
@@ -563,7 +631,7 @@ export async function deletePortfolioItemAction(
       success: false,
       error: {
         code: PORTFOLIO_ERROR_CODES.DELETE_FAILED,
-        message: deleteError.message,
+        message: tPort("feedback.genericError"),
       },
     };
   }
@@ -571,7 +639,9 @@ export async function deletePortfolioItemAction(
   // 3. Remove storage object if stored in our portfolio bucket
   const storagePath = extractPortfolioStoragePath(itemToDelete.image_url);
   if (storagePath && storagePath.startsWith(`${user.id}/`)) {
-    void supabase.storage.from(PORTFOLIO_STORAGE_BUCKET).remove([storagePath]);
+    await safeRemoveStoragePaths(supabase, PORTFOLIO_STORAGE_BUCKET, [
+      storagePath,
+    ]);
   }
 
   revalidatePortfolioRoutes(provider.slug);
@@ -646,7 +716,7 @@ export async function togglePortfolioItemPublishAction(
       success: false,
       error: {
         code: PORTFOLIO_ERROR_CODES.SAVE_FAILED,
-        message: error?.message ?? tPort("feedback.genericError"),
+        message: tPort("feedback.genericError"),
       },
     };
   }
@@ -657,29 +727,4 @@ export async function togglePortfolioItemPublishAction(
     success: true,
     data: updatedItem,
   };
-}
-
-/**
- * Helper to fetch portfolio items for a provider.
- */
-export async function getProviderPortfolioItems(
-  providerId: string,
-  isOwner = false,
-): Promise<PortfolioItem[]> {
-  try {
-    const supabase = await createSupabaseServerClient();
-    const query = getPortfolioTable(supabase)
-      .select("*")
-      .eq("provider_id", providerId);
-
-    if (!isOwner) {
-      query.eq("is_published", true);
-    }
-
-    const { data } = await query.order("created_at", { ascending: false });
-
-    return (data as PortfolioItem[]) ?? [];
-  } catch {
-    return [];
-  }
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { PublicLayout } from "@/components/layouts/public-layout";
+import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
 import { getAuthenticatedAccountContext } from "@/features/authentication";
 import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
 import { CallToAction } from "@/features/home/components/call-to-action";
@@ -56,10 +57,11 @@ export default async function HomePage({ params }: HomePageProps) {
     : (routing.defaultLocale as Locale);
   setRequestLocale(resolvedLocale);
 
-  const [authContext, landingData] = await Promise.all([
+  const [rawAuthContext, landingData] = await Promise.all([
     getAuthenticatedAccountContext(),
     getHomeLandingDataAction(),
   ]);
+  const authContext = rawAuthContext?.isAccountActive ? rawAuthContext : null;
 
   const user = authContext
     ? {
@@ -67,7 +69,7 @@ export default async function HomePage({ params }: HomePageProps) {
         email: authContext.email,
         fullName: authContext.profile?.full_name,
         avatarUrl: authContext.profile?.avatar_url,
-        role: authContext.profile?.role ?? "user",
+        role: authContext.effectiveRole,
       }
     : null;
 
@@ -85,41 +87,43 @@ export default async function HomePage({ params }: HomePageProps) {
   const hasProviderProfile = Boolean(authContext?.hasProviderProfile);
 
   return (
-    <PublicLayout
-      user={user}
-      providerProfile={providerProfile}
-      locale={resolvedLocale}
-    >
-      <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
-        <HeroSection
-          locale={resolvedLocale}
-          isAuthenticated={isAuthenticated}
-          hasProviderProfile={hasProviderProfile}
-        />
+    <SmoothScrollProvider>
+      <PublicLayout
+        user={user}
+        providerProfile={providerProfile}
+        locale={resolvedLocale}
+      >
+        <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
+          <HeroSection
+            locale={resolvedLocale}
+            isAuthenticated={isAuthenticated}
+            hasProviderProfile={hasProviderProfile}
+          />
 
-        <FloatingShowcaseCarousel
-          items={landingData.showcaseItems}
-          locale={resolvedLocale}
-        />
+          <FloatingShowcaseCarousel
+            items={landingData.showcaseItems}
+            locale={resolvedLocale}
+          />
 
-        <CategorySection
-          categories={landingData.categories}
-          locale={resolvedLocale}
-        />
+          <CategorySection
+            categories={landingData.categories}
+            locale={resolvedLocale}
+          />
 
-        <FeaturedProviders
-          providers={landingData.featuredProviders}
-          locale={resolvedLocale}
-        />
+          <FeaturedProviders
+            providers={landingData.featuredProviders}
+            locale={resolvedLocale}
+          />
 
-        <HowItWorks locale={resolvedLocale} />
+          <HowItWorks locale={resolvedLocale} />
 
-        <CallToAction
-          locale={resolvedLocale}
-          isAuthenticated={isAuthenticated}
-          hasProviderProfile={hasProviderProfile}
-        />
-      </HomepageScrollExperience>
-    </PublicLayout>
+          <CallToAction
+            locale={resolvedLocale}
+            isAuthenticated={isAuthenticated}
+            hasProviderProfile={hasProviderProfile}
+          />
+        </HomepageScrollExperience>
+      </PublicLayout>
+    </SmoothScrollProvider>
   );
 }

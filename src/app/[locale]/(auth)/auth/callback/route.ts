@@ -8,6 +8,7 @@ import {
   createSupabaseServerClient,
   sanitizeRedirectPath,
 } from "@/lib/supabase";
+import type { ProfileRow } from "@/types";
 
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
   "signup",
@@ -52,26 +53,55 @@ export async function GET(
 
   const supabase = await createSupabaseServerClient();
 
+  let authenticatedUserId: string | null = null;
+
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return NextResponse.redirect(
-        new URL(`/${locale}${safeNextPath}`, origin),
-      );
+      authenticatedUserId =
+        data.user?.id ?? (await supabase.auth.getUser()).data.user?.id ?? null;
     }
   } else if (tokenHash && isEmailOtpType(otpType)) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type: otpType,
     });
     if (!error) {
-      return NextResponse.redirect(
-        new URL(`/${locale}${safeNextPath}`, origin),
-      );
+      authenticatedUserId =
+        data.user?.id ?? (await supabase.auth.getUser()).data.user?.id ?? null;
     }
   }
 
-  return NextResponse.redirect(
-    new URL(`/${locale}${ROUTES.auth.login}?error=callback_failed`, origin),
+  if (!authenticatedUserId) {
+    return NextResponse.redirect(
+      new URL(`/${locale}${ROUTES.auth.login}?error=callback_failed`, origin),
+    );
+  }
+
+  // Fail-Closed: verify the authenticated user holds an active, non-suspended profile
+  // before completing any OAuth, email confirmation, magic-link, or recovery callback.
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("is_active, account_status")
+    .eq("id", authenticatedUserId)
+    .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
+
+  const isAccountActive = Boolean(
+    !profileError &&
+      profile &&
+      profile.is_active === true &&
+      profile.account_status !== "suspended",
   );
+
+  if (!isAccountActive) {
+    await supabase.auth.signOut();
+    return NextResponse.redirect(
+      new URL(
+        `/${locale}${ROUTES.auth.login}?error=account_deactivated`,
+        origin,
+      ),
+    );
+  }
+
+  return NextResponse.redirect(new URL(`/${locale}${safeNextPath}`, origin));
 }

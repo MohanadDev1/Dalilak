@@ -19,24 +19,24 @@
 > **تحذير أمني:** لا تضع أي كلمة مرور أو مفتاح API في الكود أو بأي متغير يبدأ بـ `NEXT_PUBLIC_`.
 
 ### الخيار (أ): Gmail SMTP (باستخدام Google App Password من 16 حرفاً)
-1. فعّل **التحقق بخطوتين (2-Step Verification)** على حساب البريد (مثلاً `moha12nadd@gmail.com`).
+1. فعّل **التحقق بخطوتين (2-Step Verification)** على حساب البريد المخصص للإرسال (مثلاً `noreply@dalilak.example`).
 2. افتح `https://myaccount.google.com/apppasswords` وأنشئ كلمة مرور تطبيق باسم `Dalilak OTP Auth`.
 3. أضف المتغيرات التالية في `.env.local` (محلياً) وفي **Vercel → Settings → Environment Variables** (لـ Production):
    - `SMTP_HOST=smtp.gmail.com`
    - `SMTP_PORT=465`
-   - `SMTP_USER=moha12nadd@gmail.com`
+   - `SMTP_USER=noreply@dalilak.example`
    - `SMTP_PASS=<كلمة مرور التطبيق المكونة من 16 حرفاً>`
-   - `SMTP_FROM_EMAIL=moha12nadd@gmail.com`
+   - `SMTP_FROM_EMAIL=noreply@dalilak.example`
    - `SMTP_FROM_NAME=دليلك | Dalilak`
 
 ### الخيار (ب): Resend API
 - `RESEND_API_KEY=<مفتاح Resend السري>`
-- `RESEND_FROM_EMAIL=<عنوان المرسل الموثّق>`
+- `RESEND_FROM_EMAIL=noreply@dalilak.example`
 - `SMTP_FROM_NAME=دليلك | Dalilak`
 
 ---
 
 ## 3. تفعيل Custom SMTP في لوحة تحكم Supabase (اختياري لبريد استعادة كلمة المرور)
 لتحرير قوالب رسائل استعادة كلمة المرور في Supabase Dashboard (`Authentication → Emails → SMTP Settings`):
-- فعّل **Enable Custom SMTP** وأدخل نفس بيانات SMTP (`smtp.gmail.com` / `465` / `moha12nadd@gmail.com` / App Password) مع **Sender name:** `منصة دليلك | Dalilak`.
+- فعّل **Enable Custom SMTP** وأدخل نفس بيانات SMTP (`smtp.gmail.com` / `465` / `noreply@dalilak.example` / App Password) مع **Sender name:** `منصة دليلك | Dalilak`.
 - بعد التفعيل تُفتح صفحة **Email Templates** تلقائياً ويمكن لصق محتوى [`supabase/templates/confirm_signup.html`](../supabase/templates/confirm_signup.html) و[`supabase/templates/magic_link.html`](../supabase/templates/magic_link.html).

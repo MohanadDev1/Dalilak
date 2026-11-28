@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   ArrowLeft,
@@ -25,6 +26,7 @@ import {
   MediaLightbox,
   type MediaLightboxItem,
 } from "@/components/shared/media-lightbox";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import {
   FadeIn,
   StaggerContainer,
@@ -272,13 +274,16 @@ export function PublicServiceDetail({
                   aria-label={tProvider("publicProfile.openImagePreview")}
                   className="relative block h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image
                     src={service.coverImageUrl}
                     alt={title}
-                    decoding="async"
-                    fetchPriority="high"
-                    className="h-full w-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.02]"
+                    fill
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 66vw"
+                    unoptimized={shouldBypassImageOptimization(
+                      service.coverImageUrl,
+                    )}
+                    className="object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.02]"
                   />
                   <span
                     aria-hidden="true"

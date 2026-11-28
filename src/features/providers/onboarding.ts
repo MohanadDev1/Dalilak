@@ -1,3 +1,4 @@
+import type { ServicePricingModel } from "@/types";
 import {
   MIN_DISPLAY_NAME_LENGTH,
   MIN_HEADLINE_LENGTH,
@@ -64,6 +65,7 @@ export interface ProviderServiceReadinessCandidate {
   titleAr?: string | null;
   descriptionAr?: string | null;
   categoryId?: string | null;
+  pricingModel?: ServicePricingModel | null;
   priceAmount?: number | null;
 }
 
@@ -88,7 +90,8 @@ export interface ProviderOnboardingReadinessInput {
 
 /**
  * Checks whether an individual service meets minimum publication-ready data fields
- * (title >= 3 chars, description >= 15 chars, category selected, non-negative price).
+ * (title >= 3 chars, description >= 15 chars, category selected, and valid pricing —
+ * allowing `custom_quote` services with or without a numeric `priceAmount`).
  */
 export function isServiceCandidateReady(
   service: ProviderServiceReadinessCandidate,
@@ -96,11 +99,17 @@ export function isServiceCandidateReady(
   const titleLen = service.titleAr?.trim().length ?? 0;
   const descLen = service.descriptionAr?.trim().length ?? 0;
   const hasCategory = Boolean(service.categoryId?.trim());
-  const hasValidPrice =
+  const isCustomQuote = service.pricingModel === "custom_quote";
+  const hasNumericPrice =
     service.priceAmount !== null &&
     service.priceAmount !== undefined &&
     Number.isFinite(Number(service.priceAmount)) &&
     Number(service.priceAmount) >= 0;
+  const hasValidPrice = isCustomQuote
+    ? service.priceAmount === null ||
+      service.priceAmount === undefined ||
+      hasNumericPrice
+    : hasNumericPrice;
 
   return titleLen >= 3 && descLen >= 15 && hasCategory && hasValidPrice;
 }

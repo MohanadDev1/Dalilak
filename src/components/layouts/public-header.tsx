@@ -16,16 +16,21 @@ import {
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui";
+// eslint-disable-next-line no-restricted-imports
+import { NotificationDropdown } from "@/features/notifications/components/notification-dropdown";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { MOTION_EASING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
+import type { NotificationItem } from "@/types/notification";
 
 export interface PublicHeaderProps {
   user?: UserMenuProfile | null;
   providerProfile?: UserMenuProviderProfile | null;
   notificationsSlot?: React.ReactNode;
+  initialNotifications?: NotificationItem[];
+  initialUnreadCount?: number;
   locale?: Locale;
   className?: string;
 }
@@ -46,6 +51,8 @@ export function PublicHeader({
   user,
   providerProfile,
   notificationsSlot,
+  initialNotifications,
+  initialUnreadCount = 0,
   locale = "ar",
   className,
 }: PublicHeaderProps) {
@@ -150,7 +157,13 @@ export function PublicHeader({
 
               {user ? (
                 <div className="flex items-center gap-1.5 sm:gap-2">
-                  {notificationsSlot}
+                  {notificationsSlot ?? (
+                    <NotificationDropdown
+                      initialNotifications={initialNotifications}
+                      initialUnreadCount={initialUnreadCount}
+                      locale={locale}
+                    />
+                  )}
                   <UserMenu
                     user={user}
                     providerProfile={providerProfile}

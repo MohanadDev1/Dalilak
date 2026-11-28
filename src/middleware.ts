@@ -9,10 +9,18 @@ const handleI18nRouting = createMiddleware(routing);
 
 export async function middleware(request: NextRequest) {
   const i18nResponse = handleI18nRouting(request);
+  if (i18nResponse.headers.has("location")) {
+    return i18nResponse;
+  }
+
   const sessionResponse = await updateSessionAndEnforceAuth(
     request,
     i18nResponse,
   );
+  if (sessionResponse.headers.has("location")) {
+    return sessionResponse;
+  }
+
   return handleAdminProxy(request, sessionResponse);
 }
 

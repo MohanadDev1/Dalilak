@@ -48,7 +48,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   );
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProfileView profile={profile} locale={resolvedLocale} />
     </Container>
   );

@@ -46,7 +46,7 @@ export async function CategorySection({
       isRtl={isRtl}
       parallaxDirection="up"
       aria-labelledby="home-categories-heading"
-      className="py-16 sm:py-20 lg:py-24"
+      className="py-10 sm:py-20 lg:py-24"
     >
       {/* Subtle luminous emerald hairline transition from the Hero */}
       <div
@@ -66,28 +66,28 @@ export async function CategorySection({
         }}
       />
 
-      <Container className="relative z-10 space-y-9">
+      <Container className="relative z-10 space-y-6 sm:space-y-9">
         <div
           data-gsap-header=""
-          className="motion-reduce-visible flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+          className="motion-reduce-visible flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-end sm:justify-between"
         >
-          <div className="space-y-2.5">
+          <div className="space-y-1.5 sm:space-y-2.5">
             <Badge
               variant="secondary"
-              className="gap-1.5 border border-brand/20 bg-brand-subtle/75 text-xs text-brand-text"
+              className="gap-1.5 border border-brand/20 bg-brand-subtle/75 text-[11px] sm:text-xs text-brand-text"
             >
-              <Layers className="size-3.5 text-brand" aria-hidden="true" />
+              <Layers className="size-3 sm:size-3.5 text-brand" aria-hidden="true" />
               <span>{tHome("categories.badge")}</span>
             </Badge>
             <Heading
               id="home-categories-heading"
               variant="section"
               as="h2"
-              className="text-2xl sm:text-3xl"
+              className="text-xl sm:text-3xl"
             >
               {tHome("categories.title")}
             </Heading>
-            <Text variant="muted" className="max-w-2xl">
+            <Text variant="muted" className="max-w-2xl text-xs sm:text-sm lg:text-base">
               {tHome("categories.subtitle")}
             </Text>
           </div>
@@ -96,7 +96,7 @@ export async function CategorySection({
             asChild
             variant="outline"
             size="sm"
-            className="self-start sm:self-auto gap-1.5"
+            className="self-start sm:self-auto h-8 sm:h-9 text-xs sm:text-sm gap-1.5"
           >
             <Link href={ROUTES.categories}>
               <span>{tHome("categories.viewAll")}</span>
@@ -111,18 +111,18 @@ export async function CategorySection({
         {categories.length === 0 ? (
           <div data-gsap-card="" className="motion-reduce-visible">
             <Card className="border-dashed bg-surface/40">
-              <CardContent className="p-10 text-center space-y-2">
+              <CardContent className="p-6 sm:p-10 text-center space-y-2">
                 <Heading variant="subsection" as="h3" className="text-base">
                   {tHome("categories.emptyTitle")}
                 </Heading>
-                <Text variant="muted" className="mx-auto max-w-md text-sm">
+                <Text variant="muted" className="mx-auto max-w-md text-xs sm:text-sm">
                   {tHome("categories.emptyDescription")}
                 </Text>
               </CardContent>
             </Card>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-12 lg:gap-6">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6">
             {categories.map((category, index) => {
               const layout = getCategoryBentoLayout(index, categories.length);
               return (

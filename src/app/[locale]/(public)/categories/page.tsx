@@ -50,7 +50,7 @@ export default async function CategoriesPage({ params }: CategoriesPageProps) {
   const categories = await getActiveCategoriesWithSubcategories();
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-5 sm:py-8 lg:py-10">
       <CategoriesDirectory categories={categories} locale={resolvedLocale} />
     </Container>
   );

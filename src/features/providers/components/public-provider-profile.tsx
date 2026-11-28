@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,6 +32,7 @@ import {
   InteractiveCardSurface,
   StateTransition,
 } from "@/components/shared/motion-primitives";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import {
   Alert,
   AlertDescription,
@@ -662,13 +664,15 @@ export function PublicProviderProfile({
                                   href={`${ROUTES.services}/${service.id}`}
                                   className="block relative aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/70"
                                 >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
+                                  <Image
                                     src={service.coverImageUrl}
                                     alt={serviceTitle}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="h-full w-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover/card:scale-[1.03]"
+                                    fill
+                                    sizes="(max-width: 640px) 100vw, 50vw"
+                                    unoptimized={shouldBypassImageOptimization(
+                                      service.coverImageUrl,
+                                    )}
+                                    className="object-cover transition-transform duration-300 motion-reduce:transition-none group-hover/card:scale-[1.03]"
                                   />
                                 </Link>
                               ) : null}
@@ -993,20 +997,6 @@ export function PublicProviderProfile({
                             <Text className="text-sm text-foreground/95 leading-relaxed">
                               {rev.comment}
                             </Text>
-
-                            {rev.providerReply && (
-                              <div className="rounded-lg border-s-2 border-brand bg-card/75 p-3 space-y-1 text-xs">
-                                <span className="font-semibold text-brand-text block">
-                                  {tProvider("publicProfile.providerReplyTitle")}
-                                </span>
-                                <Text
-                                  variant="muted"
-                                  className="text-xs leading-relaxed"
-                                >
-                                  {rev.providerReply}
-                                </Text>
-                              </div>
-                            )}
                           </div>
                         );
                       })}

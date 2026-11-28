@@ -40,33 +40,33 @@ export function SearchEmptyQueryState({
   const tSearch = useTranslations("Search");
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6 sm:space-y-10">
       <FadeIn>
         <Card className="border-dashed border-brand/25 bg-emerald-card-gradient shadow-xs">
-          <CardContent className="p-8 sm:p-10 text-center space-y-4">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-brand-subtle text-brand ring-1 ring-brand/25">
-              <Compass className="size-6" aria-hidden="true" />
+          <CardContent className="p-5 sm:p-10 text-center space-y-3 sm:space-y-4">
+            <div className="mx-auto flex size-10 sm:size-12 items-center justify-center rounded-2xl bg-brand-subtle text-brand ring-1 ring-brand/25">
+              <Compass className="size-5 sm:size-6" aria-hidden="true" />
             </div>
 
-            <Heading variant="section" as="h2">
+            <Heading variant="section" as="h2" className="text-lg sm:text-2xl">
               {tSearch("states.emptyQueryTitle")}
             </Heading>
 
-            <Text variant="muted" className="max-w-xl mx-auto">
+            <Text variant="muted" className="max-w-xl mx-auto text-xs sm:text-sm">
               {tSearch("states.emptyQueryDesc")}
             </Text>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <Button asChild variant="outline" size="sm">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
+              <Button asChild variant="outline" size="sm" className="h-9 text-xs sm:text-sm">
                 <Link href={ROUTES.services}>
-                  <Layers className="size-4" aria-hidden="true" />
+                  <Layers className="size-3.5 sm:size-4" aria-hidden="true" />
                   <span>{tSearch("states.browseServicesCta")}</span>
                 </Link>
               </Button>
 
-              <Button asChild variant="outline" size="sm">
+              <Button asChild variant="outline" size="sm" className="h-9 text-xs sm:text-sm">
                 <Link href={ROUTES.providers}>
-                  <Users className="size-4" aria-hidden="true" />
+                  <Users className="size-3.5 sm:size-4" aria-hidden="true" />
                   <span>{tSearch("states.browseProvidersCta")}</span>
                 </Link>
               </Button>
@@ -76,10 +76,10 @@ export function SearchEmptyQueryState({
       </FadeIn>
 
       {categories.length > 0 && (
-        <section className="space-y-5">
+        <section className="space-y-3.5 sm:space-y-5">
           <Separator />
           <div className="space-y-1">
-            <Heading variant="section" as="h2">
+            <Heading variant="section" as="h2" className="text-lg sm:text-2xl">
               {tSearch("states.browseCategoriesTitle")}
             </Heading>
           </div>
@@ -87,7 +87,7 @@ export function SearchEmptyQueryState({
           <StaggerContainer
             staggerChildren={0.04}
             delayChildren={0.01}
-            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-12 lg:gap-6"
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
           >
             {categories.map((category, index) => {
               const layout = getCategoryBentoLayout(index, categories.length);

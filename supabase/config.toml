@@ -48,9 +48,9 @@ otp_expiry = 600
 # enabled = true
 # host = "smtp.gmail.com"
 # port = 465
-# user = "moha12nadd@gmail.com"
+# user = "noreply@dalilak.example"
 # pass = "env(SUPABASE_AUTH_SMTP_PASS)"
-# admin_email = "moha12nadd@gmail.com"
+# admin_email = "noreply@dalilak.example"
 # sender_name = "منصة دليلك | Dalilak"
 
 [auth.email.template.confirmation]

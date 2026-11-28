@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   CheckCircle2,
   Edit3,
@@ -17,6 +18,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from "@/components/shared/motion-primitives";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import {
   Alert,
   AlertDescription,
@@ -93,7 +95,7 @@ export function ProviderServicesManager({
             </Text>
             <div className="pt-2">
               <Button asChild>
-                <Link href={ROUTES.provider.root}>
+                <Link href={ROUTES.provider.profile}>
                   {tServices("activateProviderProfileButton")}
                 </Link>
               </Button>
@@ -296,13 +298,15 @@ export function ProviderServicesManager({
                     {/* Cover Image */}
                     <div className="relative aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/60">
                       {service.coverImageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <Image
                           src={service.coverImageUrl}
                           alt={title}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-full w-full object-cover"
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          unoptimized={shouldBypassImageOptimization(
+                            service.coverImageUrl,
+                          )}
+                          className="object-cover"
                         />
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-primary/12 via-surface to-accent/12 p-4">

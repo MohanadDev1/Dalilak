@@ -33,7 +33,7 @@ export default function ProviderProfileErrorBoundary({
   const tCommon = useTranslations("Common");
 
   return (
-    <Container as="main" className="py-16">
+    <Container as="div" className="py-16">
       <Card className="max-w-xl mx-auto border-destructive/40">
         <CardContent className="p-8 space-y-5">
           <Alert variant="destructive">

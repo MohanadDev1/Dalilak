@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   ArrowRight,
   Briefcase,
@@ -31,6 +32,7 @@ import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type { Locale } from "@/types";
 
 export interface FloatingShowcaseCarouselProps {
@@ -776,15 +778,15 @@ function ShowcaseCoverImage({
   }
 
   return (
-    /* eslint-disable-next-line @next/next/no-img-element */
-    <img
+    <Image
       src={src}
       alt={alt}
-      loading="eager"
-      decoding="async"
+      fill
+      sizes="(max-width: 640px) 84vw, 380px"
+      unoptimized={shouldBypassImageOptimization(src)}
       draggable={false}
       onError={() => setHasError(true)}
-      className="h-full w-full object-cover transition-transform duration-500 ease-out motion-reduce:transition-none group-hover:scale-[1.04]"
+      className="object-cover transition-transform duration-500 ease-out motion-reduce:transition-none group-hover:scale-[1.04]"
     />
   );
 }

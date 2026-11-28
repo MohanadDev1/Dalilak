@@ -1,3 +1,4 @@
+import { extractProjectStorageObjectPath } from "@/lib/supabase/storage-utils";
 import type {
   Locale,
   ProviderDeliveryPreference,
@@ -171,16 +172,5 @@ export function getServicePricingPresentation(
 export function extractServiceImageStoragePath(
   publicUrl: string | null | undefined,
 ): string | null {
-  if (!publicUrl) {
-    return null;
-  }
-
-  const marker = `/storage/v1/object/public/${SERVICE_IMAGES_BUCKET}/`;
-  const index = publicUrl.indexOf(marker);
-  if (index === -1) {
-    return null;
-  }
-
-  const rawPath = publicUrl.slice(index + marker.length).split("?")[0];
-  return rawPath ? decodeURIComponent(rawPath) : null;
+  return extractProjectStorageObjectPath(publicUrl, SERVICE_IMAGES_BUCKET);
 }

@@ -85,12 +85,12 @@ export function ProviderSearchCard({
           }}
         />
 
-        <CardContent className="relative z-10 p-5 sm:p-6 space-y-4">
+        <CardContent className="relative z-10 p-3.5 sm:p-5 lg:p-6 space-y-2.5 sm:space-y-4">
           {/* Header: Avatar, Display Name, Verification & Specialization */}
-          <div className="flex items-start gap-3.5 sm:gap-4">
+          <div className="flex items-start gap-3 sm:gap-4">
             <Avatar
               size="lg"
-              className="ring-2 ring-border/80 transition-colors group-hover/card:ring-brand/45 shrink-0"
+              className="size-10 sm:size-12 ring-2 ring-border/80 transition-colors group-hover/card:ring-brand/45 shrink-0"
             >
               {provider.avatarUrl ? (
                 <AvatarImage
@@ -98,15 +98,17 @@ export function ProviderSearchCard({
                   alt={provider.displayName}
                 />
               ) : null}
-              <AvatarFallback className="font-semibold">{initials}</AvatarFallback>
+              <AvatarFallback className="text-xs sm:text-sm font-semibold">
+                {initials}
+              </AvatarFallback>
             </Avatar>
 
-            <div className="space-y-1 min-w-0 flex-1">
+            <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <Heading
                   variant="subsection"
                   as="h3"
-                  className="text-base font-semibold truncate"
+                  className="text-sm sm:text-base font-semibold truncate"
                 >
                   <Link
                     href={`${ROUTES.providers}/${provider.slug}`}
@@ -117,7 +119,10 @@ export function ProviderSearchCard({
                 </Heading>
 
                 {provider.isVerified && (
-                  <Badge variant="success" className="text-[11px] gap-1">
+                  <Badge
+                    variant="success"
+                    className="px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] gap-1"
+                  >
                     <CheckCircle2 className="size-3" aria-hidden="true" />
                     <span>{tProvider("status.verified")}</span>
                   </Badge>
@@ -125,7 +130,10 @@ export function ProviderSearchCard({
               </div>
 
               {provider.primarySpecialization && (
-                <Text variant="muted" className="text-xs truncate font-medium">
+                <Text
+                  variant="muted"
+                  className="text-[11px] sm:text-xs truncate font-medium"
+                >
                   {provider.primarySpecialization}
                 </Text>
               )}
@@ -134,11 +142,11 @@ export function ProviderSearchCard({
                 <div className="pt-0.5">
                   <Badge
                     variant="outline"
-                    className="border-brand/25 bg-brand-subtle/50 text-[11px] gap-1 font-normal text-brand-text"
+                    className="border-brand/25 bg-brand-subtle/50 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] gap-1 font-normal text-brand-text"
                   >
                     <CategoryIcon
                       iconName={provider.primaryCategory?.iconName}
-                      className="size-3 text-brand"
+                      className="size-2.5 sm:size-3 text-brand"
                     />
                     <span>{categoryName}</span>
                   </Badge>
@@ -149,25 +157,27 @@ export function ProviderSearchCard({
 
           {/* Headline */}
           {headline && (
-            <Text className="text-sm line-clamp-2 text-foreground/95 leading-relaxed">
+            <Text className="text-xs sm:text-sm line-clamp-2 text-foreground/95 leading-snug sm:leading-relaxed">
               {headline}
             </Text>
           )}
 
           {/* Location, Experience & Services Count */}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] sm:text-xs text-muted-foreground">
             {locationDisplay && (
               <span className="inline-flex items-center gap-1">
                 <MapPin
-                  className="size-3.5 text-brand shrink-0"
+                  className="size-3 sm:size-3.5 text-brand shrink-0"
                   aria-hidden="true"
                 />
-                <span className="truncate max-w-[180px]">{locationDisplay}</span>
+                <span className="truncate max-w-[155px] sm:max-w-[180px]">
+                  {locationDisplay}
+                </span>
               </span>
             )}
             <span className="inline-flex items-center gap-1 font-numeric">
               <Briefcase
-                className="size-3.5 text-brand shrink-0"
+                className="size-3 sm:size-3.5 text-brand shrink-0"
                 aria-hidden="true"
               />
               <span>
@@ -179,7 +189,7 @@ export function ProviderSearchCard({
             {provider.publishedServicesCount > 0 && (
               <span className="inline-flex items-center gap-1 font-numeric">
                 <Layers
-                  className="size-3.5 text-brand shrink-0"
+                  className="size-3 sm:size-3.5 text-brand shrink-0"
                   aria-hidden="true"
                 />
                 <span>
@@ -193,12 +203,12 @@ export function ProviderSearchCard({
 
           {/* Skills */}
           {provider.skills.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1 sm:gap-1.5">
               {provider.skills.slice(0, 4).map((skill) => (
                 <Badge
                   key={skill}
                   variant="secondary"
-                  className="border border-border/60 bg-surface/85 text-[11px] font-normal text-foreground/90"
+                  className="border border-border/60 bg-surface/85 px-2 py-0.5 text-[10px] sm:text-[11px] font-normal text-foreground/90"
                 >
                   {skill}
                 </Badge>
@@ -208,11 +218,11 @@ export function ProviderSearchCard({
 
           {/* Matching Services Links */}
           {provider.matchingServices.length > 0 && (
-            <div className="rounded-lg border border-border/75 bg-surface/55 p-3 space-y-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground block">
+            <div className="rounded-lg border border-border/75 bg-surface/55 p-2.5 sm:p-3 space-y-1 sm:space-y-1.5">
+              <span className="text-[10px] sm:text-[11px] font-medium text-muted-foreground block">
                 {tSearch("sections.providerMatchingServicesLabel")}
               </span>
-              <div className="space-y-1">
+              <div className="space-y-0.5 sm:space-y-1">
                 {provider.matchingServices.map((svc) => {
                   const svcTitle =
                     locale === "ar"
@@ -222,7 +232,7 @@ export function ProviderSearchCard({
                     <Link
                       key={svc.id}
                       href={`${ROUTES.services}/${svc.id}`}
-                      className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-xs font-medium text-foreground transition-colors hover:bg-brand-subtle/60 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-[11px] sm:text-xs font-medium text-foreground transition-colors hover:bg-brand-subtle/60 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="truncate">{svcTitle}</span>
                       <ArrowRight
@@ -238,10 +248,10 @@ export function ProviderSearchCard({
         </CardContent>
 
         {/* Footer */}
-        <div className="relative z-10 px-5 sm:px-6 pb-4 pt-3 border-t border-border/70 bg-surface/35 flex items-center justify-between gap-2">
+        <div className="relative z-10 px-3.5 sm:px-5 lg:px-6 py-2.5 sm:py-3.5 border-t border-border/70 bg-surface/35 flex items-center justify-between gap-2">
           <Badge
             variant={provider.isAvailable ? "brand" : "outline"}
-            className="text-[11px] font-medium"
+            className="text-[10px] sm:text-[11px] font-medium"
           >
             {provider.isAvailable
               ? tProvider("status.available")
@@ -252,12 +262,12 @@ export function ProviderSearchCard({
             asChild
             size="sm"
             variant="ghost"
-            className="h-9 gap-1.5 px-3 text-foreground hover:bg-brand-subtle hover:text-brand-text"
+            className="h-8 sm:h-9 gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-xs sm:text-sm text-foreground hover:bg-brand-subtle hover:text-brand-text"
           >
             <Link href={`${ROUTES.providers}/${provider.slug}`}>
               <span>{tProvider("viewPublicProfileButton")}</span>
               <ArrowRight
-                className="size-3.5 transition-transform duration-200 group-hover/card:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5"
+                className="size-3 sm:size-3.5 transition-transform duration-200 group-hover/card:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5"
                 aria-hidden="true"
               />
             </Link>

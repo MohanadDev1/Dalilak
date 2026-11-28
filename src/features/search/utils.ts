@@ -11,8 +11,10 @@ import { ROUTES } from "@/lib/constants";
 import type { ProviderProfileRow, ServiceRow } from "@/types";
 import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
 import {
+  DEFAULT_SEARCH_PAGE_SIZE,
   DEFAULT_SEARCH_SCOPE,
   DEFAULT_SEARCH_SORT_OPTION,
+  MAX_SEARCH_PAGE_SIZE,
   MAX_SEARCH_QUERY_LENGTH,
   MAX_SEARCH_TOKENS,
   SEARCH_FIELD_WEIGHTS,
@@ -368,6 +370,11 @@ export function parseNormalizedSearchCriteria(
   const maxPrice = parsePositiveNumber(params.maxPrice);
   const minRating = parsePositiveNumber(params.minRating);
   const sort = parseSearchSortOption(params.sort);
+  const page = Math.max(1, parsePositiveInt(params.page) ?? 1);
+  const pageSize = Math.min(
+    MAX_SEARCH_PAGE_SIZE,
+    Math.max(1, parsePositiveInt(params.pageSize) ?? DEFAULT_SEARCH_PAGE_SIZE),
+  );
 
   const hasActiveSearch = Boolean(
     normalizedQuery.length > 0 ||
@@ -400,6 +407,8 @@ export function parseNormalizedSearchCriteria(
     maxPrice,
     minRating,
     sort,
+    page,
+    pageSize,
     hasActiveSearch,
   };
 }
@@ -1117,6 +1126,7 @@ export function scoreProviderForSearch(
         titleEn: s.titleEn,
       })),
       relevanceScore: isVerified ? 110 : 100,
+      createdAt: row.created_at,
       matchedReasons: reasons.length > 0 ? reasons : ["category"],
     };
   }
@@ -1386,6 +1396,7 @@ export function scoreProviderForSearch(
       titleEn: s.titleEn,
     })),
     relevanceScore: totalScore,
+    createdAt: row.created_at,
     matchedReasons: Array.from(matchedReasons),
   };
 }
@@ -1403,6 +1414,8 @@ export function rankAndFilterMarketplaceCatalog(params: {
   cityByUserId?: ReadonlyMap<string, string | null>;
   areaByUserId?: ReadonlyMap<string, string | null>;
   criteria: NormalizedSearchCriteria;
+  /** Whether visible reviews exist in the catalog (enables rating filter/sort). */
+  hasRatings?: boolean;
 }): {
   services: readonly SearchServiceResultItem[];
   providers: readonly SearchProviderResultItem[];
@@ -1627,7 +1640,7 @@ export function rankAndFilterMarketplaceCatalog(params: {
   }
 
   const metadata: MarketplaceSearchMetadata = {
-    hasRatings: false, // True reviews not yet migrated to DB; suppressing rating filter
+    hasRatings: params.hasRatings ?? false,
     minPriceInCatalog,
     maxPriceInCatalog,
     availableCities: Array.from(cityCountMap.values()),
@@ -1750,7 +1763,10 @@ export function rankAndFilterMarketplaceCatalog(params: {
       return b.relevanceScore - a.relevanceScore;
     }
     if (sort === "newest") {
-      return Number(b.isVerified) - Number(a.isVerified);
+      return (
+        new Date(b.createdAt ?? 0).getTime() -
+        new Date(a.createdAt ?? 0).getTime()
+      );
     }
     // "relevance" (default)
     if (b.relevanceScore !== a.relevanceScore) {
@@ -1791,7 +1807,7 @@ export function buildSearchHref(params: BuildSearchHrefParams): string {
   if (params.area) {
     searchParams.set("area", params.area);
   }
-  if (params.deliveryType && params.deliveryType !== "both") {
+  if (params.deliveryType) {
     searchParams.set("deliveryType", params.deliveryType);
   }
   if (params.minExperience && params.minExperience > 0) {
@@ -1817,7 +1833,142 @@ export function buildSearchHref(params: BuildSearchHrefParams): string {
   if (params.sort && params.sort !== DEFAULT_SEARCH_SORT_OPTION) {
     searchParams.set("sort", params.sort);
   }
+  if (params.page && params.page > 1) {
+    searchParams.set("page", String(Math.floor(params.page)));
+  }
 
   const queryString = searchParams.toString();
   return queryString ? `${ROUTES.search}?${queryString}` : ROUTES.search;
+}
+
+/**
+ * Resolves a city filter value (slug, Arabic name, or English name) into the
+ * canonical catalog slug, or `null` when it is not part of the catalog.
+ */
+export function resolveCitySlug(value: string | null | undefined): string | null {
+  const norm = normalizeSearchText(value);
+  if (!norm) return null;
+  const match = YEMEN_CITIES_CATALOG.find(
+    (c) =>
+      normalizeSearchText(c.slug) === norm ||
+      normalizeSearchText(c.nameAr) === norm ||
+      normalizeSearchText(c.nameEn) === norm,
+  );
+  return match?.slug ?? null;
+}
+
+function stripLocationNoise(normalized: string): string {
+  return normalized
+    .replace(/^\u0645\u062F\u064A\u0631\u064A\u0647\s+/, "")
+    .replace(/\s+district$/, "")
+    .trim();
+}
+
+/**
+ * Expands a city/area filter (catalog slug, Arabic name, or English name) into
+ * normalized aliases (`slug`, `nameAr`, `nameEn` + noise-stripped variants) so
+ * the database can match the stored free-text city/area in any of those forms.
+ */
+export function resolveLocationAliases(
+  value: string | null | undefined,
+  kind: "city" | "area",
+): string[] {
+  const norm = normalizeSearchText(value);
+  if (!norm) return [];
+
+  const aliases = new Set<string>([norm, stripLocationNoise(norm)]);
+
+  const register = (slug: string, nameAr: string, nameEn: string) => {
+    for (const raw of [slug, nameAr, nameEn]) {
+      const n = normalizeSearchText(raw);
+      if (n) {
+        aliases.add(n);
+        aliases.add(stripLocationNoise(n));
+      }
+    }
+  };
+
+  if (kind === "city") {
+    for (const city of YEMEN_CITIES_CATALOG) {
+      const names = [city.slug, city.nameAr, city.nameEn].map(normalizeSearchText);
+      if (names.includes(norm)) {
+        register(city.slug, city.nameAr, city.nameEn);
+      }
+    }
+  } else {
+    for (const city of YEMEN_CITIES_CATALOG) {
+      for (const area of city.areas) {
+        const names = [area.slug, area.nameAr, area.nameEn].map(normalizeSearchText);
+        if (names.includes(norm)) {
+          register(area.slug, area.nameAr, area.nameEn);
+        }
+      }
+    }
+  }
+
+  return Array.from(aliases).filter((a) => a.length >= 2);
+}
+
+/**
+ * Builds catalog metadata (filter suppression data) from database aggregates.
+ */
+export function buildMarketplaceSearchMetadata(input: {
+  hasRatings: boolean;
+  minPrice: number | null;
+  maxPrice: number | null;
+  maxExperience: number;
+  cityCounts: readonly { city: string; count: number }[];
+}): MarketplaceSearchMetadata {
+  const cityCountMap = new Map<
+    string,
+    { slug: string; nameAr: string; nameEn: string; count: number }
+  >();
+
+  for (const entry of input.cityCounts) {
+    const slug = resolveCitySlug(entry.city);
+    const catalogCity = slug
+      ? YEMEN_CITIES_CATALOG.find((c) => c.slug === slug)
+      : undefined;
+    const key = slug ?? normalizeSearchText(entry.city);
+    const existing = cityCountMap.get(key);
+    if (existing) {
+      existing.count += entry.count;
+    } else {
+      cityCountMap.set(key, {
+        slug: key,
+        nameAr: catalogCity?.nameAr ?? entry.city,
+        nameEn: catalogCity?.nameEn ?? entry.city,
+        count: entry.count,
+      });
+    }
+  }
+
+  const areaList: MarketplaceSearchMetadata["availableAreas"][number][] = [];
+  for (const city of YEMEN_CITIES_CATALOG) {
+    if (!cityCountMap.has(city.slug)) {
+      cityCountMap.set(city.slug, {
+        slug: city.slug,
+        nameAr: city.nameAr,
+        nameEn: city.nameEn,
+        count: 0,
+      });
+    }
+    for (const a of city.areas) {
+      areaList.push({
+        slug: a.slug,
+        nameAr: a.nameAr,
+        nameEn: a.nameEn,
+        citySlug: city.slug,
+      });
+    }
+  }
+
+  return {
+    hasRatings: input.hasRatings,
+    minPriceInCatalog: input.minPrice,
+    maxPriceInCatalog: input.maxPrice,
+    availableCities: Array.from(cityCountMap.values()),
+    availableAreas: areaList,
+    maxExperienceInCatalog: Math.max(input.maxExperience, 15),
+  };
 }

@@ -6,6 +6,7 @@ import { AlertCircle, ArrowLeft, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
+import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
   Alert,
   AlertDescription,
@@ -73,7 +74,13 @@ export function ForgotPasswordForm({
     setServerError(null);
     setSubmittedEmail(null);
 
-    const result = await forgotPasswordAction(values, locale);
+    let result;
+    try {
+      result = await forgotPasswordAction(values, locale);
+    } catch {
+      setServerError(tAuth("errors.genericError"));
+      return;
+    }
 
     if (!result.success) {
       const emailErr = result.error.fieldErrors?.email?.[0];
@@ -114,6 +121,13 @@ export function ForgotPasswordForm({
             <AlertDescription>{serverError}</AlertDescription>
           </Alert>
         )}
+
+        <ActionLoadingBanner
+          active={isSubmitting}
+          phase="sending"
+          title={tAuth("loading.sendingRecoveryTitle")}
+          description={tAuth("loading.sendingRecoveryDesc")}
+        />
 
         {submittedEmail ? (
           <EmailOtpVerification

@@ -11,15 +11,17 @@ import {
   Text,
 } from "@/components/ui";
 import { requireAuthenticatedUser } from "@/features/authentication";
-import { getProviderRequests } from "@/features/requests/actions/request-actions";
+import { getPaginatedProviderRequests } from "@/features/requests/actions/request-actions";
 import { RequestList } from "@/features/requests/components/request-list";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
+import { ALL_REQUEST_STATUSES, type RequestStatus } from "@/types/request-status";
 
 interface ProviderRequestsPageProps {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ page?: string; status?: string }>;
 }
 
 export async function generateMetadata({
@@ -52,8 +54,18 @@ export async function generateMetadata({
  */
 export default async function ProviderRequestsPage({
   params,
+  searchParams,
 }: ProviderRequestsPageProps) {
   const { locale } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const rawPage = Number(resolvedSearchParams.page);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+  const rawStatus = resolvedSearchParams.status;
+  const status: RequestStatus | "all" =
+    rawStatus && ALL_REQUEST_STATUSES.includes(rawStatus as RequestStatus)
+      ? (rawStatus as RequestStatus)
+      : "all";
+
   const resolvedLocale: Locale = isValidLocale(locale)
     ? (locale as Locale)
     : (routing.defaultLocale as Locale);
@@ -63,12 +75,16 @@ export default async function ProviderRequestsPage({
 
   const [tReq, providerData] = await Promise.all([
     getTranslations({ locale: resolvedLocale, namespace: "Requests" }),
-    getProviderRequests(),
+    getPaginatedProviderRequests({
+      status,
+      page,
+      pageSize: 10,
+    }),
   ]);
 
   if (!providerData.hasProviderProfile) {
     return (
-      <Container as="main" className="py-12">
+      <Container as="div" className="py-12">
         <Card className="mx-auto max-w-lg border border-border/80 bg-surface p-8 text-center">
           <CardContent className="space-y-4 pt-2">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -95,7 +111,7 @@ export default async function ProviderRequestsPage({
   }
 
   return (
-    <Container as="main" className="py-10 space-y-8">
+    <Container as="div" className="py-10 space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
         <div className="space-y-1">
           <Heading variant="page" as="h1" className="text-2xl font-bold">
@@ -111,6 +127,12 @@ export default async function ProviderRequestsPage({
         requests={providerData.requests}
         role="provider"
         locale={resolvedLocale}
+        currentPage={providerData.page}
+        totalPages={providerData.totalPages}
+        totalCount={providerData.totalCount}
+        currentStatus={status}
+        statusCounts={providerData.statusCounts}
+        basePath={ROUTES.provider.requests}
       />
     </Container>
   );

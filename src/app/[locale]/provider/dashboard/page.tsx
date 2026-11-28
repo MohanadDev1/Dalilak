@@ -73,7 +73,7 @@ export default async function ProviderDashboardPage({
       };
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProviderDashboard initialData={initialData} locale={resolvedLocale} />
     </Container>
   );

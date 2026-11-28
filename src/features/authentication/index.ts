@@ -88,7 +88,3 @@ export {
   ResetPasswordForm,
   type ResetPasswordFormProps,
 } from "./components/reset-password-form";
-export {
-  SignOutButton,
-  type SignOutButtonProps,
-} from "./components/sign-out-button";

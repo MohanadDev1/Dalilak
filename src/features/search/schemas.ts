@@ -44,6 +44,7 @@ export const rawSearchUrlParamsSchema = z.object({
   maxPrice: z.string().optional(),
   minRating: z.string().optional(),
   sort: z.string().optional(),
+  page: z.string().optional(),
 });
 
 export type RawSearchUrlParams = z.infer<typeof rawSearchUrlParamsSchema>;

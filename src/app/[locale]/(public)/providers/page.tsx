@@ -71,7 +71,7 @@ export default async function ProvidersDirectoryPage({
   });
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-5 sm:py-8 lg:py-10">
       <PublicProvidersDirectory
         initialData={directoryData}
         locale={resolvedLocale}

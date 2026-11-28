@@ -113,8 +113,6 @@ export interface ProviderReviewItem {
   serviceId?: string | null;
   rating: number;
   comment: string;
-  providerReply: string | null;
-  providerRepliedAt: string | null;
   createdAt: string;
   reviewerName: string | null;
   reviewerAvatarUrl: string | null;

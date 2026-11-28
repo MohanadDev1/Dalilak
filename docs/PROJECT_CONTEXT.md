@@ -49,22 +49,24 @@ Implemented modules include authentication (`src/features/authentication`), user
 ```text
 src/
   app/
-    (public)/      Public pages (entry page + /design-system showcase)
-    (auth)/        Authentication pages
-    (customer)/    Service seeker workspace
-    (provider)/    Service provider workspace
-    (admin)/       Administration & moderation dashboard
+    [locale]/
+      (public)/    Public pages (home, search, categories, services, providers)
+      (auth)/      Authentication pages (login, register, 4-digit OTP, reset password)
+      (customer)/  Service seeker workspace & dashboard
+      (provider)/  Service provider workspace, services, portfolio, payment methods
+      admin/       Administration & moderation dashboard
   features/        Self-contained feature modules
   components/
     ui/            Design system primitives (Button, Input, Select, Dialog, etc.)
-    shared/        ThemeProvider, MotionPrimitives, DesignSystemShowcase
+    shared/        ThemeProvider, MotionPrimitives, SmoothScrollProvider
     layout/        Structural layout components (Container)
+    layouts/       Shell layouts (PublicLayout, CustomerLayout, ProviderLayout)
   lib/
     utils/         Class merging (cn) and shared pure helpers
     constants/     Application-wide constants and routes
-    fonts.ts       Lemonada typography config (Arabic + Latin)
+    fonts.ts       Cairo typography config (Arabic + Latin)
     motion.ts      Centralized Motion variants and transitions
-    env.ts         Typed environment variable access
+    env.ts         Typed environment variable access and server-only guards
   hooks/           Shared client React hooks
   types/           Shared cross-boundary TypeScript contracts
   config/          Centralized site and theme configuration (site.ts, theme.ts)

@@ -8,6 +8,10 @@ import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   ActionResult,
@@ -94,26 +98,8 @@ async function authorizeAdminActor(locale: Locale): Promise<
     };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { data: callerProfile } = await supabase
-    .from("profiles")
-    .select("is_active")
-    .eq("id", user.id)
-    .maybeSingle<Pick<ProfileRow, "is_active">>();
-
-  if (callerProfile && !callerProfile.is_active) {
-    return {
-      ok: false,
-      result: {
-        success: false,
-        error: {
-          code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
-          message: tAdminUsers("feedback.forbiddenError"),
-        },
-      },
-    };
-  }
-
+  // `checkUserIsAdmin` enforces Fail-Closed active profile verification and
+  // reuses per-request memoization (`React.cache`) when invoked during SSR.
   const isAdmin = await checkUserIsAdmin(user.id);
   if (!isAdmin) {
     return {
@@ -620,8 +606,7 @@ export async function getAdminUserDetailAction(
           .select("*")
           .eq("user_id", safeUserId)
           .maybeSingle<ProviderProfileRow>(),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (supabase as any)
+        supabase
           .from("service_requests")
           .select("id", { count: "exact", head: true })
           .eq("customer_id", safeUserId),
@@ -662,8 +647,7 @@ export async function getAdminUserDetailAction(
           .from("qualifications")
           .select("id", { count: "exact", head: true })
           .eq("provider_id", pp.id),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (supabase as any)
+        supabase
           .from("service_requests")
           .select("id", { count: "exact", head: true })
           .eq("provider_id", pp.id),
@@ -743,6 +727,53 @@ export async function getAdminUserDetailAction(
         message: tAdminUsers("feedback.loadError"),
       },
     };
+  }
+}
+
+/**
+ * Immediately synchronizes Supabase Auth session & ban state when an admin
+ * suspends or reactivates an account:
+ * - On `suspended`: sets an indefinite Auth ban (`ban_duration: "876000h"`) to
+ *   block logins, password recovery, and token refreshes AND purges active rows
+ *   from `auth.sessions` / `auth.refresh_tokens` via `revoke_user_auth_sessions`.
+ *   (Note: `@supabase/auth-js`'s `auth.admin.signOut(jwt, scope)` requires an
+ *   active user access JWT rather than a `userId`, so banning + DB session
+ *   revocation reliably invalidates all active sessions for `targetUserId`.)
+ * - On `active`: clears the Auth ban (`ban_duration: "none"`) so the reactivated
+ *   user can sign in again.
+ */
+async function syncSuspendedUserAuthState(
+  targetUserId: string,
+  newStatus: UserAccountStatus,
+): Promise<void> {
+  if (!isSupabaseAdminConfigured()) {
+    return;
+  }
+
+  try {
+    const admin = createSupabaseAdminClient();
+
+    if (newStatus === "suspended") {
+      await Promise.allSettled([
+        admin.auth.admin.updateUserById(targetUserId, {
+          ban_duration: "876000h",
+        }),
+        Promise.resolve(
+          admin.rpc("revoke_user_auth_sessions", {
+            p_target_user_id: targetUserId,
+          }),
+        ).catch(() => undefined),
+      ]);
+    } else {
+      await admin.auth.admin.updateUserById(targetUserId, {
+        ban_duration: "none",
+      });
+    }
+  } catch (error) {
+    console.error(
+      "[Dalilak Admin] Failed to synchronize Supabase Auth session state:",
+      error instanceof Error ? error.message : "unknown_error",
+    );
   }
 }
 
@@ -860,6 +891,7 @@ export async function updateUserAccountStatusAction(
     if (!rpcError && rpcData && typeof rpcData === "object") {
       const payload = rpcData as Record<string, unknown>;
       const rawAudit = (payload.audit_log ?? {}) as Record<string, unknown>;
+      await syncSuspendedUserAuthState(targetUserId, newStatus);
       revalidateAdminUserRoutes(targetUserId, providerRes.data?.slug);
 
       return {
@@ -887,8 +919,7 @@ export async function updateUserAccountStatusAction(
         success: false,
         error: {
           code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
-          message:
-            rpcError.message ?? tAdminUsers("feedback.statusUpdateError"),
+          message: tAdminUsers("feedback.statusUpdateError"),
         },
       };
     }
@@ -902,7 +933,7 @@ export async function updateUserAccountStatusAction(
       .from("profiles")
       .update({
         is_active: nextIsActive,
-      } as never)
+      })
       .eq("id", targetUserId);
 
     if (updateError) {
@@ -927,10 +958,11 @@ export async function updateUserAccountStatusAction(
         previous_status: currentStatus,
         new_status: newStatus,
         reason: reason ?? null,
-      } as never)
+      })
       .select("*")
       .maybeSingle<AdminAuditLogRow>();
 
+    await syncSuspendedUserAuthState(targetUserId, newStatus);
     revalidateAdminUserRoutes(targetUserId, providerRes.data?.slug);
 
     return {

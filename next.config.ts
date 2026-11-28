@@ -58,10 +58,57 @@ const securityHeaders = [
   },
 ];
 
+function buildImageRemotePatterns(): NonNullable<
+  NextConfig["images"]
+>["remotePatterns"] {
+  const patterns: NonNullable<
+    NonNullable<NextConfig["images"]>["remotePatterns"]
+  > = [
+    {
+      protocol: "https",
+      hostname: "**.supabase.co",
+      pathname: "/storage/v1/object/**",
+    },
+  ];
+
+  const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (rawSupabaseUrl) {
+    try {
+      const parsed = new URL(rawSupabaseUrl);
+      const protocol =
+        parsed.protocol === "http:" ? ("http" as const) : ("https" as const);
+      const alreadyCoveredByWildcard =
+        protocol === "https" &&
+        !parsed.port &&
+        parsed.hostname.endsWith(".supabase.co");
+
+      if (!alreadyCoveredByWildcard) {
+        patterns.push({
+          protocol,
+          hostname: parsed.hostname,
+          ...(parsed.port ? { port: parsed.port } : {}),
+          pathname: "/storage/v1/object/**",
+        });
+      }
+    } catch {
+      // Ignore malformed env value during build-time config evaluation
+    }
+  }
+
+  return patterns;
+}
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+    remotePatterns: buildImageRemotePatterns(),
+  },
   experimental: {
     optimizePackageImports: ["lucide-react", "motion"],
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

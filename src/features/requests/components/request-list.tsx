@@ -13,6 +13,7 @@ import {
   Heading,
   Text,
 } from "@/components/ui";
+import { PaginationNav } from "@/components/shared/pagination-nav";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { MOTION_EASING, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
@@ -31,18 +32,34 @@ export interface RequestListProps {
   requests: ServiceRequest[];
   role: RequestActorRole;
   locale?: Locale;
+  currentPage?: number;
+  totalPages?: number;
+  totalCount?: number;
+  currentStatus?: RequestStatus | "all";
+  statusCounts?: Record<RequestStatus | "all", number>;
+  basePath?: string;
 }
 
 export function RequestList({
   requests,
   role,
   locale = "ar",
+  currentPage = 1,
+  totalPages = 1,
+  totalCount,
+  currentStatus = "all",
+  statusCounts: statusCountsProp,
+  basePath,
 }: RequestListProps) {
   const tReq = useTranslations("Requests");
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [selectedFilter, setSelectedFilter] = React.useState<
     RequestStatus | "all"
-  >("all");
+  >(currentStatus);
+
+  React.useEffect(() => {
+    setSelectedFilter(currentStatus);
+  }, [currentStatus]);
 
   const statusLabels: Record<RequestStatus, string> = {
     pending: tReq("statusPending"),
@@ -54,7 +71,11 @@ export function RequestList({
   };
 
   // Count requests per status
-  const statusCounts = React.useMemo(() => {
+  const effectiveStatusCounts = React.useMemo(() => {
+    if (statusCountsProp) {
+      return statusCountsProp;
+    }
+
     const counts: Record<RequestStatus | "all", number> = {
       all: requests.length,
       pending: 0,
@@ -71,18 +92,23 @@ export function RequestList({
     }
 
     return counts;
-  }, [requests]);
+  }, [requests, statusCountsProp]);
 
   const filteredRequests = React.useMemo(() => {
+    if (basePath) {
+      return requests;
+    }
     if (selectedFilter === "all") {
       return requests;
     }
     return requests.filter(
       (req) => normalizeRequestStatus(req.status) === selectedFilter,
     );
-  }, [requests, selectedFilter]);
+  }, [basePath, requests, selectedFilter]);
 
-  if (requests.length === 0) {
+  const totalAll = effectiveStatusCounts.all ?? requests.length;
+
+  if (totalAll === 0) {
     return (
       <Card className="space-y-4 border border-border/90 bg-emerald-card-gradient p-10 text-center shadow-xs">
         <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-brand/25 bg-brand-subtle text-brand-text">
@@ -115,23 +141,32 @@ export function RequestList({
     );
   }
 
+  const activeFilterKey = basePath ? currentStatus : selectedFilter;
+
   const filterTabs: Array<{
     key: RequestStatus | "all";
     label: string;
     count: number;
+    href?: string;
   }> = [
-    { key: "all", label: tReq("filterAll"), count: statusCounts.all },
+    {
+      key: "all",
+      label: tReq("filterAll"),
+      count: effectiveStatusCounts.all,
+      href: basePath || undefined,
+    },
     ...ALL_REQUEST_STATUSES.map((st) => ({
       key: st,
       label: statusLabels[st],
-      count: statusCounts[st] ?? 0,
+      count: effectiveStatusCounts[st] ?? 0,
+      href: basePath ? `${basePath}?status=${st}` : undefined,
     })),
   ];
 
   const listStateKey =
     filteredRequests.length === 0
-      ? `empty:${selectedFilter}`
-      : `list:${selectedFilter}:${filteredRequests.length}`;
+      ? `empty:${activeFilterKey}`
+      : `list:${activeFilterKey}:${currentPage}:${filteredRequests.length}`;
 
   return (
     <div className="space-y-6">
@@ -142,22 +177,9 @@ export function RequestList({
         className="flex flex-wrap items-center gap-2 border-b border-border/80 pb-3"
       >
         {filterTabs.map((tab) => {
-          const isSelected = selectedFilter === tab.key;
-
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => setSelectedFilter(tab.key)}
-              className={cn(
-                "relative inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
-                isSelected
-                  ? "text-primary-foreground"
-                  : "border border-border/75 bg-surface/65 text-muted-foreground hover:border-brand/30 hover:bg-surface hover:text-foreground",
-              )}
-            >
+          const isSelected = activeFilterKey === tab.key;
+          const tabContent = (
+            <>
               {isSelected && (
                 <motion.span
                   layoutId={
@@ -185,6 +207,41 @@ export function RequestList({
               >
                 {tab.count}
               </Badge>
+            </>
+          );
+
+          const tabClass = cn(
+            "relative inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
+            isSelected
+              ? "text-primary-foreground"
+              : "border border-border/75 bg-surface/65 text-muted-foreground hover:border-brand/30 hover:bg-surface hover:text-foreground",
+          );
+
+          if (tab.href) {
+            return (
+              <Link
+                key={tab.key}
+                href={tab.href}
+                role="tab"
+                scroll={false}
+                aria-selected={isSelected}
+                className={tabClass}
+              >
+                {tabContent}
+              </Link>
+            );
+          }
+
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setSelectedFilter(tab.key)}
+              className={tabClass}
+            >
+              {tabContent}
             </button>
           );
         })}
@@ -201,14 +258,22 @@ export function RequestList({
               {tReq("filterEmptyDesc")}
             </Text>
             <div className="pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedFilter("all")}
-              >
-                {tReq("filterAll")}
-              </Button>
+              {basePath ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={basePath} scroll={false}>
+                    {tReq("filterAll")}
+                  </Link>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedFilter("all")}
+                >
+                  {tReq("filterAll")}
+                </Button>
+              )}
             </div>
           </Card>
         ) : (
@@ -224,6 +289,28 @@ export function RequestList({
           </div>
         )}
       </StateTransition>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && basePath && (
+        <div className="pt-4 flex justify-center">
+          <PaginationNav
+            page={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            hrefForPage={(p: number) => {
+              const params = new URLSearchParams();
+              if (activeFilterKey !== "all") {
+                params.set("status", activeFilterKey);
+              }
+              if (p > 1) {
+                params.set("page", String(p));
+              }
+              const qs = params.toString();
+              return qs ? `${basePath}?${qs}` : basePath;
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -54,7 +54,7 @@ export default async function ProfileEditPage({
   ]);
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProfileEditForm
         profile={profile}
         citiesCatalog={citiesCatalog}

@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import {
   getCurrentAuthUser,
   requireAuthenticatedUser,
@@ -20,6 +22,7 @@ import type {
   ProfileRow,
   ProviderProfileRow,
   PublicProfileViewRow,
+  PublicQualificationViewRow,
   QualificationRow,
   ReviewRow,
   ServiceRow,
@@ -128,12 +131,12 @@ export async function requireProviderWorkspaceContext(
         .eq("provider_id", provider.id)
         .order("updated_at", { ascending: false })
         .returns<ServiceRow[]>(),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (supabase as any)
+      supabase
         .from("portfolio_items")
         .select("*")
         .eq("provider_id", provider.id)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .returns<PortfolioItemRow[]>(),
     ]);
 
     paymentMethods = fetchedMethods;
@@ -179,30 +182,16 @@ export async function requireProviderWorkspaceContext(
     }
 
     if (Array.isArray(portfolioRows)) {
-      portfolioItems = portfolioRows.map(
-        (item: {
-          id: string;
-          provider_id: string;
-          title?: string | null;
-          title_ar?: string | null;
-          description?: string | null;
-          description_ar?: string | null;
-          image_url?: string | null;
-          cover_image_url?: string | null;
-          is_published?: boolean;
-          created_at: string;
-          updated_at?: string;
-        }) => ({
-          id: item.id,
-          provider_id: item.provider_id,
-          title: item.title ?? item.title_ar ?? "",
-          description: item.description ?? item.description_ar ?? null,
-          image_url: item.image_url ?? item.cover_image_url ?? "",
-          is_published: Boolean(item.is_published),
-          created_at: item.created_at,
-          updated_at: item.updated_at ?? item.created_at,
-        }),
-      );
+      portfolioItems = portfolioRows.map((item) => ({
+        id: item.id,
+        provider_id: item.provider_id,
+        title: item.title,
+        description: item.description,
+        image_url: item.image_url,
+        is_published: Boolean(item.is_published),
+        created_at: item.created_at,
+        updated_at: item.updated_at,
+      }));
     }
   }
 
@@ -295,8 +284,17 @@ export async function requireProviderWorkspaceContext(
   };
 }
 
+const getCachedPublicProviderProfileBySlug = cache(
+  async (
+    normalizedSlug: string,
+  ): Promise<PublicProviderProfileViewModel | null> =>
+    fetchPublicProviderProfileBySlug(normalizedSlug),
+);
+
 /**
  * Fetches a sanitized public provider profile by `slug`.
+ * Deduplicated per HTTP request via `React.cache()` so `generateMetadata` and
+ * the page component share a single database fetch.
  *
  * Security & Privacy:
  * - Unpublished profiles (`is_published = false`) are visible ONLY to the owning user
@@ -305,6 +303,12 @@ export async function requireProviderWorkspaceContext(
  * - Queries real database rows for services and qualifications without fabricating data.
  */
 export async function getPublicProviderProfileBySlug(
+  slug: string,
+): Promise<PublicProviderProfileViewModel | null> {
+  return getCachedPublicProviderProfileBySlug(slug.trim().toLowerCase());
+}
+
+async function fetchPublicProviderProfileBySlug(
   slug: string,
 ): Promise<PublicProviderProfileViewModel | null> {
   if (!isSupabaseConfigured()) {
@@ -344,17 +348,7 @@ export async function getPublicProviderProfileBySlug(
       servicesQuery.eq("status", "published");
     }
 
-    type LivePortfolioRow = Partial<PortfolioItemRow> & {
-      id: string;
-      provider_id: string;
-      title?: string | null;
-      description?: string | null;
-      image_url?: string | null;
-      is_published: boolean;
-      created_at: string;
-    };
-
-    const fetchPortfolio = async (): Promise<LivePortfolioRow[]> => {
+    const fetchPortfolio = async (): Promise<PortfolioItemRow[]> => {
       try {
         const { data } = await supabase
           .from("portfolio_items")
@@ -362,7 +356,7 @@ export async function getPublicProviderProfileBySlug(
           .eq("provider_id", provider.id)
           .eq("is_published", true)
           .order("created_at", { ascending: false })
-          .returns<LivePortfolioRow[]>();
+          .returns<PortfolioItemRow[]>();
         return data ?? [];
       } catch {
         return [];
@@ -370,41 +364,156 @@ export async function getPublicProviderProfileBySlug(
     };
 
     type ReviewWithReviewer = ReviewRow & {
-      reviewer?: { full_name: string | null; avatar_url: string | null };
+      reviewer?: { full_name: string | null; avatar_url: string | null } | null;
     };
 
     const fetchReviews = async (): Promise<ReviewWithReviewer[]> => {
       try {
-        const { data } = await supabase
+        const { data: rawReviews, error: reviewsError } = await supabase
           .from("reviews")
-          .select("*, reviewer:public_profiles(full_name, avatar_url)")
+          .select(
+            "id, customer_id, provider_id, service_request_id, rating, comment, is_visible, created_at, updated_at",
+          )
           .eq("provider_id", provider.id)
           .eq("is_visible", true)
           .order("created_at", { ascending: false })
-          .returns<ReviewWithReviewer[]>();
-        return data ?? [];
+          .returns<ReviewRow[]>();
+
+        if (reviewsError || !rawReviews || rawReviews.length === 0) {
+          return [];
+        }
+
+        const customerIds = Array.from(
+          new Set(
+            rawReviews
+              .map((review) => review.customer_id)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
+
+        const reviewerById = new Map<
+          string,
+          { full_name: string | null; avatar_url: string | null }
+        >();
+
+        if (customerIds.length > 0) {
+          const { data: reviewerProfiles } = await supabase
+            .from("public_profiles")
+            .select("id, full_name, avatar_url")
+            .in("id", customerIds)
+            .returns<
+              Pick<PublicProfileViewRow, "id" | "full_name" | "avatar_url">[]
+            >();
+
+          for (const reviewerProfile of reviewerProfiles ?? []) {
+            reviewerById.set(reviewerProfile.id, {
+              full_name: reviewerProfile.full_name,
+              avatar_url: reviewerProfile.avatar_url,
+            });
+          }
+        }
+
+        return rawReviews.map((review) => ({
+          ...review,
+          reviewer: reviewerById.get(review.customer_id) ?? null,
+        }));
       } catch {
         return [];
       }
     };
 
-    const fetchContactProfile = async (): Promise<ProfileRow | null> => {
+    type PublicProviderContactRow = Pick<
+      ProfileRow,
+      "phone" | "contact_email" | "is_phone_visible" | "is_email_visible"
+    >;
+
+    const fetchContactProfile =
+      async (): Promise<PublicProviderContactRow | null> => {
+        try {
+          if (isOwner) {
+            const { data } = await supabase
+              .from("profiles")
+              .select("phone, contact_email, is_phone_visible, is_email_visible")
+              .eq("id", provider.user_id)
+              .maybeSingle<PublicProviderContactRow>();
+            return data ?? null;
+          }
+
+          const { data, error: rpcError } = await supabase.rpc(
+            "get_public_provider_contact",
+            { p_provider_user_id: provider.user_id },
+          );
+
+          if (rpcError || !data) {
+            return null;
+          }
+
+          const row = Array.isArray(data)
+            ? (data[0] as PublicProviderContactRow | undefined)
+            : (data as PublicProviderContactRow);
+
+          return row ?? null;
+        } catch {
+          return null;
+        }
+      };
+
+    const fetchQualifications = async (): Promise<ProviderQualificationItem[]> => {
       try {
+        if (isOwner) {
+          const { data } = await supabase
+            .from("qualifications")
+            .select(
+              "id, provider_id, title, institution_name, credential_type, issue_year, document_storage_path, verification_status, verified_at, created_at",
+            )
+            .eq("provider_id", provider.id)
+            .order("created_at", { ascending: false })
+            .returns<QualificationRow[]>();
+
+          return (data ?? []).map((q: QualificationRow) => ({
+            id: q.id,
+            title: q.title,
+            institutionName: q.institution_name,
+            credentialType: q.credential_type,
+            issueYear: q.issue_year,
+            hasSupportingDocument: Boolean(q.document_storage_path),
+            verificationStatus: q.verification_status,
+            verifiedAt: q.verified_at,
+            createdAt: q.created_at,
+          }));
+        }
+
+        // Public visitors strictly read the sanitized `public_qualifications` view
+        // which omits `document_storage_path`, `document_file_name`, and `verified_by`.
         const { data } = await supabase
-          .from("profiles")
-          .select("phone, contact_email, is_phone_visible, is_email_visible")
-          .eq("id", provider.user_id)
-          .maybeSingle<ProfileRow>();
-        return data ?? null;
+          .from("public_qualifications")
+          .select(
+            "id, provider_id, title, institution_name, credential_type, issue_year, has_supporting_document, verification_status, verified_at, created_at",
+          )
+          .eq("provider_id", provider.id)
+          .order("created_at", { ascending: false })
+          .returns<PublicQualificationViewRow[]>();
+
+        return (data ?? []).map((q: PublicQualificationViewRow) => ({
+          id: q.id,
+          title: q.title,
+          institutionName: q.institution_name,
+          credentialType: q.credential_type,
+          issueYear: q.issue_year,
+          hasSupportingDocument: Boolean(q.has_supporting_document),
+          verificationStatus: q.verification_status,
+          verifiedAt: q.verified_at,
+          createdAt: q.created_at,
+        }));
       } catch {
-        return null;
+        return [];
       }
     };
 
     const [
       publicProfileRes,
       categories,
-      qualRes,
+      sanitizedQualifications,
       servicesRes,
       portfolioRows,
       reviewRows,
@@ -416,14 +525,7 @@ export async function getPublicProviderProfileBySlug(
         .eq("id", provider.user_id)
         .maybeSingle<PublicProfileViewRow>(),
       getActiveProviderCategories(),
-      supabase
-        .from("qualifications")
-        .select(
-          "id, provider_id, title, institution_name, credential_type, issue_year, document_storage_path, verification_status, verified_at, created_at",
-        )
-        .eq("provider_id", provider.id)
-        .order("created_at", { ascending: false })
-        .returns<QualificationRow[]>(),
+      fetchQualifications(),
       servicesQuery
         .order("created_at", { ascending: false })
         .returns<ServiceRow[]>(),
@@ -438,21 +540,6 @@ export async function getPublicProviderProfileBySlug(
           cat.id === provider.primary_category_id ||
           cat.slug === provider.primary_category_id,
       ) ?? null;
-
-    // Sanitize qualifications: NEVER expose `document_storage_path` or `document_file_name` publicly
-    const sanitizedQualifications: ProviderQualificationItem[] = (
-      qualRes.data ?? []
-    ).map((q: QualificationRow) => ({
-      id: q.id,
-      title: q.title,
-      institutionName: q.institution_name,
-      credentialType: q.credential_type,
-      issueYear: q.issue_year,
-      hasSupportingDocument: Boolean(q.document_storage_path),
-      verificationStatus: q.verification_status,
-      verifiedAt: q.verified_at,
-      createdAt: q.created_at,
-    }));
 
     const activeServices: ProviderServiceSummaryItem[] = (
       servicesRes.data ?? []
@@ -477,19 +564,19 @@ export async function getPublicProviderProfileBySlug(
 
     // Process real portfolio items (empty array if none exist)
     const portfolioItems: ProviderPortfolioItem[] = portfolioRows.map(
-      (item: LivePortfolioRow, index: number) => ({
+      (item: PortfolioItemRow, index: number) => ({
         id: item.id,
         providerId: item.provider_id,
-        serviceId: item.service_id ?? null,
-        categoryId: item.category_id ?? null,
-        titleAr: item.title_ar ?? item.title ?? "",
-        titleEn: item.title_en ?? item.title ?? null,
-        descriptionAr: item.description_ar ?? item.description ?? "",
-        descriptionEn: item.description_en ?? item.description ?? null,
-        coverImageUrl: item.cover_image_url ?? item.image_url ?? "",
-        projectUrl: item.project_url ?? null,
-        completedAt: item.completed_at ?? null,
-        sortOrder: item.sort_order ?? index,
+        serviceId: null,
+        categoryId: null,
+        titleAr: item.title,
+        titleEn: item.title,
+        descriptionAr: item.description ?? "",
+        descriptionEn: item.description ?? null,
+        coverImageUrl: item.image_url,
+        projectUrl: null,
+        completedAt: null,
+        sortOrder: index,
         isPublished: item.is_published,
       }),
     );
@@ -511,10 +598,8 @@ export async function getPublicProviderProfileBySlug(
         id: r.id,
         rating: r.rating,
         comment: r.comment,
-        providerReply: r.provider_reply,
-        providerRepliedAt: r.provider_replied_at,
         createdAt: r.created_at,
-        reviewerName: r.reviewer?.full_name ?? "عميل موثق",
+        reviewerName: r.reviewer?.full_name?.trim() || null,
         reviewerAvatarUrl: r.reviewer?.avatar_url ?? null,
       }),
     );
@@ -550,6 +635,7 @@ export async function getPublicProviderProfileBySlug(
       verifiedAt: provider.verified_at,
       isAvailable: provider.is_available,
       isPublished: provider.is_published,
+      isOwner,
       isOwnerPreview: isOwner && !provider.is_published,
       createdAt: provider.created_at,
       qualifications: sanitizedQualifications,

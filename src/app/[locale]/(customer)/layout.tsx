@@ -37,6 +37,7 @@ export default async function CustomerLayout({
     email: authContext.email,
     fullName: authContext.profile?.full_name,
     avatarUrl: authContext.profile?.avatar_url,
+    role: authContext.effectiveRole,
   };
 
   const providerProfile = authContext.providerProfile

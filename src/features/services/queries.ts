@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import {
   getCurrentAuthUser,
   requireAuthenticatedUser,
@@ -242,109 +244,17 @@ export async function requireProviderOwnedServiceById(
   };
 }
 
-/**
- * Lists published services (`status = 'published'`) for `/[locale]/services`.
- * Never fabricates services, ratings, or order counts.
- */
-export async function listPublishedServices(): Promise<
-  readonly ServiceItemViewModel[]
-> {
-  if (!isSupabaseConfigured()) {
-    return [];
-  }
-
-  try {
-    const [supabase, categoriesWithSubs] = await Promise.all([
-      createSupabaseServerClient(),
-      getActiveCategoriesWithSubcategories(),
-    ]);
-
-    const { data: serviceRows, error } = await supabase
-      .from("services")
-      .select("*")
-      .eq("status", "published")
-      .order("created_at", { ascending: false })
-      .limit(48)
-      .returns<ServiceRow[]>();
-
-    if (error || !serviceRows || serviceRows.length === 0) {
-      return [];
-    }
-
-    const providerIds = Array.from(
-      new Set(serviceRows.map((s) => s.provider_id)),
-    );
-
-    const { data: providerRows } = await supabase
-      .from("provider_profiles")
-      .select("*")
-      .in("id", providerIds)
-      .eq("is_published", true)
-      .returns<ProviderProfileRow[]>();
-
-    if (!providerRows || providerRows.length === 0) {
-      return [];
-    }
-
-    const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
-    const { data: publicProfiles } = await supabase
-      .from("public_profiles")
-      .select("*")
-      .in("id", userIds)
-      .returns<PublicProfileViewRow[]>();
-
-    const avatarByUserId = new Map<string, string | null>();
-    for (const pub of publicProfiles ?? []) {
-      avatarByUserId.set(pub.id, pub.avatar_url);
-    }
-
-    const providerById = new Map<string, ServiceProviderSummary>();
-    for (const p of providerRows) {
-      providerById.set(p.id, {
-        id: p.id,
-        userId: p.user_id,
-        slug: p.slug,
-        displayName: p.display_name,
-        avatarUrl: avatarByUserId.get(p.user_id) ?? null,
-        headlineAr: p.headline_ar,
-        headlineEn: p.headline_en,
-        primarySpecialization: p.primary_specialization,
-        city: p.city,
-        area: p.area,
-        yearsOfExperience: p.years_of_experience,
-        isAvailable: p.is_available,
-        isVerified: p.verification_status === "verified",
-      });
-    }
-
-    const { categoryById, subcategoryById } =
-      buildCategoryLookupMaps(categoriesWithSubs);
-
-    const publishedItems: ServiceItemViewModel[] = [];
-
-    for (const row of serviceRows) {
-      const providerSummary = providerById.get(row.provider_id);
-      if (!providerSummary) {
-        continue;
-      }
-      publishedItems.push(
-        mapServiceRowToViewModel(
-          row,
-          providerSummary,
-          categoryById,
-          subcategoryById,
-        ),
-      );
-    }
-
-    return publishedItems;
-  } catch {
-    return [];
-  }
-}
+const getCachedPublicServiceDetailById = cache(
+  async (
+    normalizedIdOrSlug: string,
+  ): Promise<PublicServiceDetailViewModel | null> =>
+    fetchPublicServiceDetailById(normalizedIdOrSlug),
+);
 
 /**
  * Retrieves a single service detail view model by its `id` (or `slug`).
+ * Deduplicated per HTTP request via `React.cache()` so `generateMetadata` and
+ * the page component share a single database fetch.
  *
  * Security & Visibility:
  * - Public visitors can view the service ONLY when `status === 'published'`.
@@ -352,6 +262,12 @@ export async function listPublishedServices(): Promise<
  *   owning provider (`provider.userId === currentUser.id`).
  */
 export async function getPublicServiceDetailById(
+  idOrSlug: string,
+): Promise<PublicServiceDetailViewModel | null> {
+  return getCachedPublicServiceDetailById(idOrSlug.trim());
+}
+
+async function fetchPublicServiceDetailById(
   idOrSlug: string,
 ): Promise<PublicServiceDetailViewModel | null> {
   if (!isSupabaseConfigured()) {
@@ -399,19 +315,49 @@ export async function getPublicServiceDetailById(
       return null;
     }
 
-    const [{ data: publicProfile }, { data: contactProfile }] =
-      await Promise.all([
-        supabase
-          .from("public_profiles")
-          .select("*")
-          .eq("id", providerRow.user_id)
-          .maybeSingle<PublicProfileViewRow>(),
-        supabase
-          .from("profiles")
-          .select("phone, contact_email, is_phone_visible, is_email_visible")
-          .eq("id", providerRow.user_id)
-          .maybeSingle<ProfileRow>(),
-      ]);
+    type PublicProviderContactRow = Pick<
+      ProfileRow,
+      "phone" | "contact_email" | "is_phone_visible" | "is_email_visible"
+    >;
+
+    const fetchProviderContact = async (): Promise<PublicProviderContactRow | null> => {
+      try {
+        if (isOwner) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("phone, contact_email, is_phone_visible, is_email_visible")
+            .eq("id", providerRow.user_id)
+            .maybeSingle<PublicProviderContactRow>();
+          return data ?? null;
+        }
+
+        const { data, error: rpcError } = await supabase.rpc(
+          "get_public_provider_contact",
+          { p_provider_user_id: providerRow.user_id },
+        );
+
+        if (rpcError || !data) {
+          return null;
+        }
+
+        const row = Array.isArray(data)
+          ? (data[0] as PublicProviderContactRow | undefined)
+          : (data as PublicProviderContactRow);
+
+        return row ?? null;
+      } catch {
+        return null;
+      }
+    };
+
+    const [{ data: publicProfile }, contactProfile] = await Promise.all([
+      supabase
+        .from("public_profiles")
+        .select("*")
+        .eq("id", providerRow.user_id)
+        .maybeSingle<PublicProfileViewRow>(),
+      fetchProviderContact(),
+    ]);
 
     const isPhoneVisible = Boolean(contactProfile?.is_phone_visible);
     const isEmailVisible = Boolean(contactProfile?.is_email_visible);

@@ -16,7 +16,7 @@ import {
   Text,
 } from "@/components/ui";
 import { requireAuthenticatedUser } from "@/features/authentication";
-import { getServiceRequestInitData } from "@/features/requests/actions/request-actions";
+import { getServiceRequestInitData } from "@/features/requests/queries";
 import { RequestForm } from "@/features/requests/components/request-form";
 import { RequestSummary } from "@/features/requests/components/request-summary";
 import { ROUTES } from "@/lib/constants";
@@ -89,7 +89,7 @@ export default async function CustomerNewRequestPage({
   // Case 1: No serviceId provided
   if (!serviceId) {
     return (
-      <Container as="main" className="py-12">
+      <Container as="div" className="py-12">
         <Card className="mx-auto max-w-lg text-center p-8 border-border/80">
           <CardContent className="space-y-4 p-0">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -122,7 +122,7 @@ export default async function CustomerNewRequestPage({
 
   if (!initData) {
     return (
-      <Container as="main" className="py-12">
+      <Container as="div" className="py-12">
         <Card className="mx-auto max-w-lg text-center p-8 border-border/80">
           <CardContent className="space-y-4 p-0">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
@@ -204,7 +204,7 @@ export default async function CustomerNewRequestPage({
       </div>
 
       {/* Main Form Content */}
-      <Container as="main" className="py-8">
+      <Container as="div" className="py-8">
         <div className="mb-6 space-y-1">
           <Heading
             variant="section"

@@ -37,17 +37,20 @@ import {
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
   Locale,
   ProviderDeliveryPreference,
+  ServicePricingModel,
   ServicePublicationStatus,
 } from "@/types";
 import { createServiceAction, updateServiceAction } from "../actions";
 import {
   ALLOWED_SERVICE_IMAGE_MIME_TYPES,
   SERVICE_DELIVERY_TYPES,
+  SERVICE_PRICING_MODELS,
   SERVICE_STATUSES,
   SUGGESTED_PRICING_UNIT_KEYS,
   SUPPORTED_SERVICE_CURRENCIES,
@@ -129,6 +132,7 @@ export function ServiceForm({
     handleSubmit,
     watch,
     setValue,
+    clearErrors,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<ServiceFormValues>({
@@ -140,7 +144,14 @@ export function ServiceForm({
       descriptionEn: initialService?.descriptionEn ?? "",
       categoryId: defaultCategoryId,
       subcategoryId: initialService?.subcategoryId ?? "none",
-      priceAmount: initialService?.priceAmount ?? 0,
+      pricingModel: initialService?.pricingModel ?? "fixed",
+      priceAmount:
+        initialService?.priceAmount !== null &&
+        initialService?.priceAmount !== undefined
+          ? String(initialService.priceAmount)
+          : initialService?.pricingModel === "custom_quote"
+            ? ""
+            : "0",
       currencyCode: initialService?.currencyCode ?? "YER",
       pricingUnit: initialService?.pricingUnit ?? "",
       deliveryType:
@@ -155,10 +166,12 @@ export function ServiceForm({
 
   const selectedCategoryId = watch("categoryId");
   const selectedSubcategoryId = watch("subcategoryId");
+  const selectedPricingModel = watch("pricingModel");
   const selectedDeliveryType = watch("deliveryType");
   const selectedStatus = watch("status");
   const selectedCurrency = watch("currencyCode");
   const watchedCity = watch("city");
+  const isCustomQuote = selectedPricingModel === "custom_quote";
 
   const activeCategoryObj = React.useMemo(
     () =>
@@ -209,7 +222,7 @@ export function ServiceForm({
           </Text>
           <div>
             <Button asChild>
-              <Link href={ROUTES.provider.root}>
+              <Link href={ROUTES.provider.profile}>
                 {tServices("activateProviderProfileButton")}
               </Link>
             </Button>
@@ -274,7 +287,13 @@ export function ServiceForm({
       "subcategoryId",
       values.subcategoryId === "none" ? "" : values.subcategoryId,
     );
-    formData.set("priceAmount", String(values.priceAmount));
+    formData.set("pricingModel", values.pricingModel);
+    formData.set(
+      "priceAmount",
+      values.priceAmount === null || values.priceAmount === undefined
+        ? ""
+        : String(values.priceAmount),
+    );
     formData.set("currencyCode", values.currencyCode);
     formData.set("pricingUnit", values.pricingUnit);
     formData.set("deliveryType", values.deliveryType);
@@ -310,6 +329,7 @@ export function ServiceForm({
     }
 
     setIsSuccess(true);
+    startNavigationProgress(tCommon("loadingExperience.redirecting"));
     router.push(ROUTES.provider.services);
     router.refresh();
   };
@@ -561,11 +581,50 @@ export function ServiceForm({
                 {tServices("form.pricingSectionDesc")}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-5">
+              <div className="space-y-2.5">
+                <Label>{tServices("pricingModels.label")}</Label>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {SERVICE_PRICING_MODELS.map((model: ServicePricingModel) => {
+                    const isSelected = selectedPricingModel === model;
+                    return (
+                      <button
+                        key={model}
+                        type="button"
+                        onClick={() => {
+                          setValue("pricingModel", model, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          if (model === "custom_quote") {
+                            clearErrors("priceAmount");
+                          }
+                        }}
+                        className={cn(
+                          "flex flex-col items-start gap-1 rounded-lg border p-3.5 text-start transition-colors",
+                          isSelected
+                            ? "border-primary bg-primary/8 ring-1 ring-primary"
+                            : "border-border bg-surface/50 hover:bg-surface",
+                        )}
+                      >
+                        <span className="text-sm font-semibold text-foreground">
+                          {tServices(`pricingModels.${model}`)}
+                        </span>
+                        <span className="text-xs text-muted-foreground leading-relaxed">
+                          {tServices(`pricingModels.${model}Desc`)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid gap-5 sm:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="priceAmount">
-                    {tServices("form.priceAmountLabel")}
+                    {isCustomQuote
+                      ? tServices("pricingModels.optionalPriceLabel")
+                      : tServices("form.priceAmountLabel")}
                   </Label>
                   <Input
                     id="priceAmount"
@@ -573,10 +632,19 @@ export function ServiceForm({
                     min={0}
                     step="any"
                     dir="ltr"
-                    placeholder={tServices("form.priceAmountPlaceholder")}
+                    placeholder={
+                      isCustomQuote
+                        ? ""
+                        : tServices("form.priceAmountPlaceholder")
+                    }
                     aria-invalid={Boolean(errors.priceAmount)}
                     {...register("priceAmount")}
                   />
+                  {isCustomQuote && !errors.priceAmount && (
+                    <p className="text-xs text-muted-foreground">
+                      {tServices("pricingModels.customQuotePriceHint")}
+                    </p>
+                  )}
                   {errors.priceAmount && (
                     <p role="alert" className="text-xs text-destructive">
                       {errors.priceAmount.message}
@@ -930,16 +998,18 @@ export function ServiceForm({
 
                 <Button
                   type="submit"
-                  isLoading={isSubmitting}
-                  disabled={isSubmitting}
+                  isLoading={isSubmitting || isSuccess}
+                  disabled={isSubmitting || isSuccess}
                 >
-                  {isSubmitting
-                    ? mode === "create"
-                      ? tServices("form.creatingServiceSubmitButton")
-                      : tServices("form.savingServiceButton")
-                    : mode === "create"
-                      ? tServices("form.createServiceSubmitButton")
-                      : tServices("form.saveServiceButton")}
+                  {isSuccess
+                    ? tCommon("loadingExperience.redirecting")
+                    : isSubmitting
+                      ? mode === "create"
+                        ? tServices("form.creatingServiceSubmitButton")
+                        : tServices("form.savingServiceButton")
+                      : mode === "create"
+                        ? tServices("form.createServiceSubmitButton")
+                        : tServices("form.saveServiceButton")}
                 </Button>
               </div>
             </CardContent>

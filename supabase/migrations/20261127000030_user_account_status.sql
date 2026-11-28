@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration: 025_user_account_status.sql
+-- Migration: 20261127000030_user_account_status.sql
 -- Purpose:   Implement Admin User & Provider Account Management (TASK T-025):
 --            1. Extend `public.profiles` with explicit `account_status` ('active', 'suspended'),
 --               synced `email`, and suspension audit metadata (`suspended_at`, `suspended_by`, `suspension_reason`)
@@ -7,7 +7,9 @@
 --            3. Strengthen `protect_profile_privileged_columns` against privilege escalation
 --            4. Create immutable `public.admin_audit_logs` table with strict admin-only RLS
 --            5. Enforce restrictive RLS policies & triggers blocking suspended users from
---               restricted marketplace actions
+--               restricted marketplace actions while preserving guest (`anon`) read access
+--               to published providers/services and allowing active providers to complete
+--               existing requests even if the customer was later suspended
 --            6. Provide strictly admin-authorized RPCs for listing, inspecting, and
 --               suspending/reactivating accounts without exposing secrets or credentials
 -- ============================================================================
@@ -84,12 +86,16 @@ BEGIN
 END
 $$;
 
--- Indexes for user directory filtering & search
+-- Indexes for user directory filtering, search, & FK maintenance
 CREATE INDEX IF NOT EXISTS idx_profiles_account_status
   ON public.profiles (account_status);
 
 CREATE INDEX IF NOT EXISTS idx_profiles_email_lower
   ON public.profiles (lower(email));
+
+CREATE INDEX IF NOT EXISTS idx_profiles_suspended_by
+  ON public.profiles (suspended_by)
+  WHERE suspended_by IS NOT NULL;
 
 DO $$
 BEGIN
@@ -173,11 +179,11 @@ BEGIN
   v_full_name := COALESCE(
     NULLIF(btrim(NEW.raw_user_meta_data ->> 'full_name'), ''),
     NULLIF(btrim(split_part(COALESCE(NEW.email, ''), '@', 1)), ''),
-    'MASARIK User'
+    'Dalilak User'
   );
 
   IF char_length(v_full_name) < 2 THEN
-    v_full_name := 'MASARIK User';
+    v_full_name := 'Dalilak User';
   END IF;
 
   v_locale := COALESCE(NEW.raw_user_meta_data ->> 'preferred_locale', 'ar');
@@ -244,7 +250,25 @@ END
 $$;
 
 -- 4. Active Administrator & Active Account Helper Functions
--- Distinct function name avoids overloading conflicts across migrations.
+-- Standardized on `public.is_active_admin()` without overloading `public.is_admin()`.
+-- Strictly requires `profiles.is_active = true AND profiles.account_status = 'active'`
+-- even if an active row exists in `public.admin_roles`.
+DROP FUNCTION IF EXISTS public.is_admin(uuid);
+
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS public.platform_role
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.role
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    AND p.is_active = true
+    AND p.account_status = 'active';
+$$;
+
 CREATE OR REPLACE FUNCTION public.is_active_admin()
 RETURNS boolean
 LANGUAGE plpgsql
@@ -297,7 +321,28 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.is_active_admin() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.is_active_admin() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_active_admin() TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.is_active_admin();
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_moderator_or_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(public.current_user_role() IN ('moderator', 'admin'), false)
+    OR public.is_active_admin();
+$$;
 
 CREATE OR REPLACE FUNCTION public.is_account_active(check_user_id uuid)
 RETURNS boolean
@@ -316,7 +361,7 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.is_account_active(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.is_account_active(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_account_active(uuid) TO authenticated, service_role;
 
 -- 5. Strengthen `protect_profile_privileged_columns` against non-admin status/role edits
 CREATE OR REPLACE FUNCTION public.protect_profile_privileged_columns()
@@ -415,6 +460,9 @@ CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
 
 ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
 
+REVOKE ALL ON TABLE public.admin_audit_logs FROM anon;
+GRANT SELECT, INSERT ON TABLE public.admin_audit_logs TO authenticated;
+
 DROP POLICY IF EXISTS "admin_audit_logs_select_admin" ON public.admin_audit_logs;
 CREATE POLICY "admin_audit_logs_select_admin"
   ON public.admin_audit_logs
@@ -433,6 +481,9 @@ CREATE POLICY "admin_audit_logs_insert_admin"
   );
 
 -- 8. Restrictive RLS Enforcement Blocking Suspended Users from Restricted Marketplace Actions
+-- NOTE: Policies invoking `is_active_admin()` or `is_account_active()` strictly target `TO authenticated`,
+-- while guest (`anon`) SELECT visibility filters active owners safely via `public.public_profiles`
+-- so anonymous browsing of published providers & services never fails with permission errors.
 DO $$
 BEGIN
   -- 8a. provider_profiles
@@ -442,11 +493,26 @@ BEGIN
       ON public.provider_profiles
       AS RESTRICTIVE
       FOR SELECT
+      TO authenticated
       USING (
         user_id = (select auth.uid())
         OR public.is_active_admin()
         OR public.is_moderator_or_admin()
         OR public.is_account_active(user_id)
+      );
+
+    DROP POLICY IF EXISTS "provider_profiles_restrict_suspended_select_anon" ON public.provider_profiles;
+    CREATE POLICY "provider_profiles_restrict_suspended_select_anon"
+      ON public.provider_profiles
+      AS RESTRICTIVE
+      FOR SELECT
+      TO anon
+      USING (
+        EXISTS (
+          SELECT 1
+          FROM public.public_profiles pub
+          WHERE pub.id = provider_profiles.user_id
+        )
       );
 
     DROP POLICY IF EXISTS "provider_profiles_restrict_suspended_insert" ON public.provider_profiles;
@@ -482,6 +548,7 @@ BEGIN
       ON public.services
       AS RESTRICTIVE
       FOR SELECT
+      TO authenticated
       USING (
         public.is_active_admin()
         OR public.is_moderator_or_admin()
@@ -490,6 +557,21 @@ BEGIN
           FROM public.provider_profiles pp
           WHERE pp.id = services.provider_id
             AND (pp.user_id = (select auth.uid()) OR public.is_account_active(pp.user_id))
+        )
+      );
+
+    DROP POLICY IF EXISTS "services_restrict_suspended_select_anon" ON public.services;
+    CREATE POLICY "services_restrict_suspended_select_anon"
+      ON public.services
+      AS RESTRICTIVE
+      FOR SELECT
+      TO anon
+      USING (
+        EXISTS (
+          SELECT 1
+          FROM public.provider_profiles pp
+          JOIN public.public_profiles pub ON pub.id = pp.user_id
+          WHERE pp.id = services.provider_id
         )
       );
 
@@ -575,7 +657,8 @@ BEGIN
       USING (public.is_account_active((select auth.uid())) OR public.is_active_admin());
   END IF;
 
-  -- 8e. service_requests (blocks suspended customers AND suspended target providers)
+  -- 8e. service_requests (blocks suspended customers AND suspended target providers on INSERT;
+  -- blocks suspended actors on UPDATE/DELETE while allowing active providers to complete existing requests)
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'service_requests') THEN
     DROP POLICY IF EXISTS "service_requests_restrict_suspended_insert" ON public.service_requests;
     CREATE POLICY "service_requests_restrict_suspended_insert"
@@ -641,7 +724,11 @@ BEGIN
 END
 $$;
 
--- Trigger guard on `service_requests` rejecting suspended customer or suspended provider owner
+-- Trigger guard on `service_requests`:
+-- - On INSERT: rejects suspended customer or suspended provider owner.
+-- - On INSERT & UPDATE: prevents providers from submitting requests to themselves.
+-- - On UPDATE: allows active providers to update/complete existing requests even if
+--   the customer was suspended after creating the request (suspended actors are blocked by RLS).
 CREATE OR REPLACE FUNCTION public.check_service_request_eligibility()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -653,13 +740,15 @@ DECLARE
   v_customer_active boolean := false;
   v_provider_active boolean := false;
 BEGIN
-  SELECT (p.is_active = true AND p.account_status = 'active')
-  INTO v_customer_active
-  FROM public.profiles p
-  WHERE p.id = NEW.customer_id;
+  IF TG_OP = 'INSERT' THEN
+    SELECT (p.is_active = true AND p.account_status = 'active')
+    INTO v_customer_active
+    FROM public.profiles p
+    WHERE p.id = NEW.customer_id;
 
-  IF NOT COALESCE(v_customer_active, false) THEN
-    RAISE EXCEPTION 'Suspended or deactivated accounts cannot create or modify service requests';
+    IF NOT COALESCE(v_customer_active, false) THEN
+      RAISE EXCEPTION 'Suspended or deactivated accounts cannot create service requests';
+    END IF;
   END IF;
 
   SELECT

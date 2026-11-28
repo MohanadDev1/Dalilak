@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ShieldAlert, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
-import { Alert, AlertDescription } from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle, Button } from "@/components/ui";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
@@ -20,22 +21,31 @@ import { RecentRequests } from "./recent-requests";
 export interface CustomerDashboardProps {
   initialData: CustomerDashboardData;
   locale?: Locale;
+  adminAccessDenied?: boolean;
 }
 
 export function CustomerDashboard({
   initialData,
   locale = "ar",
+  adminAccessDenied = false,
 }: CustomerDashboardProps) {
+  const tDash = useTranslations("CustomerDashboard");
   const router = useRouter();
 
   const [data, setData] = React.useState<CustomerDashboardData>(initialData);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [showAdminDeniedBanner, setShowAdminDeniedBanner] =
+    React.useState(adminAccessDenied);
 
   React.useEffect(() => {
     setData(initialData);
   }, [initialData]);
+
+  React.useEffect(() => {
+    setShowAdminDeniedBanner(adminAccessDenied);
+  }, [adminAccessDenied]);
 
   const handleRefresh = async () => {
     if (isRefreshing) return;
@@ -115,6 +125,34 @@ export function CustomerDashboard({
 
   return (
     <div className="space-y-8">
+      {showAdminDeniedBanner && (
+        <Alert
+          variant="destructive"
+          data-admin-access-denied-alert="true"
+          className="flex items-start justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <AlertTitle>{tDash("adminAccessDeniedTitle")}</AlertTitle>
+              <AlertDescription>
+                {tDash("adminAccessDeniedDesc")}
+              </AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Dismiss"
+            onClick={() => setShowAdminDeniedBanner(false)}
+            className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        </Alert>
+      )}
+
       {errorMessage && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />

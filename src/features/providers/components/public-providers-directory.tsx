@@ -177,19 +177,25 @@ export function PublicProvidersDirectory({
   });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* 1. Page Header: Title, Description, and Provider CTA */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div className="space-y-1">
-          <Heading variant="page">{tProvider("directoryTitle")}</Heading>
-          <Text variant="muted" className="max-w-2xl">
+          <Heading variant="page" className="text-xl sm:text-3xl">
+            {tProvider("directoryTitle")}
+          </Heading>
+          <Text variant="muted" className="max-w-2xl text-xs sm:text-sm lg:text-base">
             {tProvider("directorySubtitle")}
           </Text>
         </div>
 
-        <Button asChild size="sm">
+        <Button
+          asChild
+          size="sm"
+          className="self-start sm:self-auto h-8 sm:h-9 text-xs sm:text-sm"
+        >
           <Link href={ROUTES.provider.root}>
-            <Sparkles className="size-4 me-1.5" aria-hidden="true" />
+            <Sparkles className="size-3.5 sm:size-4 me-1.5" aria-hidden="true" />
             <span>{tProvider("becomeProviderCta")}</span>
           </Link>
         </Button>
@@ -197,7 +203,7 @@ export function PublicProvidersDirectory({
 
       {/* 2. Search Bar Connected to Core Search Engine */}
       <FadeIn>
-        <div className="bg-emerald-card-gradient rounded-2xl border border-border/90 p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="bg-emerald-card-gradient rounded-2xl border border-border/90 p-3.5 sm:p-5 shadow-xs space-y-3">
           <SearchBar
             defaultValue={query}
             onSubmitSearch={handleSearch}
@@ -276,7 +282,7 @@ export function PublicProvidersDirectory({
       >
         {totalCount === 0 ? (
           <Card className="border-dashed border-border/90 bg-emerald-card-gradient">
-            <CardContent className="p-12 text-center space-y-4">
+            <CardContent className="p-6 sm:p-12 text-center space-y-3 sm:space-y-4">
               {query ? (
                 <>
                   <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-surface text-brand ring-1 ring-border">
@@ -343,7 +349,7 @@ export function PublicProvidersDirectory({
             <StaggerContainer
               staggerChildren={0.03}
               delayChildren={0.01}
-              className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
+              className="grid gap-3.5 sm:gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3"
             >
               {providers.map((provider) => (
                 <StaggerItem key={provider.id}>

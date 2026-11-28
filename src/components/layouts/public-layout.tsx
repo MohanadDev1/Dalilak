@@ -6,14 +6,18 @@ import type {
   UserMenuProfile,
   UserMenuProviderProfile,
 } from "@/components/navigation/user-menu";
+import { SkipToContentLink } from "@/components/shared/skip-to-content";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
+import type { NotificationItem } from "@/types/notification";
 
 export interface PublicLayoutProps {
   children: React.ReactNode;
   user?: UserMenuProfile | null;
   providerProfile?: UserMenuProviderProfile | null;
   notificationsSlot?: React.ReactNode;
+  initialNotifications?: NotificationItem[];
+  initialUnreadCount?: number;
   locale?: Locale;
   className?: string;
 }
@@ -27,18 +31,29 @@ export function PublicLayout({
   user,
   providerProfile,
   notificationsSlot,
+  initialNotifications,
+  initialUnreadCount = 0,
   locale = "ar",
   className,
 }: PublicLayoutProps) {
   return (
     <div className={cn("flex min-h-screen flex-col bg-background", className)}>
+      <SkipToContentLink />
       <PublicHeader
         user={user}
         providerProfile={providerProfile}
         notificationsSlot={notificationsSlot}
+        initialNotifications={initialNotifications}
+        initialUnreadCount={initialUnreadCount}
         locale={locale}
       />
-      <main className="flex-1 flex flex-col">{children}</main>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 flex flex-col focus:outline-none"
+      >
+        {children}
+      </main>
       <PublicFooter locale={locale} />
     </div>
   );

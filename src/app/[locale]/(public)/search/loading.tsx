@@ -6,7 +6,7 @@ import { SearchLoadingSkeleton } from "@/features/search";
  */
 export default function SearchLoading() {
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <SearchLoadingSkeleton includeHeader cardsCount={6} />
     </Container>
   );

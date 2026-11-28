@@ -1,16 +1,25 @@
+"use client";
+
 import * as React from "react";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 export type PaginationProps = React.ComponentProps<"nav">;
 
-export function Pagination({ className, ...props }: PaginationProps) {
+export function Pagination({
+  className,
+  "aria-label": ariaLabel,
+  ...props
+}: PaginationProps) {
+  const t = useTranslations("Pagination");
+
   return (
     <nav
       role="navigation"
-      aria-label="pagination"
+      aria-label={ariaLabel ?? t("ariaLabel")}
       className={cn("mx-auto flex w-full justify-center", className)}
       {...props}
     />
@@ -94,18 +103,21 @@ export interface PaginationPreviousProps
 
 export function PaginationPrevious({
   className,
-  label = "Previous",
+  label,
   ...props
 }: PaginationPreviousProps) {
+  const t = useTranslations("Pagination");
+  const resolvedLabel = label ?? t("previous");
+
   return (
     <PaginationLink
-      aria-label={label}
+      aria-label={resolvedLabel}
       size="default"
       className={cn("gap-1.5 px-3 font-normal", className)}
       {...props}
     >
       <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
-      <span className="hidden sm:inline">{label}</span>
+      <span className="hidden sm:inline">{resolvedLabel}</span>
     </PaginationLink>
   );
 }
@@ -117,28 +129,36 @@ export interface PaginationNextProps
 
 export function PaginationNext({
   className,
-  label = "Next",
+  label,
   ...props
 }: PaginationNextProps) {
+  const t = useTranslations("Pagination");
+  const resolvedLabel = label ?? t("next");
+
   return (
     <PaginationLink
-      aria-label={label}
+      aria-label={resolvedLabel}
       size="default"
       className={cn("gap-1.5 px-3 font-normal", className)}
       {...props}
     >
-      <span className="hidden sm:inline">{label}</span>
+      <span className="hidden sm:inline">{resolvedLabel}</span>
       <ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
     </PaginationLink>
   );
 }
 
-export type PaginationEllipsisProps = React.ComponentProps<"span">;
+export interface PaginationEllipsisProps extends React.ComponentProps<"span"> {
+  label?: string;
+}
 
 export function PaginationEllipsis({
   className,
+  label,
   ...props
 }: PaginationEllipsisProps) {
+  const t = useTranslations("Pagination");
+
   return (
     <span
       aria-hidden
@@ -149,7 +169,7 @@ export function PaginationEllipsis({
       {...props}
     >
       <MoreHorizontal className="size-4" />
-      <span className="sr-only">More pages</span>
+      <span className="sr-only">{label ?? t("morePages")}</span>
     </span>
   );
 }

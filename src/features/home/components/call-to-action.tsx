@@ -45,12 +45,12 @@ export async function CallToAction({
       data-home-chapter="cta"
       isRtl={isRtl}
       aria-labelledby="home-cta-heading"
-      className="py-16 sm:py-22 lg:py-24"
+      className="py-10 sm:py-22 lg:py-24"
     >
       <Container>
         <div
           data-gsap-cta-panel=""
-          className="motion-reduce-visible relative overflow-hidden rounded-2xl border border-brand/25 bg-emerald-surface-gradient p-8 text-foreground shadow-xl sm:p-12 lg:p-14"
+          className="motion-reduce-visible relative overflow-hidden rounded-2xl border border-brand/25 bg-emerald-surface-gradient p-5 text-foreground shadow-xl sm:p-12 lg:p-14"
         >
           {/* Subtle emerald coordinate grid veil echoing the Hero visual identity */}
           <div

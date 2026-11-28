@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   ArrowRight,
   CheckCircle2,
@@ -27,6 +28,7 @@ import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type { Locale } from "@/types";
 import type { ServiceItemViewModel } from "../types";
 import { formatServicePrice, resolveLocalizedServiceText } from "../utils";
@@ -98,20 +100,20 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
         />
 
         <div className="relative z-10">
-          {/* Consistent 16:9 Cover Image or Refined Emerald Category Visual */}
+          {/* Responsive Cover Image (compact on mobile, 16:9 on sm+) or Category Visual */}
           <Link
             href={`${ROUTES.services}/${service.id}`}
-            className="block relative aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="block relative h-36 sm:h-auto sm:aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {service.coverImageUrl ? (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={service.coverImageUrl}
                   alt={title}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover/card:scale-[1.03]"
+                  fill
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  unoptimized={shouldBypassImageOptimization(service.coverImageUrl)}
+                  className="object-cover transition-transform duration-300 motion-reduce:transition-none group-hover/card:scale-[1.03]"
                 />
                 {/* Subtle edge scrim ensuring consistent contrast for overlay badges */}
                 <div
@@ -121,7 +123,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
               </>
             ) : (
               <div
-                className="relative flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center bg-emerald-surface-gradient"
+                className="relative flex h-full w-full flex-col items-center justify-center gap-1.5 sm:gap-2.5 p-4 sm:p-6 text-center bg-emerald-surface-gradient"
               >
                 <div
                   aria-hidden="true"
@@ -131,14 +133,14 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
                       "radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--scene-accent-light) 18%, transparent) 0%, transparent 66%)",
                   }}
                 />
-                <div className="relative z-10 flex size-12 items-center justify-center rounded-xl bg-card/90 text-brand shadow-xs ring-1 ring-brand/25 transition-shadow duration-200 group-hover/card:shadow-[var(--glow-turquoise-sm)]">
+                <div className="relative z-10 flex size-10 sm:size-12 items-center justify-center rounded-xl bg-card/90 text-brand shadow-xs ring-1 ring-brand/25 transition-shadow duration-200 group-hover/card:shadow-[var(--glow-turquoise-sm)]">
                   <CategoryIcon
                     iconName={service.category?.iconName}
-                    className="size-6"
+                    className="size-5 sm:size-6"
                   />
                 </div>
                 {categoryName && (
-                  <span className="relative z-10 text-xs font-medium text-muted-foreground">
+                  <span className="relative z-10 text-[11px] sm:text-xs font-medium text-muted-foreground">
                     {categoryName}
                   </span>
                 )}
@@ -147,34 +149,34 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
 
             {/* Category Overlay Badge */}
             {categoryName && (
-              <div className="absolute top-3 start-3 flex flex-wrap gap-1.5">
+              <div className="absolute top-2 start-2 sm:top-3 sm:start-3 flex flex-wrap gap-1.5">
                 <Badge
                   variant="secondary"
-                  className="border border-border/75 bg-card/90 text-foreground backdrop-blur-sm shadow-xs text-xs font-medium"
+                  className="border border-border/75 bg-card/90 text-foreground backdrop-blur-sm shadow-xs px-2 py-0.5 text-[11px] sm:text-xs font-medium"
                 >
-                  <Tag className="size-3 me-1 text-brand shrink-0" aria-hidden="true" />
+                  <Tag className="size-2.5 sm:size-3 me-1 text-brand shrink-0" aria-hidden="true" />
                   <span>{categoryName}</span>
                 </Badge>
               </div>
             )}
           </Link>
 
-          <CardContent className="p-5 space-y-3.5">
+          <CardContent className="p-3.5 sm:p-5 space-y-2 sm:space-y-3.5">
             {subcategoryName && (
               <Badge
                 variant="outline"
-                className="border-brand/25 bg-brand-subtle/60 text-[11px] font-medium text-brand-text"
+                className="border-brand/25 bg-brand-subtle/60 px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-brand-text"
               >
                 {subcategoryName}
               </Badge>
             )}
 
             {/* Service Title & Short Description */}
-            <div className="space-y-1.5">
+            <div className="space-y-1 sm:space-y-1.5">
               <Heading
                 variant="subsection"
                 as="h3"
-                className="text-base font-semibold leading-snug line-clamp-2"
+                className="text-sm sm:text-base font-semibold leading-snug line-clamp-2"
               >
                 <Link
                   href={`${ROUTES.services}/${service.id}`}
@@ -184,35 +186,38 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
                 </Link>
               </Heading>
 
-              <Text variant="muted" className="text-xs leading-relaxed line-clamp-2">
+              <Text variant="muted" className="text-[11px] sm:text-xs leading-relaxed line-clamp-2">
                 {description}
               </Text>
             </div>
 
             {/* Provider Identity Row */}
-            <div className="flex items-center gap-2.5 pt-1">
-              <Avatar size="sm" className="ring-1 ring-border/80 group-hover/card:ring-brand/40 transition-colors">
+            <div className="flex items-center gap-2 sm:gap-2.5 pt-0.5 sm:pt-1">
+              <Avatar
+                size="sm"
+                className="size-6 sm:size-8 ring-1 ring-border/80 group-hover/card:ring-brand/40 transition-colors"
+              >
                 {service.provider.avatarUrl ? (
                   <AvatarImage
                     src={service.provider.avatarUrl}
                     alt={service.provider.displayName}
                   />
                 ) : null}
-                <AvatarFallback className="text-[11px] font-semibold">
+                <AvatarFallback className="text-[10px] sm:text-[11px] font-semibold">
                   {providerInitials}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <Link
                   href={`${ROUTES.providers}/${service.provider.slug}`}
-                  className="inline-flex max-w-full items-center gap-1.5 py-0.5 text-xs font-medium text-foreground/95 transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+                  className="inline-flex max-w-full items-center gap-1.5 py-0.5 text-[11px] sm:text-xs font-medium text-foreground/95 transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
                 >
                   <span className="truncate">
                     {service.provider.displayName}
                   </span>
                   {service.provider.isVerified && (
                     <CheckCircle2
-                      className="size-3.5 text-brand shrink-0"
+                      className="size-3 sm:size-3.5 text-brand shrink-0"
                       aria-hidden="true"
                     />
                   )}
@@ -221,21 +226,21 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
             </div>
 
             {/* Location & Delivery Type */}
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-muted-foreground pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 text-[11px] sm:text-xs text-muted-foreground">
               {locationDisplay && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin
-                    className="size-3.5 text-brand shrink-0"
+                    className="size-3 sm:size-3.5 text-brand shrink-0"
                     aria-hidden="true"
                   />
-                  <span className="truncate max-w-[180px]">
+                  <span className="truncate max-w-[160px] sm:max-w-[180px]">
                     {locationDisplay}
                   </span>
                 </span>
               )}
               <span className="inline-flex items-center gap-1">
                 <Sparkles
-                  className="size-3.5 text-brand shrink-0"
+                  className="size-3 sm:size-3.5 text-brand shrink-0"
                   aria-hidden="true"
                 />
                 <span>{deliveryLabel}</span>
@@ -245,8 +250,8 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
         </div>
 
         {/* Footer Price & Comfortable Tap-Target Details Action */}
-        <div className="relative z-10 px-5 pb-4 pt-3 border-t border-border/70 bg-surface/35 flex items-center justify-between gap-2">
-          <span className="font-numeric text-sm sm:text-[15px] font-bold text-brand-text">
+        <div className="relative z-10 px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-t border-border/70 bg-surface/35 flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate font-numeric text-[13px] sm:text-[15px] font-bold text-brand-text">
             {formattedPrice}
           </span>
 
@@ -254,12 +259,12 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
             asChild
             size="sm"
             variant="ghost"
-            className="h-9 gap-1.5 px-3 text-foreground hover:bg-brand-subtle hover:text-brand-text"
+            className="shrink-0 h-8 sm:h-9 gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-xs sm:text-sm text-foreground hover:bg-brand-subtle hover:text-brand-text"
           >
             <Link href={`${ROUTES.services}/${service.id}`}>
               <span>{tServices("viewServiceDetails")}</span>
               <ArrowRight
-                className="size-3.5 transition-transform duration-150 group-hover/card:translate-x-0.5 group-hover/btn:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5 rtl:group-hover/btn:-translate-x-0.5 motion-reduce:transform-none"
+                className="size-3 sm:size-3.5 transition-transform duration-150 group-hover/card:translate-x-0.5 group-hover/btn:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5 rtl:group-hover/btn:-translate-x-0.5 motion-reduce:transform-none"
                 aria-hidden="true"
               />
             </Link>

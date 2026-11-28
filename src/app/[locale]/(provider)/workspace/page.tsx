@@ -10,6 +10,7 @@ import {
 } from "@/features/providers";
 import { YEMEN_CITIES_CATALOG } from "@/features/users";
 import { ROUTES } from "@/lib/constants";
+import { redirect } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
 interface ProviderWorkspacePageProps {
@@ -31,22 +32,23 @@ export async function generateMetadata({
     title: tProvider("workspaceTitle"),
     description: tProvider("workspaceSubtitle"),
     alternates: {
-      canonical: `/${resolvedLocale}${ROUTES.provider.root}`,
+      canonical: `/${resolvedLocale}${ROUTES.provider.dashboard}`,
       languages: {
-        ar: `/ar${ROUTES.provider.root}`,
-        en: `/en${ROUTES.provider.root}`,
+        ar: `/ar${ROUTES.provider.dashboard}`,
+        en: `/en${ROUTES.provider.dashboard}`,
       },
     },
   };
 }
 
 /**
- * Protected Provider Workspace & "Become a Service Provider" Onboarding Page (`/[locale]/workspace`).
+ * Provider Workspace & "Become a Service Provider" Entry Page (`/[locale]/workspace`).
  *
- * Business Rule:
- * Uses the user's existing authenticated identity (`public.profiles`).
- * If the user has not yet created a provider profile, renders the onboarding
- * form to activate their provider identity under the same account.
+ * Consolidation Rule:
+ * - Established providers (`hasProviderProfile === true`) are redirected cleanly
+ *   to `/[locale]/provider/dashboard` as their single unified workspace.
+ * - Authenticated users without a provider profile stay in the interactive
+ *   guided onboarding journey to activate their provider profile.
  */
 export default async function ProviderWorkspacePage({
   params,
@@ -56,13 +58,20 @@ export default async function ProviderWorkspacePage({
   setRequestLocale(resolvedLocale);
 
   const [workspace, categories, categoriesWithSubcategories] = await Promise.all([
-    requireProviderWorkspaceContext(resolvedLocale, ROUTES.provider.root),
+    requireProviderWorkspaceContext(resolvedLocale, ROUTES.provider.workspace),
     getActiveProviderCategories(),
     getActiveCategoriesWithSubcategories(),
   ]);
 
+  if (workspace.hasProviderProfile) {
+    return redirect({
+      href: ROUTES.provider.dashboard,
+      locale: resolvedLocale,
+    });
+  }
+
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProviderWorkspaceDashboard
         workspace={workspace}
         categories={categories}

@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { getCurrentAuthUser } from "@/features/authentication";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase";
@@ -110,12 +112,23 @@ export async function getActiveSubcategoriesByCategoryId(
   }
 }
 
+const getCachedActiveCategoriesWithSubcategories = cache(
+  async (): Promise<readonly CategoryWithSubcategories[]> =>
+    fetchActiveCategoriesWithSubcategories(),
+);
+
 /**
  * Retrieves all active categories together with their associated active subcategories,
- * ordered by `sort_order ASC`.
+ * ordered by `sort_order ASC`. Memoized per request via `React.cache()`.
  * Strictly excludes inactive categories and inactive subcategories.
  */
 export async function getActiveCategoriesWithSubcategories(): Promise<
+  readonly CategoryWithSubcategories[]
+> {
+  return getCachedActiveCategoriesWithSubcategories();
+}
+
+async function fetchActiveCategoriesWithSubcategories(): Promise<
   readonly CategoryWithSubcategories[]
 > {
   if (!isSupabaseConfigured()) {
@@ -197,6 +210,7 @@ export async function getActiveCategoriesWithSubcategories(): Promise<
  */
 export async function getActiveCategoryDetailBySlug(
   slug: string,
+  pagination?: { page?: number; pageSize?: number },
 ): Promise<CategoryDetailViewModel | null> {
   const normalizedSlug = slug.trim().toLowerCase();
   const allCategoriesWithSubs = await getActiveCategoriesWithSubcategories();
@@ -222,19 +236,27 @@ export async function getActiveCategoryDetailBySlug(
     isActive: cat.isActive,
   }));
 
+  const page = Math.max(1, pagination?.page ?? 1);
+  const pageSize = Math.max(1, Math.min(pagination?.pageSize ?? 12, 48));
   let providers: CategoryProviderPreviewItem[] = [];
+  let totalProviders = 0;
 
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createSupabaseServerClient();
-      const { data: providerRows } = await supabase
+      const from = (page - 1) * pageSize;
+      const to = from + pageSize - 1;
+
+      const { data: providerRows, count } = await supabase
         .from("provider_profiles")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("is_published", true)
         .eq("primary_category_id", matchedCategory.id)
         .order("created_at", { ascending: false })
-        .limit(12)
+        .range(from, to)
         .returns<ProviderProfileRow[]>();
+
+      totalProviders = count ?? 0;
 
       if (providerRows && providerRows.length > 0) {
         const userIds = providerRows.map((p) => p.user_id);
@@ -266,13 +288,20 @@ export async function getActiveCategoryDetailBySlug(
       }
     } catch {
       providers = [];
+      totalProviders = 0;
     }
   }
+
+  const totalPages = Math.max(1, Math.ceil(totalProviders / pageSize));
 
   return {
     category: matchedCategory,
     allCategories,
     providers,
+    page,
+    pageSize,
+    totalProviders,
+    totalPages,
   };
 }
 

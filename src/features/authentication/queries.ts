@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
@@ -19,6 +20,8 @@ import type { AuthenticatedAccountContext } from "./types";
 
 /**
  * Resolves the currently authenticated Supabase `User` on the server.
+ * Memoized per HTTP request via `React.cache()` so layouts, pages, and
+ * SSR-invoked helpers share a single `supabase.auth.getUser()` verification.
  *
  * SECURITY:
  * - Always calls `supabase.auth.getUser()`, which cryptographically verifies the JWT
@@ -26,7 +29,7 @@ import type { AuthenticatedAccountContext } from "./types";
  * - Never accepts or trusts client-provided user IDs.
  * - Gracefully returns `null` when sessions expire or Supabase is not yet configured.
  */
-export async function getCurrentAuthUser(): Promise<User | null> {
+export const getCurrentAuthUser = cache(async (): Promise<User | null> => {
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -46,52 +49,81 @@ export async function getCurrentAuthUser(): Promise<User | null> {
   } catch {
     return null;
   }
-}
+});
 
 /**
  * Resolves the authenticated user's unified account identity (`public.profiles`)
  * alongside their optional, separate provider status (`public.provider_profiles`).
+ * Memoized per HTTP request via `React.cache()`.
  *
  * Business Rule:
  * Every authenticated user has a single account identity (`profiles`) and may
  * activate a professional provider profile (`provider_profiles`) later without
  * creating a second account.
  */
-export async function getAuthenticatedAccountContext(): Promise<AuthenticatedAccountContext | null> {
-  const user = await getCurrentAuthUser();
-  if (!user) {
-    return null;
-  }
+export const getAuthenticatedAccountContext = cache(
+  async (): Promise<AuthenticatedAccountContext | null> => {
+    const user = await getCurrentAuthUser();
+    if (!user) {
+      return null;
+    }
 
-  const supabase = await createSupabaseServerClient();
+    const supabase = await createSupabaseServerClient();
 
-  const [profileResponse, providerResponse] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle<ProfileRow>(),
-    supabase
-      .from("provider_profiles")
-      .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle<ProviderProfileRow>(),
-  ]);
+    const [profileResponse, providerResponse, adminRoleResponse] =
+      await Promise.all([
+        supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", user.id)
+          .maybeSingle<ProfileRow>(),
+        supabase
+          .from("provider_profiles")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle<ProviderProfileRow>(),
+        supabase
+          .from("admin_roles")
+          .select("id, is_active")
+          .eq("user_id", user.id)
+          .eq("is_active", true)
+          .maybeSingle<{ id: string; is_active: boolean }>(),
+      ]);
 
-  const profile = profileResponse.data ?? null;
-  const providerProfile = providerResponse.data ?? null;
-  const isAccountActive = profile ? profile.is_active : true;
+    const profile = profileResponse.error ? null : (profileResponse.data ?? null);
+    const providerProfile = providerResponse.error
+      ? null
+      : (providerResponse.data ?? null);
+    const isAccountActive = Boolean(
+      !profileResponse.error &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+    const isAdmin = Boolean(
+      isAccountActive &&
+        (profile?.role === "admin" ||
+          (!adminRoleResponse.error &&
+            adminRoleResponse.data?.is_active === true)),
+    );
+    const effectiveRole: PlatformRole = isAdmin
+      ? "admin"
+      : (profile?.role ?? "user");
 
-  return {
-    userId: user.id,
-    email: user.email ?? "",
-    emailConfirmedAt: user.email_confirmed_at ?? null,
-    profile,
-    providerProfile,
-    hasProviderProfile: Boolean(providerProfile),
-    canActivateProviderProfile: !providerProfile && isAccountActive,
-  };
-}
+    return {
+      userId: user.id,
+      email: user.email ?? "",
+      emailConfirmedAt: user.email_confirmed_at ?? null,
+      profile,
+      providerProfile,
+      hasProviderProfile: Boolean(providerProfile),
+      canActivateProviderProfile: !providerProfile && isAccountActive,
+      isAccountActive,
+      isAdmin,
+      effectiveRole,
+    };
+  },
+);
 
 /**
  * Server Component / Layout authentication guard.
@@ -121,7 +153,9 @@ export async function requireAuthenticatedUser(
     });
   }
 
-  if (context.profile && !context.profile.is_active) {
+  // Fail-Closed: missing profile, query error, `is_active !== true`, or suspended status
+  // immediately invalidates the session and redirects to login.
+  if (!context.isAccountActive) {
     if (isSupabaseConfigured()) {
       const supabase = await createSupabaseServerClient();
       await supabase.auth.signOut();
@@ -146,11 +180,11 @@ export async function requirePlatformRole(
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<AuthenticatedAccountContext> {
   const context = await requireAuthenticatedUser(locale);
-  const currentRole: PlatformRole = context.profile?.role ?? "user";
+  const currentRole: PlatformRole = context.effectiveRole;
 
   if (!allowedRoles.includes(currentRole)) {
     return redirect({
-      href: ROUTES.customer.root,
+      href: `${ROUTES.customer.root}?error=admin_access_denied`,
       locale,
     });
   }
@@ -169,7 +203,7 @@ export type ActiveActionUserResult =
 /**
  * Verifies both valid Supabase session (`getUser()`) AND active non-suspended
  * account status (`public.profiles.is_active`) before executing restricted
- * marketplace Server Actions.
+ * marketplace Server Actions. Strictly Fail-Closed on missing profiles or query errors.
  */
 export async function requireActiveActionUser(
   locale: Locale = DEFAULT_LOCALE,
@@ -181,13 +215,20 @@ export async function requireActiveActionUser(
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("is_active")
+      .select("is_active, account_status")
       .eq("id", user.id)
-      .maybeSingle<Pick<ProfileRow, "is_active">>();
+      .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
 
-    if (profile && !profile.is_active) {
+    const isAccountActive = Boolean(
+      !profileError &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+
+    if (!isAccountActive) {
       const tAuth = await getTranslations({
         locale,
         namespace: "Authentication",
@@ -198,11 +239,19 @@ export async function requireActiveActionUser(
         suspendedMessage: tAuth("errors.accountDeactivated"),
       };
     }
-  } catch {
-    // Allow downstream RLS & DB triggers to enforce if profile lookup transiently fails
-  }
 
-  return { ok: true, user };
+    return { ok: true, user };
+  } catch {
+    const tAuth = await getTranslations({
+      locale,
+      namespace: "Authentication",
+    });
+    return {
+      ok: false,
+      reason: "suspended",
+      suspendedMessage: tAuth("errors.accountDeactivated"),
+    };
+  }
 }
 
 /**

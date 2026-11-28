@@ -78,7 +78,7 @@ export default async function PublicProviderProfilePage({
   }
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <PublicProviderProfile profile={profile} locale={resolvedLocale} />
     </Container>
   );

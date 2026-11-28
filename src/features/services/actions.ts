@@ -9,11 +9,15 @@ import { evaluateProviderOnboardingReadiness } from "@/features/providers/onboar
 import { verifyImageMagicBytes } from "@/features/users/utils";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import {
+  buildUuidStoragePath,
+  createSupabaseServerClient,
+  resolveCityLocationId,
+  safeRemoveStoragePaths,
+} from "@/lib/supabase";
 import type {
   ActionResult,
   Locale,
-  LocationRow,
   ProviderProfileRow,
   ServicePublicationStatus,
   ServiceRow,
@@ -26,6 +30,7 @@ import {
 import {
   createServiceFormSchema,
   isAllowedServiceImageMimeType,
+  parseServicePriceAmount,
   validateServiceCoverImageMetadata,
 } from "./schemas";
 import type { ServiceValidationMessages } from "./types";
@@ -63,10 +68,20 @@ function revalidateServiceRoutes(
   serviceId?: string,
   providerSlug?: string,
 ): void {
+  revalidatePath("/ar/provider/dashboard");
+  revalidatePath("/en/provider/dashboard");
+  revalidatePath("/ar/workspace");
+  revalidatePath("/en/workspace");
   revalidatePath(`/ar${ROUTES.provider.services}`);
   revalidatePath(`/en${ROUTES.provider.services}`);
   revalidatePath(`/ar${ROUTES.services}`);
   revalidatePath(`/en${ROUTES.services}`);
+  revalidatePath(`/ar${ROUTES.search}`);
+  revalidatePath(`/en${ROUTES.search}`);
+  revalidatePath("/ar/admin/dashboard");
+  revalidatePath("/en/admin/dashboard");
+  revalidatePath("/ar");
+  revalidatePath("/en");
   if (serviceId) {
     revalidatePath(`/ar${ROUTES.services}/${serviceId}`);
     revalidatePath(`/en${ROUTES.services}/${serviceId}`);
@@ -84,12 +99,13 @@ async function uploadServiceCoverImageIfPresent(
   userId: string,
   file: File | null,
   validationMessages: ServiceValidationMessages,
+  genericErrorMessage: string,
 ): Promise<
-  | { ok: true; publicUrl: string | null }
+  | { ok: true; publicUrl: string | null; storagePath: string | null }
   | { ok: false; code: string; message: string }
 > {
   if (!file || file.size === 0) {
-    return { ok: true, publicUrl: null };
+    return { ok: true, publicUrl: null, storagePath: null };
   }
 
   const metaCheck = validateServiceCoverImageMetadata(file, validationMessages);
@@ -120,7 +136,7 @@ async function uploadServiceCoverImageIfPresent(
   }
 
   const ext = SERVICE_IMAGE_MIME_TO_EXT[file.type] ?? "jpg";
-  const storagePath = `${userId}/service-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const storagePath = buildUuidStoragePath(userId, ext);
 
   const { error: uploadError } = await supabase.storage
     .from(SERVICE_IMAGES_BUCKET)
@@ -133,7 +149,7 @@ async function uploadServiceCoverImageIfPresent(
     return {
       ok: false,
       code: SERVICE_ERROR_CODES.SAVE_FAILED,
-      message: validationMessages.serviceImageInvalidType,
+      message: genericErrorMessage,
     };
   }
 
@@ -144,6 +160,7 @@ async function uploadServiceCoverImageIfPresent(
   return {
     ok: true,
     publicUrl: publicUrlData.publicUrl,
+    storagePath,
   };
 }
 
@@ -176,6 +193,7 @@ export async function createServiceAction(
     };
   }
 
+  const rawPriceEntry = formData.get("priceAmount");
   const rawValues = {
     titleAr: String(formData.get("titleAr") ?? ""),
     titleEn: String(formData.get("titleEn") ?? ""),
@@ -183,7 +201,13 @@ export async function createServiceAction(
     descriptionEn: String(formData.get("descriptionEn") ?? ""),
     categoryId: String(formData.get("categoryId") ?? ""),
     subcategoryId: String(formData.get("subcategoryId") ?? ""),
-    priceAmount: formData.get("priceAmount") ?? 0,
+    pricingModel: String(formData.get("pricingModel") ?? "fixed"),
+    priceAmount:
+      typeof rawPriceEntry === "string"
+        ? rawPriceEntry
+        : rawPriceEntry === null
+          ? ""
+          : String(rawPriceEntry),
     currencyCode: String(formData.get("currencyCode") ?? "YER"),
     pricingUnit: String(formData.get("pricingUnit") ?? ""),
     deliveryType: String(formData.get("deliveryType") ?? "both"),
@@ -225,11 +249,16 @@ export async function createServiceAction(
   }
   const user = auth.user;
 
+  let uploadedStoragePath: string | null = null;
+  let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null =
+    null;
+
   try {
-    const [supabase, categoriesWithSubs] = await Promise.all([
+    const [supabaseClient, categoriesWithSubs] = await Promise.all([
       createSupabaseServerClient(),
       getActiveCategoriesWithSubcategories(),
     ]);
+    supabase = supabaseClient;
 
     const { data: provider } = await supabase
       .from("provider_profiles")
@@ -346,6 +375,7 @@ export async function createServiceAction(
       user.id,
       coverFile,
       validationMessages,
+      tServices("feedback.genericError"),
     );
 
     if (!uploadResult.ok) {
@@ -358,20 +388,20 @@ export async function createServiceAction(
       };
     }
 
-    // Resolve optional location_id from city
-    let resolvedLocationId: string | null = null;
+    uploadedStoragePath = uploadResult.storagePath;
+
+    // Resolve optional location_id from city via parameterized `.eq()` lookups
     const normalizedCity = values.city.trim();
-    if (normalizedCity) {
-      const { data: locRow } = await supabase
-        .from("locations")
-        .select("id")
-        .eq("level", "city")
-        .or(`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}`)
-        .maybeSingle<Pick<LocationRow, "id">>();
-      if (locRow?.id) {
-        resolvedLocationId = locRow.id;
-      }
-    }
+    const resolvedLocationId = await resolveCityLocationId(
+      supabase,
+      normalizedCity,
+    );
+
+    const parsedPriceAmount = parseServicePriceAmount(values.priceAmount);
+    const normalizedPriceAmount =
+      parsedPriceAmount !== null && !Number.isNaN(parsedPriceAmount)
+        ? parsedPriceAmount
+        : null;
 
     const slug = generateServiceSlug(
       values.titleEn || values.titleAr,
@@ -390,8 +420,8 @@ export async function createServiceAction(
         title_en: values.titleEn || null,
         description_ar: values.descriptionAr,
         description_en: values.descriptionEn || null,
-        pricing_model: "fixed",
-        price_amount: values.priceAmount,
+        pricing_model: values.pricingModel,
+        price_amount: normalizedPriceAmount,
         currency_code: values.currencyCode,
         pricing_unit: values.pricingUnit || null,
         delivery_mode: mapDeliveryTypeToLegacyMode(values.deliveryType),
@@ -401,11 +431,15 @@ export async function createServiceAction(
         cover_image_url: uploadResult.publicUrl,
         status: values.status,
         is_active: values.status === "published",
-      } as never)
+      })
       .select("id")
       .single<Pick<ServiceRow, "id">>();
 
     if (insertError || !created) {
+      await safeRemoveStoragePaths(supabase, SERVICE_IMAGES_BUCKET, [
+        uploadedStoragePath,
+      ]);
+      uploadedStoragePath = null;
       return {
         success: false,
         error: {
@@ -422,6 +456,11 @@ export async function createServiceAction(
       data: { serviceId: created.id },
     };
   } catch {
+    if (supabase && uploadedStoragePath) {
+      await safeRemoveStoragePaths(supabase, SERVICE_IMAGES_BUCKET, [
+        uploadedStoragePath,
+      ]);
+    }
     return {
       success: false,
       error: {
@@ -459,6 +498,7 @@ export async function updateServiceAction(
     };
   }
 
+  const rawPriceEntry = formData.get("priceAmount");
   const rawValues = {
     titleAr: String(formData.get("titleAr") ?? ""),
     titleEn: String(formData.get("titleEn") ?? ""),
@@ -466,7 +506,13 @@ export async function updateServiceAction(
     descriptionEn: String(formData.get("descriptionEn") ?? ""),
     categoryId: String(formData.get("categoryId") ?? ""),
     subcategoryId: String(formData.get("subcategoryId") ?? ""),
-    priceAmount: formData.get("priceAmount") ?? 0,
+    pricingModel: String(formData.get("pricingModel") ?? "fixed"),
+    priceAmount:
+      typeof rawPriceEntry === "string"
+        ? rawPriceEntry
+        : rawPriceEntry === null
+          ? ""
+          : String(rawPriceEntry),
     currencyCode: String(formData.get("currencyCode") ?? "YER"),
     pricingUnit: String(formData.get("pricingUnit") ?? ""),
     deliveryType: String(formData.get("deliveryType") ?? "both"),
@@ -508,11 +554,16 @@ export async function updateServiceAction(
   }
   const user = auth.user;
 
+  let uploadedStoragePath: string | null = null;
+  let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null =
+    null;
+
   try {
-    const [supabase, categoriesWithSubs] = await Promise.all([
+    const [supabaseClient, categoriesWithSubs] = await Promise.all([
       createSupabaseServerClient(),
       getActiveCategoriesWithSubcategories(),
     ]);
+    supabase = supabaseClient;
 
     const { data: provider } = await supabase
       .from("provider_profiles")
@@ -640,6 +691,7 @@ export async function updateServiceAction(
     const coverFile = rawFile instanceof File ? rawFile : null;
 
     let nextCoverImageUrl: string | null = existingService.cover_image_url;
+    let shouldDeleteOldCover = false;
 
     if (coverFile && coverFile.size > 0) {
       const uploadResult = await uploadServiceCoverImageIfPresent(
@@ -647,6 +699,7 @@ export async function updateServiceAction(
         user.id,
         coverFile,
         validationMessages,
+        tServices("feedback.genericError"),
       );
       if (!uploadResult.ok) {
         return {
@@ -658,36 +711,24 @@ export async function updateServiceAction(
         };
       }
       nextCoverImageUrl = uploadResult.publicUrl;
-
-      const oldPath = extractServiceImageStoragePath(
-        existingService.cover_image_url,
-      );
-      if (oldPath && oldPath.startsWith(`${user.id}/`)) {
-        await supabase.storage.from(SERVICE_IMAGES_BUCKET).remove([oldPath]);
-      }
+      uploadedStoragePath = uploadResult.storagePath;
+      shouldDeleteOldCover = true;
     } else if (removeCoverImage) {
       nextCoverImageUrl = null;
-      const oldPath = extractServiceImageStoragePath(
-        existingService.cover_image_url,
-      );
-      if (oldPath && oldPath.startsWith(`${user.id}/`)) {
-        await supabase.storage.from(SERVICE_IMAGES_BUCKET).remove([oldPath]);
-      }
+      shouldDeleteOldCover = true;
     }
 
-    let resolvedLocationId: string | null = null;
     const normalizedCity = values.city.trim();
-    if (normalizedCity) {
-      const { data: locRow } = await supabase
-        .from("locations")
-        .select("id")
-        .eq("level", "city")
-        .or(`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}`)
-        .maybeSingle<Pick<LocationRow, "id">>();
-      if (locRow?.id) {
-        resolvedLocationId = locRow.id;
-      }
-    }
+    const resolvedLocationId = await resolveCityLocationId(
+      supabase,
+      normalizedCity,
+    );
+
+    const parsedPriceAmount = parseServicePriceAmount(values.priceAmount);
+    const normalizedPriceAmount =
+      parsedPriceAmount !== null && !Number.isNaN(parsedPriceAmount)
+        ? parsedPriceAmount
+        : null;
 
     const { error: updateError } = await supabase
       .from("services")
@@ -699,7 +740,8 @@ export async function updateServiceAction(
         title_en: values.titleEn || null,
         description_ar: values.descriptionAr,
         description_en: values.descriptionEn || null,
-        price_amount: values.priceAmount,
+        pricing_model: values.pricingModel,
+        price_amount: normalizedPriceAmount,
         currency_code: values.currencyCode,
         pricing_unit: values.pricingUnit || null,
         delivery_mode: mapDeliveryTypeToLegacyMode(values.deliveryType),
@@ -709,11 +751,16 @@ export async function updateServiceAction(
         cover_image_url: nextCoverImageUrl,
         status: values.status,
         is_active: values.status === "published",
-      } as never)
+      })
       .eq("id", serviceId)
       .eq("provider_id", provider.id);
 
     if (updateError) {
+      // DB update failed: roll back the newly uploaded file and preserve the old image
+      await safeRemoveStoragePaths(supabase, SERVICE_IMAGES_BUCKET, [
+        uploadedStoragePath,
+      ]);
+      uploadedStoragePath = null;
       return {
         success: false,
         error: {
@@ -723,6 +770,22 @@ export async function updateServiceAction(
       };
     }
 
+    // DB update succeeded — now safely remove the replaced or removed old cover image
+    if (shouldDeleteOldCover) {
+      const oldPath = extractServiceImageStoragePath(
+        existingService.cover_image_url,
+      );
+      if (
+        oldPath &&
+        oldPath.startsWith(`${user.id}/`) &&
+        oldPath !== uploadedStoragePath
+      ) {
+        await safeRemoveStoragePaths(supabase, SERVICE_IMAGES_BUCKET, [
+          oldPath,
+        ]);
+      }
+    }
+
     revalidateServiceRoutes(serviceId, provider.slug);
 
     return {
@@ -730,6 +793,11 @@ export async function updateServiceAction(
       data: { serviceId },
     };
   } catch {
+    if (supabase && uploadedStoragePath) {
+      await safeRemoveStoragePaths(supabase, SERVICE_IMAGES_BUCKET, [
+        uploadedStoragePath,
+      ]);
+    }
     return {
       success: false,
       error: {
@@ -852,7 +920,7 @@ export async function updateServiceStatusAction(
       .update({
         status: nextStatus,
         is_active: nextStatus === "published",
-      } as never)
+      })
       .eq("id", serviceId)
       .eq("provider_id", provider.id)
       .select("id, status")
@@ -970,7 +1038,9 @@ export async function deleteServiceAction(
       existingService.cover_image_url,
     );
     if (storagePath && storagePath.startsWith(`${user.id}/`)) {
-      await supabase.storage.from(SERVICE_IMAGES_BUCKET).remove([storagePath]);
+      await safeRemoveStoragePaths(supabase, SERVICE_IMAGES_BUCKET, [
+        storagePath,
+      ]);
     }
 
     revalidateServiceRoutes(serviceId, provider.slug);

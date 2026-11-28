@@ -8,6 +8,7 @@ import {
   FolderKanban,
   Home,
   Inbox,
+  Landmark,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -16,6 +17,7 @@ import {
   ShieldCheck,
   User,
   UserCheck,
+  UserPen,
   X,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -32,6 +34,7 @@ import {
   Separator,
 } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -109,6 +112,7 @@ export function MobileNavigation({
   const handleSignOut = async () => {
     if (isSigningOut) return;
     setIsSigningOut(true);
+    startNavigationProgress(tAuth("signingOut"));
     try {
       const { createSupabaseBrowserClient } = await import(
         "@/lib/supabase/browser"
@@ -125,7 +129,10 @@ export function MobileNavigation({
     }
   };
 
-  const displayName = user?.fullName?.trim() || user?.email?.split("@")[0] || "User";
+  const displayName =
+    user?.fullName?.trim() ||
+    user?.email?.split("@")[0] ||
+    tCommon("defaultUserName");
   const initials = getInitials(displayName);
   const hasProvider = Boolean(providerProfile);
 
@@ -294,13 +301,27 @@ export function MobileNavigation({
                       onClick={() => setIsOpen(false)}
                       className={cn(
                         "flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors",
-                        pathname.startsWith(ROUTES.profile.root)
+                        pathname === ROUTES.profile.root
                           ? "bg-primary/10 text-primary font-semibold"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
                       <User className="size-4 shrink-0" />
                       <span>{tNav("profile")}</span>
+                    </Link>
+
+                    <Link
+                      href={ROUTES.profile.edit}
+                      onClick={() => setIsOpen(false)}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors",
+                        pathname.startsWith(ROUTES.profile.edit)
+                          ? "bg-primary/10 text-primary font-semibold"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <UserPen className="size-4 shrink-0" />
+                      <span>{tNav("editProfile")}</span>
                     </Link>
                   </div>
 
@@ -314,7 +335,7 @@ export function MobileNavigation({
                       </span>
                       {hasProvider && (
                         <Badge variant="outline" className="text-[10px] px-1 py-0">
-                          {providerProfile?.displayName || "Specialist"}
+                          {providerProfile?.displayName || tNav("roleBadge.provider")}
                         </Badge>
                       )}
                     </div>
@@ -350,6 +371,20 @@ export function MobileNavigation({
                         </Link>
 
                         <Link
+                          href={ROUTES.provider.paymentMethods}
+                          onClick={() => setIsOpen(false)}
+                          className={cn(
+                            "flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors",
+                            pathname.startsWith(ROUTES.provider.paymentMethods)
+                              ? "bg-primary/10 text-primary font-semibold"
+                              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          )}
+                        >
+                          <Landmark className="size-4 shrink-0" />
+                          <span>{tNav("paymentMethods")}</span>
+                        </Link>
+
+                        <Link
                           href={ROUTES.provider.services}
                           onClick={() => setIsOpen(false)}
                           className={cn(
@@ -375,6 +410,20 @@ export function MobileNavigation({
                         >
                           <FolderKanban className="size-4 shrink-0" />
                           <span>{tNav("myPortfolio")}</span>
+                        </Link>
+
+                        <Link
+                          href={ROUTES.provider.profile}
+                          onClick={() => setIsOpen(false)}
+                          className={cn(
+                            "flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors",
+                            pathname.startsWith(ROUTES.provider.profile)
+                              ? "bg-primary/10 text-primary font-semibold"
+                              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          )}
+                        >
+                          <UserPen className="size-4 shrink-0" />
+                          <span>{tNav("editProviderProfile")}</span>
                         </Link>
 
                         <Link

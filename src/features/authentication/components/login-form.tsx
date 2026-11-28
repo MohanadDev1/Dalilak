@@ -12,6 +12,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
+import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
   Alert,
   AlertDescription,
@@ -28,6 +29,7 @@ import {
   Separator,
 } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import type { AuthRedirectReason } from "@/lib/supabase";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -136,13 +138,19 @@ export function LoginForm({
     setServerError(null);
     setIsSuccess(false);
 
-    const result = await loginAction(
-      {
-        ...values,
-        next: nextPath,
-      },
-      locale,
-    );
+    let result;
+    try {
+      result = await loginAction(
+        {
+          ...values,
+          next: nextPath,
+        },
+        locale,
+      );
+    } catch {
+      setServerError(tAuth("errors.genericError"));
+      return;
+    }
 
     if (!result.success) {
       if (result.error.code === AUTH_ERROR_CODES.EMAIL_NOT_CONFIRMED) {
@@ -170,9 +178,12 @@ export function LoginForm({
     }
 
     setIsSuccess(true);
+    startNavigationProgress(tAuth("redirectingToAccount"));
     router.push(result.data.redirectTo);
     router.refresh();
   };
+
+  const isAuthBusy = isSubmitting || isSuccess;
 
   const registerHref = nextPath
     ? `${ROUTES.auth.register}?next=${encodeURIComponent(nextPath)}`
@@ -199,7 +210,7 @@ export function LoginForm({
         )}
 
         {/* Contextual Notice Explaining Why Sign-In Is Needed */}
-        {redirectReasonNotice && !isSuccess && (
+        {redirectReasonNotice && !isAuthBusy && (
           <Alert
             variant="info"
             data-auth-redirect-reason={redirectReason || "auth_required"}
@@ -212,7 +223,7 @@ export function LoginForm({
           </Alert>
         )}
 
-        {isVerified && !serverError && !unconfirmedEmail && (
+        {isVerified && !serverError && !unconfirmedEmail && !isAuthBusy && (
           <Alert variant="success">
             <CheckCircle2 aria-hidden="true" />
             <AlertDescription>
@@ -239,15 +250,30 @@ export function LoginForm({
               </Alert>
             )}
 
-            {isSuccess && (
-              <Alert variant="success">
-                <CheckCircle2 aria-hidden="true" />
-                <AlertTitle>{tAuth("feedback.loginSuccessTitle")}</AlertTitle>
-                <AlertDescription>
-                  {tAuth("feedback.loginSuccessDescription")}
-                </AlertDescription>
-              </Alert>
-            )}
+            <ActionLoadingBanner
+              active={isAuthBusy}
+              phase={isSuccess ? "redirecting" : "verifying"}
+              title={
+                isSuccess
+                  ? tAuth("feedback.loginSuccessTitle")
+                  : tAuth("loading.signingInTitle")
+              }
+              description={
+                isSuccess
+                  ? tAuth("feedback.loginSuccessDescription")
+                  : tAuth("loading.signingInDesc")
+              }
+              steps={[
+                {
+                  label: tAuth("loading.loginStepVerify"),
+                  state: isSuccess ? "done" : "active",
+                },
+                {
+                  label: tAuth("loading.loginStepRedirect"),
+                  state: isSuccess ? "active" : "pending",
+                },
+              ]}
+            />
 
             <form
               onSubmit={handleSubmit(onPasswordSubmit)}
@@ -262,7 +288,7 @@ export function LoginForm({
                   autoComplete="email"
                   dir="ltr"
                   placeholder={tAuth("emailPlaceholder")}
-                  disabled={isSubmitting || isSuccess}
+                  disabled={isAuthBusy}
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={
                     errors.email ? "login-email-error" : undefined
@@ -298,7 +324,7 @@ export function LoginForm({
                   placeholder={tAuth("passwordPlaceholder")}
                   showPasswordLabel={tAuth("showPassword")}
                   hidePasswordLabel={tAuth("hidePassword")}
-                  disabled={isSubmitting || isSuccess}
+                  disabled={isAuthBusy}
                   aria-invalid={Boolean(errors.password)}
                   aria-describedby={
                     errors.password ? "login-password-error" : undefined
@@ -319,10 +345,14 @@ export function LoginForm({
               <Button
                 type="submit"
                 className="w-full"
-                isLoading={isSubmitting}
-                disabled={isSubmitting || isSuccess}
+                isLoading={isAuthBusy}
+                disabled={isAuthBusy}
               >
-                {isSubmitting ? tAuth("signingIn") : tAuth("signInSubmit")}
+                {isSuccess
+                  ? tAuth("redirectingToAccount")
+                  : isSubmitting
+                    ? tAuth("signingIn")
+                    : tAuth("signInSubmit")}
               </Button>
             </form>
           </>

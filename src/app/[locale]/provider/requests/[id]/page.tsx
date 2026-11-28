@@ -68,7 +68,7 @@ export default async function ProviderRequestDetailPage({
 
   if (!request) {
     return (
-      <Container as="main" className="py-12">
+      <Container as="div" className="py-12">
         <Card className="mx-auto max-w-lg border border-border/80 bg-surface p-8 text-center">
           <CardContent className="space-y-4 pt-2">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -95,7 +95,7 @@ export default async function ProviderRequestDetailPage({
   }
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <RequestDetails
         request={request}
         role="provider"

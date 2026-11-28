@@ -62,7 +62,7 @@ export default async function EditServicePage({
   }
 
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ServiceForm
         mode="edit"
         workspace={workspace}

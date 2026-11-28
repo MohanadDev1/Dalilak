@@ -75,11 +75,15 @@ export function RequestForm({
 
     const trimmedDesc = description.trim();
     if (!trimmedDesc) {
-      errors.description = tReq("descriptionLabel") + " is required.";
+      errors.description = tReq("validation.descriptionRequired");
     } else if (trimmedDesc.length < MIN_REQUEST_DESC_LENGTH) {
-      errors.description = `${tReq("descriptionLabel")} must be at least ${MIN_REQUEST_DESC_LENGTH} characters.`;
+      errors.description = tReq("validation.descriptionMinLength", {
+        min: MIN_REQUEST_DESC_LENGTH,
+      });
     } else if (trimmedDesc.length > MAX_REQUEST_DESC_LENGTH) {
-      errors.description = `${tReq("descriptionLabel")} cannot exceed ${MAX_REQUEST_DESC_LENGTH} characters.`;
+      errors.description = tReq("validation.descriptionMaxLength", {
+        max: MAX_REQUEST_DESC_LENGTH,
+      });
     }
 
     const trimmedLoc = location.trim();
@@ -169,45 +173,49 @@ export function RequestForm({
               className="grid gap-2.5 sm:grid-cols-2"
               disabled={isSubmitting}
             >
-              <label
-                htmlFor="del-in-person"
-                className={`flex items-start gap-3 rounded-lg border p-3.5 transition-all cursor-pointer ${
-                  deliveryType === "in_person"
-                    ? "border-primary bg-primary/5 shadow-2xs"
-                    : "border-border hover:bg-surface/60"
-                }`}
-              >
-                <RadioGroupItem
-                  value="in_person"
-                  id="del-in-person"
-                  className="mt-0.5"
-                />
-                <div className="space-y-0.5">
-                  <span className="text-sm font-medium text-foreground block">
-                    {tReq("deliveryInPerson")}
-                  </span>
-                </div>
-              </label>
+              {supportedDeliveryType !== "remote" && (
+                <label
+                  htmlFor="del-in-person"
+                  className={`flex items-start gap-3 rounded-lg border p-3.5 transition-all cursor-pointer ${
+                    deliveryType === "in_person"
+                      ? "border-primary bg-primary/5 shadow-2xs"
+                      : "border-border hover:bg-surface/60"
+                  }`}
+                >
+                  <RadioGroupItem
+                    value="in_person"
+                    id="del-in-person"
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="text-sm font-medium text-foreground block">
+                      {tReq("deliveryInPerson")}
+                    </span>
+                  </div>
+                </label>
+              )}
 
-              <label
-                htmlFor="del-remote"
-                className={`flex items-start gap-3 rounded-lg border p-3.5 transition-all cursor-pointer ${
-                  deliveryType === "remote"
-                    ? "border-primary bg-primary/5 shadow-2xs"
-                    : "border-border hover:bg-surface/60"
-                }`}
-              >
-                <RadioGroupItem
-                  value="remote"
-                  id="del-remote"
-                  className="mt-0.5"
-                />
-                <div className="space-y-0.5">
-                  <span className="text-sm font-medium text-foreground block">
-                    {tReq("deliveryRemote")}
-                  </span>
-                </div>
-              </label>
+              {supportedDeliveryType !== "in_person" && (
+                <label
+                  htmlFor="del-remote"
+                  className={`flex items-start gap-3 rounded-lg border p-3.5 transition-all cursor-pointer ${
+                    deliveryType === "remote"
+                      ? "border-primary bg-primary/5 shadow-2xs"
+                      : "border-border hover:bg-surface/60"
+                  }`}
+                >
+                  <RadioGroupItem
+                    value="remote"
+                    id="del-remote"
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="text-sm font-medium text-foreground block">
+                      {tReq("deliveryRemote")}
+                    </span>
+                  </div>
+                </label>
+              )}
             </RadioGroup>
           </div>
 
@@ -279,7 +287,7 @@ export function RequestForm({
                     {fieldErrors.description}
                   </span>
                 ) : (
-                  `Min ${MIN_REQUEST_DESC_LENGTH} characters`
+                  tReq("minCharactersHint", { min: MIN_REQUEST_DESC_LENGTH })
                 )}
               </span>
               <span className="font-mono tabular-nums">

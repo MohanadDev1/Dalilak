@@ -6,7 +6,7 @@ import { ProviderDirectorySkeleton } from "@/features/providers";
  */
 export default function ProvidersLoading() {
   return (
-    <Container as="main" className="py-10">
+    <Container as="div" className="py-10">
       <ProviderDirectorySkeleton cardsCount={6} />
     </Container>
   );

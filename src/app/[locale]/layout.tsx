@@ -7,7 +7,7 @@ import {
   setRequestLocale,
 } from "next-intl/server";
 
-import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
+import { NavigationProgress } from "@/components/shared/navigation-progress";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { siteConfig } from "@/config/site";
@@ -125,9 +125,8 @@ export default async function LocaleLayout({
             locale={locale}
             direction={direction}
           >
-            <SmoothScrollProvider>
-              <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
-            </SmoothScrollProvider>
+            <NavigationProgress />
+            <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

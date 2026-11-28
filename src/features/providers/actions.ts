@@ -3,17 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { resolveActiveMutationUser } from "@/features/authentication";
+import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
+import {
+  getCurrentAuthUser,
+  resolveActiveMutationUser,
+} from "@/features/authentication";
 import { formatProfileZodErrors } from "@/features/users";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import {
+  buildUuidStoragePath,
+  createSupabaseServerClient,
+  resolveCityLocationId,
+  safeRemoveStoragePaths,
+} from "@/lib/supabase";
 import type {
   ActionResult,
   CategoryRow,
   Locale,
-  LocationRow,
   ProfileRow,
   ProviderProfileRow,
   QualificationRow,
@@ -23,6 +31,7 @@ import {
   DOCUMENT_MIME_TO_EXTENSION,
   PROVIDER_DOCUMENTS_BUCKET,
   PROVIDER_ERROR_CODES,
+  QUALIFICATION_SIGNED_URL_TTL_SECONDS,
 } from "./constants";
 import { evaluateProviderOnboardingReadiness } from "./onboarding";
 import {
@@ -41,6 +50,29 @@ import { verifySupportingDocumentMagicBytes } from "./utils";
 
 function resolveSafeLocale(locale: string | undefined): Locale {
   return locale && isValidLocale(locale) ? locale : DEFAULT_LOCALE;
+}
+
+function revalidateProviderRoutes(
+  providerSlug?: string | null,
+  options?: { includeServices?: boolean },
+): void {
+  for (const loc of ["ar", "en"] as const) {
+    revalidatePath(`/${loc}/provider/dashboard`);
+    revalidatePath(`/${loc}/workspace`);
+    revalidatePath(`/${loc}${ROUTES.provider.profile}`);
+    revalidatePath(`/${loc}/customer/dashboard`);
+    revalidatePath(`/${loc}/account`);
+    revalidatePath(`/${loc}${ROUTES.providers}`);
+    revalidatePath(`/${loc}${ROUTES.search}`);
+    revalidatePath(`/${loc}/admin/dashboard`);
+    if (providerSlug) {
+      revalidatePath(`/${loc}${ROUTES.providers}/${providerSlug}`);
+    }
+    if (options?.includeServices) {
+      revalidatePath(`/${loc}${ROUTES.provider.services}`);
+      revalidatePath(`/${loc}${ROUTES.services}`);
+    }
+  }
 }
 
 const UUID_REGEX =
@@ -186,19 +218,11 @@ export async function upsertProviderProfileAction(
     }
 
     // Resolve location UUID if city matches `public.locations`
-    let resolvedLocationId: string | null = null;
     const normalizedCity = data.city.trim();
-    if (normalizedCity) {
-      const { data: locRow } = await supabase
-        .from("locations")
-        .select("id")
-        .eq("level", "city")
-        .or(`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}`)
-        .maybeSingle<Pick<LocationRow, "id">>();
-      if (locRow?.id) {
-        resolvedLocationId = locRow.id;
-      }
-    }
+    const resolvedLocationId = await resolveCityLocationId(
+      supabase,
+      normalizedCity,
+    );
 
     const sanitizedSkills = Array.from(
       new Set(data.skills.map((s) => s.trim()).filter(Boolean)),
@@ -236,12 +260,18 @@ export async function upsertProviderProfileAction(
       const { data: existingServices } = existingProvider
         ? await supabase
             .from("services")
-            .select("title_ar, description_ar, category_id, price_amount")
+            .select(
+              "title_ar, description_ar, category_id, pricing_model, price_amount",
+            )
             .eq("provider_id", existingProvider.id)
             .returns<
               Pick<
                 ServiceRow,
-                "title_ar" | "description_ar" | "category_id" | "price_amount"
+                | "title_ar"
+                | "description_ar"
+                | "category_id"
+                | "pricing_model"
+                | "price_amount"
               >[]
             >()
         : { data: [] };
@@ -261,6 +291,7 @@ export async function upsertProviderProfileAction(
           titleAr: s.title_ar,
           descriptionAr: s.description_ar,
           categoryId: s.category_id,
+          pricingModel: s.pricing_model,
           priceAmount:
             s.price_amount !== null && s.price_amount !== undefined
               ? Number(s.price_amount)
@@ -284,7 +315,7 @@ export async function upsertProviderProfileAction(
     if (existingProvider) {
       const { data: updated, error: updateError } = await supabase
         .from("provider_profiles")
-        .update(payload as never)
+        .update(payload)
         .eq("user_id", user.id)
         .select("id")
         .single<Pick<ProviderProfileRow, "id">>();
@@ -305,7 +336,7 @@ export async function upsertProviderProfileAction(
         .insert({
           user_id: user.id,
           ...payload,
-        } as never)
+        })
         .select("id")
         .single<Pick<ProviderProfileRow, "id">>();
 
@@ -321,11 +352,7 @@ export async function upsertProviderProfileAction(
       savedProviderId = inserted.id;
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}/${normalizedSlug}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.customer.root}`);
+    revalidateProviderRoutes(normalizedSlug);
 
     return {
       success: true,
@@ -418,12 +445,18 @@ export async function toggleProviderStatusAction(
 
       const { data: providerServices } = await supabase
         .from("services")
-        .select("title_ar, description_ar, category_id, price_amount")
+        .select(
+          "title_ar, description_ar, category_id, pricing_model, price_amount",
+        )
         .eq("provider_id", currentProvider.id)
         .returns<
           Pick<
             ServiceRow,
-            "title_ar" | "description_ar" | "category_id" | "price_amount"
+            | "title_ar"
+            | "description_ar"
+            | "category_id"
+            | "pricing_model"
+            | "price_amount"
           >[]
         >();
 
@@ -444,6 +477,7 @@ export async function toggleProviderStatusAction(
           titleAr: s.title_ar,
           descriptionAr: s.description_ar,
           categoryId: s.category_id,
+          pricingModel: s.pricing_model,
           priceAmount:
             s.price_amount !== null && s.price_amount !== undefined
               ? Number(s.price_amount)
@@ -471,7 +505,7 @@ export async function toggleProviderStatusAction(
         ...(typeof updates.isPublished === "boolean"
           ? { is_published: updates.isPublished }
           : {}),
-      } as never)
+      })
       .eq("user_id", user.id)
       .select("slug, is_available, is_published")
       .single<
@@ -488,10 +522,7 @@ export async function toggleProviderStatusAction(
       };
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}/${updated.slug}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}`);
+    revalidateProviderRoutes(updated.slug, { includeServices: true });
 
     return {
       success: true,
@@ -567,8 +598,12 @@ export async function addQualificationAction(
     };
   }
 
+  let uploadedStoragePath: string | null = null;
+  let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null =
+    null;
+
   try {
-    const supabase = await createSupabaseServerClient();
+    supabase = await createSupabaseServerClient();
 
     const { data: provider } = await supabase
       .from("provider_profiles")
@@ -618,8 +653,8 @@ export async function addQualificationAction(
       }
 
       const ext = DOCUMENT_MIME_TO_EXTENSION[metadataCheck.mimeType] ?? "pdf";
-      // Owner-scoped private folder: `${user.id}/qualification-${timestamp}.${ext}`
-      const storagePath = `${user.id}/qualification-${Date.now()}.${ext}`;
+      // Owner-scoped private folder with unpredictable UUID filename
+      const storagePath = buildUuidStoragePath(user.id, ext);
 
       const { error: uploadError } = await supabase.storage
         .from(PROVIDER_DOCUMENTS_BUCKET)
@@ -638,6 +673,7 @@ export async function addQualificationAction(
         };
       }
 
+      uploadedStoragePath = storagePath;
       documentStoragePath = storagePath;
       documentFileName = documentEntry.name.slice(0, 120);
     }
@@ -656,11 +692,15 @@ export async function addQualificationAction(
         issue_year: issueYearNum,
         document_storage_path: documentStoragePath,
         document_file_name: documentFileName,
-      } as never)
+      })
       .select("*")
       .single<QualificationRow>();
 
     if (insertError || !inserted) {
+      await safeRemoveStoragePaths(supabase, PROVIDER_DOCUMENTS_BUCKET, [
+        uploadedStoragePath,
+      ]);
+      uploadedStoragePath = null;
       return {
         success: false,
         error: {
@@ -670,9 +710,7 @@ export async function addQualificationAction(
       };
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}/${provider.slug}`);
+    revalidateProviderRoutes(provider.slug);
 
     return {
       success: true,
@@ -690,6 +728,11 @@ export async function addQualificationAction(
       },
     };
   } catch {
+    if (supabase && uploadedStoragePath) {
+      await safeRemoveStoragePaths(supabase, PROVIDER_DOCUMENTS_BUCKET, [
+        uploadedStoragePath,
+      ]);
+    }
     return {
       success: false,
       error: {
@@ -772,12 +815,6 @@ export async function deleteQualificationAction(
       };
     }
 
-    if (existingQual.document_storage_path) {
-      await supabase.storage
-        .from(PROVIDER_DOCUMENTS_BUCKET)
-        .remove([existingQual.document_storage_path]);
-    }
-
     const { error: deleteError } = await supabase
       .from("qualifications")
       .delete()
@@ -794,9 +831,14 @@ export async function deleteQualificationAction(
       };
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}/${provider.slug}`);
+    // DB delete succeeded — now remove private supporting document from storage
+    if (existingQual.document_storage_path) {
+      await safeRemoveStoragePaths(supabase, PROVIDER_DOCUMENTS_BUCKET, [
+        existingQual.document_storage_path,
+      ]);
+    }
+
+    revalidateProviderRoutes(provider.slug);
 
     return {
       success: true,
@@ -808,6 +850,174 @@ export async function deleteQualificationAction(
       error: {
         code: PROVIDER_ERROR_CODES.SAVE_FAILED,
         message: tProvider("feedback.genericError"),
+      },
+    };
+  }
+}
+
+/**
+ * Server Action: Generates a short-lived (5-minute) private Signed URL to preview
+ * a qualification's supporting document stored in the private `provider-documents` bucket.
+ *
+ * Security:
+ * - Strictly requires an authenticated user who is either the owning provider
+ *   OR an active administrator/moderator.
+ * - Never exposes raw `document_storage_path` to the client.
+ */
+export async function getQualificationDocumentSignedUrlAction(
+  qualificationId: string,
+  locale?: Locale,
+): Promise<
+  ActionResult<{
+    signedUrl: string;
+    fileName: string;
+    mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+  }>
+> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [tProvider, tErrors] = await Promise.all([
+    getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
+    getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
+  ]);
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tProvider("feedback.supabaseNotConfigured"),
+      },
+    };
+  }
+
+  const user = await getCurrentAuthUser();
+  if (!user) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+        message: tErrors("unauthorized"),
+      },
+    };
+  }
+
+  const trimmedId = qualificationId?.trim();
+  if (!trimmedId) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.NOT_FOUND,
+        message: tProvider("feedback.genericError"),
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const { data: qual } = await supabase
+      .from("qualifications")
+      .select("id, provider_id, document_storage_path, document_file_name")
+      .eq("id", trimmedId)
+      .maybeSingle<
+        Pick<
+          QualificationRow,
+          "id" | "provider_id" | "document_storage_path" | "document_file_name"
+        >
+      >();
+
+    if (!qual || !qual.document_storage_path) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.NOT_FOUND,
+          message: tProvider("qualifications.documentPreviewUnavailable"),
+        },
+      };
+    }
+
+    const { data: ownerProfile } = await supabase
+      .from("provider_profiles")
+      .select("user_id")
+      .eq("id", qual.provider_id)
+      .maybeSingle<Pick<ProviderProfileRow, "user_id">>();
+
+    const isOwner = ownerProfile?.user_id === user.id;
+    let isAuthorizedStaff = false;
+
+    if (!isOwner) {
+      isAuthorizedStaff = await checkUserIsAdmin(user.id);
+      if (!isAuthorizedStaff) {
+        const { data: callerProfile } = await supabase
+          .from("profiles")
+          .select("role, is_active, account_status")
+          .eq("id", user.id)
+          .maybeSingle<
+            Pick<ProfileRow, "role" | "is_active" | "account_status">
+          >();
+        isAuthorizedStaff = Boolean(
+          callerProfile?.is_active &&
+            callerProfile.account_status !== "suspended" &&
+            (callerProfile.role === "moderator" ||
+              callerProfile.role === "admin"),
+        );
+      }
+    }
+
+    if (!isOwner && !isAuthorizedStaff) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.FORBIDDEN,
+          message: tProvider("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const { data: signed, error: signError } = await supabase.storage
+      .from(PROVIDER_DOCUMENTS_BUCKET)
+      .createSignedUrl(
+        qual.document_storage_path,
+        QUALIFICATION_SIGNED_URL_TTL_SECONDS,
+      );
+
+    if (signError || !signed?.signedUrl) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.NOT_FOUND,
+          message: tProvider("qualifications.documentPreviewUnavailable"),
+        },
+      };
+    }
+
+    const lowerPath = qual.document_storage_path.toLowerCase();
+    const mimeType:
+      | "application/pdf"
+      | "image/jpeg"
+      | "image/png"
+      | "image/webp" = lowerPath.endsWith(".pdf")
+      ? "application/pdf"
+      : lowerPath.endsWith(".png")
+        ? "image/png"
+        : lowerPath.endsWith(".webp")
+          ? "image/webp"
+          : "image/jpeg";
+
+    return {
+      success: true,
+      data: {
+        signedUrl: signed.signedUrl,
+        fileName: qual.document_file_name || "document",
+        mimeType,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.NOT_FOUND,
+        message: tProvider("qualifications.documentPreviewUnavailable"),
       },
     };
   }
@@ -908,20 +1118,12 @@ export async function saveProviderOnboardingDraftAction(
       }
     }
 
-    let resolvedLocationId: string | null = null;
     const normalizedCity = data.city.trim();
     const normalizedArea = data.area.trim();
-    if (normalizedCity) {
-      const { data: locRow } = await supabase
-        .from("locations")
-        .select("id")
-        .eq("level", "city")
-        .or(`name_ar.eq.${normalizedCity},name_en.eq.${normalizedCity}`)
-        .maybeSingle<Pick<LocationRow, "id">>();
-      if (locRow?.id) {
-        resolvedLocationId = locRow.id;
-      }
-    }
+    const resolvedLocationId = await resolveCityLocationId(
+      supabase,
+      normalizedCity,
+    );
 
     const sanitizedSkills = Array.from(
       new Set(data.skills.map((s) => s.trim()).filter(Boolean)),
@@ -959,7 +1161,7 @@ export async function saveProviderOnboardingDraftAction(
     if (existingProvider) {
       const { data: updated, error: updateError } = await supabase
         .from("provider_profiles")
-        .update(payload as never)
+        .update(payload)
         .eq("user_id", user.id)
         .select("id, is_published")
         .single<Pick<ProviderProfileRow, "id" | "is_published">>();
@@ -981,7 +1183,7 @@ export async function saveProviderOnboardingDraftAction(
         .insert({
           user_id: user.id,
           ...payload,
-        } as never)
+        })
         .select("id, is_published")
         .single<Pick<ProviderProfileRow, "id" | "is_published">>();
 
@@ -1006,7 +1208,7 @@ export async function saveProviderOnboardingDraftAction(
         .eq("id", user.id)
         .maybeSingle<Pick<ProfileRow, "city" | "area">>();
 
-      const profileBackfill: Record<string, string | null> = {};
+      const profileBackfill: { city?: string | null; area?: string | null } = {};
       if (normalizedCity && !baseProfile?.city) {
         profileBackfill.city = normalizedCity;
       }
@@ -1016,15 +1218,12 @@ export async function saveProviderOnboardingDraftAction(
       if (Object.keys(profileBackfill).length > 0) {
         await supabase
           .from("profiles")
-          .update(profileBackfill as never)
+          .update(profileBackfill)
           .eq("id", user.id);
       }
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
-    revalidatePath(`/${resolvedLocale}/provider/dashboard`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.customer.root}`);
+    revalidateProviderRoutes(normalizedSlug);
 
     return {
       success: true,
@@ -1118,7 +1317,9 @@ export async function publishProviderOnboardingAction(
 
     const { data: providerServices } = await supabase
       .from("services")
-      .select("id, status, title_ar, description_ar, category_id, price_amount")
+      .select(
+        "id, status, title_ar, description_ar, category_id, pricing_model, price_amount",
+      )
       .eq("provider_id", provider.id)
       .returns<
         Pick<
@@ -1128,6 +1329,7 @@ export async function publishProviderOnboardingAction(
           | "title_ar"
           | "description_ar"
           | "category_id"
+          | "pricing_model"
           | "price_amount"
         >[]
       >();
@@ -1147,6 +1349,7 @@ export async function publishProviderOnboardingAction(
         titleAr: s.title_ar,
         descriptionAr: s.description_ar,
         categoryId: s.category_id,
+        pricingModel: s.pricing_model,
         priceAmount:
           s.price_amount !== null && s.price_amount !== undefined
             ? Number(s.price_amount)
@@ -1166,7 +1369,7 @@ export async function publishProviderOnboardingAction(
 
     const { error: publishErr } = await supabase
       .from("provider_profiles")
-      .update({ is_published: true } as never)
+      .update({ is_published: true })
       .eq("id", provider.id)
       .eq("user_id", user.id);
 
@@ -1192,7 +1395,7 @@ export async function publishProviderOnboardingAction(
       if (draftIds.length > 0) {
         const { error: svcPubErr } = await supabase
           .from("services")
-          .update({ status: "published", is_active: true } as never)
+          .update({ status: "published", is_active: true })
           .in("id", draftIds)
           .eq("provider_id", provider.id);
 
@@ -1202,13 +1405,7 @@ export async function publishProviderOnboardingAction(
       }
     }
 
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.root}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.profile}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.provider.services}`);
-    revalidatePath(`/${resolvedLocale}/provider/dashboard`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}/${provider.slug}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.providers}`);
-    revalidatePath(`/${resolvedLocale}${ROUTES.services}`);
+    revalidateProviderRoutes(provider.slug, { includeServices: true });
 
     return {
       success: true,

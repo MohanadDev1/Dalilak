@@ -338,7 +338,8 @@
 
   --palette-success: #4b91a1;
   --palette-warning: #c5d4d9;
-  --palette-error: #29434d;
+  /* Coral-red error tone harmonized with Deep Petrol & Silver (>= 4.8:1 AA on #193744, 5.65:1 on #142B35, 7.09:1 on #0A151B) */
+  --palette-error: #f57c7c;
   --palette-info: #78b2be;
 
   color-scheme: dark;
@@ -417,12 +418,12 @@
   --warning-subtle-foreground: var(--palette-text);
 
   --error: var(--palette-error);
-  --error-foreground: var(--palette-text);
-  --error-subtle: var(--palette-dark-elevated);
-  --error-subtle-foreground: var(--palette-text);
+  --error-foreground: var(--palette-dark-bg);
+  --error-subtle: color-mix(in srgb, var(--palette-error) 18%, var(--card));
+  --error-subtle-foreground: #ffe2e2;
 
   --destructive: var(--palette-error);
-  --destructive-foreground: var(--palette-text);
+  --destructive-foreground: var(--palette-dark-bg);
   --destructive-subtle: var(--error-subtle);
   --destructive-subtle-foreground: var(--error-subtle-foreground);
 
@@ -513,8 +514,8 @@
   --btn-secondary-gradient: linear-gradient(180deg, #1f4352 0%, #142b35 100%);
   --btn-secondary-gradient-hover: linear-gradient(180deg, #285264 0%, #193744 100%);
   --btn-secondary-inner: inset 0 1px 0 0 rgb(120 178 190 / 0.16);
-  --btn-destructive-gradient: linear-gradient(180deg, #33525e 0%, #233b44 100%);
-  --btn-destructive-gradient-hover: linear-gradient(180deg, #3e6170 0%, #29434d 100%);
+  --btn-destructive-gradient: linear-gradient(180deg, #f88c8c 0%, #ea6d6d 100%);
+  --btn-destructive-gradient-hover: linear-gradient(180deg, #fa9b9b 0%, #f57c7c 100%);
   --btn-sheen-color: rgb(244 247 248 / 0.32);
 }
 
@@ -905,6 +906,91 @@ html[dir="rtl"] *::after {
   to {
     opacity: 0;
     transform: translate3d(0, 2px, 0) scale(0.98);
+  }
+}
+
+/*
+ * ============================================================================
+ * LIGHTWEIGHT PETROL LOADING & NAVIGATION TRANSITION ANIMATIONS (GPU-ONLY)
+ * ============================================================================
+ */
+@keyframes dalilak-indeterminate-ltr {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+@keyframes dalilak-indeterminate-rtl {
+  0% {
+    transform: translate3d(110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-260%, 0, 0);
+  }
+}
+
+@keyframes dalilak-pulse-ring {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.95);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes dalilak-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1);
+  }
+}
+
+.dalilak-indeterminate-bar {
+  will-change: transform;
+  animation: dalilak-indeterminate-ltr 1.45s cubic-bezier(0.4, 0, 0.2, 1)
+    infinite;
+}
+
+[dir="rtl"] .dalilak-indeterminate-bar {
+  animation-name: dalilak-indeterminate-rtl;
+}
+
+.dalilak-pulse-ring {
+  will-change: transform, opacity;
+  animation: dalilak-pulse-ring 1.6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+}
+
+.dalilak-dot-bounce {
+  will-change: transform, opacity;
+  animation: dalilak-dot-bounce 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dalilak-indeterminate-bar {
+    animation: none !important;
+    transform: translate3d(0, 0, 0) !important;
+    width: 100% !important;
+    opacity: 0.65;
+  }
+
+  .dalilak-pulse-ring,
+  .dalilak-dot-bounce {
+    animation: none !important;
   }
 }
 

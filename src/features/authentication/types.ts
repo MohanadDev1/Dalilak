@@ -1,4 +1,4 @@
-import type { ProfileRow, ProviderProfileRow } from "@/types";
+import type { PlatformRole, ProfileRow, ProviderProfileRow } from "@/types";
 import type { AUTH_ERROR_CODES } from "./constants";
 
 export type AuthErrorCode =
@@ -21,6 +21,9 @@ export interface AuthenticatedAccountContext {
   providerProfile: ProviderProfileRow | null;
   hasProviderProfile: boolean;
   canActivateProviderProfile: boolean;
+  isAccountActive: boolean;
+  isAdmin: boolean;
+  effectiveRole: PlatformRole;
 }
 
 export interface LoginActionResultData {

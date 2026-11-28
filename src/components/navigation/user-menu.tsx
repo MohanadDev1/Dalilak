@@ -6,11 +6,13 @@ import {
   ExternalLink,
   FolderKanban,
   Inbox,
+  Landmark,
   LayoutDashboard,
   Layers,
   LogOut,
   ShieldCheck,
   User,
+  UserPen,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -28,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -70,17 +73,22 @@ export function UserMenu({
   className,
 }: UserMenuProps) {
   const tNav = useTranslations("Navigation");
+  const tCommon = useTranslations("Common");
   const tAuth = useTranslations("Authentication");
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = React.useState(false);
 
-  const displayName = user.fullName?.trim() || user.email?.split("@")[0] || "User";
+  const displayName =
+    user.fullName?.trim() ||
+    user.email?.split("@")[0] ||
+    tCommon("defaultUserName");
   const initials = getInitials(displayName);
   const hasProvider = Boolean(providerProfile);
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
     setIsSigningOut(true);
+    startNavigationProgress(tAuth("signingOut"));
     try {
       const { createSupabaseBrowserClient } = await import(
         "@/lib/supabase/browser"
@@ -170,6 +178,13 @@ export function UserMenu({
               <span>{tNav("profile")}</span>
             </Link>
           </DropdownMenuItem>
+
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link href={ROUTES.profile.edit} className="flex items-center gap-2">
+              <UserPen className="size-4 text-muted-foreground" />
+              <span>{tNav("editProfile")}</span>
+            </Link>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
@@ -180,7 +195,7 @@ export function UserMenu({
             <span>{tNav("providerWorkspace")}</span>
             {hasProvider ? (
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal">
-                {providerProfile?.displayName || "Active"}
+                {providerProfile?.displayName || tCommon("activeBadge")}
               </Badge>
             ) : null}
           </div>
@@ -202,6 +217,16 @@ export function UserMenu({
               </DropdownMenuItem>
 
               <DropdownMenuItem asChild className="cursor-pointer">
+                <Link
+                  href={ROUTES.provider.paymentMethods}
+                  className="flex items-center gap-2"
+                >
+                  <Landmark className="size-4 text-muted-foreground" />
+                  <span>{tNav("paymentMethods")}</span>
+                </Link>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem asChild className="cursor-pointer">
                 <Link href={ROUTES.provider.services} className="flex items-center gap-2">
                   <Layers className="size-4 text-muted-foreground" />
                   <span>{tNav("myServices")}</span>
@@ -212,6 +237,13 @@ export function UserMenu({
                 <Link href="/provider/portfolio" className="flex items-center gap-2">
                   <FolderKanban className="size-4 text-muted-foreground" />
                   <span>{tNav("myPortfolio")}</span>
+                </Link>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem asChild className="cursor-pointer">
+                <Link href={ROUTES.provider.profile} className="flex items-center gap-2">
+                  <UserPen className="size-4 text-muted-foreground" />
+                  <span>{tNav("editProviderProfile")}</span>
                 </Link>
               </DropdownMenuItem>
 

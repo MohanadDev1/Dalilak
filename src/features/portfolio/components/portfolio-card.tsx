@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   Eye,
   EyeOff,
@@ -25,6 +26,7 @@ import {
   Heading,
   Text,
 } from "@/components/ui";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type { PortfolioItem } from "@/types/portfolio";
 
 export interface PortfolioCardProps {
@@ -58,17 +60,17 @@ export function PortfolioCard({
 
   return (
     <Card className="group relative flex h-full flex-col overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 hover:shadow-lg hover:border-brand/45">
-      {/* 1. Project Image Container (unmodified uploaded image + subtle hover zoom) */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface border-b border-border/70">
+      {/* 1. Project Image Container (compact on mobile, 16:10 on sm+) */}
+      <div className="relative aspect-[2/1] max-h-40 sm:max-h-none sm:aspect-[16/10] w-full overflow-hidden bg-surface border-b border-border/70">
         {item.image_url && !imageError ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Image
             src={item.image_url}
             alt={item.title}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            unoptimized={shouldBypassImageOptimization(item.image_url)}
             onError={() => setImageError(true)}
-            className="h-full w-full object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.04]"
-            loading="lazy"
-            decoding="async"
+            className="object-cover transition-transform duration-300 motion-reduce:transition-none group-hover:scale-[1.04]"
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-emerald-surface-gradient text-muted-foreground">
@@ -160,19 +162,19 @@ export function PortfolioCard({
       </div>
 
       {/* 2. Project Details */}
-      <CardContent className="flex flex-1 flex-col justify-between p-4">
-        <div className="space-y-1.5">
+      <CardContent className="flex flex-1 flex-col justify-between p-3 sm:p-4">
+        <div className="space-y-1 sm:space-y-1.5">
           <Heading
             variant="subsection"
             as="h3"
-            className="line-clamp-1 text-base font-semibold text-foreground group-hover:text-primary transition-colors"
+            className="line-clamp-1 text-sm sm:text-base font-semibold text-foreground group-hover:text-primary transition-colors"
           >
             {item.title}
           </Heading>
           {item.description ? (
             <Text
               variant="muted"
-              className="line-clamp-3 text-xs leading-relaxed text-muted-foreground"
+              className="line-clamp-2 sm:line-clamp-3 text-[11px] sm:text-xs leading-relaxed text-muted-foreground"
             >
               {item.description}
             </Text>

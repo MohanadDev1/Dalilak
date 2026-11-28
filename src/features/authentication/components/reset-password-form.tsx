@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, ArrowLeft, CheckCircle2, Info } from "lucide-react";
+import { AlertCircle, ArrowLeft, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
+import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
   Alert,
   AlertDescription,
@@ -20,6 +21,7 @@ import {
   Label,
 } from "@/components/ui";
 import { ROUTES } from "@/lib/constants";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { updatePasswordAction } from "../actions";
@@ -75,7 +77,13 @@ export function ResetPasswordForm({
     setServerError(null);
     setIsSuccess(false);
 
-    const result = await updatePasswordAction(values, locale);
+    let result;
+    try {
+      result = await updatePasswordAction(values, locale);
+    } catch {
+      setServerError(tAuth("errors.genericError"));
+      return;
+    }
 
     if (!result.success) {
       if (result.error.fieldErrors) {
@@ -97,9 +105,12 @@ export function ResetPasswordForm({
     }
 
     setIsSuccess(true);
+    startNavigationProgress(tAuth("redirectingToAccount"));
     router.push(result.data.redirectTo);
     router.refresh();
   };
+
+  const isAuthBusy = isSubmitting || isSuccess;
 
   return (
     <Card className="border-border shadow-md">
@@ -128,15 +139,20 @@ export function ResetPasswordForm({
           </Alert>
         )}
 
-        {isSuccess && (
-          <Alert variant="success">
-            <CheckCircle2 aria-hidden="true" />
-            <AlertTitle>{tAuth("feedback.passwordUpdatedTitle")}</AlertTitle>
-            <AlertDescription>
-              {tAuth("feedback.passwordUpdatedDescription")}
-            </AlertDescription>
-          </Alert>
-        )}
+        <ActionLoadingBanner
+          active={isAuthBusy}
+          phase={isSuccess ? "redirecting" : "submitting"}
+          title={
+            isSuccess
+              ? tAuth("feedback.passwordUpdatedTitle")
+              : tAuth("loading.updatingPasswordTitle")
+          }
+          description={
+            isSuccess
+              ? tAuth("feedback.passwordUpdatedDescription")
+              : tAuth("loading.updatingPasswordDesc")
+          }
+        />
 
         <form
           onSubmit={handleSubmit(onSubmit)}
@@ -151,7 +167,7 @@ export function ResetPasswordForm({
               placeholder={tAuth("newPasswordPlaceholder")}
               showPasswordLabel={tAuth("showPassword")}
               hidePasswordLabel={tAuth("hidePassword")}
-              disabled={isSubmitting || isSuccess}
+              disabled={isAuthBusy}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={
                 errors.password ? "reset-password-error" : "reset-password-hint"
@@ -186,7 +202,7 @@ export function ResetPasswordForm({
               placeholder={tAuth("confirmPasswordPlaceholder")}
               showPasswordLabel={tAuth("showPassword")}
               hidePasswordLabel={tAuth("hidePassword")}
-              disabled={isSubmitting || isSuccess}
+              disabled={isAuthBusy}
               aria-invalid={Boolean(errors.confirmPassword)}
               aria-describedby={
                 errors.confirmPassword
@@ -209,12 +225,14 @@ export function ResetPasswordForm({
           <Button
             type="submit"
             className="w-full"
-            isLoading={isSubmitting}
-            disabled={isSubmitting || isSuccess}
+            isLoading={isAuthBusy}
+            disabled={isAuthBusy}
           >
-            {isSubmitting
-              ? tAuth("updatingPassword")
-              : tAuth("resetPasswordSubmit")}
+            {isSuccess
+              ? tAuth("redirectingToAccount")
+              : isSubmitting
+                ? tAuth("updatingPassword")
+                : tAuth("resetPasswordSubmit")}
           </Button>
         </form>
       </CardContent>
