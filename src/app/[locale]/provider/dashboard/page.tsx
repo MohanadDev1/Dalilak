@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import { requireAuthenticatedUser } from "@/features/authentication";
+import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getProviderDashboardDataAction } from "@/features/provider-dashboard/actions/dashboard-actions";
 import { ProviderDashboard } from "@/features/provider-dashboard/components/provider-dashboard";
 import {

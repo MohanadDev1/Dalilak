@@ -4,15 +4,10 @@ import * as React from "react";
 import { AlertCircle, Camera, CheckCircle2, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Alert,
-  AlertDescription,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Button,
-  Text,
-} from "@/components/ui";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/ui/typography";
 import type { Locale } from "@/types";
 import { ALLOWED_AVATAR_MIME_TYPES } from "../constants";
 import { useAvatarUpload } from "../hooks/use-avatar-upload";
@@ -35,6 +30,7 @@ export function AvatarUploadField({
 }: AvatarUploadFieldProps) {
   const tProfile = useTranslations("UserProfile");
   const tValidation = useTranslations("Validation");
+  const tUpload = useTranslations("Common.fileUpload");
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const {
@@ -53,6 +49,7 @@ export function AvatarUploadField({
       avatarTooLarge: tValidation("avatarTooLarge"),
       uploadSuccess: tProfile("avatar.uploadSuccess"),
       removeSuccess: tProfile("avatar.removeSuccess"),
+      uploadFailed: tUpload("stateUploadFailed"),
     },
     onAvatarChange,
   });

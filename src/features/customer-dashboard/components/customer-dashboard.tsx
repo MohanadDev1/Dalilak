@@ -4,7 +4,8 @@ import * as React from "react";
 import { AlertCircle, ShieldAlert, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Alert, AlertDescription, AlertTitle, Button } from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,

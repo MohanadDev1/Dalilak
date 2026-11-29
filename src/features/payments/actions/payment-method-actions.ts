@@ -6,7 +6,7 @@ import { getTranslations } from "next-intl/server";
 import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
-} from "@/features/authentication";
+} from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";

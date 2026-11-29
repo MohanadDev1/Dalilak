@@ -1,7 +1,8 @@
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
-import { Card, CardContent, Skeleton } from "@/components/ui";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export interface RouteLoadingSkeletonProps {
   /** Renders without an outer Container when already inside a max-w-7xl layout (e.g. AdminLayout). */
@@ -108,7 +109,7 @@ export function RouteLoadingSkeleton({
   }
 
   return (
-    <Container as="div" className="py-5 sm:py-8 lg:py-10">
+    <Container as="div" className="min-h-[75dvh] py-5 sm:py-8 lg:py-10">
       {body}
     </Container>
   );

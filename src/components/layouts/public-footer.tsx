@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Container } from "@/components/layout/container";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { BrandLogo } from "@/components/shared/brand-logo";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";

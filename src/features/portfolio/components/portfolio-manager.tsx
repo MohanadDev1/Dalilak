@@ -10,20 +10,18 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertTitle,
-  Badge,
-  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Heading,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/dialog";
+import { Heading, Text } from "@/components/ui/typography";
 import type { Locale } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 import {

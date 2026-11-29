@@ -3,14 +3,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Briefcase, UserCheck } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
-import {
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
-import { requireAuthenticatedUser } from "@/features/authentication";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
+import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getPaginatedProviderRequests } from "@/features/requests/actions/request-actions";
 import { RequestList } from "@/features/requests/components/request-list";
 import { ROUTES } from "@/lib/constants";

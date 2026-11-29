@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { resolveActiveMutationUser } from "@/features/authentication";
+import { resolveActiveMutationUser } from "@/features/authentication/queries";
+import {
+  PUBLIC_CACHE_TAGS,
+  revalidatePublicCatalogTags,
+} from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -73,6 +77,11 @@ function revalidatePortfolioRoutes(providerSlug?: string): void {
     revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
     revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
   }
+  revalidatePublicCatalogTags(
+    PUBLIC_CACHE_TAGS.portfolio,
+    PUBLIC_CACHE_TAGS.providers,
+    PUBLIC_CACHE_TAGS.home,
+  );
 }
 
 /**

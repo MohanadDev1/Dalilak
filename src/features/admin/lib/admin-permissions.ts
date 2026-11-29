@@ -24,6 +24,79 @@ export {
   isAdminRole,
 };
 
+/**
+ * Evaluates whether an active administrator context holds a specific capability
+ * (e.g. `settings:manage`). Mirrors `public.can_manage_platform_settings()` in SQL.
+ */
+export function hasAdminPermission(
+  admin: Pick<AdminUserContext, "role" | "permissions" | "isActive">,
+  permission: string,
+): boolean {
+  if (!admin.isActive) return false;
+
+  const normalizedRole = String(admin.role ?? "").toLowerCase();
+  const normalizedPerms = (admin.permissions ?? []).map((p) =>
+    String(p).trim().toLowerCase(),
+  );
+
+  if (
+    normalizedRole === "admin" ||
+    normalizedRole === "super_admin" ||
+    normalizedPerms.includes("all") ||
+    normalizedPerms.includes(ADMIN_PERMISSIONS.ALL)
+  ) {
+    return true;
+  }
+
+  return normalizedPerms.includes(permission.trim().toLowerCase());
+}
+
+/**
+ * Server-side non-redirecting helper for Server Actions that need the current
+ * authenticated administrator's role & fine-grained permissions.
+ */
+export async function getAuthorizedAdminContext(): Promise<
+  | { ok: true; admin: AdminUserContext }
+  | { ok: false; reason: "unauthenticated" | "inactive" | "forbidden" }
+> {
+  const state = await resolveCurrentAdminState();
+
+  if (
+    state.status !== "authorized" ||
+    !state.userId ||
+    !state.profile
+  ) {
+    return {
+      ok: false,
+      reason:
+        state.status === "unauthenticated"
+          ? "unauthenticated"
+          : state.status === "inactive"
+            ? "inactive"
+            : "forbidden",
+    };
+  }
+
+  const profile = state.profile;
+  const adminRoleRecord = state.adminRoleRecord ?? null;
+  const role = adminRoleRecord?.role ?? (profile.role as string) ?? "admin";
+  const permissions = (adminRoleRecord?.permissions as string[]) ?? ["all"];
+
+  return {
+    ok: true,
+    admin: {
+      userId: state.userId,
+      email: state.email ?? "",
+      fullName: profile.full_name ?? state.email?.split("@")[0] ?? "Administrator",
+      avatarUrl: profile.avatar_url ?? null,
+      role: role as AdminUserContext["role"],
+      permissions,
+      isActive: true,
+      profile,
+    },
+  };
+}
+
 interface ResolvedAdminState {
   status: "unauthenticated" | "inactive" | "forbidden" | "authorized";
   userId?: string;

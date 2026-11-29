@@ -2,7 +2,9 @@ import Link from "next/link";
 
 import arMessages from "../../messages/ar.json";
 import { Container } from "@/components/layout/container";
-import { Badge, Button, Heading, Text } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Heading, Text } from "@/components/ui/typography";
 import { DEFAULT_LOCALE, LOCALE_DIRECTIONS } from "@/lib/constants";
 import { fontVariables } from "@/lib/fonts";
 

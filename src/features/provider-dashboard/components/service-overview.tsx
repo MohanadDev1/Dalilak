@@ -10,17 +10,11 @@ import {
 import { useTranslations } from "next-intl";
 
 import { StateTransition } from "@/components/shared/motion-primitives";
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Heading,
-  Skeleton,
-  Text,
-} from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Heading, Text } from "@/components/ui/typography";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";

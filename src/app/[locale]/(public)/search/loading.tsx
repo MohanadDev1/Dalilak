@@ -1,5 +1,5 @@
 import { Container } from "@/components/layout/container";
-import { SearchLoadingSkeleton } from "@/features/search";
+import { SearchLoadingSkeleton } from "@/features/search/components/search-loading-skeleton";
 
 /**
  * Route-level loading boundary for `/[locale]/search`.

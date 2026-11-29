@@ -3,13 +3,13 @@ import { getTranslations } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
+  HexIconBadge,
+  HexSectionDivider,
+} from "@/components/shared/geometric/hex-surface";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { ProviderCard } from "@/features/providers/components/provider-card";
 import type { PublicProviderProfileViewModel } from "@/features/providers/types";
 import { ROUTES } from "@/lib/constants";
@@ -45,27 +45,25 @@ export async function FeaturedProviders({
       isRtl={isRtl}
       parallaxDirection="down"
       aria-labelledby="home-providers-heading"
-      className="border-t border-border/65 bg-gradient-to-b from-surface/30 via-background/72 to-surface/22 py-10 sm:py-20 lg:py-24"
+      className="border-t border-border/65 bg-gradient-to-b from-surface/30 via-background/72 to-surface/22 py-8 sm:py-16 lg:py-20"
     >
-      {/* Subtle luminous emerald hairline transition */}
-      <div
-        aria-hidden="true"
-        data-gsap-divider=""
-        className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-px max-w-5xl bg-gradient-to-r from-transparent via-brand/35 to-transparent motion-reduce-visible"
-      />
+      {/* Signature 3-Hex Architectural Section Divider */}
+      <div className="absolute inset-x-0 top-0">
+        <HexSectionDivider />
+      </div>
 
-      {/* Ambient emerald-turquoise spotlight gliding along the opposite edge */}
+      {/* Ambient spotlight gliding along the opposite edge */}
       <div
         aria-hidden="true"
         data-gsap-parallax=""
-        className="pointer-events-none absolute top-1/4 end-[-8%] h-96 w-96 rounded-full opacity-45 blur-3xl dark:opacity-65"
+        className="pointer-events-none absolute top-1/4 end-[-8%] h-96 w-96 rounded-full opacity-45 dark:opacity-65"
         style={{
           backgroundImage:
             "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--scene-accent-light) 22%, transparent) 0%, color-mix(in srgb, var(--scene-ambient-light) 16%, transparent) 48%, transparent 74%)",
         }}
       />
 
-      <Container className="relative z-10 space-y-6 sm:space-y-9">
+      <Container className="relative z-10 space-y-5 sm:space-y-8">
         <div
           data-gsap-header=""
           className="motion-reduce-visible flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-end sm:justify-between"
@@ -111,9 +109,9 @@ export async function FeaturedProviders({
           <div data-gsap-card="" className="motion-reduce-visible">
             <Card className="border-dashed bg-card/65 backdrop-blur-xs">
               <CardContent className="flex flex-col items-center justify-center p-6 sm:p-10 text-center space-y-3 sm:space-y-4">
-                <div className="flex size-10 sm:size-12 items-center justify-center rounded-full bg-brand-subtle text-brand ring-1 ring-brand/25">
+                <HexIconBadge size="lg" variant="subtle" layered>
                   <Users className="size-5 sm:size-6" aria-hidden="true" />
-                </div>
+                </HexIconBadge>
                 <div className="space-y-1 sm:space-y-1.5">
                   <Heading variant="subsection" as="h3" className="text-sm sm:text-base">
                     {tHome("providers.emptyTitle")}

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { setRequestLocale } from "next-intl/server";
 
-import { AuthShell } from "@/features/authentication";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { AuthShell } from "@/features/authentication/components/auth-shell";
+import { AUTH_ROUTE_NAMESPACES } from "@/lib/i18n/messages";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
 interface AuthLayoutProps {
@@ -17,5 +19,12 @@ export default async function AuthLayout({
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
-  return <AuthShell>{children}</AuthShell>;
+  return (
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={AUTH_ROUTE_NAMESPACES}
+    >
+      <AuthShell>{children}</AuthShell>
+    </ScopedIntlProvider>
+  );
 }

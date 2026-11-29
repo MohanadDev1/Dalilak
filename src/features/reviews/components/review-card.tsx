@@ -11,21 +11,18 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/dropdown-menu";
+import { Text } from "@/components/ui/typography";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
 import type { Locale } from "@/types";
 import type { Review } from "@/types/review";
@@ -58,7 +55,7 @@ export function ReviewCard({
   const formattedDate = formatProfileDate(review.created_at, locale);
 
   return (
-    <Card className="border border-border/80 bg-surface/40 shadow-2xs transition-all hover:bg-surface/80 hover:shadow-xs">
+    <Card className="border border-border/80 bg-surface/40 shadow-2xs transition-[background-color,box-shadow] hover:bg-surface/80 hover:shadow-xs">
       <CardContent className="p-5 space-y-3">
         {/* Top bar: Reviewer Info + Rating + Actions */}
         <div className="flex items-start justify-between gap-3">

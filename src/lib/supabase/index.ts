@@ -1,5 +1,8 @@
 export { createSupabaseBrowserClient } from "./browser";
-export { createSupabaseServerClient } from "./server";
+export {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+} from "./server";
 export { resolveCityLocationId } from "./resolve-city-location";
 export {
   buildUuidStoragePath,

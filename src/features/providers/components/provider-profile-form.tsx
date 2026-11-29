@@ -20,27 +20,32 @@ import {
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 
-import { FadeIn } from "@/components/shared/motion-primitives";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { FadeIn } from "@/components/shared/motion-primitives";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Heading,
-  Input,
-  Label,
-  Switch,
-  Text,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Heading, Text } from "@/components/ui/typography";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale, ProviderDeliveryPreference } from "@/types";
@@ -214,6 +219,12 @@ export function ProviderProfileForm({
     );
   };
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<UpsertProviderProfileFormValues>(formRef),
+    [],
+  );
+
   const onSubmit = async (values: UpsertProviderProfileFormValues) => {
     setServerError(null);
     setIsSavedSuccess(false);
@@ -237,6 +248,7 @@ export function ProviderProfileForm({
             });
           }
         }
+        focusFirstInvalidField(formRef.current);
       } else {
         setServerError(result.error.message);
       }
@@ -333,7 +345,14 @@ export function ProviderProfileForm({
         </Alert>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
+        noValidate
+        className="space-y-6"
+      >
+        <RequiredFieldsLegend />
+
         {/* 1. Professional Identity & Specialization */}
         <FadeIn delay={0.08}>
           <Card>
@@ -353,7 +372,7 @@ export function ProviderProfileForm({
             <CardContent className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="provider-display-name">
+                  <Label htmlFor="provider-display-name" required>
                     {tProvider("form.displayNameLabel")}
                   </Label>
                   <Input
@@ -361,21 +380,23 @@ export function ProviderProfileForm({
                     type="text"
                     placeholder={tProvider("form.displayNamePlaceholder")}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.displayName)}
+                    aria-describedby={
+                      errors.displayName
+                        ? "provider-display-name-error"
+                        : undefined
+                    }
                     {...register("displayName")}
                   />
-                  {errors.displayName && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.displayName.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-display-name-error"
+                    message={errors.displayName?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="provider-slug">
+                  <Label htmlFor="provider-slug" required>
                     {tProvider("form.slugLabel")}
                   </Label>
                   <Input
@@ -384,18 +405,24 @@ export function ProviderProfileForm({
                     dir="ltr"
                     placeholder={tProvider("form.slugPlaceholder")}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.slug)}
+                    aria-describedby={
+                      errors.slug ? "provider-slug-error" : "provider-slug-hint"
+                    }
                     {...register("slug")}
                   />
                   {errors.slug ? (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.slug.message}
-                    </p>
+                    <FormFieldError
+                      id="provider-slug-error"
+                      message={errors.slug.message}
+                    />
                   ) : (
-                    <p className="font-mono text-xs text-muted-foreground" dir="ltr">
+                    <p
+                      id="provider-slug-hint"
+                      className="font-mono text-xs text-muted-foreground"
+                      dir="ltr"
+                    >
                       {tProvider("form.slugHint", {
                         slug: watchedValues.slug || "specialist",
                       })}
@@ -410,7 +437,7 @@ export function ProviderProfileForm({
                   <select
                     id="provider-category"
                     disabled={isSubmitting}
-                    className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     {...register("primaryCategoryId")}
                   >
                     <option value="">
@@ -425,7 +452,7 @@ export function ProviderProfileForm({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="provider-specialization">
+                  <Label htmlFor="provider-specialization" required>
                     {tProvider("form.primarySpecializationLabel")}
                   </Label>
                   <Input
@@ -435,17 +462,19 @@ export function ProviderProfileForm({
                       "form.primarySpecializationPlaceholder",
                     )}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.primarySpecialization)}
+                    aria-describedby={
+                      errors.primarySpecialization
+                        ? "provider-specialization-error"
+                        : undefined
+                    }
                     {...register("primarySpecialization")}
                   />
-                  {errors.primarySpecialization && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.primarySpecialization.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-specialization-error"
+                    message={errors.primarySpecialization?.message}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -471,7 +500,7 @@ export function ProviderProfileForm({
             <CardContent className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="provider-headline-ar">
+                  <Label htmlFor="provider-headline-ar" required>
                     {tProvider("form.headlineArLabel")}
                   </Label>
                   <Input
@@ -480,17 +509,19 @@ export function ProviderProfileForm({
                     dir="rtl"
                     placeholder={tProvider("form.headlineArPlaceholder")}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.headlineAr)}
+                    aria-describedby={
+                      errors.headlineAr
+                        ? "provider-headline-ar-error"
+                        : undefined
+                    }
                     {...register("headlineAr")}
                   />
-                  {errors.headlineAr && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.headlineAr.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-headline-ar-error"
+                    message={errors.headlineAr?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -504,22 +535,23 @@ export function ProviderProfileForm({
                     placeholder={tProvider("form.headlineEnPlaceholder")}
                     disabled={isSubmitting}
                     aria-invalid={Boolean(errors.headlineEn)}
+                    aria-describedby={
+                      errors.headlineEn
+                        ? "provider-headline-en-error"
+                        : undefined
+                    }
                     {...register("headlineEn")}
                   />
-                  {errors.headlineEn && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.headlineEn.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-headline-en-error"
+                    message={errors.headlineEn?.message}
+                  />
                 </div>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="provider-bio-ar">
+                  <Label htmlFor="provider-bio-ar" required>
                     {tProvider("form.bioArLabel")}
                   </Label>
                   <Textarea
@@ -528,17 +560,17 @@ export function ProviderProfileForm({
                     dir="rtl"
                     placeholder={tProvider("form.bioArPlaceholder")}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.bioAr)}
+                    aria-describedby={
+                      errors.bioAr ? "provider-bio-ar-error" : undefined
+                    }
                     {...register("bioAr")}
                   />
-                  {errors.bioAr && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.bioAr.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-bio-ar-error"
+                    message={errors.bioAr?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -552,16 +584,15 @@ export function ProviderProfileForm({
                     placeholder={tProvider("form.bioEnPlaceholder")}
                     disabled={isSubmitting}
                     aria-invalid={Boolean(errors.bioEn)}
+                    aria-describedby={
+                      errors.bioEn ? "provider-bio-en-error" : undefined
+                    }
                     {...register("bioEn")}
                   />
-                  {errors.bioEn && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.bioEn.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-bio-en-error"
+                    message={errors.bioEn?.message}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -597,16 +628,17 @@ export function ProviderProfileForm({
                   dir="ltr"
                   disabled={isSubmitting}
                   aria-invalid={Boolean(errors.yearsOfExperience)}
+                  aria-describedby={
+                    errors.yearsOfExperience
+                      ? "provider-years-experience-error"
+                      : undefined
+                  }
                   {...register("yearsOfExperience", { valueAsNumber: true })}
                 />
-                {errors.yearsOfExperience && (
-                  <p
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.yearsOfExperience.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="provider-years-experience-error"
+                  message={errors.yearsOfExperience?.message}
+                />
               </div>
 
               <div className="space-y-2">
@@ -619,16 +651,17 @@ export function ProviderProfileForm({
                   placeholder={tProvider("form.experienceSummaryPlaceholder")}
                   disabled={isSubmitting}
                   aria-invalid={Boolean(errors.experienceSummary)}
+                  aria-describedby={
+                    errors.experienceSummary
+                      ? "provider-experience-summary-error"
+                      : undefined
+                  }
                   {...register("experienceSummary")}
                 />
-                {errors.experienceSummary && (
-                  <p
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.experienceSummary.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="provider-experience-summary-error"
+                  message={errors.experienceSummary?.message}
+                />
               </div>
 
               {/* Interactive Skills Tag Manager */}
@@ -690,14 +723,10 @@ export function ProviderProfileForm({
                   </div>
                 )}
 
-                {errors.skills && (
-                  <p
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.skills.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="provider-skills-error"
+                  message={errors.skills?.message}
+                />
               </div>
             </CardContent>
           </Card>
@@ -722,7 +751,7 @@ export function ProviderProfileForm({
             <CardContent className="space-y-6">
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2.5">
-                  <Label htmlFor="provider-city">
+                  <Label htmlFor="provider-city" required>
                     {tProvider("form.cityLabel")}
                   </Label>
                   <Input
@@ -730,17 +759,17 @@ export function ProviderProfileForm({
                     type="text"
                     placeholder={tProvider("form.cityPlaceholder")}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.city)}
+                    aria-describedby={
+                      errors.city ? "provider-city-error" : undefined
+                    }
                     {...register("city")}
                   />
-                  {errors.city && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.city.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-city-error"
+                    message={errors.city?.message}
+                  />
 
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {citiesCatalog.map((c) => {
@@ -773,7 +802,7 @@ export function ProviderProfileForm({
                 </div>
 
                 <div className="space-y-2.5">
-                  <Label htmlFor="provider-area">
+                  <Label htmlFor="provider-area" required>
                     {tProvider("form.areaLabel")}
                   </Label>
                   <Input
@@ -781,17 +810,17 @@ export function ProviderProfileForm({
                     type="text"
                     placeholder={tProvider("form.areaPlaceholder")}
                     disabled={isSubmitting}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.area)}
+                    aria-describedby={
+                      errors.area ? "provider-area-error" : undefined
+                    }
                     {...register("area")}
                   />
-                  {errors.area && (
-                    <p
-                      role="alert"
-                      className="text-xs font-medium text-destructive"
-                    >
-                      {errors.area.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="provider-area-error"
+                    message={errors.area?.message}
+                  />
 
                   {selectedCityCatalog &&
                     selectedCityCatalog.areas.length > 0 && (

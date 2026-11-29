@@ -1,72 +1,11 @@
 import * as React from "react";
-import {
-  BarChart3,
-  BookOpen,
-  Briefcase,
-  Calculator,
-  Camera,
-  ClipboardCheck,
-  Code,
-  Compass,
-  Cpu,
-  FileSpreadsheet,
-  Film,
-  Globe,
-  GraduationCap,
-  Languages,
-  Layers,
-  Layout,
-  LifeBuoy,
-  Lightbulb,
-   type LucideIcon,
-  Palette,
-  PenTool,
-  Presentation,
-  Smartphone,
-  UserCheck,
-} from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-const ICON_MAP: Readonly<Record<string, LucideIcon>> = {
-  GraduationCap,
-  Code,
-  BookOpen,
-  Palette,
-  Briefcase,
-  Smartphone,
-  Globe,
-  Layout,
-  BarChart3,
-  Cpu,
-  Compass,
-  Lightbulb,
-  ClipboardCheck,
-  Film,
-  Camera,
-  PenTool,
-  Languages,
-  Calculator,
-  FileSpreadsheet,
-  UserCheck,
-  Presentation,
-  LifeBuoy,
-  Layers,
-};
-
-export interface CategoryIconProps {
-  iconName: string | null | undefined;
-  className?: string;
-}
-
-/**
- * Resolves a database `icon_name` identifier to a Lucide icon component.
- * Falls back cleanly to `Layers` if the identifier is null or unrecognized.
- */
-export function CategoryIcon({ iconName, className }: CategoryIconProps) {
-  const IconComponent = (iconName && ICON_MAP[iconName]) || Layers;
-  return <IconComponent className={cn("size-5", className)} aria-hidden="true" />;
-}
+export {
+  CategoryIcon,
+  type CategoryIconProps,
+} from "@/components/shared/category-icon";
 
 export type CategoryVisualMotif =
   | "orbits"

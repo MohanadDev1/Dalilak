@@ -15,26 +15,35 @@ import {
 } from "react-hook-form";
 
 import {
-  Alert,
-  AlertDescription,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
-  Label,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { useRouter } from "@/lib/i18n/navigation";
 import type {
   AdminCategoryRecord,
@@ -89,6 +98,7 @@ export interface TaxonomyFormFieldsProps<
   watch: UseFormWatch<TFormValues>;
   setValue: UseFormSetValue<TFormValues>;
   errors: FieldErrors<TFormValues>;
+  hideRequiredLegend?: boolean;
 }
 
 /**
@@ -107,6 +117,7 @@ export function TaxonomyFormFields<
   watch,
   setValue,
   errors,
+  hideRequiredLegend = false,
 }: TaxonomyFormFieldsProps<TFormValues>) {
   const t = useTranslations("AdminCategories");
 
@@ -143,35 +154,48 @@ export function TaxonomyFormFields<
 
   return (
     <div className="space-y-4">
+      {!hideRequiredLegend && <RequiredFieldsLegend />}
+
       {/* Bilingual Names */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-nameAr`}>{t("fields.nameArLabel")}</Label>
+          <Label htmlFor={`${idPrefix}-nameAr`} required>
+            {t("fields.nameArLabel")}
+          </Label>
           <Input
             id={`${idPrefix}-nameAr`}
             dir="rtl"
             maxLength={MAX_CATEGORY_NAME_LENGTH}
             placeholder={t("fields.nameArPlaceholder")}
             disabled={isSubmitting}
+            aria-required="true"
             aria-invalid={Boolean(errors.nameAr)}
+            aria-describedby={
+              errors.nameAr ? `${idPrefix}-nameAr-error` : undefined
+            }
             {...register(field("nameAr"))}
           />
-          {errors.nameAr && (
-            <p role="alert" className="text-xs text-destructive">
-              {String(errors.nameAr.message ?? "")}
-            </p>
-          )}
+          <FormFieldError
+            id={`${idPrefix}-nameAr-error`}
+            message={errors.nameAr?.message ? String(errors.nameAr.message) : null}
+          />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-nameEn`}>{t("fields.nameEnLabel")}</Label>
+          <Label htmlFor={`${idPrefix}-nameEn`} required>
+            {t("fields.nameEnLabel")}
+          </Label>
           <Input
             id={`${idPrefix}-nameEn`}
             dir="ltr"
             maxLength={MAX_CATEGORY_NAME_LENGTH}
             placeholder={t("fields.nameEnPlaceholder")}
             disabled={isSubmitting}
+            aria-required="true"
             aria-invalid={Boolean(errors.nameEn)}
+            aria-describedby={
+              errors.nameEn ? `${idPrefix}-nameEn-error` : undefined
+            }
             name={nameEnField.name}
             ref={nameEnField.ref}
             onBlur={nameEnField.onBlur}
@@ -184,18 +208,19 @@ export function TaxonomyFormFields<
               }
             }}
           />
-          {errors.nameEn && (
-            <p role="alert" className="text-xs text-destructive">
-              {String(errors.nameEn.message ?? "")}
-            </p>
-          )}
+          <FormFieldError
+            id={`${idPrefix}-nameEn-error`}
+            message={errors.nameEn?.message ? String(errors.nameEn.message) : null}
+          />
         </div>
       </div>
 
       {/* Slug */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor={`${idPrefix}-slug`}>{t("fields.slugLabel")}</Label>
+          <Label htmlFor={`${idPrefix}-slug`} required>
+            {t("fields.slugLabel")}
+          </Label>
           <Button
             type="button"
             variant="ghost"
@@ -214,7 +239,11 @@ export function TaxonomyFormFields<
           maxLength={MAX_CATEGORY_SLUG_LENGTH}
           placeholder={t("fields.slugPlaceholder")}
           disabled={isSubmitting}
+          aria-required="true"
           aria-invalid={Boolean(errors.slug)}
+          aria-describedby={
+            errors.slug ? `${idPrefix}-slug-error` : `${idPrefix}-slug-hint`
+          }
           className="font-mono text-sm"
           name={slugField.name}
           ref={slugField.ref}
@@ -224,14 +253,13 @@ export function TaxonomyFormFields<
             slugField.onChange(e);
           }}
         />
-        <p className="text-[11px] text-muted-foreground">
+        <p id={`${idPrefix}-slug-hint`} className="text-[11px] text-muted-foreground">
           {mode === "edit" ? t("fields.slugEditHint") : t("fields.slugHint")}
         </p>
-        {errors.slug && (
-          <p role="alert" className="text-xs text-destructive">
-            {String(errors.slug.message ?? "")}
-          </p>
-        )}
+        <FormFieldError
+          id={`${idPrefix}-slug-error`}
+          message={errors.slug?.message ? String(errors.slug.message) : null}
+        />
       </div>
 
       {/* Bilingual Descriptions */}
@@ -248,13 +276,19 @@ export function TaxonomyFormFields<
             placeholder={t("fields.descriptionArPlaceholder")}
             disabled={isSubmitting}
             aria-invalid={Boolean(errors.descriptionAr)}
+            aria-describedby={
+              errors.descriptionAr ? `${idPrefix}-descriptionAr-error` : undefined
+            }
             {...register(field("descriptionAr"))}
           />
-          {errors.descriptionAr && (
-            <p role="alert" className="text-xs text-destructive">
-              {String(errors.descriptionAr.message ?? "")}
-            </p>
-          )}
+          <FormFieldError
+            id={`${idPrefix}-descriptionAr-error`}
+            message={
+              errors.descriptionAr?.message
+                ? String(errors.descriptionAr.message)
+                : null
+            }
+          />
         </div>
 
         <div className="space-y-1.5">
@@ -269,13 +303,19 @@ export function TaxonomyFormFields<
             placeholder={t("fields.descriptionEnPlaceholder")}
             disabled={isSubmitting}
             aria-invalid={Boolean(errors.descriptionEn)}
+            aria-describedby={
+              errors.descriptionEn ? `${idPrefix}-descriptionEn-error` : undefined
+            }
             {...register(field("descriptionEn"))}
           />
-          {errors.descriptionEn && (
-            <p role="alert" className="text-xs text-destructive">
-              {String(errors.descriptionEn.message ?? "")}
-            </p>
-          )}
+          <FormFieldError
+            id={`${idPrefix}-descriptionEn-error`}
+            message={
+              errors.descriptionEn?.message
+                ? String(errors.descriptionEn.message)
+                : null
+            }
+          />
         </div>
       </div>
 
@@ -295,7 +335,13 @@ export function TaxonomyFormFields<
             }
             disabled={isSubmitting}
           >
-            <SelectTrigger id={`${idPrefix}-iconName`}>
+            <SelectTrigger
+              id={`${idPrefix}-iconName`}
+              aria-invalid={Boolean(errors.iconName)}
+              aria-describedby={
+                errors.iconName ? `${idPrefix}-iconName-error` : undefined
+              }
+            >
               <SelectValue placeholder={t("fields.iconPlaceholder")} />
             </SelectTrigger>
             <SelectContent>
@@ -310,15 +356,16 @@ export function TaxonomyFormFields<
               ))}
             </SelectContent>
           </Select>
-          {errors.iconName && (
-            <p role="alert" className="text-xs text-destructive">
-              {String(errors.iconName.message ?? "")}
-            </p>
-          )}
+          <FormFieldError
+            id={`${idPrefix}-iconName-error`}
+            message={
+              errors.iconName?.message ? String(errors.iconName.message) : null
+            }
+          />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-sortOrder`}>
+          <Label htmlFor={`${idPrefix}-sortOrder`} required>
             {t("fields.sortOrderLabel")}
           </Label>
           <Input
@@ -328,14 +375,19 @@ export function TaxonomyFormFields<
             max={9999}
             dir="ltr"
             disabled={isSubmitting}
+            aria-required="true"
             aria-invalid={Boolean(errors.sortOrder)}
+            aria-describedby={
+              errors.sortOrder ? `${idPrefix}-sortOrder-error` : undefined
+            }
             {...register(field("sortOrder"))}
           />
-          {errors.sortOrder && (
-            <p role="alert" className="text-xs text-destructive">
-              {String(errors.sortOrder.message ?? "")}
-            </p>
-          )}
+          <FormFieldError
+            id={`${idPrefix}-sortOrder-error`}
+            message={
+              errors.sortOrder?.message ? String(errors.sortOrder.message) : null
+            }
+          />
         </div>
       </div>
 
@@ -398,6 +450,11 @@ export function CategoryForm({
 
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSlugManual, setIsSlugManual] = React.useState(mode === "edit");
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<CategoryFormValues>(formRef),
+    [],
+  );
 
   const {
     register,
@@ -495,6 +552,7 @@ export function CategoryForm({
             });
           }
         }
+        focusFirstInvalidField(formRef.current);
       }
       setServerError(result.error.message);
       return;
@@ -512,7 +570,12 @@ export function CategoryForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
+          noValidate
+          className="space-y-5"
+        >
           <DialogHeader>
             <DialogTitle>
               {mode === "edit"

@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import Image from "next/image";
 import {
@@ -11,18 +9,16 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { InteractiveCardSurface } from "@/components/shared/motion-primitives";
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
+  HexIconBadge,
+  HoneycombAccentPattern,
+} from "@/components/shared/geometric/hex-surface";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -87,7 +83,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
   const providerInitials = getProfileInitials(service.provider.displayName);
 
   return (
-    <InteractiveCardSurface className={cn("h-full", className)}>
+    <CardHoverSurface className={cn("h-full", className)}>
       <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
         {/* Subtle pointer-following emerald sheen (desktop hover only) */}
         <div
@@ -100,10 +96,10 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
         />
 
         <div className="relative z-10">
-          {/* Responsive Cover Image (compact on mobile, 16:9 on sm+) or Category Visual */}
+          {/* Responsive Cover Image (compact on mobile, 16:9 on sm+) or Hexagonal Category Artwork */}
           <Link
             href={`${ROUTES.services}/${service.id}`}
-            className="block relative h-36 sm:h-auto sm:aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="block relative h-32 sm:h-auto sm:aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {service.coverImageUrl ? (
               <>
@@ -123,22 +119,27 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
               </>
             ) : (
               <div
-                className="relative flex h-full w-full flex-col items-center justify-center gap-1.5 sm:gap-2.5 p-4 sm:p-6 text-center bg-emerald-surface-gradient"
+                className="relative flex h-full w-full flex-col items-center justify-center gap-1.5 sm:gap-2 p-3.5 sm:p-5 text-center bg-emerald-surface-gradient"
               >
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-70"
-                  style={{
-                    backgroundImage:
-                      "radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--scene-accent-light) 18%, transparent) 0%, transparent 66%)",
-                  }}
+                  className="dalilak-honeycomb-pattern pointer-events-none absolute inset-0 opacity-[0.09] dark:opacity-[0.14]"
                 />
-                <div className="relative z-10 flex size-10 sm:size-12 items-center justify-center rounded-xl bg-card/90 text-brand shadow-xs ring-1 ring-brand/25 transition-shadow duration-200 group-hover/card:shadow-[var(--glow-turquoise-sm)]">
+                <HoneycombAccentPattern
+                  variant="corner"
+                  className="pointer-events-none absolute top-0 end-0 w-28 opacity-55 rtl:-scale-x-100"
+                />
+                <HexIconBadge
+                  size="lg"
+                  variant="elevated"
+                  layered
+                  className="relative z-10 transition-transform duration-200 group-hover/card:-translate-y-0.5 motion-reduce:transform-none"
+                >
                   <CategoryIcon
                     iconName={service.category?.iconName}
                     className="size-5 sm:size-6"
                   />
-                </div>
+                </HexIconBadge>
                 {categoryName && (
                   <span className="relative z-10 text-[11px] sm:text-xs font-medium text-muted-foreground">
                     {categoryName}
@@ -147,21 +148,30 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
               </div>
             )}
 
-            {/* Category Overlay Badge */}
+            {/* Category Overlay Badge with Miniature Hexagonal Icon Accent */}
             {categoryName && (
               <div className="absolute top-2 start-2 sm:top-3 sm:start-3 flex flex-wrap gap-1.5">
                 <Badge
                   variant="secondary"
-                  className="border border-border/75 bg-card/90 text-foreground backdrop-blur-sm shadow-xs px-2 py-0.5 text-[11px] sm:text-xs font-medium"
+                  className="border border-border/75 bg-card/92 text-foreground backdrop-blur-sm shadow-xs ps-1 pe-2 py-0.5 text-[11px] sm:text-xs font-medium gap-1.5"
                 >
-                  <Tag className="size-2.5 sm:size-3 me-1 text-brand shrink-0" aria-hidden="true" />
+                  <HexIconBadge size="xs" variant="subtle" className="size-5">
+                    {service.category?.iconName ? (
+                      <CategoryIcon
+                        iconName={service.category.iconName}
+                        className="size-2.5"
+                      />
+                    ) : (
+                      <Tag className="size-2.5" aria-hidden="true" />
+                    )}
+                  </HexIconBadge>
                   <span>{categoryName}</span>
                 </Badge>
               </div>
             )}
           </Link>
 
-          <CardContent className="p-3.5 sm:p-5 space-y-2 sm:space-y-3.5">
+          <CardContent className="p-3 sm:p-5 space-y-2 sm:space-y-3">
             {subcategoryName && (
               <Badge
                 variant="outline"
@@ -271,6 +281,6 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
           </Button>
         </div>
       </Card>
-    </InteractiveCardSurface>
+    </CardHoverSurface>
   );
 }

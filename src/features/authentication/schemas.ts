@@ -81,6 +81,7 @@ export function createRegisterSchema(
       fullName: z
         .string()
         .trim()
+        .min(1, { message: m.required })
         .min(MIN_FULL_NAME_LENGTH, { message: m.fullNameMinLength })
         .max(MAX_FULL_NAME_LENGTH, { message: m.fullNameMaxLength }),
       email: z
@@ -90,6 +91,7 @@ export function createRegisterSchema(
         .email({ message: m.invalidEmail }),
       password: z
         .string()
+        .min(1, { message: m.passwordRequired })
         .min(MIN_PASSWORD_LENGTH, { message: m.passwordMinLength })
         .max(MAX_PASSWORD_LENGTH, { message: m.passwordMaxLength })
         .regex(PASSWORD_COMPLEXITY_REGEX, { message: m.passwordComplexity }),
@@ -138,6 +140,7 @@ export function createUpdatePasswordSchema(
     .object({
       password: z
         .string()
+        .min(1, { message: m.passwordRequired })
         .min(MIN_PASSWORD_LENGTH, { message: m.passwordMinLength })
         .max(MAX_PASSWORD_LENGTH, { message: m.passwordMaxLength })
         .regex(PASSWORD_COMPLEXITY_REGEX, { message: m.passwordComplexity }),

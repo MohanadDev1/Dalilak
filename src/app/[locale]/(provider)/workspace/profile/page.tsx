@@ -2,14 +2,18 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import { getActiveCategoriesWithSubcategories } from "@/features/categories";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import {
+  ProviderProfileExperience,
+} from "@/features/providers/components/provider-profile-experience";
+import {
+  PROVIDER_ONBOARDING_STAGES,
+  type ProviderOnboardingStageId,
+} from "@/features/providers/onboarding";
 import {
   getActiveProviderCategories,
-  PROVIDER_ONBOARDING_STAGES,
-  ProviderProfileExperience,
   requireProviderWorkspaceContext,
-  type ProviderOnboardingStageId,
-} from "@/features/providers";
+} from "@/features/providers/queries";
 import { YEMEN_CITIES_CATALOG } from "@/features/users";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";

@@ -17,21 +17,25 @@ import {
 import { useTranslations } from "next-intl";
 
 import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
-  Label,
-  Switch,
-  Text,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Text } from "@/components/ui/typography";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import type { Locale } from "@/types";
 import {
   deleteProviderPaymentMethodAction,
@@ -101,9 +105,26 @@ export function ProviderPaymentMethodsManager({
   );
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<{
+    providerName?: string;
+    beneficiaryName?: string;
+    accountIdentifier?: string;
+  }>({});
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null,
   );
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+
+  const clearFieldError = (
+    field: "providerName" | "beneficiaryName" | "accountIdentifier",
+  ) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   React.useEffect(() => {
     setMethods(initialMethods);
@@ -119,6 +140,7 @@ export function ProviderPaymentMethodsManager({
     setCurrencyCode("YER");
     setInstructions("");
     setIsActive(true);
+    setFieldErrors({});
   };
 
   const handleStartAdd = () => {
@@ -130,6 +152,7 @@ export function ProviderPaymentMethodsManager({
 
   const handleStartEdit = (item: ProviderPaymentMethodItem) => {
     setErrorMessage(null);
+    setFieldErrors({});
     setSuccessMessage(null);
     setEditingId(item.id);
     setMethodType(item.methodType);
@@ -146,14 +169,32 @@ export function ProviderPaymentMethodsManager({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
+    setFieldErrors({});
     setSuccessMessage(null);
 
-    if (
-      providerName.trim().length < 2 ||
-      beneficiaryName.trim().length < 2 ||
-      accountIdentifier.trim().length < 2
-    ) {
-      setErrorMessage(tPay("feedback.requiredMethodFields"));
+    const nextErrors: {
+      providerName?: string;
+      beneficiaryName?: string;
+      accountIdentifier?: string;
+    } = {};
+
+    if (providerName.trim().length < 2) {
+      nextErrors.providerName = tPay("feedback.providerNameRequired");
+    }
+    if (beneficiaryName.trim().length < 2) {
+      nextErrors.beneficiaryName = tPay("feedback.beneficiaryNameRequired");
+    }
+    if (accountIdentifier.trim().length < 2) {
+      nextErrors.accountIdentifier = tPay("feedback.accountIdentifierRequired");
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      focusFirstInvalidField(
+        formRef.current,
+        ["pm-provider-name", "pm-beneficiary-name", "pm-account-identifier"],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
@@ -175,6 +216,36 @@ export function ProviderPaymentMethodsManager({
       );
 
       if (!result.success) {
+        if (result.error.fieldErrors) {
+          const mapped: {
+            providerName?: string;
+            beneficiaryName?: string;
+            accountIdentifier?: string;
+          } = {};
+          if (result.error.fieldErrors.providerName?.[0]) {
+            mapped.providerName = tPay("feedback.providerNameRequired");
+          }
+          if (result.error.fieldErrors.beneficiaryName?.[0]) {
+            mapped.beneficiaryName = tPay("feedback.beneficiaryNameRequired");
+          }
+          if (result.error.fieldErrors.accountIdentifier?.[0]) {
+            mapped.accountIdentifier = tPay(
+              "feedback.accountIdentifierRequired",
+            );
+          }
+          if (Object.keys(mapped).length > 0) {
+            setFieldErrors(mapped);
+            focusFirstInvalidField(
+              formRef.current,
+              [
+                "pm-provider-name",
+                "pm-beneficiary-name",
+                "pm-account-identifier",
+              ],
+              { requireAriaInvalid: true },
+            );
+          }
+        }
         setErrorMessage(result.error.message);
         return;
       }
@@ -472,16 +543,20 @@ export function ProviderPaymentMethodsManager({
         {/* Add / Edit Payment Method Form */}
         {isFormOpen && (
           <form
+            ref={formRef}
             onSubmit={handleSubmit}
             noValidate
             className="space-y-4 rounded-xl border border-brand/30 bg-surface/50 p-4 sm:p-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold text-foreground">
-                {editingId
-                  ? tPay("providerMethods.editFormTitle")
-                  : tPay("providerMethods.addFormTitle")}
-              </h4>
+              <div className="space-y-1">
+                <h4 className="text-sm font-semibold text-foreground">
+                  {editingId
+                    ? tPay("providerMethods.editFormTitle")
+                    : tPay("providerMethods.addFormTitle")}
+                </h4>
+                <RequiredFieldsLegend />
+              </div>
               {methods.length > 0 && (
                 <Button
                   type="button"
@@ -501,7 +576,7 @@ export function ProviderPaymentMethodsManager({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="pm-method-type">
+                <Label htmlFor="pm-method-type" required>
                   {tPay("providerMethods.methodTypeLabel")}
                 </Label>
                 <select
@@ -512,10 +587,12 @@ export function ProviderPaymentMethodsManager({
                     setMethodType(nextType);
                     if (nextType === "kuraimi" && !providerName.trim()) {
                       setProviderName(tPay("providerMethods.kuraimiDefaultName"));
+                      clearFieldError("providerName");
                     }
                   }}
                   disabled={isSaving}
-                  className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-required="true"
+                  className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {PROVIDER_PAYMENT_METHOD_TYPES.map((opt) => (
                     <option key={opt} value={opt}>
@@ -526,35 +603,63 @@ export function ProviderPaymentMethodsManager({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="pm-provider-name">
+                <Label htmlFor="pm-provider-name" required>
                   {tPay("providerMethods.providerNameLabel")}
                 </Label>
                 <Input
                   id="pm-provider-name"
                   type="text"
                   value={providerName}
-                  onChange={(e) => setProviderName(e.target.value)}
+                  onChange={(e) => {
+                    setProviderName(e.target.value);
+                    clearFieldError("providerName");
+                  }}
                   placeholder={tPay("providerMethods.providerNamePlaceholder")}
                   disabled={isSaving}
+                  aria-required="true"
+                  aria-invalid={Boolean(fieldErrors.providerName)}
+                  aria-describedby={
+                    fieldErrors.providerName
+                      ? "pm-provider-name-error"
+                      : undefined
+                  }
+                />
+                <FormFieldError
+                  id="pm-provider-name-error"
+                  message={fieldErrors.providerName}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="pm-beneficiary-name">
+                <Label htmlFor="pm-beneficiary-name" required>
                   {tPay("providerMethods.beneficiaryLabel")}
                 </Label>
                 <Input
                   id="pm-beneficiary-name"
                   type="text"
                   value={beneficiaryName}
-                  onChange={(e) => setBeneficiaryName(e.target.value)}
+                  onChange={(e) => {
+                    setBeneficiaryName(e.target.value);
+                    clearFieldError("beneficiaryName");
+                  }}
                   placeholder={tPay("providerMethods.beneficiaryPlaceholder")}
                   disabled={isSaving}
+                  aria-required="true"
+                  aria-invalid={Boolean(fieldErrors.beneficiaryName)}
+                  aria-describedby={
+                    fieldErrors.beneficiaryName
+                      ? "pm-beneficiary-name-error"
+                      : undefined
+                  }
+                />
+                <FormFieldError
+                  id="pm-beneficiary-name-error"
+                  message={fieldErrors.beneficiaryName}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="pm-account-identifier">
+                <Label htmlFor="pm-account-identifier" required>
                   {tPay("providerMethods.identifierLabel")}
                 </Label>
                 <Input
@@ -562,9 +667,23 @@ export function ProviderPaymentMethodsManager({
                   type="text"
                   dir="ltr"
                   value={accountIdentifier}
-                  onChange={(e) => setAccountIdentifier(e.target.value)}
+                  onChange={(e) => {
+                    setAccountIdentifier(e.target.value);
+                    clearFieldError("accountIdentifier");
+                  }}
                   placeholder={tPay("providerMethods.identifierPlaceholder")}
                   disabled={isSaving}
+                  aria-required="true"
+                  aria-invalid={Boolean(fieldErrors.accountIdentifier)}
+                  aria-describedby={
+                    fieldErrors.accountIdentifier
+                      ? "pm-account-identifier-error"
+                      : undefined
+                  }
+                />
+                <FormFieldError
+                  id="pm-account-identifier-error"
+                  message={fieldErrors.accountIdentifier}
                 />
               </div>
 
@@ -583,7 +702,7 @@ export function ProviderPaymentMethodsManager({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="pm-currency">
+                <Label htmlFor="pm-currency" required>
                   {tPay("providerMethods.currencyLabel")}
                 </Label>
                 <select
@@ -593,7 +712,8 @@ export function ProviderPaymentMethodsManager({
                     setCurrencyCode(e.target.value as PaymentCurrencyCode)
                   }
                   disabled={isSaving}
-                  className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-required="true"
+                  className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {PAYMENT_CURRENCIES.map((cur) => (
                     <option key={cur} value={cur}>

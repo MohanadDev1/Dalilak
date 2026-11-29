@@ -1,15 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { History, User } from "lucide-react";
+import { Bot, History, User } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import {
@@ -103,14 +98,42 @@ export function RequestStatusTimeline({
               : null;
             const nextNorm = normalizeRequestStatus(item.new_status);
 
-            const roleLabel =
-              item.actor?.role === "provider"
-                ? tReq("actorProvider")
-                : tReq("actorCustomer");
+            const isSystemActor =
+              item.actor_type === "system" ||
+              item.actor?.role === "system" ||
+              item.changed_by === null;
 
-            const actorDisplay = item.actor?.full_name
-              ? `${item.actor.full_name} (${roleLabel})`
-              : roleLabel;
+            const roleLabel = isSystemActor
+              ? tReq("actorSystem")
+              : item.actor_type === "admin" || item.actor?.role === "admin"
+                ? tReq("actorAdmin")
+                : item.actor_type === "provider" ||
+                    item.actor?.role === "provider"
+                  ? tReq("actorProvider")
+                  : tReq("actorCustomer");
+
+            const actorDisplay = isSystemActor
+              ? roleLabel
+              : item.actor?.full_name
+                ? `${item.actor.full_name} (${roleLabel})`
+                : roleLabel;
+
+            const rawMetaDays = item.metadata?.expiration_days;
+            const autoCancelDays =
+              typeof rawMetaDays === "number" &&
+              Number.isInteger(rawMetaDays) &&
+              rawMetaDays > 0
+                ? rawMetaDays
+                : null;
+
+            const reasonNote =
+              item.reason_code === "auto_cancelled_unaccepted"
+                ? autoCancelDays
+                  ? tReq("timelineAutoCancelledReasonDays", {
+                      days: autoCancelDays,
+                    })
+                  : tReq("timelineAutoCancelledReason")
+                : item.reason;
 
             return (
               <li key={item.id} className="ms-4">
@@ -137,9 +160,19 @@ export function RequestStatusTimeline({
                     <RequestStatusBadge status={nextNorm} size="sm" />
                   </div>
 
+                  {reasonNote && (
+                    <p className="rounded-md border border-border/70 bg-muted/45 px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground/90">
+                      {reasonNote}
+                    </p>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
-                      <User className="size-3 shrink-0" />
+                      {isSystemActor ? (
+                        <Bot className="size-3 shrink-0 text-primary" aria-hidden="true" />
+                      ) : (
+                        <User className="size-3 shrink-0" aria-hidden="true" />
+                      )}
                       <span>{tReq("timelineChangedBy", { actor: actorDisplay })}</span>
                     </span>
                     <span>•</span>

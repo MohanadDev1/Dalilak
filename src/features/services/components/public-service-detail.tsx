@@ -20,35 +20,31 @@ import {
   Star,
   Tag,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 
-import {
-  MediaLightbox,
-  type MediaLightboxItem,
-} from "@/components/shared/media-lightbox";
+import type { MediaLightboxItem } from "@/components/shared/media-lightbox";
+
+const LazyMediaLightbox = dynamic(
+  () =>
+    import("@/components/shared/media-lightbox").then(
+      (mod) => mod.MediaLightbox,
+    ),
+  { ssr: false },
+);
 import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import {
   FadeIn,
   StaggerContainer,
   StaggerItem,
 } from "@/components/shared/motion-primitives";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -79,6 +75,7 @@ export function PublicServiceDetail({
 }: PublicServiceDetailProps) {
   const tServices = useTranslations("Services");
   const tProvider = useTranslations("ProviderProfile");
+  const tReq = useTranslations("Requests");
   const isRtl = locale === "ar";
 
   const [lightboxIndex, setLightboxIndex] = React.useState<number | null>(null);
@@ -287,7 +284,7 @@ export function PublicServiceDetail({
                   />
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute end-3.5 bottom-3.5 inline-flex size-9 items-center justify-center rounded-xl border border-border/75 bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-all duration-200 group-hover:border-brand/50 group-hover:bg-brand group-hover:text-brand-foreground"
+                    className="pointer-events-none absolute end-3.5 bottom-3.5 inline-flex size-9 items-center justify-center rounded-xl border border-border/75 bg-card/90 text-foreground shadow-sm transition-[border-color,background-color,color] duration-200 group-hover:border-brand/50 group-hover:bg-brand group-hover:text-brand-foreground"
                   >
                     <Expand className="size-4" />
                   </span>
@@ -368,26 +365,48 @@ export function PublicServiceDetail({
                   {title}
                 </Heading>
 
-                {/* Mobile Quick Price & Request Anchor Bar */}
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-brand/25 bg-surface/65 p-3.5 lg:hidden">
-                  <div className="min-w-0">
-                    <span className="text-[11px] text-muted-foreground block">
-                      {pricing.modelBadgeLabel}
-                    </span>
-                    <span className="font-numeric text-lg font-bold text-brand-text block">
-                      {pricing.displayPrice}
-                    </span>
+                {/* Mobile Direct Price & Request Bar (eliminates redundant jump-and-tap) */}
+                <div className="space-y-2.5 rounded-xl border border-brand/25 bg-surface/65 p-3.5 lg:hidden">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[11px] text-muted-foreground block">
+                        {pricing.modelBadgeLabel}
+                      </span>
+                      <span className="font-numeric text-lg font-bold text-brand-text block">
+                        {pricing.displayPrice}
+                      </span>
+                    </div>
+                    {isOwner || isOwnerPreview ? (
+                      <Button asChild size="sm" variant="outline" className="shrink-0 gap-1.5">
+                        <Link href={`${ROUTES.provider.services}/${service.id}/edit`}>
+                          <Edit3 className="size-3.5" aria-hidden="true" />
+                          <span>{tServices("details.editServiceAction")}</span>
+                        </Link>
+                      </Button>
+                    ) : isProviderAvailable ? (
+                      <Button
+                        asChild
+                        size="sm"
+                        variant="brand"
+                        className="shrink-0 min-h-9 shadow-[var(--glow-turquoise-sm)]"
+                      >
+                        <Link
+                          href={`/customer/requests/new?serviceId=${encodeURIComponent(service.id)}`}
+                        >
+                          {tReq("requestServiceAction")}
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Badge variant="outline" className="shrink-0 text-xs">
+                        {tProvider("status.unavailable")}
+                      </Badge>
+                    )}
                   </div>
-                  <Button
-                    asChild
-                    size="sm"
-                    variant="brand"
-                    className="shrink-0 shadow-[var(--glow-turquoise-sm)]"
-                  >
-                    <a href="#service-request-panel">
-                      {tProvider("publicProfile.requestServiceAction")}
-                    </a>
-                  </Button>
+                  {!isOwner && !isOwnerPreview && isProviderAvailable && (
+                    <p className="text-[11px] text-muted-foreground leading-relaxed border-t border-border/60 pt-2">
+                      {tReq("journey.mobileQuickRequestHint")}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -758,9 +777,9 @@ export function PublicServiceDetail({
         </FadeIn>
       )}
 
-      {/* Full-Resolution Uploaded Cover Image Lightbox */}
-      {coverLightboxItems.length > 0 ? (
-        <MediaLightbox
+      {/* Full-Resolution Uploaded Cover Image Lightbox (dynamically loaded on click) */}
+      {coverLightboxItems.length > 0 && lightboxIndex !== null ? (
+        <LazyMediaLightbox
           items={coverLightboxItems}
           activeIndex={lightboxIndex}
           onActiveIndexChange={setLightboxIndex}

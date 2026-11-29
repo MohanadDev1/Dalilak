@@ -12,6 +12,7 @@ export type NotificationEventType =
   | "request_in_progress"
   | "request_completed"
   | "request_cancelled"
+  | "request_auto_cancelled"
   | "request_status_changed"
   | "payment_receipt_uploaded"
   | "payment_confirmed"
@@ -46,9 +47,10 @@ export interface NotificationsSummary {
 /**
  * Resolves the destination path for a notification linked to a service request.
  *
- * - `request_received` and `request_cancelled` target the provider's request view.
+ * - `request_received`, `request_cancelled`, `payment_receipt_uploaded`, and
+ *   `review_received` target the provider's request view.
  * - `request_accepted`, `request_rejected`, `request_in_progress`, `request_completed`,
- *   and `request_status_changed` target the customer's request view.
+ *   `request_auto_cancelled`, and `request_status_changed` target the customer's request view.
  */
 export function resolveNotificationHref(
   notification: Pick<NotificationItem, "type" | "related_entity_id">,

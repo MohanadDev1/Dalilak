@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import {
   ArrowRight,
@@ -10,18 +8,13 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { InteractiveCardSurface } from "@/components/shared/motion-primitives";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
+import { HexAvatarFrame } from "@/components/shared/geometric/hex-surface";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -72,7 +65,7 @@ export function ProviderCard({
     provider.reviewCount > 0;
 
   return (
-    <InteractiveCardSurface className={cn("h-full", className)}>
+    <CardHoverSurface className={cn("h-full", className)}>
       <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
         {/* Subtle luminous emerald top rim on hover */}
         <div
@@ -91,22 +84,27 @@ export function ProviderCard({
         />
 
         <CardContent className="relative z-10 p-3.5 sm:p-5 lg:p-6 space-y-2.5 sm:space-y-4">
-          {/* Header Row: Avatar, Name, Verification, Specialization */}
+          {/* Header Row: Hexagonal Specialist Avatar Frame, Name, Verification, Specialization */}
           <div className="flex items-start gap-3 sm:gap-4">
-            <Avatar
-              size="lg"
-              className="size-10 sm:size-12 ring-2 ring-border/80 transition-colors group-hover/card:ring-brand/45 shrink-0"
+            <HexAvatarFrame
+              size="md"
+              verified={provider.verificationStatus === "verified"}
             >
-              {provider.avatarUrl ? (
-                <AvatarImage
-                  src={provider.avatarUrl}
-                  alt={provider.displayName}
-                />
-              ) : null}
-              <AvatarFallback className="text-xs sm:text-sm font-semibold">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
+              <Avatar
+                size="lg"
+                className="size-full rounded-none"
+              >
+                {provider.avatarUrl ? (
+                  <AvatarImage
+                    src={provider.avatarUrl}
+                    alt={provider.displayName}
+                  />
+                ) : null}
+                <AvatarFallback className="rounded-none text-xs sm:text-sm font-semibold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+            </HexAvatarFrame>
 
             <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -273,6 +271,6 @@ export function ProviderCard({
           </Button>
         </div>
       </Card>
-    </InteractiveCardSurface>
+    </CardHoverSurface>
   );
 }

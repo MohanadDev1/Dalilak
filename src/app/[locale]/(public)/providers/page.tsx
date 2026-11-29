@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import {
-  getPublishedProvidersDirectory,
-  PublicProvidersDirectory,
-} from "@/features/providers";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { PublicProvidersDirectory } from "@/features/providers/components/public-providers-directory";
+import { getPublishedProvidersDirectory } from "@/features/providers/queries";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -65,17 +65,26 @@ export default async function ProvidersDirectoryPage({
   const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const query = typeof rawSearchParams.q === "string" ? rawSearchParams.q : "";
 
-  const directoryData = await getPublishedProvidersDirectory({
-    page,
-    query,
-  });
+  const [directoryData, categories] = await Promise.all([
+    getPublishedProvidersDirectory({
+      page,
+      query,
+    }),
+    getActiveCategoriesWithSubcategories(),
+  ]);
 
   return (
-    <Container as="div" className="py-5 sm:py-8 lg:py-10">
-      <PublicProvidersDirectory
-        initialData={directoryData}
-        locale={resolvedLocale}
-      />
-    </Container>
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={["ProviderProfile", "Search"]}
+    >
+      <Container as="div" className="py-5 sm:py-8 lg:py-10">
+        <PublicProvidersDirectory
+          initialData={directoryData}
+          categories={categories}
+          locale={resolvedLocale}
+        />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

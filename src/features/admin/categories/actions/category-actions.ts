@@ -5,7 +5,11 @@ import { getTranslations } from "next-intl/server";
 import type { ZodError } from "zod";
 
 import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
-import { getCurrentAuthUser } from "@/features/authentication";
+import { getCurrentAuthUser } from "@/features/authentication/queries";
+import {
+  PUBLIC_CACHE_TAGS,
+  revalidatePublicCatalogTags,
+} from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -285,6 +289,12 @@ function revalidateCategoryAdminAndPublicPaths(
     revalidatePath(`/ar${ROUTES.categories}/${slug}`);
     revalidatePath(`/en${ROUTES.categories}/${slug}`);
   }
+  revalidatePublicCatalogTags(
+    PUBLIC_CACHE_TAGS.categories,
+    PUBLIC_CACHE_TAGS.home,
+    PUBLIC_CACHE_TAGS.services,
+    PUBLIC_CACHE_TAGS.providers,
+  );
 }
 
 async function fetchPagedServiceLinks(

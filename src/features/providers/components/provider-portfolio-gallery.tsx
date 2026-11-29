@@ -3,18 +3,26 @@
 import * as React from "react";
 import Image from "next/image";
 import { Expand, ExternalLink, Image as ImageIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
+import type { MediaLightboxItem } from "@/components/shared/media-lightbox";
 import {
-  MediaLightbox,
-  type MediaLightboxItem,
-} from "@/components/shared/media-lightbox";
-import {
-  HoverLift,
   StaggerContainer,
   StaggerItem,
 } from "@/components/shared/motion-primitives";
-import { Button, Card, CardContent, Heading, Text } from "@/components/ui";
+
+const LazyMediaLightbox = dynamic(
+  () =>
+    import("@/components/shared/media-lightbox").then(
+      (mod) => mod.MediaLightbox,
+    ),
+  { ssr: false },
+);
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { formatProfileDate } from "@/features/users/utils";
 import { cn } from "@/lib/utils";
 import { shouldBypassImageOptimization } from "@/lib/utils/image";
@@ -101,7 +109,7 @@ export function ProviderPortfolioGallery({
 
           return (
             <StaggerItem key={item.id} className="h-full">
-              <HoverLift className="h-full">
+              <CardHoverSurface className="h-full">
                 <Card className="group h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-brand/45 hover:shadow-lg">
                   {/* Image Container (unmodified uploaded image + subtle hover zoom) */}
                   <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface border-b border-border/70">
@@ -133,7 +141,7 @@ export function ProviderPortfolioGallery({
                           {/* Subtle hover affordance pill without altering image tone */}
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute end-3 bottom-3 inline-flex size-8 items-center justify-center rounded-lg border border-border/70 bg-card/85 text-foreground opacity-90 shadow-xs backdrop-blur-sm transition-all duration-200 group-hover:border-brand/50 group-hover:bg-brand group-hover:text-brand-foreground"
+                            className="pointer-events-none absolute end-3 bottom-3 inline-flex size-8 items-center justify-center rounded-lg border border-border/70 bg-card/90 text-foreground opacity-90 shadow-xs transition-[border-color,background-color,color,opacity] duration-200 group-hover:border-brand/50 group-hover:bg-brand group-hover:text-brand-foreground"
                           >
                             <Expand className="size-4" />
                           </span>
@@ -212,25 +220,27 @@ export function ProviderPortfolioGallery({
                     )}
                   </CardContent>
                 </Card>
-              </HoverLift>
+              </CardHoverSurface>
             </StaggerItem>
           );
         })}
       </StaggerContainer>
 
-      <MediaLightbox
-        items={lightboxItems}
-        activeIndex={activeLightboxIndex}
-        onActiveIndexChange={setActiveLightboxIndex}
-        isRtl={isRtl}
-        labels={{
-          close: tProvider("publicProfile.closePreview"),
-          previous: tProvider("publicProfile.previousImage"),
-          next: tProvider("publicProfile.nextImage"),
-          counter: (current, total) =>
-            tProvider("publicProfile.galleryCounter", { current, total }),
-        }}
-      />
+      {activeLightboxIndex !== null ? (
+        <LazyMediaLightbox
+          items={lightboxItems}
+          activeIndex={activeLightboxIndex}
+          onActiveIndexChange={setActiveLightboxIndex}
+          isRtl={isRtl}
+          labels={{
+            close: tProvider("publicProfile.closePreview"),
+            previous: tProvider("publicProfile.previousImage"),
+            next: tProvider("publicProfile.nextImage"),
+            counter: (current, total) =>
+              tProvider("publicProfile.galleryCounter", { current, total }),
+          }}
+        />
+      ) : null}
     </>
   );
 }

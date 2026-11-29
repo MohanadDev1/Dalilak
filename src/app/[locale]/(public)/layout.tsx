@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import { setRequestLocale } from "next-intl/server";
 
 import { PublicLayout as PublicLayoutShell } from "@/components/layouts/public-layout";
-import { getAuthenticatedAccountContext } from "@/features/authentication";
-import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
+import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
-import type { NotificationItem } from "@/types/notification";
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -16,6 +16,8 @@ interface PublicLayoutProps {
 /**
  * Localized Public route group layout (`src/app/[locale]/(public)/layout.tsx`).
  * Wraps public discovery pages with the direction-aware `PublicLayout` shell.
+ * Streams the notification unread badge independently via `<Suspense>` so
+ * authenticated visitors never block layout rendering on notification queries.
  */
 export default async function PublicLayout({
   children,
@@ -29,20 +31,6 @@ export default async function PublicLayout({
 
   const rawAuthContext = await getAuthenticatedAccountContext();
   const authContext = rawAuthContext?.isAccountActive ? rawAuthContext : null;
-
-  let initialNotifications: NotificationItem[] | undefined;
-  let initialUnreadCount = 0;
-
-  if (authContext) {
-    const notificationsRes = await getUserNotificationsAction(
-      10,
-      resolvedLocale,
-    );
-    if (notificationsRes.success) {
-      initialNotifications = notificationsRes.data.notifications;
-      initialUnreadCount = notificationsRes.data.unreadCount;
-    }
-  }
 
   const user = authContext
     ? {
@@ -64,15 +52,22 @@ export default async function PublicLayout({
       }
     : null;
 
+  const layoutNamespaces = user
+    ? ["Search", "Authentication", "Notifications"]
+    : ["Search"];
+
   return (
-    <PublicLayoutShell
-      user={user}
-      providerProfile={providerProfile}
-      initialNotifications={initialNotifications}
-      initialUnreadCount={initialUnreadCount}
-      locale={resolvedLocale}
-    >
-      {children}
-    </PublicLayoutShell>
+    <ScopedIntlProvider locale={resolvedLocale} namespaces={layoutNamespaces}>
+      <PublicLayoutShell
+        user={user}
+        providerProfile={providerProfile}
+        notificationsSlot={
+          user ? <NotificationBellSlot locale={resolvedLocale} /> : undefined
+        }
+        locale={resolvedLocale}
+      >
+        {children}
+      </PublicLayoutShell>
+    </ScopedIntlProvider>
   );
 }

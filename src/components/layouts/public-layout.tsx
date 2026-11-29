@@ -50,7 +50,7 @@ export function PublicLayout({
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 flex flex-col focus:outline-none"
+        className="flex-1 flex flex-col min-h-[calc(100dvh-4.5rem)] focus:outline-none"
       >
         {children}
       </main>

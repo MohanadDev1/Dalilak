@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import {
   Ban,
@@ -11,7 +9,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   normalizeRequestStatus,

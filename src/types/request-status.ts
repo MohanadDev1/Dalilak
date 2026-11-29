@@ -15,6 +15,14 @@ export type RequestStatus =
 
 export type RequestActorRole = "customer" | "provider";
 
+export type RequestStatusHistoryActorType =
+  | "customer"
+  | "provider"
+  | "admin"
+  | "system";
+
+export type RequestStatusHistoryReasonCode = "auto_cancelled_unaccepted";
+
 export const ALL_REQUEST_STATUSES: readonly RequestStatus[] = [
   "pending",
   "accepted",
@@ -31,10 +39,10 @@ export const TERMINAL_REQUEST_STATUSES: readonly RequestStatus[] = [
 ] as const;
 
 export interface RequestStatusActorSummary {
-  id: string;
+  id: string | null;
   full_name: string | null;
   avatar_url?: string | null;
-  role?: RequestActorRole;
+  role?: RequestStatusHistoryActorType;
 }
 
 export interface RequestStatusHistoryItem {
@@ -42,7 +50,11 @@ export interface RequestStatusHistoryItem {
   request_id: string;
   previous_status: RequestStatus | null;
   new_status: RequestStatus;
-  changed_by: string;
+  changed_by: string | null;
+  actor_type?: RequestStatusHistoryActorType | null;
+  reason_code?: RequestStatusHistoryReasonCode | string | null;
+  reason?: string | null;
+  metadata?: Record<string, unknown> | null;
   created_at: string;
   actor?: RequestStatusActorSummary | null;
 }

@@ -56,6 +56,7 @@ export function ServiceContactActions({
 }: ServiceContactActionsProps) {
   const tContact = useTranslations("ContactActions");
   const tServices = useTranslations("Services");
+  const tReq = useTranslations("Requests");
 
   const contactInfo = React.useMemo(
     () =>
@@ -124,7 +125,7 @@ export function ServiceContactActions({
             {tContact("requestServiceCta")}
           </RequestServiceButton>
           <p className="text-[11px] text-muted-foreground text-center leading-relaxed">
-            {tContact("requestHint")}
+            {tReq("journey.mobileQuickRequestHint")}
           </p>
         </div>
       )}

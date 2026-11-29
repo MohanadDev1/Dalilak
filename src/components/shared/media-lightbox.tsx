@@ -6,7 +6,8 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
-import { Button, Text } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/ui/typography";
 import {
   MOTION_DURATION,
   MOTION_EASING,
@@ -69,8 +70,10 @@ export function MediaLightbox({
   const hasMultiple = items.length > 1;
 
   React.useEffect(() => {
-    setIsClient(true);
-  }, []);
+    if (isOpen && !isClient) {
+      setIsClient(true);
+    }
+  }, [isOpen, isClient]);
 
   const handleClose = React.useCallback(() => {
     onActiveIndexChange(null);

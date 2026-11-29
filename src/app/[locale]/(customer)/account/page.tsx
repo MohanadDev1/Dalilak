@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { requireAuthenticatedUser } from "@/features/authentication";
+import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { ROUTES } from "@/lib/constants";
 import { redirect } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";

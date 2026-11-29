@@ -1,9 +1,43 @@
 import { createServerClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
 import { getSupabasePublicConfig } from "@/lib/env";
 import type { Database } from "@/types";
+
+let cachedPublicClient: SupabaseClient<Database> | null = null;
+let cachedPublicClientKey: string | null = null;
+
+/**
+ * Creates a cookie-free, read-only public Supabase client for strictly public,
+ * anonymous-visible catalog queries (e.g. active categories, published services,
+ * published providers).
+ *
+ * SECURITY:
+ * - Uses only the public anon key with `persistSession: false` (never reads
+ *   cookies and never carries any user session), so PostgreSQL RLS enforces the
+ *   exact anonymous public visibility rules.
+ * - Safe to invoke inside Next.js `unstable_cache` without triggering dynamic
+ *   `cookies()` opt-outs.
+ */
+export function createSupabasePublicClient(): SupabaseClient<Database> {
+  const { url, anonKey } = getSupabasePublicConfig();
+  const configKey = `${url}::${anonKey}`;
+
+  if (cachedPublicClient && cachedPublicClientKey === configKey) {
+    return cachedPublicClient;
+  }
+
+  cachedPublicClient = createClient<Database>(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+  cachedPublicClientKey = configKey;
+  return cachedPublicClient;
+}
 
 /**
  * Creates a typed Supabase client for Server Components, Server Actions, and Route Handlers.

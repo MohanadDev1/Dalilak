@@ -3,14 +3,14 @@
 import { CheckCircle2, Circle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@/components/ui/badge";
 import {
-  Badge,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui";
+} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type {
   ProviderCompletionStepKey,
@@ -102,7 +102,7 @@ export function ProviderCompletionCard({
           >
             <div
               className={cn(
-                "h-full rounded-full transition-all duration-300",
+                "h-full rounded-full transition-[width,background-color] duration-300",
                 completion.state === "complete" ? "bg-success" : "bg-primary",
               )}
               style={{ width: `${completion.percentage}%` }}

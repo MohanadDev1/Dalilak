@@ -26,22 +26,18 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Separator,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type {

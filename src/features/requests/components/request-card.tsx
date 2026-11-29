@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import {
   ArrowLeft,
@@ -10,18 +8,12 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
@@ -96,9 +88,22 @@ export function RequestCard({
 
   const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
 
+  const contextualCue = (() => {
+    if (role === "provider" && request.status === "pending") {
+      return tReq("journey.cardCueProviderPending");
+    }
+    if (role === "customer" && request.status === "accepted") {
+      return tReq("journey.cardCueCustomerAccepted");
+    }
+    if (role === "customer" && request.status === "completed") {
+      return tReq("journey.cardCueCustomerCompleted");
+    }
+    return null;
+  })();
+
   return (
     <Card className="border border-border/80 bg-surface transition-colors hover:border-primary/30 shadow-2xs">
-      <CardContent className="p-5 space-y-4">
+      <CardContent className="p-4 sm:p-5 space-y-4">
         {/* Top Row: Service Title + Status Badge */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0 flex-1">
@@ -152,16 +157,22 @@ export function RequestCard({
         </Text>
 
         {/* Delivery & Location Chips */}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
-            <Globe className="size-3.5 text-primary/80 shrink-0" />
+            <Globe className="size-3.5 text-primary/80 shrink-0" aria-hidden="true" />
             <span>{deliveryLabel}</span>
           </span>
 
           {request.location && (
             <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
-              <MapPin className="size-3.5 text-primary/80 shrink-0" />
+              <MapPin className="size-3.5 text-primary/80 shrink-0" aria-hidden="true" />
               <span className="truncate max-w-[220px]">{request.location}</span>
+            </span>
+          )}
+
+          {contextualCue && (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/[0.06] px-2.5 py-1 font-medium text-primary">
+              <span>{contextualCue}</span>
             </span>
           )}
         </div>
@@ -197,10 +208,10 @@ export function RequestCard({
             </div>
           </div>
 
-          <Button asChild variant="outline" size="sm" className="gap-1.5">
+          <Button asChild variant="outline" size="sm" className="min-h-9 gap-1.5">
             <Link href={detailsHref}>
               <span>{tReq("viewDetails")}</span>
-              <ForwardIcon className="size-3.5" />
+              <ForwardIcon className="size-3.5" aria-hidden="true" />
             </Link>
           </Button>
         </div>

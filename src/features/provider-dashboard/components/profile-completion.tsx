@@ -5,7 +5,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Badge, Card, CardContent, Text } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import {

@@ -101,8 +101,6 @@
 :root {
   /* Core Brand Constants (Petrol Blue & Silver) */
   --palette-deep-petrol: #102a36;
-  --palette-primary-petrol: #17485a;
-  --palette-secondary-petrol: #34798a;
   --palette-silver: #c5d4d9;
   --palette-cool-white: #f4f7f8;
 
@@ -167,7 +165,6 @@
   --secondary: var(--palette-light-bg-secondary);
   --secondary-hover: var(--palette-light-accent-soft);
   --secondary-foreground: var(--palette-light-text);
-  --secondary-brand: var(--palette-light-secondary-brand);
 
   /* Muted — Cool Mist containers & readable secondary text (#52666F) */
   --muted: var(--palette-light-bg-secondary);
@@ -241,11 +238,8 @@
   /* Centralized Motion Tokens (synchronized with src/lib/motion.ts) */
   --motion-duration-fast: 150ms;
   --motion-duration-standard: 240ms;
-  --motion-duration-slow: 360ms;
-  --motion-duration-cinematic: 520ms;
   --motion-ease-standard: cubic-bezier(0.25, 1, 0.5, 1);
   --motion-ease-cinematic: cubic-bezier(0.16, 1, 0.3, 1);
-  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
   /* Typography — Cairo is the unified platform typeface (Arabic + English). */
   --font-cairo: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
@@ -276,7 +270,6 @@
     0 4px 10px -2px rgb(52 121 138 / 0.18);
   --glow-turquoise-sm: var(--glow-petrol-sm);
   --glow-turquoise-md: var(--glow-petrol-md);
-  --glow-turquoise-lg: var(--glow-petrol-lg);
 
   /* Cool White & Silver gradients for Light Mode */
   --gradient-petrol-canvas:
@@ -388,7 +381,6 @@
   --secondary: var(--palette-dark-elevated);
   --secondary-hover: #214656;
   --secondary-foreground: var(--palette-text);
-  --secondary-brand: var(--palette-dark-secondary-brand);
 
   /* Muted — Secondary Background (#10232C) & readable silver-blue copy (#B1C2C9) */
   --muted: var(--palette-dark-bg-secondary);
@@ -475,7 +467,6 @@
     0 0 32px -4px rgb(75 145 161 / 0.52), 0 0 12px -2px rgb(120 178 190 / 0.3);
   --glow-turquoise-sm: var(--glow-petrol-sm);
   --glow-turquoise-md: var(--glow-petrol-md);
-  --glow-turquoise-lg: var(--glow-petrol-lg);
 
   /* Subtle Petrol Blue depth gradients for Dark Mode */
   --gradient-petrol-canvas:
@@ -644,7 +635,6 @@
     font-feature-settings:
       "kern" 1,
       "liga" 1;
-    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
@@ -700,12 +690,6 @@
   textarea,
   optgroup {
     font-family: inherit;
-  }
-
-  p,
-  li,
-  dd {
-    text-wrap: pretty;
   }
 
   h1,
@@ -980,6 +964,83 @@ html[dir="rtl"] *::after {
   animation: dalilak-dot-bounce 1.2s ease-in-out infinite;
 }
 
+/*
+ * ============================================================================
+ * DALILAK GEOMETRIC DESIGN LANGUAGE — HEXAGON & HONEYCOMB UTILITIES (T-062 / T-067)
+ * ============================================================================
+ * Pure CSS clip-path & lightweight vector-mesh utilities built strictly on
+ * Dalilak's Petrol Blue & Silver semantic tokens (zero JS animation overhead,
+ * full RTL/LTR & prefers-reduced-motion compliance).
+ */
+.dalilak-hex-badge {
+  clip-path: polygon(50% 0%, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%);
+}
+
+.dalilak-hex-pointy {
+  clip-path: polygon(50% 1%, 96% 25%, 96% 75%, 50% 99%, 4% 75%, 4% 25%);
+}
+
+.dalilak-hex-flat {
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+}
+
+/* Subtle Petrol-tinted architectural honeycomb background mesh (zero JS, static) */
+.dalilak-honeycomb-pattern {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='98' viewBox='0 0 56 98'%3E%3Cg fill='none' stroke='%2334798A' stroke-width='1'%3E%3Cpath d='M28 0 L56 16.33 V49 L28 65.33 L0 49 V16.33 Z'/%3E%3Cpath d='M0 49 L28 65.33 V98'/%3E%3Cpath d='M56 49 L28 65.33'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 56px 98px;
+}
+
+/* Subtle diagonal architectural edge separator */
+.dalilak-diagonal-accent {
+  clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%);
+}
+
+html[dir="rtl"] .dalilak-diagonal-accent {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 4% 100%);
+}
+
+/* Restrained GPU-only hover/active lift for interactive hexagonal cells */
+.dalilak-hex-interactive {
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dalilak-hex-interactive:hover {
+    transform: translate3d(0, -3px, 0) scale(1.015);
+  }
+}
+
+.dalilak-hex-interactive:active {
+  transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+@keyframes dalilak-dropdown-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.dalilak-dropdown-enter {
+  animation: dalilak-dropdown-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dalilak-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.dalilak-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dalilak-indeterminate-bar {
     animation: none !important;
@@ -989,7 +1050,8 @@ html[dir="rtl"] *::after {
   }
 
   .dalilak-pulse-ring,
-  .dalilak-dot-bounce {
+  .dalilak-dot-bounce,
+  .dalilak-dropdown-enter {
     animation: none !important;
   }
 }

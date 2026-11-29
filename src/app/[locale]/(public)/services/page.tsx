@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import { getActiveCategoriesWithSubcategories } from "@/features/categories";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { executeMarketplaceSearch } from "@/features/search/queries";
-import { PublicServicesDirectory } from "@/features/services";
+import { PublicServicesDirectory } from "@/features/services/components/public-services-directory";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -70,6 +71,7 @@ export default async function PublicServicesPage({
         query: queryText,
         scope: "services",
         categorySlug: firstValue(rawSearchParams.category),
+        subcategorySlug: firstValue(rawSearchParams.subcategory),
         sort: queryText.trim() ? "relevance" : "newest",
         page: Number.isFinite(requestedPage) ? requestedPage : 1,
         pageSize: SERVICES_PAGE_SIZE,
@@ -80,17 +82,20 @@ export default async function PublicServicesPage({
   ]);
 
   return (
-    <Container as="div" className="py-5 sm:py-8 lg:py-10">
-      <PublicServicesDirectory
-        services={model.services.map((item) => item.service)}
-        categories={categories}
-        locale={resolvedLocale}
-        page={model.page}
-        totalPages={model.totalPages}
-        totalCount={model.totalServicesCount}
-        query={model.criteria.sanitizedQuery}
-        categorySlug={model.criteria.categorySlug}
-      />
-    </Container>
+    <ScopedIntlProvider locale={resolvedLocale} namespaces={["Services", "Search"]}>
+      <Container as="div" className="py-5 sm:py-8 lg:py-10">
+        <PublicServicesDirectory
+          services={model.services.map((item) => item.service)}
+          categories={categories}
+          locale={resolvedLocale}
+          page={model.page}
+          totalPages={model.totalPages}
+          totalCount={model.totalServicesCount}
+          query={model.criteria.sanitizedQuery}
+          categorySlug={model.criteria.categorySlug}
+          subcategorySlug={model.criteria.subcategorySlug}
+        />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

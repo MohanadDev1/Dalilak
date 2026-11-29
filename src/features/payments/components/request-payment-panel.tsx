@@ -13,7 +13,6 @@ import {
   Edit3,
   ExternalLink,
   Eye,
-  FileText,
   History,
   Landmark,
   Lock,
@@ -29,21 +28,29 @@ import {
 import { useTranslations } from "next-intl";
 
 import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
+  FileAttachmentField,
+  type FileUploadStatus,
+} from "@/components/shared/file-attachment-field";
+import {
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
-  Label,
-  Separator,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/lib/constants";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import type { RequestActorRole, RequestStatus } from "@/types/request-status";
@@ -68,7 +75,7 @@ import type {
   ProviderPaymentMethodType,
   RequestPaymentCoordinationData,
 } from "../types";
-import { formatFileSize, formatTransferAmount } from "../utils";
+import { formatTransferAmount } from "../utils";
 import {
   PaymentStatusBadge,
   ReceiptItemStatusBadge,
@@ -228,6 +235,11 @@ export function RequestPaymentPanel({
   const [localPreviewUrl, setLocalPreviewUrl] = React.useState<string | null>(
     null,
   );
+  const [fileUploadStatus, setFileUploadStatus] =
+    React.useState<FileUploadStatus>("idle");
+  const [fileUploadError, setFileUploadError] = React.useState<string | null>(
+    null,
+  );
   const [isUploading, setIsUploading] = React.useState(false);
   const [uploadSuccessBanner, setUploadSuccessBanner] = React.useState(false);
 
@@ -258,7 +270,36 @@ export function RequestPaymentPanel({
   );
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [termsAmountError, setTermsAmountError] = React.useState<string | null>(
+    null,
+  );
+  const [receiptErrors, setReceiptErrors] = React.useState<{
+    transferredAmount?: string;
+    transferChannelName?: string;
+    senderName?: string;
+    transferDate?: string;
+    file?: string;
+  }>({});
+  const [reviewError, setReviewError] = React.useState<string | null>(null);
+  const termsFormRef = React.useRef<HTMLFormElement | null>(null);
+  const receiptFormRef = React.useRef<HTMLFormElement | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const clearReceiptFieldError = (
+    field:
+      | "transferredAmount"
+      | "transferChannelName"
+      | "senderName"
+      | "transferDate"
+      | "file",
+  ) => {
+    setReceiptErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   // Manage local object URL lifecycle for pre-submission receipt preview
   React.useEffect(() => {
@@ -282,6 +323,7 @@ export function RequestPaymentPanel({
   const handleSavePaymentTerms = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
+    setTermsAmountError(null);
     setTermsSuccessMsg(null);
 
     const parsedAmount = agreedAmountInput.trim()
@@ -292,7 +334,10 @@ export function RequestPaymentPanel({
       parsedAmount !== null &&
       (!Number.isFinite(parsedAmount) || parsedAmount <= 0)
     ) {
-      setErrorMessage(tPay("feedback.invalidAmountError"));
+      setTermsAmountError(tPay("feedback.invalidAmountError"));
+      focusFirstInvalidField(termsFormRef.current, ["terms-amount"], {
+        requireAriaInvalid: true,
+      });
       return;
     }
 
@@ -322,13 +367,15 @@ export function RequestPaymentPanel({
     }
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
+  const handleFileSelect = (file: File | null) => {
     setErrorMessage(null);
     setUploadSuccessBanner(false);
+    clearReceiptFieldError("file");
 
     if (!file) {
       setSelectedFile(null);
+      setFileUploadStatus("idle");
+      setFileUploadError(null);
       return;
     }
 
@@ -338,17 +385,33 @@ export function RequestPaymentPanel({
     });
 
     if (!check.valid) {
-      setErrorMessage(
-        check.code === PAYMENT_ERROR_CODES.FILE_TOO_LARGE
-          ? tPay("feedback.fileTooLargeError")
-          : tPay("feedback.invalidFileTypeError"),
-      );
-      event.target.value = "";
+      const isTooLarge = check.code === PAYMENT_ERROR_CODES.FILE_TOO_LARGE;
+      const msg = isTooLarge
+        ? tPay("feedback.fileTooLargeError")
+        : tPay("feedback.invalidFileTypeError");
       setSelectedFile(null);
+      setFileUploadStatus(isTooLarge ? "error_too_large" : "error_invalid_type");
+      setFileUploadError(msg);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       return;
     }
 
     setSelectedFile(file);
+    setFileUploadStatus("selected");
+    setFileUploadError(null);
+  };
+
+  const handleRemoveSelectedFile = () => {
+    setSelectedFile(null);
+    setFileUploadStatus("idle");
+    setFileUploadError(null);
+    setErrorMessage(null);
+    clearReceiptFieldError("file");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
   const handleSelectMethodPreset = (methodId: string) => {
@@ -357,36 +420,65 @@ export function RequestPaymentPanel({
     if (matched) {
       setTransferChannelName(matched.providerName);
       setReceiptCurrency(matched.currencyCode);
+      clearReceiptFieldError("transferChannelName");
     }
   };
 
   const handleUploadReceipt = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
+    setReceiptErrors({});
     setUploadSuccessBanner(false);
 
-    if (!selectedFile) {
-      setErrorMessage(tPay("feedback.fileRequiredError"));
-      return;
-    }
+    const nextErrors: {
+      transferredAmount?: string;
+      transferChannelName?: string;
+      senderName?: string;
+      transferDate?: string;
+      file?: string;
+    } = {};
 
     const numericAmount = Number(transferredAmount.trim());
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setErrorMessage(tPay("feedback.invalidAmountError"));
-      return;
+    if (
+      !transferredAmount.trim() ||
+      !Number.isFinite(numericAmount) ||
+      numericAmount <= 0
+    ) {
+      nextErrors.transferredAmount = tPay("feedback.invalidAmountError");
     }
 
     if (transferChannelName.trim().length < 2) {
-      setErrorMessage(tPay("feedback.channelRequiredError"));
-      return;
+      nextErrors.transferChannelName = tPay("feedback.channelRequiredError");
     }
 
     if (senderName.trim().length < 2) {
-      setErrorMessage(tPay("feedback.senderRequiredError"));
+      nextErrors.senderName = tPay("feedback.senderRequiredError");
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(transferDate.trim())) {
+      nextErrors.transferDate = tPay("feedback.transferDateRequired");
+    }
+
+    if (!selectedFile) {
+      const msg = tPay("feedback.fileRequiredError");
+      nextErrors.file = msg;
+      setFileUploadStatus("error_upload_failed");
+      setFileUploadError(msg);
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setReceiptErrors(nextErrors);
+      focusFirstInvalidField(
+        receiptFormRef.current,
+        ["rcpt-amount", "rcpt-channel", "rcpt-sender", "rcpt-date", "rcpt-file"],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
     setIsUploading(true);
+    setFileUploadStatus("uploading");
+    setFileUploadError(null);
     try {
       const formData = new FormData();
       formData.set("requestId", requestId);
@@ -395,19 +487,26 @@ export function RequestPaymentPanel({
       formData.set("currencyCode", receiptCurrency);
       formData.set("transferChannelName", transferChannelName.trim());
       formData.set("transferReference", transferReference.trim());
-      formData.set("transferDate", transferDate);
+      formData.set("transferDate", transferDate.trim());
       formData.set("senderName", senderName.trim());
       formData.set("customerNote", customerNote.trim());
-      formData.set("receiptFile", selectedFile);
+      if (selectedFile) {
+        formData.set("receiptFile", selectedFile);
+      }
 
       const result = await uploadPaymentReceiptAction(formData, locale);
       if (!result.success) {
         setErrorMessage(result.error.message);
+        setFileUploadStatus("error_upload_failed");
+        setFileUploadError(result.error.message);
         return;
       }
 
       applyUpdatedData(result.data);
       setSelectedFile(null);
+      setFileUploadStatus("success");
+      setFileUploadError(null);
+      setReceiptErrors({});
       setTransferReference("");
       setCustomerNote("");
       if (fileInputRef.current) {
@@ -415,6 +514,11 @@ export function RequestPaymentPanel({
       }
       setIsUploadFormOpen(false);
       setUploadSuccessBanner(true);
+    } catch {
+      const fallbackMsg = tPay("feedback.uploadFailedError");
+      setErrorMessage(fallbackMsg);
+      setFileUploadStatus("error_upload_failed");
+      setFileUploadError(fallbackMsg);
     } finally {
       setIsUploading(false);
     }
@@ -450,13 +554,17 @@ export function RequestPaymentPanel({
     decision: "confirmed" | "rejected",
   ) => {
     setErrorMessage(null);
+    setReviewError(null);
     setReviewSuccessMsg(null);
 
     if (
       decision === "rejected" &&
       rejectionReasonInput.trim().length < 3
     ) {
-      setErrorMessage(tPay("feedback.rejectionReasonRequired"));
+      setReviewError(tPay("feedback.rejectionReasonRequired"));
+      focusFirstInvalidField(document, [`reject-reason-${receiptId}`], {
+        requireAriaInvalid: true,
+      });
       return;
     }
 
@@ -502,7 +610,7 @@ export function RequestPaymentPanel({
   return (
     <Card
       data-request-payment-panel="true"
-      className="border border-border/85 bg-surface shadow-2xs"
+      className="min-w-0 overflow-hidden border border-border/85 bg-surface shadow-2xs"
     >
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -681,7 +789,9 @@ export function RequestPaymentPanel({
                 </div>
               ) : (
                 <form
+                  ref={termsFormRef}
                   onSubmit={handleSavePaymentTerms}
+                  noValidate
                   className="space-y-3 pt-1"
                 >
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -696,9 +806,20 @@ export function RequestPaymentPanel({
                         step="any"
                         dir="ltr"
                         value={agreedAmountInput}
-                        onChange={(e) => setAgreedAmountInput(e.target.value)}
+                        onChange={(e) => {
+                          setAgreedAmountInput(e.target.value);
+                          if (termsAmountError) setTermsAmountError(null);
+                        }}
                         placeholder={tPay("terms.agreedAmountPlaceholder")}
                         disabled={isSavingTerms}
+                        aria-invalid={Boolean(termsAmountError)}
+                        aria-describedby={
+                          termsAmountError ? "terms-amount-error" : undefined
+                        }
+                      />
+                      <FormFieldError
+                        id="terms-amount-error"
+                        message={termsAmountError}
                       />
                     </div>
 
@@ -994,6 +1115,8 @@ export function RequestPaymentPanel({
                     variant="brand"
                     onClick={() => {
                       setUploadSuccessBanner(false);
+                      setFileUploadStatus(selectedFile ? "selected" : "idle");
+                      setFileUploadError(null);
                       setIsUploadFormOpen(true);
                     }}
                     className="w-full gap-2"
@@ -1013,19 +1136,21 @@ export function RequestPaymentPanel({
                   </Button>
                 ) : (
                   <form
+                    ref={receiptFormRef}
                     onSubmit={handleUploadReceipt}
                     noValidate
                     data-upload-receipt-form="true"
-                    className="rounded-xl border border-brand/35 bg-card p-4 sm:p-5 space-y-4"
+                    className="min-w-0 rounded-xl border border-brand/35 bg-card p-3.5 sm:p-5 space-y-4"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="space-y-0.5">
+                      <div className="space-y-1">
                         <h4 className="text-sm font-bold text-foreground">
                           {tPay("upload.sectionButton")}
                         </h4>
                         <p className="text-xs text-muted-foreground">
                           {tPay("upload.formSubtitle")}
                         </p>
+                        <RequiredFieldsLegend />
                       </div>
 
                       {data.receipts.length > 0 && (
@@ -1054,7 +1179,7 @@ export function RequestPaymentPanel({
                             handleSelectMethodPreset(e.target.value)
                           }
                           disabled={isUploading}
-                          className="flex h-10 w-full rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground"
+                          className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground"
                         >
                           <option value="">
                             {tPay("upload.customMethodOption")}
@@ -1071,7 +1196,11 @@ export function RequestPaymentPanel({
 
                     <div className="grid gap-3.5 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label htmlFor="rcpt-amount" className="text-xs">
+                        <Label
+                          htmlFor="rcpt-amount"
+                          required
+                          className="text-xs"
+                        >
                           {tPay("upload.transferredAmountLabel")}
                         </Label>
                         <div className="flex gap-2">
@@ -1082,11 +1211,21 @@ export function RequestPaymentPanel({
                             step="any"
                             dir="ltr"
                             value={transferredAmount}
-                            onChange={(e) =>
-                              setTransferredAmount(e.target.value)
-                            }
+                            onChange={(e) => {
+                              setTransferredAmount(e.target.value);
+                              clearReceiptFieldError("transferredAmount");
+                            }}
                             placeholder="50000"
                             disabled={isUploading}
+                            aria-required="true"
+                            aria-invalid={Boolean(
+                              receiptErrors.transferredAmount,
+                            )}
+                            aria-describedby={
+                              receiptErrors.transferredAmount
+                                ? "rcpt-amount-error"
+                                : undefined
+                            }
                             className="flex-1"
                           />
                           <select
@@ -1107,40 +1246,80 @@ export function RequestPaymentPanel({
                             ))}
                           </select>
                         </div>
+                        <FormFieldError
+                          id="rcpt-amount-error"
+                          message={receiptErrors.transferredAmount}
+                        />
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="rcpt-channel" className="text-xs">
+                        <Label
+                          htmlFor="rcpt-channel"
+                          required
+                          className="text-xs"
+                        >
                           {tPay("upload.transferChannelLabel")}
                         </Label>
                         <Input
                           id="rcpt-channel"
                           type="text"
                           value={transferChannelName}
-                          onChange={(e) =>
-                            setTransferChannelName(e.target.value)
-                          }
+                          onChange={(e) => {
+                            setTransferChannelName(e.target.value);
+                            clearReceiptFieldError("transferChannelName");
+                          }}
                           placeholder={tPay("upload.transferChannelPlaceholder")}
                           disabled={isUploading}
+                          aria-required="true"
+                          aria-invalid={Boolean(
+                            receiptErrors.transferChannelName,
+                          )}
+                          aria-describedby={
+                            receiptErrors.transferChannelName
+                              ? "rcpt-channel-error"
+                              : undefined
+                          }
+                        />
+                        <FormFieldError
+                          id="rcpt-channel-error"
+                          message={receiptErrors.transferChannelName}
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="rcpt-sender" className="text-xs">
+                        <Label
+                          htmlFor="rcpt-sender"
+                          required
+                          className="text-xs"
+                        >
                           {tPay("upload.senderNameLabel")}
                         </Label>
                         <Input
                           id="rcpt-sender"
                           type="text"
                           value={senderName}
-                          onChange={(e) => setSenderName(e.target.value)}
+                          onChange={(e) => {
+                            setSenderName(e.target.value);
+                            clearReceiptFieldError("senderName");
+                          }}
                           placeholder={tPay("upload.senderNamePlaceholder")}
                           disabled={isUploading}
+                          aria-required="true"
+                          aria-invalid={Boolean(receiptErrors.senderName)}
+                          aria-describedby={
+                            receiptErrors.senderName
+                              ? "rcpt-sender-error"
+                              : undefined
+                          }
+                        />
+                        <FormFieldError
+                          id="rcpt-sender-error"
+                          message={receiptErrors.senderName}
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="rcpt-date" className="text-xs">
+                        <Label htmlFor="rcpt-date" required className="text-xs">
                           {tPay("upload.transferDateLabel")}
                         </Label>
                         <Input
@@ -1148,8 +1327,22 @@ export function RequestPaymentPanel({
                           type="date"
                           dir="ltr"
                           value={transferDate}
-                          onChange={(e) => setTransferDate(e.target.value)}
+                          onChange={(e) => {
+                            setTransferDate(e.target.value);
+                            clearReceiptFieldError("transferDate");
+                          }}
                           disabled={isUploading}
+                          aria-required="true"
+                          aria-invalid={Boolean(receiptErrors.transferDate)}
+                          aria-describedby={
+                            receiptErrors.transferDate
+                              ? "rcpt-date-error"
+                              : undefined
+                          }
+                        />
+                        <FormFieldError
+                          id="rcpt-date-error"
+                          message={receiptErrors.transferDate}
                         />
                       </div>
 
@@ -1185,82 +1378,35 @@ export function RequestPaymentPanel({
                       </div>
                     </div>
 
-                    {/* File Upload + Pre-Submission Live Preview */}
-                    <div className="space-y-2">
-                      <Label htmlFor="rcpt-file" className="text-xs">
+                    {/* File Upload + Constrained Pre-Submission Preview & Inline States */}
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="rcpt-file" required className="text-xs">
                         {tPay("upload.fileInputLabel")}
                       </Label>
-                      <Input
-                        ref={fileInputRef}
+                      <FileAttachmentField
                         id="rcpt-file"
-                        type="file"
+                        inputRef={fileInputRef}
                         accept={ALLOWED_RECEIPT_MIME_TYPES.join(",")}
-                        onChange={handleFileChange}
+                        selectedFile={selectedFile}
+                        previewUrl={localPreviewUrl}
+                        previewAlt={selectedFile?.name}
+                        status={fileUploadStatus}
+                        statusMessage={
+                          fileUploadError ?? receiptErrors.file ?? null
+                        }
+                        hintText={tPay("upload.fileInputHint")}
                         disabled={isUploading}
-                        className="cursor-pointer"
+                        allowPdf
+                        openPdfLabel={tPay("upload.openPdfPreview")}
+                        removeLabel={tPay("upload.removeSelectedFile")}
+                        onFileSelect={handleFileSelect}
+                        onRemove={handleRemoveSelectedFile}
+                        previewTestAttr="data-receipt-pre-submit-preview"
                       />
-                      <p className="text-[11px] text-muted-foreground">
-                        {tPay("upload.fileInputHint")}
-                      </p>
-
-                      {selectedFile && localPreviewUrl && (
-                        <div
-                          data-receipt-pre-submit-preview="true"
-                          className="rounded-xl border border-brand/30 bg-surface/80 p-3 space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold text-foreground truncate">
-                              {tPay("upload.previewBeforeSendLabel")}:{" "}
-                              {selectedFile.name} (
-                              {formatFileSize(selectedFile.size)})
-                            </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={isUploading}
-                              onClick={() => {
-                                setSelectedFile(null);
-                                if (fileInputRef.current) {
-                                  fileInputRef.current.value = "";
-                                }
-                              }}
-                              className="h-7 px-2 text-xs text-destructive"
-                            >
-                              {tPay("upload.removeSelectedFile")}
-                            </Button>
-                          </div>
-
-                          {selectedFile.type === "application/pdf" ? (
-                            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-xs">
-                              <div className="flex items-center gap-2">
-                                <FileText className="size-5 text-brand shrink-0" />
-                                <span>{selectedFile.name}</span>
-                              </div>
-                              <a
-                                href={localPreviewUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
-                              >
-                                <span>{tPay("upload.openPdfPreview")}</span>
-                                <ExternalLink className="size-3.5" />
-                              </a>
-                            </div>
-                          ) : (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={localPreviewUrl}
-                              alt={selectedFile.name}
-                              className="max-h-64 w-full rounded-lg border border-border/70 bg-background object-contain"
-                            />
-                          )}
-                        </div>
-                      )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border/70 pt-3">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
                         <Lock className="size-3.5 text-brand shrink-0" />
                         <span>{tPay("upload.privateStorageNotice")}</span>
                       </span>
@@ -1271,7 +1417,8 @@ export function RequestPaymentPanel({
                         size="sm"
                         isLoading={isUploading}
                         disabled={isUploading}
-                        className="gap-1.5"
+                        data-receipt-submit-button="true"
+                        className="w-full sm:w-auto shrink-0 gap-1.5"
                       >
                         <UploadCloud className="size-4" aria-hidden="true" />
                         <span>
@@ -1416,16 +1563,16 @@ export function RequestPaymentPanel({
 
                     {/* Private Signed URL Preview */}
                     {isPreviewOpen && previewState && (
-                      <div className="rounded-xl border border-brand/30 bg-surface p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-mono text-muted-foreground truncate">
+                      <div className="min-w-0 overflow-hidden rounded-xl border border-brand/30 bg-surface p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="min-w-0 flex-1 font-mono text-muted-foreground truncate">
                             {previewState.fileName}
                           </span>
                           <a
                             href={previewState.signedUrl}
                             target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                            rel="noopener noreferrer"
+                            className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand hover:underline"
                           >
                             <span>{tPay("receiptsList.openFullFile")}</span>
                             <ExternalLink className="size-3.5" />
@@ -1436,15 +1583,17 @@ export function RequestPaymentPanel({
                           <iframe
                             src={previewState.signedUrl}
                             title={previewState.fileName}
-                            className="h-80 w-full rounded-lg border border-border bg-background"
+                            className="h-72 sm:h-80 w-full rounded-lg border border-border bg-background"
                           />
                         ) : (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={previewState.signedUrl}
-                            alt={previewState.fileName}
-                            className="max-h-96 w-full rounded-lg border border-border bg-background object-contain"
-                          />
+                          <div className="flex h-60 sm:h-72 w-full max-w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-background/90 p-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={previewState.signedUrl}
+                              alt={previewState.fileName}
+                              className="max-h-full max-w-full h-auto w-auto rounded object-contain"
+                            />
+                          </div>
                         )}
                       </div>
                     )}
@@ -1514,117 +1663,133 @@ export function RequestPaymentPanel({
                                 <span>{tPay("review.confirmButton")}</span>
                               </Button>
 
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setActiveReviewReceiptId(receipt.id);
-                                  setActiveReviewMode("reject");
-                                  setRejectionReasonInput("");
-                                  setProviderReviewNoteInput("");
-                                }}
-                                className="gap-1.5 border-destructive/40 text-destructive-subtle-foreground hover:bg-destructive-subtle"
-                              >
-                                <XCircle
-                                  className="size-4"
-                                  aria-hidden="true"
-                                />
-                                <span>{tPay("review.rejectButton")}</span>
-                              </Button>
-                            </div>
-                          ) : activeReviewMode === "confirm" ? (
-                            <div className="rounded-xl border border-brand/35 bg-brand-subtle/35 p-3.5 space-y-3">
-                              <p className="text-xs font-semibold text-foreground leading-relaxed">
-                                {tPay("review.confirmWarningPrompt")}
-                              </p>
-
-                              <div className="space-y-1">
-                                <Label
-                                  htmlFor={`confirm-note-${receipt.id}`}
-                                  className="text-xs"
-                                >
-                                  {tPay("review.optionalConfirmNoteLabel")}
-                                </Label>
-                                <Input
-                                  id={`confirm-note-${receipt.id}`}
-                                  type="text"
-                                  value={providerReviewNoteInput}
-                                  onChange={(e) =>
-                                    setProviderReviewNoteInput(e.target.value)
-                                  }
-                                  placeholder={tPay(
-                                    "review.optionalConfirmNotePlaceholder",
-                                  )}
-                                  disabled={isSubmittingReview}
-                                />
-                              </div>
-
-                              <div className="flex justify-end gap-2">
                                 <Button
                                   type="button"
-                                  variant="ghost"
                                   size="sm"
-                                  disabled={isSubmittingReview}
+                                  variant="outline"
                                   onClick={() => {
-                                    setActiveReviewReceiptId(null);
-                                    setActiveReviewMode(null);
+                                    setActiveReviewReceiptId(receipt.id);
+                                    setActiveReviewMode("reject");
+                                    setRejectionReasonInput("");
+                                    setProviderReviewNoteInput("");
+                                    setReviewError(null);
                                   }}
+                                  className="gap-1.5 border-destructive/40 text-destructive-subtle-foreground hover:bg-destructive-subtle"
                                 >
-                                  {tPay("common.cancel")}
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="brand"
-                                  isLoading={isSubmittingReview}
-                                  onClick={() =>
-                                    void handleSubmitReview(
-                                      receipt.id,
-                                      "confirmed",
-                                    )
-                                  }
-                                >
-                                  {tPay("review.confirmSubmitAction")}
+                                  <XCircle
+                                    className="size-4"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{tPay("review.rejectButton")}</span>
                                 </Button>
                               </div>
-                            </div>
-                          ) : (
-                            <div className="rounded-xl border border-destructive/45 bg-destructive-subtle/65 p-3.5 space-y-3">
-                              <div className="space-y-1">
-                                <Label
-                                  htmlFor={`reject-reason-${receipt.id}`}
-                                  className="text-xs font-semibold"
-                                >
-                                  {tPay("review.rejectionReasonInputLabel")}
-                                </Label>
-                                <Textarea
-                                  id={`reject-reason-${receipt.id}`}
-                                  rows={2}
-                                  value={rejectionReasonInput}
-                                  onChange={(e) =>
-                                    setRejectionReasonInput(e.target.value)
-                                  }
-                                  placeholder={tPay(
-                                    "review.rejectionReasonPlaceholder",
-                                  )}
-                                  disabled={isSubmittingReview}
-                                />
-                              </div>
+                            ) : activeReviewMode === "confirm" ? (
+                              <div className="rounded-xl border border-brand/35 bg-brand-subtle/35 p-3.5 space-y-3">
+                                <p className="text-xs font-semibold text-foreground leading-relaxed">
+                                  {tPay("review.confirmWarningPrompt")}
+                                </p>
 
-                              <div className="flex justify-end gap-2">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={isSubmittingReview}
-                                  onClick={() => {
-                                    setActiveReviewReceiptId(null);
-                                    setActiveReviewMode(null);
-                                  }}
-                                >
-                                  {tPay("common.cancel")}
-                                </Button>
+                                <div className="space-y-1">
+                                  <Label
+                                    htmlFor={`confirm-note-${receipt.id}`}
+                                    className="text-xs"
+                                  >
+                                    {tPay("review.optionalConfirmNoteLabel")}
+                                  </Label>
+                                  <Input
+                                    id={`confirm-note-${receipt.id}`}
+                                    type="text"
+                                    value={providerReviewNoteInput}
+                                    onChange={(e) =>
+                                      setProviderReviewNoteInput(e.target.value)
+                                    }
+                                    placeholder={tPay(
+                                      "review.optionalConfirmNotePlaceholder",
+                                    )}
+                                    disabled={isSubmittingReview}
+                                  />
+                                </div>
+
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={isSubmittingReview}
+                                    onClick={() => {
+                                      setActiveReviewReceiptId(null);
+                                      setActiveReviewMode(null);
+                                      setReviewError(null);
+                                    }}
+                                  >
+                                    {tPay("common.cancel")}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="brand"
+                                    isLoading={isSubmittingReview}
+                                    onClick={() =>
+                                      void handleSubmitReview(
+                                        receipt.id,
+                                        "confirmed",
+                                      )
+                                    }
+                                  >
+                                    {tPay("review.confirmSubmitAction")}
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="rounded-xl border border-destructive/45 bg-destructive-subtle/65 p-3.5 space-y-3">
+                                <div className="space-y-1.5">
+                                  <Label
+                                    htmlFor={`reject-reason-${receipt.id}`}
+                                    required
+                                    className="text-xs font-semibold"
+                                  >
+                                    {tPay("review.rejectionReasonInputLabel")}
+                                  </Label>
+                                  <Textarea
+                                    id={`reject-reason-${receipt.id}`}
+                                    rows={2}
+                                    value={rejectionReasonInput}
+                                    onChange={(e) => {
+                                      setRejectionReasonInput(e.target.value);
+                                      if (reviewError) setReviewError(null);
+                                    }}
+                                    placeholder={tPay(
+                                      "review.rejectionReasonPlaceholder",
+                                    )}
+                                    disabled={isSubmittingReview}
+                                    aria-required="true"
+                                    aria-invalid={Boolean(reviewError)}
+                                    aria-describedby={
+                                      reviewError
+                                        ? `reject-reason-${receipt.id}-error`
+                                        : undefined
+                                    }
+                                  />
+                                  <FormFieldError
+                                    id={`reject-reason-${receipt.id}-error`}
+                                    message={reviewError}
+                                  />
+                                </div>
+
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={isSubmittingReview}
+                                    onClick={() => {
+                                      setActiveReviewReceiptId(null);
+                                      setActiveReviewMode(null);
+                                      setReviewError(null);
+                                    }}
+                                  >
+                                    {tPay("common.cancel")}
+                                  </Button>
                                 <Button
                                   type="button"
                                   size="sm"

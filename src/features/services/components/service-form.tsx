@@ -2,41 +2,47 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  ImagePlus,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
-import { FadeIn } from "@/components/shared/motion-primitives";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
+  FileAttachmentField,
+  type FileUploadStatus,
+} from "@/components/shared/file-attachment-field";
+import {
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { FadeIn } from "@/components/shared/motion-primitives";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Heading,
-  Input,
-  Label,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -87,13 +93,35 @@ export function ServiceForm({
   const tCommon = useTranslations("Common");
   const router = useRouter();
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () =>
+      createRhfInvalidHandler<ServiceFormValues>(formRef, [
+        "titleAr",
+        "titleEn",
+        "descriptionAr",
+        "descriptionEn",
+        "categoryId",
+        "subcategoryId",
+        "priceAmount",
+        "currencyCode",
+        "pricingUnit",
+        "city",
+        "area",
+      ]),
+    [],
+  );
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(
     initialService?.coverImageUrl ?? null,
   );
   const [removeExistingImage, setRemoveExistingImage] = React.useState(false);
   const [imageError, setImageError] = React.useState<string | null>(null);
+  const [imageUploadStatus, setImageUploadStatus] =
+    React.useState<FileUploadStatus>(() =>
+      initialService?.coverImageUrl ? "selected" : "idle",
+    );
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
 
@@ -232,9 +260,8 @@ export function ServiceForm({
     );
   }
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (file: File | null) => {
     setImageError(null);
-    const file = event.target.files?.[0] ?? null;
     if (!file) {
       return;
     }
@@ -245,8 +272,19 @@ export function ServiceForm({
     });
 
     if (!validation.valid) {
+      const isTooLarge =
+        validation.error === validationMessages.serviceImageTooLarge;
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      setRemoveExistingImage(true);
       setImageError(validation.error);
-      event.target.value = "";
+      setImageUploadStatus(isTooLarge ? "error_too_large" : "error_invalid_type");
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       return;
     }
 
@@ -258,6 +296,7 @@ export function ServiceForm({
     setSelectedFile(file);
     setPreviewUrl(objectUrl);
     setRemoveExistingImage(false);
+    setImageUploadStatus("selected");
   };
 
   const handleRemoveImage = () => {
@@ -268,6 +307,7 @@ export function ServiceForm({
     setPreviewUrl(null);
     setRemoveExistingImage(true);
     setImageError(null);
+    setImageUploadStatus("idle");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -276,6 +316,10 @@ export function ServiceForm({
   const onSubmit = async (values: ServiceFormValues) => {
     setServerError(null);
     setIsSuccess(false);
+    if (selectedFile) {
+      setImageUploadStatus("uploading");
+      setImageError(null);
+    }
 
     const formData = new FormData();
     formData.set("titleAr", values.titleAr);
@@ -323,11 +367,31 @@ export function ServiceForm({
             });
           }
         }
+        focusFirstInvalidField(formRef.current, [
+          "titleAr",
+          "titleEn",
+          "descriptionAr",
+          "descriptionEn",
+          "categoryId",
+          "subcategoryId",
+          "priceAmount",
+          "currencyCode",
+          "pricingUnit",
+          "city",
+          "area",
+        ]);
+      }
+      if (selectedFile) {
+        setImageUploadStatus("error_upload_failed");
+        setImageError(result.error.message);
       }
       setServerError(result.error.message);
       return;
     }
 
+    if (selectedFile) {
+      setImageUploadStatus("success");
+    }
     setIsSuccess(true);
     startNavigationProgress(tCommon("loadingExperience.redirecting"));
     router.push(ROUTES.provider.services);
@@ -385,10 +449,13 @@ export function ServiceForm({
       )}
 
       <form
-        onSubmit={handleSubmit(onSubmit)}
+        ref={formRef}
+        onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
         noValidate
         className="space-y-6"
       >
+        <RequiredFieldsLegend />
+
         {/* Section 1: Service Title & Description */}
         <FadeIn>
           <Card>
@@ -403,21 +470,24 @@ export function ServiceForm({
             <CardContent className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="titleAr">
+                  <Label htmlFor="titleAr" required>
                     {tServices("form.titleArLabel")}
                   </Label>
                   <Input
                     id="titleAr"
                     dir="rtl"
                     placeholder={tServices("form.titleArPlaceholder")}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.titleAr)}
+                    aria-describedby={
+                      errors.titleAr ? "titleAr-error" : undefined
+                    }
                     {...register("titleAr")}
                   />
-                  {errors.titleAr && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.titleAr.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="titleAr-error"
+                    message={errors.titleAr?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -429,19 +499,21 @@ export function ServiceForm({
                     dir="ltr"
                     placeholder={tServices("form.titleEnPlaceholder")}
                     aria-invalid={Boolean(errors.titleEn)}
+                    aria-describedby={
+                      errors.titleEn ? "titleEn-error" : undefined
+                    }
                     {...register("titleEn")}
                   />
-                  {errors.titleEn && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.titleEn.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="titleEn-error"
+                    message={errors.titleEn?.message}
+                  />
                 </div>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="descriptionAr">
+                  <Label htmlFor="descriptionAr" required>
                     {tServices("form.descriptionArLabel")}
                   </Label>
                   <Textarea
@@ -449,14 +521,17 @@ export function ServiceForm({
                     dir="rtl"
                     rows={5}
                     placeholder={tServices("form.descriptionArPlaceholder")}
+                    aria-required="true"
                     aria-invalid={Boolean(errors.descriptionAr)}
+                    aria-describedby={
+                      errors.descriptionAr ? "descriptionAr-error" : undefined
+                    }
                     {...register("descriptionAr")}
                   />
-                  {errors.descriptionAr && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.descriptionAr.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="descriptionAr-error"
+                    message={errors.descriptionAr?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -469,13 +544,15 @@ export function ServiceForm({
                     rows={5}
                     placeholder={tServices("form.descriptionEnPlaceholder")}
                     aria-invalid={Boolean(errors.descriptionEn)}
+                    aria-describedby={
+                      errors.descriptionEn ? "descriptionEn-error" : undefined
+                    }
                     {...register("descriptionEn")}
                   />
-                  {errors.descriptionEn && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.descriptionEn.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="descriptionEn-error"
+                    message={errors.descriptionEn?.message}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -495,7 +572,7 @@ export function ServiceForm({
             </CardHeader>
             <CardContent className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="categoryId">
+                <Label htmlFor="categoryId" required>
                   {tServices("form.categoryLabel")}
                 </Label>
                 <Select
@@ -511,7 +588,14 @@ export function ServiceForm({
                     });
                   }}
                 >
-                  <SelectTrigger id="categoryId">
+                  <SelectTrigger
+                    id="categoryId"
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.categoryId)}
+                    aria-describedby={
+                      errors.categoryId ? "categoryId-error" : undefined
+                    }
+                  >
                     <SelectValue
                       placeholder={tServices("form.categoryPlaceholder")}
                     />
@@ -524,11 +608,10 @@ export function ServiceForm({
                     ))}
                   </SelectContent>
                 </Select>
-                {errors.categoryId && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {errors.categoryId.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="categoryId-error"
+                  message={errors.categoryId?.message}
+                />
               </div>
 
               <div className="space-y-2">
@@ -544,7 +627,13 @@ export function ServiceForm({
                     })
                   }
                 >
-                  <SelectTrigger id="subcategoryId">
+                  <SelectTrigger
+                    id="subcategoryId"
+                    aria-invalid={Boolean(errors.subcategoryId)}
+                    aria-describedby={
+                      errors.subcategoryId ? "subcategoryId-error" : undefined
+                    }
+                  >
                     <SelectValue
                       placeholder={tServices("form.subcategoryPlaceholder")}
                     />
@@ -560,11 +649,10 @@ export function ServiceForm({
                     ))}
                   </SelectContent>
                 </Select>
-                {errors.subcategoryId && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {errors.subcategoryId.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="subcategoryId-error"
+                  message={errors.subcategoryId?.message}
+                />
               </div>
             </CardContent>
           </Card>
@@ -583,7 +671,7 @@ export function ServiceForm({
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-2.5">
-                <Label>{tServices("pricingModels.label")}</Label>
+                <Label required>{tServices("pricingModels.label")}</Label>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {SERVICE_PRICING_MODELS.map((model: ServicePricingModel) => {
                     const isSelected = selectedPricingModel === model;
@@ -621,7 +709,7 @@ export function ServiceForm({
 
               <div className="grid gap-5 sm:grid-cols-3">
                 <div className="space-y-2">
-                  <Label htmlFor="priceAmount">
+                  <Label htmlFor="priceAmount" required={!isCustomQuote}>
                     {isCustomQuote
                       ? tServices("pricingModels.optionalPriceLabel")
                       : tServices("form.priceAmountLabel")}
@@ -637,23 +725,33 @@ export function ServiceForm({
                         ? ""
                         : tServices("form.priceAmountPlaceholder")
                     }
+                    aria-required={!isCustomQuote || undefined}
                     aria-invalid={Boolean(errors.priceAmount)}
+                    aria-describedby={
+                      errors.priceAmount
+                        ? "priceAmount-error"
+                        : isCustomQuote
+                          ? "priceAmount-hint"
+                          : undefined
+                    }
                     {...register("priceAmount")}
                   />
                   {isCustomQuote && !errors.priceAmount && (
-                    <p className="text-xs text-muted-foreground">
+                    <p
+                      id="priceAmount-hint"
+                      className="text-xs text-muted-foreground"
+                    >
                       {tServices("pricingModels.customQuotePriceHint")}
                     </p>
                   )}
-                  {errors.priceAmount && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.priceAmount.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="priceAmount-error"
+                    message={errors.priceAmount?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="currencyCode">
+                  <Label htmlFor="currencyCode" required>
                     {tServices("form.currencyLabel")}
                   </Label>
                   <Select
@@ -665,7 +763,14 @@ export function ServiceForm({
                       })
                     }
                   >
-                    <SelectTrigger id="currencyCode">
+                    <SelectTrigger
+                      id="currencyCode"
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.currencyCode)}
+                      aria-describedby={
+                        errors.currencyCode ? "currencyCode-error" : undefined
+                      }
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -676,11 +781,10 @@ export function ServiceForm({
                       ))}
                     </SelectContent>
                   </Select>
-                  {errors.currencyCode && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.currencyCode.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="currencyCode-error"
+                    message={errors.currencyCode?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -691,13 +795,15 @@ export function ServiceForm({
                     id="pricingUnit"
                     placeholder={tServices("form.pricingUnitPlaceholder")}
                     aria-invalid={Boolean(errors.pricingUnit)}
+                    aria-describedby={
+                      errors.pricingUnit ? "pricingUnit-error" : undefined
+                    }
                     {...register("pricingUnit")}
                   />
-                  {errors.pricingUnit && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.pricingUnit.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="pricingUnit-error"
+                    message={errors.pricingUnit?.message}
+                  />
                 </div>
               </div>
 
@@ -780,6 +886,7 @@ export function ServiceForm({
                     id="city"
                     placeholder={tServices("form.cityPlaceholder")}
                     aria-invalid={Boolean(errors.city)}
+                    aria-describedby={errors.city ? "city-error" : undefined}
                     {...register("city")}
                   />
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -803,11 +910,10 @@ export function ServiceForm({
                       );
                     })}
                   </div>
-                  {errors.city && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.city.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="city-error"
+                    message={errors.city?.message}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -816,6 +922,7 @@ export function ServiceForm({
                     id="area"
                     placeholder={tServices("form.areaPlaceholder")}
                     aria-invalid={Boolean(errors.area)}
+                    aria-describedby={errors.area ? "area-error" : undefined}
                     {...register("area")}
                   />
                   {matchedCityCatalog && (
@@ -841,11 +948,10 @@ export function ServiceForm({
                       })}
                     </div>
                   )}
-                  {errors.area && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {errors.area.message}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="area-error"
+                    message={errors.area?.message}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -863,74 +969,30 @@ export function ServiceForm({
                 {tServices("form.coverImageSectionDesc")}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <input
-                ref={fileInputRef}
-                type="file"
+            <CardContent className="min-w-0 space-y-4">
+              <FileAttachmentField
+                id="service-cover-image"
+                inputRef={fileInputRef}
                 accept={ALLOWED_SERVICE_IMAGE_MIME_TYPES.join(",")}
-                onChange={handleFileChange}
-                className="sr-only"
+                selectedFile={selectedFile}
+                previewUrl={previewUrl}
+                previewAlt="Service cover preview"
+                existingFileLabel={
+                  initialService?.titleAr ||
+                  tServices("form.coverImageSectionTitle")
+                }
+                status={
+                  isSubmitting && selectedFile ? "uploading" : imageUploadStatus
+                }
+                statusMessage={imageError}
+                hintText={tServices("form.coverImageHint")}
+                disabled={isSubmitting}
+                chooseFileLabel={tServices("form.selectCoverImage")}
+                replaceLabel={tServices("form.replaceCoverImage")}
+                removeLabel={tServices("form.removeCoverImage")}
+                onFileSelect={handleFileSelect}
+                onRemove={handleRemoveImage}
               />
-
-              {previewUrl ? (
-                <div className="space-y-3">
-                  <div className="relative aspect-[16/9] max-w-lg overflow-hidden rounded-xl border border-border bg-surface">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={previewUrl}
-                      alt="Service cover preview"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <ImagePlus className="size-4" aria-hidden="true" />
-                      <span>{tServices("form.replaceCoverImage")}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleRemoveImage}
-                      className="text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                      <span>{tServices("form.removeCoverImage")}</span>
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-dashed border-border bg-surface/40 p-6">
-                  <div className="space-y-1">
-                    <span className="text-sm font-medium text-foreground block">
-                      {tServices("form.selectCoverImage")}
-                    </span>
-                    <span className="text-xs text-muted-foreground block">
-                      {tServices("form.coverImageHint")}
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <ImagePlus className="size-4" aria-hidden="true" />
-                    <span>{tServices("form.selectCoverImage")}</span>
-                  </Button>
-                </div>
-              )}
-
-              {imageError && (
-                <p role="alert" className="text-xs text-destructive">
-                  {imageError}
-                </p>
-              )}
             </CardContent>
           </Card>
         </FadeIn>

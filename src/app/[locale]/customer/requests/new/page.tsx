@@ -4,25 +4,25 @@ import {
   ArrowLeft,
   ArrowRight,
   Briefcase,
+  Edit3,
+  UserCheck,
   Wrench,
 } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
-import {
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
-import { requireAuthenticatedUser } from "@/features/authentication";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
+import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getServiceRequestInitData } from "@/features/requests/queries";
 import { RequestForm } from "@/features/requests/components/request-form";
 import { RequestSummary } from "@/features/requests/components/request-summary";
+import { getServicePricingPresentation } from "@/features/services/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
-import type { Locale } from "@/types";
+import type { Locale, ServicePricingModel } from "@/types";
 import type { ServiceRequestDeliveryType } from "@/types/service-request";
 
 interface CustomerNewRequestPageProps {
@@ -150,18 +150,67 @@ export default async function CustomerNewRequestPage({
 
   const { service, provider, customerProfile } = initData;
 
-  // Pre-fill location from customer profile if available
-  const defaultLocation = [customerProfile?.city, customerProfile?.area]
-    .filter(Boolean)
-    .join(" — ");
-
   const serviceTitle =
     resolvedLocale === "ar"
       ? service.title_ar
       : service.title_en || service.title_ar;
 
+  // Case 3: Prevent providers from wasting time filling a request on their own service
+  if (provider.user_id === authContext.userId) {
+    return (
+      <Container as="div" className="py-12">
+        <Card className="mx-auto max-w-lg text-center p-6 sm:p-8 border-border/80">
+          <CardContent className="space-y-4 p-0">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-warning-subtle text-warning-subtle-foreground">
+              <UserCheck className="size-7" aria-hidden="true" />
+            </div>
+            <Heading variant="subsection" as="h1" className="text-xl font-bold">
+              {tReq("journey.selfRequestPageTitle")}
+            </Heading>
+            <Text variant="muted" className="text-sm leading-relaxed">
+              {tReq("journey.selfRequestPageDesc")}
+            </Text>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+              <Button asChild className="w-full sm:w-auto gap-2">
+                <Link href={`${ROUTES.provider.services}/${service.id}/edit`}>
+                  <Edit3 className="size-4" aria-hidden="true" />
+                  <span>{tReq("journey.editOwnServiceButton")}</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="w-full sm:w-auto gap-2"
+              >
+                <Link href={`${ROUTES.services}/${service.slug}`}>
+                  <BackIcon className="size-4" aria-hidden="true" />
+                  <span>{tReq("backToService")}</span>
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </Container>
+    );
+  }
+
+  // Pre-fill location from customer profile if available
+  const defaultLocation = [customerProfile?.city, customerProfile?.area]
+    .filter(Boolean)
+    .join(" — ");
+
   const supportedDelivery =
     (service.delivery_type as ServiceRequestDeliveryType) || "in_person";
+
+  const pricing = getServicePricingPresentation(
+    {
+      pricingModel: service.pricing_model as ServicePricingModel,
+      priceAmount: service.price_amount,
+      currencyCode: service.currency_code,
+      pricingUnit: service.pricing_unit,
+    },
+    resolvedLocale,
+  );
 
   return (
     <div className="min-h-screen bg-background pb-12">
@@ -173,17 +222,17 @@ export default async function CustomerNewRequestPage({
               href={ROUTES.services}
               className="flex items-center gap-1.5 hover:text-foreground transition-colors shrink-0"
             >
-              <Wrench className="size-3.5" />
+              <Wrench className="size-3.5" aria-hidden="true" />
               <span>{tServ("title")}</span>
             </Link>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <Link
               href={`${ROUTES.services}/${service.slug}`}
-              className="hover:text-foreground transition-colors truncate max-w-xs"
+              className="hover:text-foreground transition-colors truncate max-w-[140px] sm:max-w-xs"
             >
               {serviceTitle}
             </Link>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <span className="font-medium text-foreground shrink-0">
               {tReq("pageTitle")}
             </span>
@@ -196,42 +245,71 @@ export default async function CustomerNewRequestPage({
             className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
           >
             <Link href={`${ROUTES.services}/${service.slug}`}>
-              <BackIcon className="size-3.5" />
-              <span>{tReq("backToService")}</span>
+              <BackIcon className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{tReq("backToService")}</span>
             </Link>
           </Button>
         </Container>
       </div>
 
       {/* Main Form Content */}
-      <Container as="div" className="py-8">
-        <div className="mb-6 space-y-1">
+      <Container as="div" className="py-6 sm:py-8">
+        <div className="mb-5 sm:mb-6 space-y-1">
           <Heading
             variant="section"
             as="h1"
-            className="text-2xl font-bold tracking-tight text-foreground"
+            className="text-xl sm:text-2xl font-bold tracking-tight text-foreground"
           >
             {tReq("pageTitle")}
           </Heading>
-          <Text variant="muted" className="text-sm text-muted-foreground">
+          <Text variant="muted" className="text-xs sm:text-sm text-muted-foreground">
             {tReq("pageSubtitle")}
           </Text>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left/Main Column: Form */}
+        {/* Mobile Compact Selected-Service Banner (visible immediately above form on < lg) */}
+        <div className="mb-5 lg:hidden rounded-xl border border-brand/25 bg-surface/75 p-3.5 shadow-2xs">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <span className="text-[11px] font-medium text-muted-foreground block">
+                {tReq("journey.mobileSelectedServiceLabel")}
+              </span>
+              <p className="text-sm font-bold text-foreground line-clamp-2">
+                {serviceTitle}
+              </p>
+              <p className="text-xs text-muted-foreground truncate">
+                {provider.display_name}
+              </p>
+            </div>
+            <Badge
+              variant="default"
+              className="shrink-0 font-mono text-xs font-bold"
+            >
+              {pricing.displayPrice}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Left/Main Column: Guided Request Journey */}
           <div className="lg:col-span-7">
             <RequestForm
               serviceId={service.id}
               providerId={provider.id}
               supportedDeliveryType={supportedDelivery}
               defaultLocation={defaultLocation}
+              serviceSummary={{
+                title: serviceTitle,
+                providerName: provider.display_name,
+                pricingDisplay: pricing.displayPrice,
+                pricingModelLabel: pricing.modelBadgeLabel,
+              }}
               locale={resolvedLocale}
             />
           </div>
 
-          {/* Right Column: Service & Provider Summary */}
-          <div className="lg:col-span-5 lg:sticky lg:top-20">
+          {/* Right Column: Sticky Service & Provider Summary on Desktop */}
+          <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-20">
             <RequestSummary
               service={service}
               provider={provider}

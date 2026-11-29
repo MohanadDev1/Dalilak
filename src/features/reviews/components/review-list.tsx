@@ -4,7 +4,7 @@ import * as React from "react";
 import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Heading, Text } from "@/components/ui";
+import { Heading, Text } from "@/components/ui/typography";
 import type { Locale } from "@/types";
 import type { Review, ReviewSummary as ReviewSummaryType } from "@/types/review";
 import { calculateReviewSummary } from "../lib/review-validation";

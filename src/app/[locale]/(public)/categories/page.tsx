@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import {
-  CategoriesDirectory,
-  getActiveCategoriesWithSubcategories,
-} from "@/features/categories";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { CategoriesDirectory } from "@/features/categories/components/categories-directory";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -50,8 +49,10 @@ export default async function CategoriesPage({ params }: CategoriesPageProps) {
   const categories = await getActiveCategoriesWithSubcategories();
 
   return (
-    <Container as="div" className="py-5 sm:py-8 lg:py-10">
-      <CategoriesDirectory categories={categories} locale={resolvedLocale} />
-    </Container>
+    <ScopedIntlProvider locale={resolvedLocale} namespaces={["Categories"]}>
+      <Container as="div" className="py-5 sm:py-8 lg:py-10">
+        <CategoriesDirectory categories={categories} locale={resolvedLocale} />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

@@ -3,19 +3,17 @@ import { getTranslations } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
-import { CategoryCard } from "@/features/categories/components/category-card";
-import { getCategoryBentoLayout } from "@/features/categories/components/category-icon";
+  HexIconBadge,
+  HexSectionDivider,
+} from "@/components/shared/geometric/hex-surface";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
+import { HoneycombCategoryGrid } from "@/features/categories/components/honeycomb-category-grid";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 
 import { HomeSectionStage } from "./home-scroll-choreography";
@@ -26,18 +24,22 @@ export interface CategorySectionProps {
 }
 
 /**
- * Landing page section showcasing active marketplace categories retrieved from
- * the database, linking directly to category detail pages and the full directory.
+ * Landing page category navigation redesigned around Dalilak's signature
+ * responsive Honeycomb Category Group (T-067).
  *
- * Scroll choreography: GSAP ScrollTrigger (`HomeSectionStage`) owns section
- * reveals, divider trace, and desktop ambient parallax; Motion (`HoverLift`
- * inside `CategoryCard`) owns interactive card hover/press micro-interactions.
+ * Replaces 5 tall stacked full-width rectangular cards on mobile (~1,150px)
+ * with a compact interlocking `[2, 1, 2]` honeycomb (~410px) and a symmetrical
+ * `[3, 2]` architectural honeycomb on tablet/desktop — strictly using real
+ * database categories.
  */
 export async function CategorySection({
   categories,
   locale,
 }: CategorySectionProps) {
-  const tHome = await getTranslations({ locale, namespace: "Home" });
+  const [tHome, tCat] = await Promise.all([
+    getTranslations({ locale, namespace: "Home" }),
+    getTranslations({ locale, namespace: "Categories" }),
+  ]);
   const isRtl = locale === "ar";
 
   return (
@@ -46,23 +48,22 @@ export async function CategorySection({
       isRtl={isRtl}
       parallaxDirection="up"
       aria-labelledby="home-categories-heading"
-      className="py-10 sm:py-20 lg:py-24"
+      className="py-8 sm:py-16 lg:py-20"
     >
-      {/* Subtle luminous emerald hairline transition from the Hero */}
-      <div
-        aria-hidden="true"
-        data-gsap-divider=""
-        className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-px max-w-5xl bg-gradient-to-r from-transparent via-brand/40 to-transparent motion-reduce-visible"
-      />
+      {/* Signature 3-Hex Architectural Section Divider */}
+      <div className="absolute inset-x-0 top-0">
+        <HexSectionDivider />
+      </div>
 
-      {/* Restrained ambient emerald depth orb (desktop parallax) */}
+      {/* Subtle static honeycomb mesh behind the category honeycomb */}
       <div
         aria-hidden="true"
-        data-gsap-parallax=""
-        className="pointer-events-none absolute -top-24 start-[-8%] h-80 w-80 rounded-full opacity-50 blur-3xl dark:opacity-65"
+        className="dalilak-honeycomb-pattern pointer-events-none absolute inset-0 opacity-[0.04] dark:opacity-[0.07]"
         style={{
-          backgroundImage:
-            "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--scene-ambient-light) 26%, transparent) 0%, color-mix(in srgb, var(--scene-accent-light) 12%, transparent) 45%, transparent 72%)",
+          maskImage:
+            "radial-gradient(ellipse 68% 64% at 50% 56%, black 20%, transparent 80%)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 68% 64% at 50% 56%, black 20%, transparent 80%)",
         }}
       />
 
@@ -71,12 +72,15 @@ export async function CategorySection({
           data-gsap-header=""
           className="motion-reduce-visible flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-end sm:justify-between"
         >
-          <div className="space-y-1.5 sm:space-y-2.5">
+          <div className="space-y-1.5 sm:space-y-2">
             <Badge
               variant="secondary"
               className="gap-1.5 border border-brand/20 bg-brand-subtle/75 text-[11px] sm:text-xs text-brand-text"
             >
-              <Layers className="size-3 sm:size-3.5 text-brand" aria-hidden="true" />
+              <Layers
+                className="size-3 sm:size-3.5 text-brand"
+                aria-hidden="true"
+              />
               <span>{tHome("categories.badge")}</span>
             </Badge>
             <Heading
@@ -87,7 +91,10 @@ export async function CategorySection({
             >
               {tHome("categories.title")}
             </Heading>
-            <Text variant="muted" className="max-w-2xl text-xs sm:text-sm lg:text-base">
+            <Text
+              variant="muted"
+              className="max-w-2xl text-xs sm:text-sm lg:text-base"
+            >
               {tHome("categories.subtitle")}
             </Text>
           </div>
@@ -111,37 +118,32 @@ export async function CategorySection({
         {categories.length === 0 ? (
           <div data-gsap-card="" className="motion-reduce-visible">
             <Card className="border-dashed bg-surface/40">
-              <CardContent className="p-6 sm:p-10 text-center space-y-2">
+              <CardContent className="p-6 sm:p-10 text-center space-y-2.5 flex flex-col items-center">
+                <HexIconBadge size="lg" variant="subtle">
+                  <Layers className="size-5" aria-hidden="true" />
+                </HexIconBadge>
                 <Heading variant="subsection" as="h3" className="text-base">
                   {tHome("categories.emptyTitle")}
                 </Heading>
-                <Text variant="muted" className="mx-auto max-w-md text-xs sm:text-sm">
+                <Text
+                  variant="muted"
+                  className="mx-auto max-w-md text-xs sm:text-sm"
+                >
                   {tHome("categories.emptyDescription")}
                 </Text>
               </CardContent>
             </Card>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6">
-            {categories.map((category, index) => {
-              const layout = getCategoryBentoLayout(index, categories.length);
-              return (
-                <div
-                  key={category.id}
-                  data-gsap-card=""
-                  className={cn(
-                    "motion-reduce-visible h-full",
-                    layout.colSpanClass,
-                  )}
-                >
-                  <CategoryCard
-                    category={category}
-                    locale={locale}
-                    variant={layout.variant}
-                  />
-                </div>
-              );
-            })}
+          <div data-gsap-card="" className="motion-reduce-visible py-1 sm:py-2">
+            <HoneycombCategoryGrid
+              categories={categories}
+              locale={locale}
+              formatSubcategoryCount={(count) =>
+                tCat("subcategoriesCount", { count })
+              }
+              emptySubcategoriesLabel={tCat("noSubcategoriesBadge")}
+            />
           </div>
         )}
       </Container>

@@ -53,6 +53,7 @@ export function createUpdateUserProfileSchema(
     fullName: z
       .string()
       .trim()
+      .min(1, { message: m.required })
       .min(MIN_FULL_NAME_LENGTH, { message: m.fullNameMinLength })
       .max(MAX_FULL_NAME_LENGTH, { message: m.fullNameMaxLength }),
     bio: z

@@ -1,10 +1,8 @@
-"use client";
-
 import * as React from "react";
 import { Send, UserCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 import { Link } from "@/lib/i18n/navigation";
 
 export interface RequestServiceButtonProps {

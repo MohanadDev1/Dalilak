@@ -3,11 +3,9 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import {
-  CategoryDetailView,
-  getActiveCategoryDetailBySlug,
-  resolveLocalizedCategoryText,
-} from "@/features/categories";
+import { CategoryDetailView } from "@/features/categories/components/category-detail-view";
+import { getActiveCategoryDetailBySlug } from "@/features/categories/queries";
+import { resolveLocalizedCategoryText } from "@/features/categories/utils";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 

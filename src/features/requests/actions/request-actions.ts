@@ -6,7 +6,7 @@ import { getTranslations } from "next-intl/server";
 import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
-} from "@/features/authentication";
+} from "@/features/authentication/queries";
 import { getRequestPaymentCoordinationData } from "@/features/payments/actions/payment-receipt-actions";
 import type {
   OverallRequestPaymentStatus,
@@ -45,6 +45,13 @@ import {
   REQUEST_ERROR_CODES,
   type ServiceRequestFormValues,
 } from "../lib/request-validation";
+import {
+  isUndefinedColumnError,
+  mapRawStatusHistoryRows,
+  STATUS_HISTORY_EXTENDED_COLUMNS,
+  STATUS_HISTORY_LEGACY_COLUMNS,
+  type RawStatusHistoryRow,
+} from "../lib/status-history-mapper";
 
 interface RawServiceRequestRow {
   id: string;
@@ -57,15 +64,6 @@ interface RawServiceRequestRow {
   status: string;
   created_at: string;
   updated_at: string;
-}
-
-interface RawStatusHistoryRow {
-  id: string;
-  request_id: string;
-  previous_status: string | null;
-  new_status: string;
-  changed_by: string;
-  created_at: string;
 }
 
 // Helper to access `service_requests` table dynamically
@@ -418,17 +416,32 @@ async function fetchRequestHistory(
   customerId: string,
 ): Promise<RequestStatusHistoryItem[]> {
   try {
-    const { data: historyRows, error } = await getStatusHistoryTable(supabase)
-      .select("id, request_id, previous_status, new_status, changed_by, created_at")
+    let { data: historyRows, error } = await getStatusHistoryTable(supabase)
+      .select(STATUS_HISTORY_EXTENDED_COLUMNS)
       .eq("request_id", requestId)
       .order("created_at", { ascending: true });
+
+    if (error && isUndefinedColumnError(error)) {
+      const legacyRes = await getStatusHistoryTable(supabase)
+        .select(STATUS_HISTORY_LEGACY_COLUMNS)
+        .eq("request_id", requestId)
+        .order("created_at", { ascending: true });
+      historyRows = legacyRes.data;
+      error = legacyRes.error;
+    }
 
     if (error || !historyRows) {
       return [];
     }
 
     const typedRows = historyRows as RawStatusHistoryRow[];
-    const actorIds = Array.from(new Set(typedRows.map((h) => h.changed_by)));
+    const actorIds = Array.from(
+      new Set(
+        typedRows
+          .map((h) => h.changed_by)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
 
     const actorMap = new Map<
       string,
@@ -450,25 +463,7 @@ async function fetchRequestHistory(
       }
     }
 
-    return typedRows.map((row) => {
-      const actorProfile = actorMap.get(row.changed_by);
-      return {
-        id: row.id,
-        request_id: row.request_id,
-        previous_status: row.previous_status
-          ? normalizeRequestStatus(row.previous_status)
-          : null,
-        new_status: normalizeRequestStatus(row.new_status),
-        changed_by: row.changed_by,
-        created_at: row.created_at,
-        actor: {
-          id: row.changed_by,
-          full_name: actorProfile?.full_name ?? null,
-          avatar_url: actorProfile?.avatar_url ?? null,
-          role: row.changed_by === customerId ? "customer" : "provider",
-        },
-      };
-    });
+    return mapRawStatusHistoryRows(typedRows, customerId, actorMap);
   } catch {
     return [];
   }

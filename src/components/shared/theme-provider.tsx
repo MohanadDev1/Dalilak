@@ -1,10 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { MotionConfig } from "motion/react";
 
 import { STORAGE_THEME_KEY, type ThemeMode } from "@/config/theme";
-import { MOTION_TRANSITION } from "@/lib/motion";
 import type { Direction, Locale } from "@/types";
 
 interface ThemeContextValue {
@@ -147,14 +145,7 @@ export function ThemeProvider({
   );
 
   return (
-    <ThemeContext.Provider value={value}>
-      <MotionConfig
-        reducedMotion="user"
-        transition={MOTION_TRANSITION.standard}
-      >
-        {children}
-      </MotionConfig>
-    </ThemeContext.Provider>
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );
 }
 

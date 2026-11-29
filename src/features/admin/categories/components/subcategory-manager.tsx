@@ -16,27 +16,35 @@ import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
 import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Label,
-  RadioGroup,
-  RadioGroupItem,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
-} from "@/components/ui";
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
@@ -100,6 +108,11 @@ function SubcategoryFormDialog({
 
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSlugManual, setIsSlugManual] = React.useState(mode === "edit");
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<SubcategoryFormValues>(formRef),
+    [],
+  );
 
   const {
     register,
@@ -213,6 +226,7 @@ function SubcategoryFormDialog({
             });
           }
         }
+        focusFirstInvalidField(formRef.current);
       }
       setServerError(result.error.message);
       return;
@@ -230,7 +244,12 @@ function SubcategoryFormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
+          noValidate
+          className="space-y-5"
+        >
           <DialogHeader>
             <DialogTitle>
               {mode === "edit"
@@ -252,9 +271,11 @@ function SubcategoryFormDialog({
             </Alert>
           )}
 
+          <RequiredFieldsLegend />
+
           {/* Parent Category Selector */}
           <div className="space-y-1.5">
-            <Label htmlFor="subcategory-parent-category">
+            <Label htmlFor="subcategory-parent-category" required>
               {t("subcategoryManager.parentCategoryLabel")}
             </Label>
             <Select
@@ -267,7 +288,16 @@ function SubcategoryFormDialog({
               }
               disabled={isSubmitting || isParentLocked}
             >
-              <SelectTrigger id="subcategory-parent-category">
+              <SelectTrigger
+                id="subcategory-parent-category"
+                aria-required="true"
+                aria-invalid={Boolean(errors.categoryId)}
+                aria-describedby={
+                  errors.categoryId
+                    ? "subcategory-parent-category-error"
+                    : undefined
+                }
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -285,11 +315,10 @@ function SubcategoryFormDialog({
                 })}
               </p>
             )}
-            {errors.categoryId && (
-              <p role="alert" className="text-xs text-destructive">
-                {errors.categoryId.message}
-              </p>
-            )}
+            <FormFieldError
+              id="subcategory-parent-category-error"
+              message={errors.categoryId?.message}
+            />
           </div>
 
           <TaxonomyFormFields
@@ -302,6 +331,7 @@ function SubcategoryFormDialog({
             watch={watch}
             setValue={setValue}
             errors={errors}
+            hideRequiredLegend
           />
 
           <DialogFooter className="gap-2 pt-2">

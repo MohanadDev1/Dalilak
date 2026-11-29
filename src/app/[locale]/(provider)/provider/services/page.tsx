@@ -4,8 +4,8 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Container } from "@/components/layout/container";
 import {
   ProviderServicesManager,
-  requireProviderServicesWorkspace,
-} from "@/features/services";
+} from "@/features/services/components/provider-services-manager";
+import { requireProviderServicesWorkspace } from "@/features/services/queries";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 

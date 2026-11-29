@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import {
-  executeMarketplaceSearch,
-  parseSearchScope,
-  parseSearchSortOption,
-  rawSearchUrlParamsSchema,
-  UnifiedSearchView,
-} from "@/features/search";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { UnifiedSearchView } from "@/features/search/components/unified-search-view";
+import { executeMarketplaceSearch } from "@/features/search/queries";
+import { rawSearchUrlParamsSchema } from "@/features/search/schemas";
+import { parseSearchScope, parseSearchSortOption } from "@/features/search/utils";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -122,8 +120,13 @@ export default async function SearchPage({
   });
 
   return (
-    <Container as="div" className="py-5 sm:py-8 lg:py-10">
-      <UnifiedSearchView searchModel={searchModel} locale={resolvedLocale} />
-    </Container>
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={["Search", "Services", "ProviderProfile", "Categories"]}
+    >
+      <Container as="div" className="py-5 sm:py-8 lg:py-10">
+        <UnifiedSearchView searchModel={searchModel} locale={resolvedLocale} />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

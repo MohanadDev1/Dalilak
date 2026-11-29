@@ -17,18 +17,12 @@ import {
   StateTransition,
 } from "@/components/shared/motion-primitives";
 import { PaginationNav } from "@/components/shared/pagination-nav";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { ServiceCard } from "@/features/services/components/service-card";
 import { ROUTES } from "@/lib/constants";
@@ -182,11 +176,17 @@ export function UnifiedSearchView({
     });
   };
 
-  const handleSelectCategory = (categorySlug: string | null) => {
+  const handleSelectCategory = ({
+    categorySlug,
+    subcategorySlug,
+  }: {
+    categorySlug: string | null;
+    subcategorySlug: string | null;
+  }) => {
     navigateWithParams({
       query: queryInput,
       categorySlug,
-      subcategorySlug: null,
+      subcategorySlug,
     });
   };
 
@@ -371,78 +371,37 @@ export function UnifiedSearchView({
           </Text>
         </div>
 
-        <Card className="border-border/90 bg-emerald-card-gradient shadow-sm">
-          <CardContent className="p-3.5 sm:p-6 space-y-3 sm:space-y-4">
-            <SearchBar
-              value={queryInput}
-              onValueChange={setQueryInput}
-              onSubmitSearch={handleSubmitSearch}
-              onClear={handleClearQuery}
-              onSelectSuggestion={handleSelectSuggestion}
-              scope={criteria.scope}
-              categorySlug={criteria.categorySlug}
-              subcategorySlug={criteria.subcategorySlug}
-              suggestions={suggestions}
-              locale={locale}
-              isLoading={isPending}
-              size="lg"
-            />
-
-            {/* Category Quick Filter Bar with Mobile Drawer Shortcut */}
-            {categories.length > 0 && (
-              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 pt-0.5">
-                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0 max-w-full">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={
-                      criteria.categorySlug === null ? "brand" : "outline"
-                    }
-                    onClick={() => handleSelectCategory(null)}
-                    className="shrink-0 whitespace-nowrap h-8 px-2.5 text-xs sm:h-9 sm:px-3"
-                  >
-                    {tSearch("allCategoriesFilter")}
-                  </Button>
-
-                  {categories.map((cat) => {
-                    const catName = locale === "ar" ? cat.nameAr : cat.nameEn;
-                    const isSelected = criteria.categorySlug === cat.slug;
-                    return (
-                      <Button
-                        key={cat.id}
-                        type="button"
-                        size="sm"
-                        variant={isSelected ? "brand" : "outline"}
-                        onClick={() =>
-                          handleSelectCategory(isSelected ? null : cat.slug)
-                        }
-                        className="shrink-0 whitespace-nowrap gap-1.5 h-8 px-2.5 text-xs sm:h-9 sm:px-3"
-                      >
-                        <CategoryIcon
-                          iconName={cat.iconName}
-                          className="size-3.5"
-                        />
-                        <span>{catName}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
-
-                <div className="lg:hidden">
-                  <SearchFilterDrawer
-                    criteria={criteria}
-                    categories={categories}
-                    metadata={metadata}
-                    locale={locale}
-                    totalResultsCount={totalResultsCount}
-                    onApplyFilter={handleApplyFilters}
-                    onResetAll={handleResetAllFilters}
-                  />
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <div className="relative z-20">
+          <SearchBar
+            value={queryInput}
+            onValueChange={setQueryInput}
+            onSubmitSearch={handleSubmitSearch}
+            onClear={handleClearQuery}
+            onSelectSuggestion={handleSelectSuggestion}
+            scope={criteria.scope}
+            categories={categories}
+            categorySlug={criteria.categorySlug}
+            subcategorySlug={criteria.subcategorySlug}
+            onSelectCategory={handleSelectCategory}
+            mobileActions={
+              categories.length > 0 ? (
+                <SearchFilterDrawer
+                  criteria={criteria}
+                  categories={categories}
+                  metadata={metadata}
+                  locale={locale}
+                  totalResultsCount={totalResultsCount}
+                  onApplyFilter={handleApplyFilters}
+                  onResetAll={handleResetAllFilters}
+                />
+              ) : undefined
+            }
+            suggestions={suggestions}
+            locale={locale}
+            isLoading={isPending}
+            size="lg"
+          />
+        </div>
       </FadeIn>
 
       <StateTransition stateKey={viewStateKey}>

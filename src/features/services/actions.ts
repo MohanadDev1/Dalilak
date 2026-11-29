@@ -3,10 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { resolveActiveMutationUser } from "@/features/authentication";
-import { getActiveCategoriesWithSubcategories } from "@/features/categories";
+import { resolveActiveMutationUser } from "@/features/authentication/queries";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { evaluateProviderOnboardingReadiness } from "@/features/providers/onboarding";
 import { verifyImageMagicBytes } from "@/features/users/utils";
+import {
+  PUBLIC_CACHE_TAGS,
+  revalidatePublicCatalogTags,
+} from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
@@ -92,6 +96,11 @@ function revalidateServiceRoutes(
     revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
     revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
   }
+  revalidatePublicCatalogTags(
+    PUBLIC_CACHE_TAGS.services,
+    PUBLIC_CACHE_TAGS.home,
+    PUBLIC_CACHE_TAGS.providers,
+  );
 }
 
 async function uploadServiceCoverImageIfPresent(

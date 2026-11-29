@@ -1,28 +1,22 @@
-"use client";
-
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { InteractiveCardSurface } from "@/components/shared/motion-primitives";
-import { Badge, Heading, Text } from "@/components/ui";
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
+import {
+  HexIconBadge,
+  HexNumberStamp,
+  HoneycombAccentPattern,
+} from "@/components/shared/geometric/hex-surface";
+import { Badge } from "@/components/ui/badge";
+import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import {
-  MOTION_DURATION,
-  MOTION_EASING,
-  REDUCED_MOTION_TRANSITION,
-} from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { CategoryWithSubcategories } from "../types";
 import { resolveLocalizedCategoryText } from "../utils";
-import {
-  CategoryIcon,
-  CategoryVisualArtwork,
-  getCategoryVisualTheme,
-} from "./category-icon";
+import { CategoryIcon, getCategoryVisualTheme } from "./category-icon";
 
 export interface CategoryCardProps {
   category: CategoryWithSubcategories;
@@ -38,18 +32,14 @@ export interface CategoryCardProps {
 }
 
 /**
- * Premium Creative Category Card (T-042).
+ * Premium Creative Category Card (T-042, optimized to zero-JS CSS hover in T-061).
  *
  * Single reusable category card shared across the Homepage, Categories Directory,
  * and Search Discovery empty state:
- * - Layered dark-emerald / daylight-emerald architectural surface (`rounded-[24px]`)
- *   with subtle inset bezel and pointer-following emerald radial sheen.
- * - Category-specific abstract SVG artwork + oversized ghosted domain icon silhouette.
- * - Dual-layer kinetic icon medallion (rotated emerald backplate + elevated icon tile)
- *   powered by Motion for React with zero continuous or distracting bounce.
- * - Full-card stretched `<Link>` click/tap target while preserving clean semantic
- *   heading landmarks and keyboard focus rings.
- * - Strictly renders real database category fields (zero invented counts or copy).
+ * - Zero `"use client"`, zero `motion/react`, zero `useState(isHovered)`, and
+ *   zero stacked `backdrop-blur` pills — all kinetic icon medallion, watermark,
+ *   artwork, and arrow hover interactions run on GPU-composited pure CSS
+ *   `group-hover/card:*` transitions with full RTL & `prefers-reduced-motion` support.
  */
 export function CategoryCard({
   category,
@@ -58,8 +48,6 @@ export function CategoryCard({
   className,
 }: CategoryCardProps) {
   const tCat = useTranslations("Categories");
-  const prefersReducedMotion = Boolean(useReducedMotion());
-  const [isHovered, setIsHovered] = React.useState(false);
 
   const { name, description } = resolveLocalizedCategoryText(category, locale);
   const visualTheme = getCategoryVisualTheme(
@@ -75,19 +63,9 @@ export function CategoryCard({
     category.subcategories.length - previewSubcategories.length,
   );
   const formattedIndex = String(category.sortOrder).padStart(2, "0");
-  const isRtl = locale === "ar";
-
-  const iconMotionTransition = prefersReducedMotion
-    ? REDUCED_MOTION_TRANSITION
-    : { duration: MOTION_DURATION.standard, ease: MOTION_EASING.standard };
 
   return (
-    <InteractiveCardSurface
-      maxTilt={isFeatured ? 2.6 : 3.2}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      className={cn("h-full", className)}
-    >
+    <CardHoverSurface className={cn("h-full", className)}>
       <article
         className={cn(
           "relative flex h-full flex-col justify-between overflow-hidden rounded-2xl sm:rounded-[24px] border border-border/90 bg-emerald-card-gradient shadow-sm ring-1 ring-inset ring-brand/10 transition-[border-color,box-shadow] duration-300 group-hover/card:border-brand/55 group-hover/card:shadow-xl dark:ring-brand/15 dark:group-hover/card:shadow-[0_20px_42px_-14px_rgba(2,8,7,0.78),0_0_24px_-6px_rgba(38,183,147,0.22)]",
@@ -103,13 +81,13 @@ export function CategoryCard({
           style={{ backgroundImage: visualTheme.cornerAuraStyle }}
         />
 
-        {/* Layer 2: Pointer-following desktop emerald radial sheen */}
+        {/* Layer 2: Soft top-center emerald hover sheen */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
           style={{
             background:
-              "radial-gradient(340px circle at var(--card-spot-x, 50%) var(--card-spot-y, 20%), color-mix(in srgb, var(--brand) 14%, transparent), transparent 66%)",
+              "radial-gradient(340px circle at 50% 20%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 66%)",
           }}
         />
 
@@ -122,48 +100,24 @@ export function CategoryCard({
           )}
         />
 
-        {/* Layer 4: Category-specific abstract geometric SVG artwork */}
-        <motion.div
+        {/* Layer 4: Unified honeycomb corner geometric cluster */}
+        <div
           aria-hidden="true"
-          animate={
-            prefersReducedMotion
-              ? undefined
-              : isHovered
-                ? { scale: 1.04, y: -2 }
-                : { scale: 1, y: 0 }
-          }
-          transition={iconMotionTransition}
           className={cn(
-            "pointer-events-none absolute top-0 end-0 rtl:-scale-x-100 transition-opacity duration-300",
+            "pointer-events-none absolute top-0 end-0 rtl:-scale-x-100 transition-[opacity,transform] duration-300 ease-out group-hover/card:-translate-y-0.5 group-hover/card:scale-[1.03] motion-reduce:transform-none",
             isFeatured
-              ? "w-36 sm:w-64 opacity-55 sm:opacity-85 group-hover/card:opacity-100"
-              : "w-32 sm:w-52 opacity-50 sm:opacity-75 group-hover/card:opacity-100",
+              ? "w-36 sm:w-56 opacity-60 sm:opacity-85 group-hover/card:opacity-100"
+              : "w-32 sm:w-48 opacity-55 sm:opacity-75 group-hover/card:opacity-100",
           )}
         >
-          <CategoryVisualArtwork
-            motif={visualTheme.motif}
-            className="h-auto w-full"
-          />
-        </motion.div>
+          <HoneycombAccentPattern variant="corner" className="h-auto w-full" />
+        </div>
 
         {/* Layer 5: Oversized ghosted watermark domain icon */}
-        <motion.div
+        <div
           aria-hidden="true"
-          animate={
-            prefersReducedMotion
-              ? undefined
-              : isHovered
-                ? {
-                    scale: 1.08,
-                    rotate: isRtl ? 7 : -7,
-                    x: isRtl ? 4 : -4,
-                    y: -3,
-                  }
-                : { scale: 1, rotate: isRtl ? 12 : -12, x: 0, y: 0 }
-          }
-          transition={iconMotionTransition}
           className={cn(
-            "pointer-events-none absolute end-3 top-4 sm:end-4 sm:top-6 text-brand opacity-[0.05] dark:opacity-[0.085]",
+            "pointer-events-none absolute end-3 top-4 sm:end-4 sm:top-6 text-brand opacity-[0.045] dark:opacity-[0.08] -rotate-12 rtl:rotate-12 transition-transform duration-300 ease-out group-hover/card:scale-[1.06] motion-reduce:transform-none",
             isFeatured ? "sm:end-6 sm:top-6" : "end-3 top-4 sm:top-5",
           )}
         >
@@ -171,11 +125,11 @@ export function CategoryCard({
             iconName={category.iconName}
             className={
               isFeatured
-                ? "size-18 sm:size-28 lg:size-32"
-                : "size-16 sm:size-24"
+                ? "size-18 sm:size-26 lg:size-30"
+                : "size-16 sm:size-22"
             }
           />
-        </motion.div>
+        </div>
 
         {/* Foreground Editorial Content */}
         <div
@@ -184,56 +138,26 @@ export function CategoryCard({
             isFeatured ? "p-4 sm:p-6 lg:p-7" : "p-3.5 sm:p-5 lg:p-6",
           )}
         >
-          {/* Asymmetric Header Row: Dual-Layer Kinetic Icon Emblem + Editorial Index & Count */}
+          {/* Header Row: Layered Hexagonal Icon Medallion + Count & Hexagonal Index Stamp */}
           <div className="flex items-start justify-between gap-3 sm:gap-4">
-            <div className="relative pt-0.5 sm:pt-1">
-              {/* Angled floating glass backplate */}
-              <motion.div
-                aria-hidden="true"
-                animate={
-                  prefersReducedMotion
-                    ? undefined
-                    : isHovered
-                      ? { rotate: isRtl ? -12 : 12, scale: 1.05 }
-                      : { rotate: isRtl ? -6 : 6, scale: 1 }
-                }
-                transition={iconMotionTransition}
-                className={cn(
-                  "absolute inset-0 top-0.5 sm:top-1 rounded-xl sm:rounded-2xl backdrop-blur-xs",
-                  isFeatured ? "size-11 sm:size-14" : "size-10 sm:size-13",
-                  visualTheme.iconBackplateClass,
-                )}
+            <HexIconBadge
+              size={isFeatured ? "lg" : "md"}
+              variant="subtle"
+              layered
+              className="transition-transform duration-200 group-hover/card:-translate-y-0.5 motion-reduce:transform-none"
+            >
+              <CategoryIcon
+                iconName={category.iconName}
+                className={isFeatured ? "size-5 sm:size-7" : "size-5 sm:size-6"}
               />
-
-              {/* Elevated foreground icon badge */}
-              <motion.div
-                animate={
-                  prefersReducedMotion
-                    ? undefined
-                    : isHovered
-                      ? { y: -3, scale: 1.04 }
-                      : { y: 0, scale: 1 }
-                }
-                transition={iconMotionTransition}
-                className={cn(
-                  "relative flex items-center justify-center rounded-xl sm:rounded-2xl backdrop-blur-sm transition-shadow duration-300 group-hover/card:shadow-[var(--glow-turquoise-md)]",
-                  isFeatured ? "size-11 sm:size-14" : "size-10 sm:size-13",
-                  visualTheme.iconContainerClass,
-                )}
-              >
-                <CategoryIcon
-                  iconName={category.iconName}
-                  className={isFeatured ? "size-5 sm:size-7" : "size-5 sm:size-6"}
-                />
-              </motion.div>
-            </div>
+            </HexIconBadge>
 
             {/* Editorial Order Stamp + Real Subcategory Count */}
             <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
               {category.subcategories.length > 0 ? (
                 <Badge
                   variant={visualTheme.badgeVariant}
-                  className="font-numeric border border-brand/25 bg-card/85 px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px] font-medium backdrop-blur-xs"
+                  className="font-numeric border border-brand/25 bg-card/95 px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px] font-medium"
                 >
                   {tCat("subcategoriesCount", {
                     count: category.subcategories.length,
@@ -242,19 +166,13 @@ export function CategoryCard({
               ) : (
                 <Badge
                   variant="outline"
-                  className="border-border/80 bg-card/80 px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px] backdrop-blur-xs"
+                  className="border-border/80 bg-card/92 px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px]"
                 >
                   {tCat("noSubcategoriesBadge")}
                 </Badge>
               )}
 
-              <span
-                dir="ltr"
-                aria-hidden="true"
-                className="font-numeric inline-flex h-5 sm:h-6 items-center rounded-full border border-border/80 bg-surface/80 px-1.5 sm:px-2 text-[10px] sm:text-[11px] font-semibold text-muted-foreground backdrop-blur-xs transition-colors duration-200 group-hover/card:border-brand/35 group-hover/card:text-brand-text"
-              >
-                {formattedIndex}
-              </span>
+              <HexNumberStamp value={formattedIndex} size="sm" />
             </div>
           </div>
 
@@ -306,14 +224,14 @@ export function CategoryCard({
                 return (
                   <span
                     key={sub.id}
-                    className="inline-flex items-center rounded-full border border-border/75 bg-background/70 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-medium text-foreground/90 backdrop-blur-xs transition-colors duration-200 group-hover/card:border-brand/30 group-hover/card:bg-surface/85"
+                    className="inline-flex items-center rounded-full border border-border/75 bg-background/88 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-medium text-foreground/90 transition-colors duration-200 group-hover/card:border-brand/30 group-hover/card:bg-surface/95"
                   >
                     {subName}
                   </span>
                 );
               })}
               {remainingCount > 0 && (
-                <span className="font-numeric inline-flex items-center rounded-full border border-brand/35 bg-brand-subtle/80 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-semibold text-brand-text">
+                <span className="font-numeric inline-flex items-center rounded-full border border-brand/35 bg-brand-subtle/90 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-semibold text-brand-text">
                   {tCat("moreSubcategoriesCount", { count: remainingCount })}
                 </span>
               )}
@@ -336,28 +254,20 @@ export function CategoryCard({
                 <span className="text-[11px] sm:text-xs font-semibold text-brand-text transition-colors duration-200">
                   {tCat("exploreCategoryCta")}
                 </span>
-                <motion.span
+                <span
                   aria-hidden="true"
-                  animate={
-                    prefersReducedMotion
-                      ? undefined
-                      : isHovered
-                        ? { x: isRtl ? -3 : 3, scale: 1.06 }
-                        : { x: 0, scale: 1 }
-                  }
-                  transition={iconMotionTransition}
-                  className="inline-flex size-7 sm:size-8 items-center justify-center rounded-full border border-brand/35 bg-brand-subtle/90 text-brand-text transition-colors duration-200 group-hover/card:border-brand group-hover/card:bg-brand group-hover/card:text-brand-foreground group-hover/card:shadow-[var(--glow-turquoise-sm)]"
+                  className="inline-flex size-7 sm:size-8 items-center justify-center rounded-full border border-brand/35 bg-brand-subtle/90 text-brand-text transition-[color,background-color,border-color,transform,box-shadow] duration-200 ease-out group-hover/card:translate-x-[3px] rtl:group-hover/card:-translate-x-[3px] group-hover/card:scale-[1.06] group-hover/card:border-brand group-hover/card:bg-brand group-hover/card:text-brand-foreground group-hover/card:shadow-[var(--glow-turquoise-sm)] motion-reduce:transform-none"
                 >
                   <ArrowRight
                     className="size-3.5 sm:size-4 rtl:rotate-180"
                     aria-hidden="true"
                   />
-                </motion.span>
+                </span>
               </div>
             </div>
           </div>
         </div>
       </article>
-    </InteractiveCardSurface>
+    </CardHoverSurface>
   );
 }

@@ -13,16 +13,11 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Heading,
-  Separator,
-} from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading } from "@/components/ui/typography";
 import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
 import { RequestPaymentPanel } from "@/features/payments/components/request-payment-panel";
 import type { OverallRequestPaymentStatus } from "@/features/payments/types";
@@ -38,6 +33,7 @@ import {
 import type { ServiceRequest } from "@/types/service-request";
 import { RequestActions } from "./request-actions";
 import { RequestContactSummary } from "./request-contact-summary";
+import { RequestLifecycleBanner } from "./request-lifecycle-banner";
 import { RequestReviewSection } from "./request-review-section";
 import { RequestStatusBadge } from "./request-status-badge";
 import { RequestStatusTimeline } from "./request-status-timeline";
@@ -72,6 +68,30 @@ export function RequestDetails({
   }, [initialRequest]);
 
   const status = normalizeRequestStatus(request.status);
+
+  const autoCancellationInfo = React.useMemo(() => {
+    if (status !== "cancelled") {
+      return { isAutoCancelled: false, days: null as number | null };
+    }
+    const autoCancelEntry = [...(request.status_history ?? [])]
+      .reverse()
+      .find(
+        (item) =>
+          normalizeRequestStatus(item.new_status) === "cancelled" &&
+          (item.reason_code === "auto_cancelled_unaccepted" ||
+            item.actor_type === "system" ||
+            item.changed_by === null),
+      );
+    if (!autoCancelEntry) {
+      return { isAutoCancelled: false, days: null as number | null };
+    }
+    const rawDays = autoCancelEntry.metadata?.expiration_days;
+    const parsedDays =
+      typeof rawDays === "number" && Number.isInteger(rawDays) && rawDays > 0
+        ? rawDays
+        : null;
+    return { isAutoCancelled: true, days: parsedDays };
+  }, [request.status_history, status]);
 
   const serviceTitle = request.service
     ? locale === "ar"
@@ -160,10 +180,18 @@ export function RequestDetails({
         </div>
       </div>
 
+      {/* Clear Lifecycle Progress & Role-Specific Next-Step Guidance */}
+      <RequestLifecycleBanner
+        status={status}
+        role={role}
+        isAutoCancelled={autoCancellationInfo.isAutoCancelled}
+        autoCancellationDays={autoCancellationInfo.days}
+      />
+
       {/* Main Layout Grid */}
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         {/* Left / Main Details Column */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+        <div className="lg:col-span-7 xl:col-span-8 min-w-0 space-y-6">
           {/* Project Requirements Card */}
           <Card className="border border-border/80 bg-surface shadow-2xs">
             <CardHeader className="pb-3">
@@ -301,7 +329,7 @@ export function RequestDetails({
         </div>
 
         {/* Right / Sidebar Column: Actions + Timeline */}
-        <div className="lg:col-span-5 xl:col-span-4 space-y-6">
+        <div className="lg:col-span-5 xl:col-span-4 min-w-0 space-y-6">
           <RequestActions
             requestId={request.id}
             currentStatus={status}

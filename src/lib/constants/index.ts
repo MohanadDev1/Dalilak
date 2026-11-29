@@ -64,6 +64,7 @@ export const ROUTES = {
   },
   admin: {
     root: "/admin",
+    settings: "/admin/settings",
   },
 } as const;
 

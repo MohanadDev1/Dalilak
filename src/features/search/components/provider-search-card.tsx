@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import {
   ArrowRight,
@@ -10,18 +8,12 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { InteractiveCardSurface } from "@/components/shared/motion-primitives";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -67,7 +59,7 @@ export function ProviderSearchCard({
     .join(" — ");
 
   return (
-    <InteractiveCardSurface className={cn("h-full", className)}>
+    <CardHoverSurface className={cn("h-full", className)}>
       <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
         {/* Subtle luminous emerald top rim on hover */}
         <div
@@ -274,6 +266,6 @@ export function ProviderSearchCard({
           </Button>
         </div>
       </Card>
-    </InteractiveCardSurface>
+    </CardHoverSurface>
   );
 }

@@ -6,13 +6,10 @@ import { Inbox, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { StateTransition } from "@/components/shared/motion-primitives";
-import {
-  Badge,
-  Button,
-  Card,
-  Heading,
-  Text,
-} from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { PaginationNav } from "@/components/shared/pagination-nav";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -170,11 +167,11 @@ export function RequestList({
 
   return (
     <div className="space-y-6">
-      {/* Status Filter Tabs */}
+      {/* Status Filter Tabs (horizontally scrollable on small mobile viewports) */}
       <div
         role="tablist"
         aria-label={tReq("filterAll")}
-        className="flex flex-wrap items-center gap-2 border-b border-border/80 pb-3"
+        className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 border-b border-border/80 pb-3 -mx-1 px-1"
       >
         {filterTabs.map((tab) => {
           const isSelected = activeFilterKey === tab.key;
@@ -196,7 +193,7 @@ export function RequestList({
                   className="absolute inset-0 rounded-lg bg-primary shadow-2xs ring-1 ring-brand/35"
                 />
               )}
-              <span className="relative z-10">{tab.label}</span>
+              <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
               <Badge
                 variant={isSelected ? "secondary" : "outline"}
                 className={cn(
@@ -211,7 +208,7 @@ export function RequestList({
           );
 
           const tabClass = cn(
-            "relative inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
+            "relative inline-flex shrink-0 min-h-9 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
             isSelected
               ? "text-primary-foreground"
               : "border border-border/75 bg-surface/65 text-muted-foreground hover:border-brand/30 hover:bg-surface hover:text-foreground",

@@ -4,14 +4,9 @@ import * as React from "react";
 import { CheckCircle2, Lock, Pencil, ShieldCheck, Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReviewForm } from "@/features/reviews/components/review-form";
 import { formatProfileDate } from "@/features/users/utils";
 import type { Locale } from "@/types";

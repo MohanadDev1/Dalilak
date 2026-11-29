@@ -8,14 +8,10 @@ import {
 } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
-import {
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Text,
-} from "@/components/ui";
-import { requireAuthenticatedUser } from "@/features/authentication";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
+import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getProviderPortfolioItems } from "@/features/portfolio/queries";
 import { PortfolioManager } from "@/features/portfolio/components/portfolio-manager";
 import { ROUTES } from "@/lib/constants";

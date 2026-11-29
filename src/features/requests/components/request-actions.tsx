@@ -12,16 +12,10 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Text,
-} from "@/components/ui";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Text } from "@/components/ui/typography";
 import { useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import {
@@ -118,7 +112,10 @@ export function RequestActions({
   };
 
   return (
-    <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
+    <Card
+      id="request-actions-panel"
+      className="scroll-mt-24 border border-border/90 bg-emerald-card-gradient shadow-xs"
+    >
       <CardHeader className="pb-3">
         <CardTitle className="text-sm font-semibold text-foreground">
           {tReq("actionsCardTitle")}

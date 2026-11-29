@@ -5,13 +5,15 @@ import { AlertCircle, Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
-  Alert,
-  AlertDescription,
-  Button,
-  Label,
-  Text,
-  Textarea,
-} from "@/components/ui";
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { focusFirstInvalidField } from "@/lib/form-validation";
+import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { Review } from "@/types/review";
 import {
@@ -43,6 +45,7 @@ export function ReviewForm({
   onCancel,
 }: ReviewFormProps) {
   const t = useTranslations("Reviews");
+  const tVal = useTranslations("Validation");
   const isEditing = Boolean(review);
 
   const [rating, setRating] = React.useState<number>(review?.rating ?? 5);
@@ -52,8 +55,18 @@ export function ReviewForm({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [generalError, setGeneralError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+  const formRef = React.useRef<HTMLFormElement | null>(null);
 
   const activeRating = hoverRating > 0 ? hoverRating : rating;
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,11 +76,13 @@ export function ReviewForm({
     const errors: Record<string, string> = {};
 
     if (!rating || rating < MIN_RATING || rating > MAX_RATING) {
-      errors.rating = t("ratingPlaceholder");
+      errors.rating = tVal("reviewRatingRequired");
     }
 
     const trimmedComment = comment.trim();
-    if (trimmedComment.length < MIN_COMMENT_LENGTH) {
+    if (!trimmedComment) {
+      errors.comment = tVal("reviewCommentRequired");
+    } else if (trimmedComment.length < MIN_COMMENT_LENGTH) {
       errors.comment = t("validation.commentMinLength", {
         min: MIN_COMMENT_LENGTH,
       });
@@ -79,6 +94,11 @@ export function ReviewForm({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      focusFirstInvalidField(
+        formRef.current,
+        ["review-rating-group", "review-comment"],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
@@ -115,6 +135,11 @@ export function ReviewForm({
             if (first) map[key] = first;
           }
           setFieldErrors(map);
+          focusFirstInvalidField(
+            formRef.current,
+            ["review-rating-group", "review-comment"],
+            { requireAriaInvalid: true },
+          );
         }
         setGeneralError(result.error.message || t("feedback.genericError"));
         return;
@@ -131,7 +156,14 @@ export function ReviewForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      noValidate
+      className="space-y-6"
+    >
+      <RequiredFieldsLegend />
+
       {generalError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
@@ -141,14 +173,23 @@ export function ReviewForm({
 
       {/* 1. Star Rating Input */}
       <div className="space-y-2">
-        <Label className="text-sm font-medium">
-          {t("ratingLabel")} <span className="text-destructive">*</span>
+        <Label required className="text-sm font-medium">
+          {t("ratingLabel")}
         </Label>
 
         <div
-          className="flex items-center gap-1.5 pt-1"
+          id="review-rating-group"
+          className={cn(
+            "flex items-center gap-1.5 pt-1 scroll-mt-28 rounded-md",
+            fieldErrors.rating && "border border-destructive/70 p-2",
+          )}
           role="radiogroup"
+          aria-required="true"
           aria-label={t("ratingLabel")}
+          aria-invalid={Boolean(fieldErrors.rating)}
+          aria-describedby={
+            fieldErrors.rating ? "review-rating-error" : undefined
+          }
         >
           {[1, 2, 3, 4, 5].map((star) => (
             <button
@@ -159,7 +200,10 @@ export function ReviewForm({
               aria-label={`${star} ${t("starsCount", { count: star })}`}
               onMouseEnter={() => setHoverRating(star)}
               onMouseLeave={() => setHoverRating(0)}
-              onClick={() => setRating(star)}
+              onClick={() => {
+                setRating(star);
+                clearFieldError("rating");
+              }}
               disabled={isSubmitting}
               className="p-1 rounded-sm transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -177,37 +221,49 @@ export function ReviewForm({
           </span>
         </div>
 
-        {fieldErrors.rating && (
-          <Text variant="caption" className="text-xs text-destructive">
-            {fieldErrors.rating}
-          </Text>
-        )}
+        <FormFieldError
+          id="review-rating-error"
+          message={fieldErrors.rating}
+        />
       </div>
 
       {/* 2. Comment Textarea */}
       <div className="space-y-2">
-        <Label htmlFor="review-comment" className="text-sm font-medium">
-          {t("commentLabel")} <span className="text-destructive">*</span>
+        <Label htmlFor="review-comment" required className="text-sm font-medium">
+          {t("commentLabel")}
         </Label>
         <Textarea
           id="review-comment"
           name="comment"
           value={comment}
-          onChange={(e) => setComment(e.target.value)}
+          onChange={(e) => {
+            setComment(e.target.value);
+            clearFieldError("comment");
+          }}
           placeholder={t("commentPlaceholder")}
           disabled={isSubmitting}
           rows={4}
           maxLength={MAX_COMMENT_LENGTH}
-          className={fieldErrors.comment ? "border-destructive" : ""}
-          required
+          aria-required="true"
+          aria-invalid={Boolean(fieldErrors.comment)}
+          aria-describedby={
+            fieldErrors.comment ? "review-comment-error" : "review-comment-hint"
+          }
         />
-        <div className="flex justify-between items-center text-xs text-muted-foreground">
-          <span>{fieldErrors.comment ? (
-            <span className="text-destructive">{fieldErrors.comment}</span>
-          ) : (
-            t("minCharactersHint", { min: MIN_COMMENT_LENGTH })
-          )}</span>
-          <span className="font-mono tabular-nums">
+        <div className="flex justify-between items-start gap-2 text-xs text-muted-foreground">
+          <div className="min-w-0 flex-1">
+            {fieldErrors.comment ? (
+              <FormFieldError
+                id="review-comment-error"
+                message={fieldErrors.comment}
+              />
+            ) : (
+              <span id="review-comment-hint">
+                {t("minCharactersHint", { min: MIN_COMMENT_LENGTH })}
+              </span>
+            )}
+          </div>
+          <span className="shrink-0 font-mono tabular-nums">
             {comment.length}/{MAX_COMMENT_LENGTH}
           </span>
         </div>

@@ -13,19 +13,17 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Heading,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/dropdown-menu";
+import { Heading, Text } from "@/components/ui/typography";
 import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type { PortfolioItem } from "@/types/portfolio";
 

@@ -94,3 +94,23 @@ test.describe("Open-redirect protection", () => {
     expect(new URL(page.url()).hostname).not.toBe("evil.example.com");
   });
 });
+
+test.describe("Scheduled cron endpoint protection", () => {
+  test("auto-cancellation cron endpoint rejects unauthenticated GET and POST calls", async ({
+    request,
+  }) => {
+    for (const method of ["get", "post"] as const) {
+      const unauth = await request[method]("/api/cron/cancel-expired-requests");
+      expect([401, 503]).toContain(unauth.status());
+      expect(unauth.headers()["cache-control"]).toContain("no-store");
+
+      const wrongToken = await request[method](
+        "/api/cron/cancel-expired-requests",
+        {
+          headers: { Authorization: "Bearer invalid-cron-secret-value" },
+        },
+      );
+      expect([401, 503]).toContain(wrongToken.status());
+    }
+  });
+});

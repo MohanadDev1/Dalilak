@@ -6,6 +6,7 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  Clock,
   ExternalLink,
   FileCheck2,
   Inbox,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import {
@@ -67,6 +68,11 @@ function getNotificationVisualConfig(type: string) {
       return {
         icon: Ban,
         iconBg: "bg-muted text-muted-foreground",
+      };
+    case "request_auto_cancelled":
+      return {
+        icon: Clock,
+        iconBg: "bg-warning-subtle text-warning-subtle-foreground",
       };
     case "payment_receipt_uploaded":
     case "payment_terms_updated":

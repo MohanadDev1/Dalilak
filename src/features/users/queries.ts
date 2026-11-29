@@ -1,7 +1,7 @@
 import {
   getCurrentAuthUser,
   requireAuthenticatedUser,
-} from "@/features/authentication";
+} from "@/features/authentication/queries";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase";

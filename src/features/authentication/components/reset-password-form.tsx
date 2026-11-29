@@ -8,19 +8,25 @@ import { useForm } from "react-hook-form";
 
 import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
-  Label,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { ROUTES } from "@/lib/constants";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -73,6 +79,12 @@ export function ResetPasswordForm({
     },
   });
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<UpdatePasswordFormValues>(formRef),
+    [],
+  );
+
   const onSubmit = async (values: UpdatePasswordFormValues) => {
     setServerError(null);
     setIsSuccess(false);
@@ -98,6 +110,7 @@ export function ResetPasswordForm({
             setError(field, { type: "server", message: firstMessage });
           }
         }
+        focusFirstInvalidField(formRef.current);
       } else {
         setServerError(result.error.message);
       }
@@ -155,12 +168,17 @@ export function ResetPasswordForm({
         />
 
         <form
-          onSubmit={handleSubmit(onSubmit)}
+          ref={formRef}
+          onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
           noValidate
           className="space-y-4"
         >
+          <RequiredFieldsLegend />
+
           <div className="space-y-2">
-            <Label htmlFor="reset-password">{tAuth("newPasswordLabel")}</Label>
+            <Label htmlFor="reset-password" required>
+              {tAuth("newPasswordLabel")}
+            </Label>
             <PasswordInput
               id="reset-password"
               autoComplete="new-password"
@@ -168,6 +186,7 @@ export function ResetPasswordForm({
               showPasswordLabel={tAuth("showPassword")}
               hidePasswordLabel={tAuth("hidePassword")}
               disabled={isAuthBusy}
+              aria-required="true"
               aria-invalid={Boolean(errors.password)}
               aria-describedby={
                 errors.password ? "reset-password-error" : "reset-password-hint"
@@ -175,13 +194,10 @@ export function ResetPasswordForm({
               {...register("password")}
             />
             {errors.password ? (
-              <p
+              <FormFieldError
                 id="reset-password-error"
-                role="alert"
-                className="text-xs font-medium text-destructive"
-              >
-                {errors.password.message}
-              </p>
+                message={errors.password.message}
+              />
             ) : (
               <p
                 id="reset-password-hint"
@@ -193,7 +209,7 @@ export function ResetPasswordForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="reset-confirm-password">
+            <Label htmlFor="reset-confirm-password" required>
               {tAuth("confirmPasswordLabel")}
             </Label>
             <PasswordInput
@@ -203,6 +219,7 @@ export function ResetPasswordForm({
               showPasswordLabel={tAuth("showPassword")}
               hidePasswordLabel={tAuth("hidePassword")}
               disabled={isAuthBusy}
+              aria-required="true"
               aria-invalid={Boolean(errors.confirmPassword)}
               aria-describedby={
                 errors.confirmPassword
@@ -211,15 +228,10 @@ export function ResetPasswordForm({
               }
               {...register("confirmPassword")}
             />
-            {errors.confirmPassword && (
-              <p
-                id="reset-confirm-password-error"
-                role="alert"
-                className="text-xs font-medium text-destructive"
-              >
-                {errors.confirmPassword.message}
-              </p>
-            )}
+            <FormFieldError
+              id="reset-confirm-password-error"
+              message={errors.confirmPassword?.message}
+            />
           </div>
 
           <Button

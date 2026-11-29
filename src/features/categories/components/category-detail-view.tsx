@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import {
   ArrowLeft,
@@ -10,24 +8,18 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
 import {
-  FadeIn,
-  InteractiveCardSurface,
-  StaggerContainer,
-  StaggerItem,
-} from "@/components/shared/motion-primitives";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+  HexAvatarFrame,
+  HexIconBadge,
+  HoneycombAccentPattern,
+} from "@/components/shared/geometric/hex-surface";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { PaginationNav } from "@/components/shared/pagination-nav";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -36,11 +28,7 @@ import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { CategoryDetailViewModel } from "../types";
 import { resolveLocalizedCategoryText } from "../utils";
-import {
-  CategoryIcon,
-  CategoryVisualArtwork,
-  getCategoryVisualTheme,
-} from "./category-icon";
+import { CategoryIcon, getCategoryVisualTheme } from "./category-icon";
 import { SubcategoryList } from "./subcategory-list";
 
 export interface CategoryDetailViewProps {
@@ -120,7 +108,7 @@ export function CategoryDetailView({
       </div>
 
       {/* Category Hero Banner — Compact & Sleek on Mobile, Editorial on Desktop */}
-      <FadeIn>
+      <div>
         <Card className="relative overflow-hidden rounded-2xl sm:rounded-[24px] border-border/90 bg-emerald-card-gradient shadow-sm ring-1 ring-inset ring-brand/10">
           <div
             aria-hidden="true"
@@ -134,33 +122,19 @@ export function CategoryDetailView({
               visualTheme.bannerClass,
             )}
           />
-          <CategoryVisualArtwork
-            motif={visualTheme.motif}
-            className="pointer-events-none absolute top-0 end-0 w-36 opacity-45 rtl:-scale-x-100 sm:w-64 sm:opacity-80 lg:w-72"
+          <HoneycombAccentPattern
+            variant="corner"
+            className="pointer-events-none absolute top-0 end-0 w-36 opacity-55 rtl:-scale-x-100 sm:w-56 sm:opacity-80 lg:w-64"
           />
           <CardContent className="relative z-10 p-4 sm:p-6 lg:p-7">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-5">
               <div className="flex items-start gap-3 sm:gap-5 min-w-0">
-                <div className="relative shrink-0 mt-0.5">
-                  <div
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute inset-0 size-11 sm:size-14 lg:size-16 rotate-6 rtl:-rotate-6 rounded-xl sm:rounded-2xl backdrop-blur-xs",
-                      visualTheme.iconBackplateClass,
-                    )}
+                <HexIconBadge size="xl" variant="subtle" layered className="mt-0.5">
+                  <CategoryIcon
+                    iconName={category.iconName}
+                    className="size-6 sm:size-7 lg:size-8"
                   />
-                  <div
-                    className={cn(
-                      "relative flex size-11 sm:size-14 lg:size-16 items-center justify-center rounded-xl sm:rounded-2xl shadow-xs backdrop-blur-sm",
-                      visualTheme.iconContainerClass,
-                    )}
-                  >
-                    <CategoryIcon
-                      iconName={category.iconName}
-                      className="size-5 sm:size-7 lg:size-8"
-                    />
-                  </div>
-                </div>
+                </HexIconBadge>
 
                 <div className="space-y-1 sm:space-y-2 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -217,10 +191,10 @@ export function CategoryDetailView({
             </div>
           </CardContent>
         </Card>
-      </FadeIn>
+      </div>
 
       {/* Subcategories Section — Modern 2-Column Mobile Grid */}
-      <FadeIn delay={0.06} className="space-y-3 sm:space-y-4">
+      <div className="space-y-3 sm:space-y-4">
         <div className="space-y-0.5 sm:space-y-1">
           <Heading
             variant="section"
@@ -239,12 +213,12 @@ export function CategoryDetailView({
           locale={locale}
           categorySlug={category.slug}
         />
-      </FadeIn>
+      </div>
 
       <Separator />
 
       {/* Published Providers in This Category */}
-      <FadeIn delay={0.12} className="space-y-3 sm:space-y-4">
+      <div className="space-y-3 sm:space-y-4">
         <div className="space-y-0.5 sm:space-y-1">
           <Heading
             variant="section"
@@ -262,9 +236,9 @@ export function CategoryDetailView({
           <Card className="rounded-2xl border-dashed border-brand/30 bg-surface/40">
             <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-5">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-brand ring-1 ring-brand/25 mt-0.5">
+                <HexIconBadge size="md" variant="subtle" className="mt-0.5">
                   <Sparkles className="size-4 sm:size-5" aria-hidden="true" />
-                </div>
+                </HexIconBadge>
                 <div className="space-y-0.5 sm:space-y-1 min-w-0">
                   <Heading
                     variant="subsection"
@@ -291,11 +265,7 @@ export function CategoryDetailView({
             </CardContent>
           </Card>
         ) : (
-          <StaggerContainer
-            staggerChildren={0.03}
-            delayChildren={0.01}
-            className="grid gap-3.5 sm:gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3"
-          >
+          <div className="grid gap-3.5 sm:gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {providers.map((provider) => {
               const initials = getProfileInitials(provider.displayName);
               const headline =
@@ -307,25 +277,30 @@ export function CategoryDetailView({
                 .join(" — ");
 
               return (
-                <StaggerItem key={provider.id}>
-                  <InteractiveCardSurface className="h-full">
+                <div key={provider.id}>
+                  <CardHoverSurface className="h-full">
                     <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
                       <CardContent className="p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
                         <div className="flex items-start gap-3 sm:gap-4">
-                          <Avatar
-                            size="lg"
-                            className="size-10 sm:size-12 ring-2 ring-border/80 group-hover/card:ring-brand/45 transition-colors shrink-0"
+                          <HexAvatarFrame
+                            size="md"
+                            verified={provider.isVerified}
                           >
-                            {provider.avatarUrl ? (
-                              <AvatarImage
-                                src={provider.avatarUrl}
-                                alt={provider.displayName}
-                              />
-                            ) : null}
-                            <AvatarFallback className="text-xs sm:text-sm font-semibold">
-                              {initials}
-                            </AvatarFallback>
-                          </Avatar>
+                            <Avatar
+                              size="lg"
+                              className="size-full rounded-none"
+                            >
+                              {provider.avatarUrl ? (
+                                <AvatarImage
+                                  src={provider.avatarUrl}
+                                  alt={provider.displayName}
+                                />
+                              ) : null}
+                              <AvatarFallback className="rounded-none text-xs sm:text-sm font-semibold">
+                                {initials}
+                              </AvatarFallback>
+                            </Avatar>
+                          </HexAvatarFrame>
 
                           <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -420,11 +395,11 @@ export function CategoryDetailView({
                         </Button>
                       </div>
                     </Card>
-                  </InteractiveCardSurface>
-                </StaggerItem>
+                  </CardHoverSurface>
+                </div>
               );
             })}
-          </StaggerContainer>
+          </div>
         )}
 
         {typeof detail.totalPages === "number" && detail.totalPages > 1 && (
@@ -441,7 +416,7 @@ export function CategoryDetailView({
             />
           </div>
         )}
-      </FadeIn>
+      </div>
     </div>
   );
 }

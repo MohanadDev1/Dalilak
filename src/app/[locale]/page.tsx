@@ -1,9 +1,13 @@
+import * as React from "react";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { Container } from "@/components/layout/container";
 import { PublicLayout } from "@/components/layouts/public-layout";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
-import { getAuthenticatedAccountContext } from "@/features/authentication";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
 import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
 import { CallToAction } from "@/features/home/components/call-to-action";
 import { CategorySection } from "@/features/home/components/category-section";
@@ -12,6 +16,7 @@ import { FloatingShowcaseCarousel } from "@/features/home/components/floating-sh
 import { HeroSection } from "@/features/home/components/hero-section";
 import { HomepageScrollExperience } from "@/features/home/components/homepage-scroll-experience";
 import { HowItWorks } from "@/features/home/components/how-it-works";
+import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
 
@@ -45,6 +50,41 @@ export async function generateMetadata({
   };
 }
 
+async function HomeDynamicSections({ locale }: { locale: Locale }) {
+  const landingData = await getHomeLandingDataAction();
+
+  return (
+    <>
+      <FloatingShowcaseCarousel
+        items={landingData.showcaseItems}
+        locale={locale}
+      />
+
+      <CategorySection
+        categories={landingData.categories}
+        locale={locale}
+      />
+
+      <FeaturedProviders
+        providers={landingData.featuredProviders}
+        locale={locale}
+      />
+    </>
+  );
+}
+
+function HomeDynamicSectionsFallback() {
+  return (
+    <div className="relative z-20 -mt-14 pb-10 sm:-mt-20 sm:pb-14 lg:-mt-24 lg:pb-16">
+      <Container>
+        <div className="mx-auto flex min-h-[436px] items-center justify-center sm:min-h-[460px] lg:min-h-[472px]">
+          <Skeleton className="h-[416px] w-full max-w-[400px] rounded-[22px] sm:h-[436px]" />
+        </div>
+      </Container>
+    </div>
+  );
+}
+
 /**
  * Main Public Landing Page (`/[locale]`).
  * Introduces the Dalilak marketplace, integrates live search, showcases active
@@ -57,10 +97,7 @@ export default async function HomePage({ params }: HomePageProps) {
     : (routing.defaultLocale as Locale);
   setRequestLocale(resolvedLocale);
 
-  const [rawAuthContext, landingData] = await Promise.all([
-    getAuthenticatedAccountContext(),
-    getHomeLandingDataAction(),
-  ]);
+  const rawAuthContext = await getAuthenticatedAccountContext();
   const authContext = rawAuthContext?.isAccountActive ? rawAuthContext : null;
 
   const user = authContext
@@ -85,45 +122,45 @@ export default async function HomePage({ params }: HomePageProps) {
 
   const isAuthenticated = Boolean(authContext);
   const hasProviderProfile = Boolean(authContext?.hasProviderProfile);
+  const homeClientNamespaces = isAuthenticated
+    ? ["Search", "Home", "Authentication", "Notifications"]
+    : ["Search", "Home"];
 
   return (
-    <SmoothScrollProvider>
-      <PublicLayout
-        user={user}
-        providerProfile={providerProfile}
-        locale={resolvedLocale}
-      >
-        <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
-          <HeroSection
-            locale={resolvedLocale}
-            isAuthenticated={isAuthenticated}
-            hasProviderProfile={hasProviderProfile}
-          />
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={homeClientNamespaces}
+    >
+      <SmoothScrollProvider>
+        <PublicLayout
+          user={user}
+          providerProfile={providerProfile}
+          notificationsSlot={
+            user ? <NotificationBellSlot locale={resolvedLocale} /> : undefined
+          }
+          locale={resolvedLocale}
+        >
+          <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
+            <HeroSection
+              locale={resolvedLocale}
+              isAuthenticated={isAuthenticated}
+              hasProviderProfile={hasProviderProfile}
+            />
 
-          <FloatingShowcaseCarousel
-            items={landingData.showcaseItems}
-            locale={resolvedLocale}
-          />
+            <React.Suspense fallback={<HomeDynamicSectionsFallback />}>
+              <HomeDynamicSections locale={resolvedLocale} />
+            </React.Suspense>
 
-          <CategorySection
-            categories={landingData.categories}
-            locale={resolvedLocale}
-          />
+            <HowItWorks locale={resolvedLocale} />
 
-          <FeaturedProviders
-            providers={landingData.featuredProviders}
-            locale={resolvedLocale}
-          />
-
-          <HowItWorks locale={resolvedLocale} />
-
-          <CallToAction
-            locale={resolvedLocale}
-            isAuthenticated={isAuthenticated}
-            hasProviderProfile={hasProviderProfile}
-          />
-        </HomepageScrollExperience>
-      </PublicLayout>
-    </SmoothScrollProvider>
+            <CallToAction
+              locale={resolvedLocale}
+              isAuthenticated={isAuthenticated}
+              hasProviderProfile={hasProviderProfile}
+            />
+          </HomepageScrollExperience>
+        </PublicLayout>
+      </SmoothScrollProvider>
+    </ScopedIntlProvider>
   );
 }

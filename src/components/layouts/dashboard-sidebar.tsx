@@ -20,14 +20,10 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Separator,
-} from "@/components/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import { MOTION_EASING, REDUCED_MOTION_TRANSITION } from "@/lib/motion";

@@ -11,12 +11,21 @@ export interface QuickSearchSuggestion {
   subcategorySlug?: string;
 }
 
+export interface QuickSearchSubcategoryHit {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  iconName: string | null;
+}
+
 export interface QuickSearchCategoryHit {
   id: string;
   slug: string;
   nameAr: string;
   nameEn: string;
   iconName: string | null;
+  subcategories?: QuickSearchSubcategoryHit[];
 }
 
 export interface QuickSearchServiceHit {

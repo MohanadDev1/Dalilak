@@ -4,10 +4,9 @@ import * as React from "react";
 import { AlertTriangle, Ban, CheckCircle2, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  Button,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -15,9 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  Label,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "@/lib/i18n/navigation";
 import type { Locale, UpdateUserStatusResult, UserAccountStatus } from "@/types";
 import { updateUserAccountStatusAction } from "../actions/user-management-actions";

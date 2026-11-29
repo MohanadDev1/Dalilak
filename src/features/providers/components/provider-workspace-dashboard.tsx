@@ -14,23 +14,19 @@ import {
 import { useTranslations } from "next-intl";
 
 import { FadeIn } from "@/components/shared/motion-primitives";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Heading,
-  Switch,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { ProviderPaymentMethodsManager } from "@/features/payments/components/provider-payment-methods-manager";
 import type { CityCatalogItem } from "@/features/users/types";

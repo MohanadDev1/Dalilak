@@ -16,24 +16,29 @@ import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Heading,
-  Input,
-  Label,
-  Separator,
-  Switch,
-  Text,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -148,6 +153,12 @@ export function ProfileEditForm({
     );
   }, [citiesCatalog, watchedValues.city]);
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<UpdateUserProfileFormValues>(formRef),
+    [],
+  );
+
   const onSubmit = async (values: UpdateUserProfileFormValues) => {
     setServerError(null);
     setIsUpdateSuccess(false);
@@ -167,6 +178,7 @@ export function ProfileEditForm({
             });
           }
         }
+        focusFirstInvalidField(formRef.current);
       } else {
         setServerError(result.error.message);
       }
@@ -233,7 +245,14 @@ export function ProfileEditForm({
       </Card>
 
       {/* 2. Personal Information, Geographic Info, and Contact Privacy Form */}
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
+        noValidate
+        className="space-y-6"
+      >
+        <RequiredFieldsLegend />
+
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2.5">
@@ -251,7 +270,7 @@ export function ProfileEditForm({
           <CardContent className="space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="profile-full-name">
+                <Label htmlFor="profile-full-name" required>
                   {tAuth("fullNameLabel")}
                 </Label>
                 <Input
@@ -260,21 +279,17 @@ export function ProfileEditForm({
                   autoComplete="name"
                   placeholder={tAuth("fullNamePlaceholder")}
                   disabled={isSubmitting}
+                  aria-required="true"
                   aria-invalid={Boolean(errors.fullName)}
                   aria-describedby={
                     errors.fullName ? "profile-full-name-error" : undefined
                   }
                   {...register("fullName")}
                 />
-                {errors.fullName && (
-                  <p
-                    id="profile-full-name-error"
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.fullName.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="profile-full-name-error"
+                  message={errors.fullName?.message}
+                />
               </div>
 
               <div className="space-y-2">
@@ -321,13 +336,10 @@ export function ProfileEditForm({
                 {...register("bio")}
               />
               {errors.bio ? (
-                <p
+                <FormFieldError
                   id="profile-bio-error"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.bio.message}
-                </p>
+                  message={errors.bio.message}
+                />
               ) : (
                 <p
                   id="profile-bio-hint"
@@ -372,15 +384,10 @@ export function ProfileEditForm({
                   }
                   {...register("city")}
                 />
-                {errors.city && (
-                  <p
-                    id="profile-city-error"
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.city.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="profile-city-error"
+                  message={errors.city?.message}
+                />
 
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {citiesCatalog.map((cityItem) => {
@@ -429,13 +436,10 @@ export function ProfileEditForm({
                   {...register("area")}
                 />
                 {errors.area ? (
-                  <p
+                  <FormFieldError
                     id="profile-area-error"
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.area.message}
-                  </p>
+                    message={errors.area.message}
+                  />
                 ) : (
                   <p
                     id="profile-area-hint"
@@ -548,15 +552,10 @@ export function ProfileEditForm({
                   }
                   {...register("contactEmail")}
                 />
-                {errors.contactEmail && (
-                  <p
-                    id="profile-contact-email-error"
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.contactEmail.message}
-                  </p>
-                )}
+                <FormFieldError
+                  id="profile-contact-email-error"
+                  message={errors.contactEmail?.message}
+                />
               </div>
 
               <div className="space-y-2">
@@ -576,13 +575,10 @@ export function ProfileEditForm({
                   {...register("phone")}
                 />
                 {errors.phone ? (
-                  <p
+                  <FormFieldError
                     id="profile-phone-error"
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {errors.phone.message}
-                  </p>
+                    message={errors.phone.message}
+                  />
                 ) : (
                   <p
                     id="profile-phone-hint"

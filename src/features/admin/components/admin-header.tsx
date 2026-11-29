@@ -6,7 +6,8 @@ import { useTranslations } from "next-intl";
 
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Badge, Button } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { AdminUserContext } from "@/types";
 
 export interface AdminHeaderProps {

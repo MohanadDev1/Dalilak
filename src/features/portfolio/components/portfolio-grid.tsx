@@ -8,7 +8,8 @@ import {
   StaggerContainer,
   StaggerItem,
 } from "@/components/shared/motion-primitives";
-import { Button, Heading, Text } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Heading, Text } from "@/components/ui/typography";
 import type { PortfolioItem } from "@/types/portfolio";
 import { PortfolioCard } from "./portfolio-card";
 

@@ -3,11 +3,10 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import {
-  getPublicServiceDetailById,
-  PublicServiceDetail,
-  resolveLocalizedServiceText,
-} from "@/features/services";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { PublicServiceDetail } from "@/features/services/components/public-service-detail";
+import { getPublicServiceDetailById } from "@/features/services/queries";
+import { resolveLocalizedServiceText } from "@/features/services/utils";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -86,8 +85,13 @@ export default async function PublicServiceDetailPage({
   }
 
   return (
-    <Container as="div" className="py-10">
-      <PublicServiceDetail detail={detail} locale={resolvedLocale} />
-    </Container>
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={["Services", "ProviderProfile", "ContactActions", "Requests"]}
+    >
+      <Container as="div" className="py-10">
+        <PublicServiceDetail detail={detail} locale={resolvedLocale} />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

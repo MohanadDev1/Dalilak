@@ -4,19 +4,11 @@ import * as React from "react";
 import { Briefcase, MapPin, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { getProfileInitials } from "@/features/users/utils";
 import type { Locale, ServicePricingModel } from "@/types";

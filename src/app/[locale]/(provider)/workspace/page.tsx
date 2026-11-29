@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import { getActiveCategoriesWithSubcategories } from "@/features/categories";
-import {
-  getActiveProviderCategories,
-  ProviderWorkspaceDashboard,
-  requireProviderWorkspaceContext,
-} from "@/features/providers";
-import { YEMEN_CITIES_CATALOG } from "@/features/users";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { ProviderWorkspaceDashboard } from "@/features/providers/components/provider-workspace-dashboard";
+import { requireProviderWorkspaceContext } from "@/features/providers/queries";
+import type { ProviderCategoryOption } from "@/features/providers/types";
+import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
 import { ROUTES } from "@/lib/constants";
 import { redirect } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
@@ -57,11 +55,10 @@ export default async function ProviderWorkspacePage({
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
-  const [workspace, categories, categoriesWithSubcategories] = await Promise.all([
-    requireProviderWorkspaceContext(resolvedLocale, ROUTES.provider.workspace),
-    getActiveProviderCategories(),
-    getActiveCategoriesWithSubcategories(),
-  ]);
+  const workspace = await requireProviderWorkspaceContext(
+    resolvedLocale,
+    ROUTES.provider.workspace,
+  );
 
   if (workspace.hasProviderProfile) {
     return redirect({
@@ -69,6 +66,17 @@ export default async function ProviderWorkspacePage({
       locale: resolvedLocale,
     });
   }
+
+  const categoriesWithSubcategories =
+    await getActiveCategoriesWithSubcategories();
+  const categories: ProviderCategoryOption[] = categoriesWithSubcategories.map(
+    (cat) => ({
+      id: cat.id,
+      slug: cat.slug,
+      nameAr: cat.nameAr,
+      nameEn: cat.nameEn,
+    }),
+  );
 
   return (
     <Container as="div" className="py-10">

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
 import { getAdminUserDetailAction } from "@/features/admin/users/actions/user-management-actions";
 import { UserDetails } from "@/features/admin/users/components/user-details";

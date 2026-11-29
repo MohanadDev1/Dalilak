@@ -8,20 +8,26 @@ import { useForm } from "react-hook-form";
 
 import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
-  Input,
-  Label,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ROUTES } from "@/lib/constants";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { forgotPasswordAction } from "../actions";
@@ -70,6 +76,12 @@ export function ForgotPasswordForm({
     },
   });
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<ForgotPasswordFormValues>(formRef),
+    [],
+  );
+
   const onSubmit = async (values: ForgotPasswordFormValues) => {
     setServerError(null);
     setSubmittedEmail(null);
@@ -86,6 +98,7 @@ export function ForgotPasswordForm({
       const emailErr = result.error.fieldErrors?.email?.[0];
       if (emailErr) {
         setError("email", { type: "server", message: emailErr });
+        focusFirstInvalidField(formRef.current);
       } else {
         setServerError(result.error.message);
       }
@@ -143,12 +156,15 @@ export function ForgotPasswordForm({
           />
         ) : (
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            ref={formRef}
+            onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
             noValidate
             className="space-y-4"
           >
+            <RequiredFieldsLegend />
+
             <div className="space-y-2">
-              <Label htmlFor="forgot-password-email">
+              <Label htmlFor="forgot-password-email" required>
                 {tAuth("emailLabel")}
               </Label>
               <Input
@@ -158,21 +174,17 @@ export function ForgotPasswordForm({
                 dir="ltr"
                 placeholder={tAuth("emailPlaceholder")}
                 disabled={isSubmitting}
+                aria-required="true"
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={
                   errors.email ? "forgot-password-email-error" : undefined
                 }
                 {...register("email")}
               />
-              {errors.email && (
-                <p
-                  id="forgot-password-email-error"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.email.message}
-                </p>
-              )}
+              <FormFieldError
+                id="forgot-password-email-error"
+                message={errors.email?.message}
+              />
             </div>
 
             <Button

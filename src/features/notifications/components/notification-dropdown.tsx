@@ -24,6 +24,10 @@ import { NotificationList } from "./notification-list";
 export interface NotificationDropdownProps {
   initialNotifications?: NotificationItem[];
   initialUnreadCount?: number;
+  /** When true, skips the automatic mount-time Server Action POST and loads list items strictly on click. */
+  deferInitialFetch?: boolean;
+  /** When true, mounts in the open state and immediately loads notifications. */
+  initialOpen?: boolean;
   locale?: Locale;
   className?: string;
 }
@@ -31,6 +35,8 @@ export interface NotificationDropdownProps {
 export function NotificationDropdown({
   initialNotifications,
   initialUnreadCount = 0,
+  deferInitialFetch = false,
+  initialOpen = false,
   locale = "ar",
   className,
 }: NotificationDropdownProps) {
@@ -39,7 +45,7 @@ export function NotificationDropdown({
   const containerRef = React.useRef<HTMLDivElement>(null);
   const prefersReducedMotion = Boolean(useReducedMotion());
 
-  const [isOpen, setIsOpen] = React.useState(false);
+  const [isOpen, setIsOpen] = React.useState(initialOpen);
   const [notifications, setNotifications] = React.useState<NotificationItem[]>(
     () => initialNotifications ?? [],
   );
@@ -49,7 +55,9 @@ export function NotificationDropdown({
         ? initialNotifications.filter((n) => !n.is_read).length
         : initialUnreadCount,
   );
-  const [isLoading, setIsLoading] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(
+    () => initialOpen && !initialNotifications,
+  );
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
 
   const refreshNotifications = React.useCallback(
@@ -72,12 +80,12 @@ export function NotificationDropdown({
     [locale],
   );
 
-  // Load initial notifications if not hydrated from props
+  // Load initial notifications only when opened on mount or when not deferred
   React.useEffect(() => {
-    if (!initialNotifications) {
-      void refreshNotifications(false);
+    if (!initialNotifications && (initialOpen || !deferInitialFetch)) {
+      void refreshNotifications(initialOpen);
     }
-  }, [initialNotifications, refreshNotifications]);
+  }, [initialNotifications, initialOpen, deferInitialFetch, refreshNotifications]);
 
   // Close dropdown on outside click or Escape key
   React.useEffect(() => {

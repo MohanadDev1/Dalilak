@@ -44,7 +44,7 @@ Related documents: [ENVIRONMENT_VARIABLES.md](./ENVIRONMENT_VARIABLES.md) ·
 
 ### 2.3 Apply Database Migrations
 
-All **26 migrations** in `supabase/migrations/` use strictly ascending 14-digit timestamps and are written to be idempotent (`IF NOT EXISTS`, `DROP POLICY IF EXISTS`, `CREATE OR REPLACE`). They can be applied cleanly in lexical order via **Supabase CLI (`supabase db push`)**, **`psql`**, or the **Supabase SQL Editor**:
+All **27 migrations** in `supabase/migrations/` use strictly ascending 14-digit timestamps and are written to be idempotent (`IF NOT EXISTS`, `DROP POLICY IF EXISTS`, `CREATE OR REPLACE`). They can be applied cleanly in lexical order via **Supabase CLI (`supabase db push`)**, **`psql`**, or the **Supabase SQL Editor**:
 
 | # | Migration File | Summary |
 |---|---|---|
@@ -74,6 +74,7 @@ All **26 migrations** in `supabase/migrations/` use strictly ascending 14-digit 
 | 24 | `20261128000033_indexed_marketplace_search.sql` | Indexed PostgreSQL `search_marketplace` RPC with pagination, rating aggregation, and ranking |
 | 25 | `20261128000034_fail_closed_storage_and_session_revocation.sql` | Fail-Closed active-account Storage RLS across all buckets & `revoke_user_auth_sessions` RPC |
 | 26 | `20261128000035_performance_fk_indexes_and_rls_initplan.sql` | Missing FK indexes (`qualifications.verified_by`, `services(subcategory_id, category_id)`) & `(select auth.uid())` RLS InitPlan optimizations |
+| 27 | `20261129000036_request_auto_cancellation_policy.sql` | `platform_settings` (default `request_auto_cancel_days = 30`), `platform_setting_audit_logs`, system actor & reason columns on `request_status_history`, `request_auto_cancelled` notification type, and concurrency-safe `cancel_expired_pending_service_requests()` RPC |
 
 **Deployment Rules**:
 - Apply and verify on **staging first**, then take a fresh backup (Dashboard → Database → Backups) before running against production.
@@ -82,7 +83,7 @@ All **26 migrations** in `supabase/migrations/` use strictly ascending 14-digit 
 ### 2.4 Verify the Database After Migrating
 
 ```sql
--- 1. Every application table must have RLS enabled (expect 18 tables, all rowsecurity = true)
+-- 1. Every application table must have RLS enabled (expect 20 tables, all rowsecurity = true)
 select tablename, rowsecurity
 from pg_tables
 where schemaname = 'public'
@@ -97,8 +98,8 @@ from storage.buckets
 order by id;
 ```
 
-Expected **18 RLS-enabled tables**:
-`admin_audit_logs`, `admin_roles`, `categories`, `email_otp_challenges`, `locations`, `notifications`, `payment_receipt_audit_logs`, `payment_receipts`, `portfolio_items`, `profiles`, `provider_payment_methods`, `provider_profiles`, `qualifications`, `request_status_history`, `reviews`, `service_requests`, `services`, `subcategories`.
+Expected **20 RLS-enabled tables**:
+`admin_audit_logs`, `admin_roles`, `categories`, `email_otp_challenges`, `locations`, `notifications`, `payment_receipt_audit_logs`, `payment_receipts`, `platform_setting_audit_logs`, `platform_settings`, `portfolio_items`, `profiles`, `provider_payment_methods`, `provider_profiles`, `qualifications`, `request_status_history`, `reviews`, `service_requests`, `services`, `subcategories`.
 
 ### 2.5 Storage Buckets (5 Buckets)
 
@@ -142,10 +143,45 @@ npm run start    # serves the production build (default port 3000)
 2. Configure **Environment Variables** for *Production* (and separate staging values for *Preview*):
    - **Required Public**: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - **Required Server-Only**: `SUPABASE_SERVICE_ROLE_KEY`, `OTP_HASH_SECRET` (`openssl rand -hex 32`)
+   - **Required Server-Only (Before Enabling Auto-Cancellation Cron)**: `CRON_SECRET` (`openssl rand -hex 32`)
    - **Required Email Delivery (Server-Only)**: Either `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` **or** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
    - Do **not** add any `E2E_*` or `PLAYWRIGHT_*` variables to Vercel.
 3. Deploy and verify against the deployment URL before promoting the custom domain.
 4. Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) and `images.remotePatterns` are configured in `next.config.ts`.
+
+### 4.1 Opt-In Scheduled Job: Automatic Cancellation of Unaccepted Requests (T-066)
+
+> **Not enabled automatically.** Enable production scheduling only after migration `20261129000036_request_auto_cancellation_policy.sql` is applied, the waiting period is verified in `/admin/settings` (default `30` days), and explicit owner approval is given.
+
+Choose **one** server-side scheduling mechanism:
+
+- **Option A — Vercel Cron (recommended for Vercel deployments):**
+  1. Set `CRON_SECRET` (`openssl rand -hex 32`) in Vercel Production Environment Variables.
+  2. Add a root `vercel.json` (only when approved to activate scheduling):
+     ```json
+     {
+       "crons": [
+         {
+           "path": "/api/cron/cancel-expired-requests",
+           "schedule": "0 2 * * *"
+         }
+       ]
+     }
+     ```
+  3. Vercel automatically sends `Authorization: Bearer <CRON_SECRET>` on each scheduled `GET` request.
+
+- **Option B — Supabase `pg_cron` (database-native scheduler):**
+  1. Enable the `pg_cron` extension in Supabase Dashboard → Database → Extensions.
+  2. Schedule daily execution in the SQL Editor (runs directly as database job without HTTP roundtrip):
+     ```sql
+     SELECT cron.schedule(
+       'dalilak-cancel-expired-pending-requests',
+       '0 2 * * *',
+       $$SELECT public.cancel_expired_pending_service_requests(200);$$
+     );
+     ```
+
+Both options invoke the same concurrency-safe, idempotent database function (`FOR UPDATE SKIP LOCKED`), so overlapping or repeated runs never produce duplicate transitions or duplicate notifications.
 
 ## 5. Domain Configuration
 

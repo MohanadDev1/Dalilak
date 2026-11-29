@@ -1,6 +1,9 @@
-import { getActiveCategoriesWithSubcategories } from "@/features/categories";
+import { unstable_cache } from "next/cache";
+
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { isSupabaseConfigured } from "@/lib/env";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import { createSupabasePublicClient } from "@/lib/supabase/server";
 import type {
   ProviderProfileRow,
   PublicProfileViewRow,
@@ -116,11 +119,10 @@ function buildEmptyModel(params: {
 }
 
 async function callSearchRpc(
+  supabase: ReturnType<typeof createSupabasePublicClient>,
   criteria: NormalizedSearchCriteria,
   page: number,
 ): Promise<RpcSearchResult | null> {
-  const supabase = await createSupabaseServerClient();
-
   const cityAliases = criteria.city
     ? resolveLocationAliases(criteria.city, "city")
     : [];
@@ -166,53 +168,30 @@ async function callSearchRpc(
   return data as unknown as RpcSearchResult;
 }
 
-/**
- * Executes the unified marketplace search against the indexed PostgreSQL RPC
- * `public.search_marketplace`, which performs filtering, ranking, sorting,
- * pagination and real rating aggregation INSIDE the database (no more
- * "latest 100 rows in memory"). Only the requested page is hydrated with
- * sanitized public columns.
- *
- * Security: the RPC is SECURITY INVOKER, so RLS keeps hiding unpublished or
- * suspended-owner records from guests; private profile fields are never read.
- */
-export async function executeMarketplaceSearch(
-  rawParams: SearchQueryParams = {},
-  options: ExecuteMarketplaceSearchOptions = {},
+async function executeMarketplaceSearchCore(
+  criteria: NormalizedSearchCriteria,
+  allowEmptyCriteria: boolean,
 ): Promise<MarketplaceSearchViewModel> {
-  const isTooLong =
-    typeof rawParams.query === "string" &&
-    rawParams.query.trim().length > MAX_SEARCH_QUERY_LENGTH;
-
-  const criteria = parseNormalizedSearchCriteria(rawParams);
-  const categories = await getActiveCategoriesWithSubcategories();
-  const suggestions = buildSearchSuggestionChips(categories);
-
-  if (isTooLong) {
-    return buildEmptyModel({
-      criteria,
-      categories,
-      suggestions,
-      error: {
-        code: SEARCH_ERROR_CODES.INVALID_QUERY,
-        messageKey: "invalidQueryError",
-      },
-    });
-  }
-
-  if (
-    (!criteria.hasActiveSearch && !options.allowEmptyCriteria) ||
-    !isSupabaseConfigured()
-  ) {
+  if ((!criteria.hasActiveSearch && !allowEmptyCriteria) || !isSupabaseConfigured()) {
+    const categories = await getActiveCategoriesWithSubcategories();
+    const suggestions = buildSearchSuggestionChips(categories);
     return buildEmptyModel({ criteria, categories, suggestions });
   }
 
-  const { matchedCategories, matchedSubcategories } =
-    matchCategoriesAndSubcategories(categories, criteria);
+  const supabase = createSupabasePublicClient();
 
   try {
-    let result = await callSearchRpc(criteria, criteria.page);
+    // Tier 1: Fetch active categories and execute the indexed search RPC in parallel.
+    const [categories, initialResult] = await Promise.all([
+      getActiveCategoriesWithSubcategories(),
+      callSearchRpc(supabase, criteria, criteria.page),
+    ]);
 
+    const suggestions = buildSearchSuggestionChips(categories);
+    const { matchedCategories, matchedSubcategories } =
+      matchCategoriesAndSubcategories(categories, criteria);
+
+    let result = initialResult;
     if (!result) {
       return buildEmptyModel({
         criteria,
@@ -242,7 +221,7 @@ export async function executeMarketplaceSearch(
     let effectivePage = criteria.page;
     if (criteria.page > totalPages && activeTotal > 0) {
       effectivePage = totalPages;
-      const retried = await callSearchRpc(criteria, effectivePage);
+      const retried = await callSearchRpc(supabase, criteria, effectivePage);
       if (retried) {
         result = retried;
       }
@@ -256,30 +235,39 @@ export async function executeMarketplaceSearch(
       cityCounts: result.metadata?.city_counts ?? [],
     });
 
-    const supabase = await createSupabaseServerClient();
-
     const serviceIds = result.services.items.map((i) => i.id);
     const providerIds = result.providers.items.map((i) => i.id);
 
-    const [serviceRowsRes, providerServiceRowsRes] = await Promise.all([
-      serviceIds.length > 0
-        ? supabase
-            .from("services")
-            .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
-            .in("id", serviceIds)
-            .returns<ServiceRow[]>()
-        : Promise.resolve({ data: [] as ServiceRow[], error: null }),
-      providerIds.length > 0
-        ? supabase
-            .from("services")
-            .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
-            .in("provider_id", providerIds)
-            .eq("status", "published")
-            .eq("is_active", true)
-            .order("created_at", { ascending: false })
-            .returns<ServiceRow[]>()
-        : Promise.resolve({ data: [] as ServiceRow[], error: null }),
-    ]);
+    // Tier 2: Fetch service rows, provider-owned service rows, and already-known
+    // provider profiles concurrently.
+    const [serviceRowsRes, providerServiceRowsRes, initialProviderRowsRes] =
+      await Promise.all([
+        serviceIds.length > 0
+          ? supabase
+              .from("services")
+              .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
+              .in("id", serviceIds)
+              .returns<ServiceRow[]>()
+          : Promise.resolve({ data: [] as ServiceRow[], error: null }),
+        providerIds.length > 0
+          ? supabase
+              .from("services")
+              .select(PUBLIC_SERVICE_SEARCH_COLUMNS)
+              .in("provider_id", providerIds)
+              .eq("status", "published")
+              .eq("is_active", true)
+              .order("created_at", { ascending: false })
+              .returns<ServiceRow[]>()
+          : Promise.resolve({ data: [] as ServiceRow[], error: null }),
+        providerIds.length > 0
+          ? supabase
+              .from("provider_profiles")
+              .select(PUBLIC_PROVIDER_SEARCH_COLUMNS)
+              .in("id", providerIds)
+              .eq("is_published", true)
+              .returns<ProviderProfileRow[]>()
+          : Promise.resolve({ data: [] as ProviderProfileRow[], error: null }),
+      ]);
 
     if (serviceRowsRes.error || providerServiceRowsRes.error) {
       return buildEmptyModel({
@@ -297,25 +285,31 @@ export async function executeMarketplaceSearch(
 
     const pageServiceRows = serviceRowsRes.data ?? [];
     const providerServiceRows = providerServiceRowsRes.data ?? [];
+    const initialProviderRows = initialProviderRowsRes.data ?? [];
 
-    const allProviderIds = Array.from(
-      new Set([
-        ...providerIds,
-        ...pageServiceRows.map((row) => row.provider_id),
-      ]),
+    const initialProviderIdSet = new Set(providerIds);
+    const extraProviderIds = Array.from(
+      new Set(
+        pageServiceRows
+          .map((row) => row.provider_id)
+          .filter((id) => !initialProviderIdSet.has(id)),
+      ),
     );
 
-    const providerRowsRes =
-      allProviderIds.length > 0
+    const extraProviderRowsRes =
+      extraProviderIds.length > 0
         ? await supabase
             .from("provider_profiles")
             .select(PUBLIC_PROVIDER_SEARCH_COLUMNS)
-            .in("id", allProviderIds)
+            .in("id", extraProviderIds)
             .eq("is_published", true)
             .returns<ProviderProfileRow[]>()
         : { data: [] as ProviderProfileRow[], error: null };
 
-    const providerRows = providerRowsRes.data ?? [];
+    const providerRows = [
+      ...initialProviderRows,
+      ...(extraProviderRowsRes.data ?? []),
+    ];
     const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
 
     const avatarByUserId = new Map<string, string | null>();
@@ -424,6 +418,10 @@ export async function executeMarketplaceSearch(
       error: null,
     };
   } catch {
+    const categories = await getActiveCategoriesWithSubcategories();
+    const suggestions = buildSearchSuggestionChips(categories);
+    const { matchedCategories, matchedSubcategories } =
+      matchCategoriesAndSubcategories(categories, criteria);
     return buildEmptyModel({
       criteria,
       categories,
@@ -436,4 +434,71 @@ export async function executeMarketplaceSearch(
       },
     });
   }
+}
+
+const getCachedBrowseSearch = unstable_cache(
+  async (
+    serializedCriteria: string,
+    allowEmptyCriteria: boolean,
+  ): Promise<MarketplaceSearchViewModel> => {
+    const criteria = JSON.parse(serializedCriteria) as NormalizedSearchCriteria;
+    return executeMarketplaceSearchCore(criteria, allowEmptyCriteria);
+  },
+  ["public-marketplace-browse-search-v1"],
+  {
+    revalidate: 60,
+    tags: [
+      PUBLIC_CACHE_TAGS.catalog,
+      PUBLIC_CACHE_TAGS.services,
+      PUBLIC_CACHE_TAGS.providers,
+      PUBLIC_CACHE_TAGS.categories,
+      PUBLIC_CACHE_TAGS.reviews,
+    ],
+  },
+);
+
+/**
+ * Executes the unified marketplace search against the indexed PostgreSQL RPC
+ * `public.search_marketplace`, which performs filtering, ranking, sorting,
+ * pagination and real rating aggregation INSIDE the database (no more
+ * "latest 100 rows in memory"). Only the requested page is hydrated with
+ * sanitized public columns.
+ *
+ * Security: the RPC is SECURITY INVOKER, so RLS keeps hiding unpublished or
+ * suspended-owner records from guests; private profile fields are never read.
+ */
+export async function executeMarketplaceSearch(
+  rawParams: SearchQueryParams = {},
+  options: ExecuteMarketplaceSearchOptions = {},
+): Promise<MarketplaceSearchViewModel> {
+  const isTooLong =
+    typeof rawParams.query === "string" &&
+    rawParams.query.trim().length > MAX_SEARCH_QUERY_LENGTH;
+
+  const criteria = parseNormalizedSearchCriteria(rawParams);
+
+  if (isTooLong) {
+    const categories = await getActiveCategoriesWithSubcategories();
+    const suggestions = buildSearchSuggestionChips(categories);
+    return buildEmptyModel({
+      criteria,
+      categories,
+      suggestions,
+      error: {
+        code: SEARCH_ERROR_CODES.INVALID_QUERY,
+        messageKey: "invalidQueryError",
+      },
+    });
+  }
+
+  const allowEmpty = Boolean(options.allowEmptyCriteria);
+
+  // Cache low-cardinality public catalog browse views (e.g. `/services`, category
+  // filters, default `/search`, empty `/api/search` suggestions) across requests;
+  // free-text queries run directly with flattened parallel tiers to avoid cache bloat.
+  if (!criteria.normalizedQuery && isSupabaseConfigured()) {
+    return getCachedBrowseSearch(JSON.stringify(criteria), allowEmpty);
+  }
+
+  return executeMarketplaceSearchCore(criteria, allowEmpty);
 }

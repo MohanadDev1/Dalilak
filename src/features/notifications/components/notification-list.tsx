@@ -5,7 +5,10 @@ import { BellOff, CheckCheck, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { StateTransition } from "@/components/shared/motion-primitives";
-import { Badge, Button, Heading, Skeleton, Text } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Heading, Text } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { NotificationItem as NotificationItemData } from "@/types/notification";

@@ -17,6 +17,7 @@ export interface UseAvatarUploadOptions {
     avatarTooLarge: string;
     uploadSuccess: string;
     removeSuccess: string;
+    uploadFailed?: string;
   };
   onAvatarChange?: (newAvatarUrl: string | null) => void;
 }
@@ -83,6 +84,9 @@ export function useAvatarUpload({
       return;
     }
 
+    const previousAvatarUrl = avatarUrl;
+    const optimisticUrl = URL.createObjectURL(file);
+    setAvatarUrl(optimisticUrl);
     setIsUploading(true);
     try {
       const formData = new FormData();
@@ -91,6 +95,7 @@ export function useAvatarUpload({
       const result = await uploadProfileAvatarAction(formData, locale);
 
       if (!result.success) {
+        setAvatarUrl(previousAvatarUrl);
         setError(result.error.message);
         return;
       }
@@ -98,7 +103,11 @@ export function useAvatarUpload({
       setAvatarUrl(result.data.avatarUrl);
       setSuccessMessage(messages.uploadSuccess);
       onAvatarChange?.(result.data.avatarUrl);
+    } catch {
+      setAvatarUrl(previousAvatarUrl);
+      setError(messages.uploadFailed ?? messages.avatarInvalidType);
     } finally {
+      URL.revokeObjectURL(optimisticUrl);
       setIsUploading(false);
     }
   };
@@ -117,6 +126,8 @@ export function useAvatarUpload({
       setAvatarUrl(null);
       setSuccessMessage(messages.removeSuccess);
       onAvatarChange?.(null);
+    } catch {
+      setError(messages.uploadFailed ?? messages.avatarInvalidType);
     } finally {
       setIsRemoving(false);
     }

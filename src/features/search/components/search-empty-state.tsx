@@ -9,14 +9,10 @@ import {
   StaggerContainer,
   StaggerItem,
 } from "@/components/shared/motion-primitives";
-import {
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryCard } from "@/features/categories/components/category-card";
 import { getCategoryBentoLayout } from "@/features/categories/components/category-icon";
 import type { CategoryWithSubcategories } from "@/features/categories/types";

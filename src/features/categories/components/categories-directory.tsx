@@ -1,25 +1,22 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Search, X } from "lucide-react";
+import { ArrowRight, Layers, Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { HexIconBadge } from "@/components/shared/geometric/hex-surface";
 import {
   FadeIn,
   StaggerContainer,
   StaggerItem,
   StateTransition,
 } from "@/components/shared/motion-primitives";
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Input,
-  Separator,
-  Text,
-} from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -27,6 +24,7 @@ import type { CategoryWithSubcategories } from "../types";
 import { resolveLocalizedCategoryText } from "../utils";
 import { CategoryCard } from "./category-card";
 import { CategoryIcon, getCategoryBentoLayout } from "./category-icon";
+import { HoneycombCategoryGrid } from "./honeycomb-category-grid";
 import { SubcategoryList } from "./subcategory-list";
 
 export interface CategoriesDirectoryProps {
@@ -163,13 +161,13 @@ export function CategoriesDirectory({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0 max-w-full">
+            <div className="hidden sm:flex items-center gap-2 flex-wrap max-w-full">
               <Button
                 type="button"
                 size="sm"
                 variant={selectedSlug === "all" ? "brand" : "outline"}
                 onClick={() => setSelectedSlug("all")}
-                className="shrink-0 whitespace-nowrap h-8 px-2.5 text-xs sm:h-9 sm:px-3"
+                className="shrink-0 whitespace-nowrap h-9 px-3 text-xs"
               >
                 {tCat("allCategoriesFilter")}
               </Button>
@@ -184,7 +182,7 @@ export function CategoriesDirectory({
                     size="sm"
                     variant={isSelected ? "brand" : "outline"}
                     onClick={() => setSelectedSlug(cat.slug)}
-                    className="shrink-0 whitespace-nowrap gap-1.5 h-8 px-2.5 text-xs sm:h-9 sm:px-3"
+                    className="shrink-0 whitespace-nowrap gap-1.5 h-9 px-3 text-xs"
                   >
                     <CategoryIcon iconName={cat.iconName} className="size-3.5" />
                     <span>{name}</span>
@@ -194,6 +192,32 @@ export function CategoriesDirectory({
             </div>
           </CardContent>
         </Card>
+
+        {/* Mobile-First Compact Interactive Honeycomb Selector (replaces 5 tall stacked full-width cards) */}
+        {categories.length > 0 && (
+          <div className="sm:hidden pt-1">
+            <HoneycombCategoryGrid
+              categories={categories}
+              locale={locale}
+              selectedSlug={selectedSlug}
+              onSelectSlug={setSelectedSlug}
+              formatSubcategoryCount={(count) =>
+                tCat("subcategoriesCount", { count })
+              }
+              emptySubcategoriesLabel={tCat("noSubcategoriesBadge")}
+              allOption={{
+                label: tCat("allCategoriesFilter"),
+                totalCountLabel: tCat("subcategoriesCount", {
+                  count: categories.reduce(
+                    (acc, c) => acc + c.subcategories.length,
+                    0,
+                  ),
+                }),
+                icon: <Layers className="size-5" aria-hidden="true" />,
+              }}
+            />
+          </div>
+        )}
       </FadeIn>
 
       {/* Main Category Cards Grid with Smooth Filter State Transitions */}
@@ -231,7 +255,7 @@ export function CategoriesDirectory({
             <StaggerContainer
               staggerChildren={0.04}
               delayChildren={0.01}
-              className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
+              className="hidden sm:grid sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
             >
               {filteredCategories.map((category, index) => {
                 const layout = getCategoryBentoLayout(
@@ -253,7 +277,7 @@ export function CategoriesDirectory({
               })}
             </StaggerContainer>
 
-            <Separator />
+            <Separator className="hidden sm:block" />
 
             {/* Detailed Specializations Breakdown by Category */}
             <div className="space-y-6 sm:space-y-10">
@@ -271,12 +295,12 @@ export function CategoriesDirectory({
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
                       <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-                        <div className="flex size-9 sm:size-10 items-center justify-center rounded-xl bg-brand-subtle text-brand ring-1 ring-brand/25 shrink-0 mt-0.5">
+                        <HexIconBadge size="md" variant="subtle" className="mt-0.5">
                           <CategoryIcon
                             iconName={category.iconName}
                             className="size-4 sm:size-5"
                           />
-                        </div>
+                        </HexIconBadge>
                         <div className="space-y-0.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                             <Heading

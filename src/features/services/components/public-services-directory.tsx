@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, RotateCcw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { PaginationNav } from "@/components/shared/pagination-nav";
@@ -11,16 +11,11 @@ import {
   StaggerItem,
   StateTransition,
 } from "@/components/shared/motion-primitives";
-import {
-  Button,
-  Card,
-  CardContent,
-  Heading,
-  Input,
-  Text,
-} from "@/components/ui";
-import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import { SearchBar } from "@/features/search/components/search-bar";
 import { ROUTES } from "@/lib/constants";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -39,11 +34,14 @@ export interface PublicServicesDirectoryProps {
   query: string;
   /** Server-applied category slug (or `null` for all). */
   categorySlug: string | null;
+  /** Server-applied subcategory slug (or `null` for all). */
+  subcategorySlug?: string | null;
 }
 
 function buildServicesHref(params: {
   query?: string | null;
   categorySlug?: string | null;
+  subcategorySlug?: string | null;
   page?: number | null;
 }): string {
   const searchParams = new URLSearchParams();
@@ -52,6 +50,9 @@ function buildServicesHref(params: {
   }
   if (params.categorySlug) {
     searchParams.set("category", params.categorySlug);
+  }
+  if (params.subcategorySlug) {
+    searchParams.set("subcategory", params.subcategorySlug);
   }
   if (params.page && params.page > 1) {
     searchParams.set("page", String(params.page));
@@ -62,8 +63,8 @@ function buildServicesHref(params: {
 
 /**
  * Public Marketplace Services Directory (`/[locale]/services`).
- * Displays published services only with SERVER-SIDE search, category
- * filtering, and pagination (URL driven: `?q=&category=&page=`).
+ * Displays published services only with SERVER-SIDE search, category &
+ * subcategory navigation, and pagination (URL driven: `?q=&category=&subcategory=&page=`).
  * Never fabricates ratings, reviews, or completed orders.
  */
 export function PublicServicesDirectory({
@@ -75,6 +76,7 @@ export function PublicServicesDirectory({
   totalCount,
   query,
   categorySlug,
+  subcategorySlug = null,
 }: PublicServicesDirectoryProps) {
   const tServices = useTranslations("Services");
   const router = useRouter();
@@ -88,31 +90,47 @@ export function PublicServicesDirectory({
   const navigate = (next: {
     query?: string | null;
     categorySlug?: string | null;
+    subcategorySlug?: string | null;
   }) => {
+    const resolvedCategory =
+      next.categorySlug !== undefined ? next.categorySlug : categorySlug;
+    const resolvedSubcategory =
+      next.subcategorySlug !== undefined
+        ? next.subcategorySlug
+        : next.categorySlug !== undefined && next.categorySlug !== categorySlug
+          ? null
+          : subcategorySlug;
+
     const href = buildServicesHref({
       query: next.query !== undefined ? next.query : query,
-      categorySlug:
-        next.categorySlug !== undefined ? next.categorySlug : categorySlug,
+      categorySlug: resolvedCategory,
+      subcategorySlug: resolvedSubcategory,
     });
     startTransition(() => {
       router.push(href);
     });
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    navigate({ query: searchInput.trim() || null });
-  };
-
   const handleResetFilters = () => {
     setSearchInput("");
-    navigate({ query: null, categorySlug: null });
+    navigate({ query: null, categorySlug: null, subcategorySlug: null });
   };
 
-  const hasActiveFilters = Boolean(query) || Boolean(categorySlug);
+  const activeCategory = categorySlug
+    ? (categories.find((cat) => cat.slug === categorySlug) ?? null)
+    : null;
+  const activeSubcategory =
+    activeCategory && subcategorySlug
+      ? (activeCategory.subcategories.find(
+          (sub) => sub.slug === subcategorySlug,
+        ) ?? null)
+      : null;
+
+  const hasActiveFilters =
+    Boolean(query) || Boolean(categorySlug) || Boolean(subcategorySlug);
 
   return (
-    <div className="space-y-5 sm:space-y-8">
+    <div className="space-y-5 sm:space-y-7">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div className="space-y-1">
           <Heading variant="page" className="text-xl sm:text-3xl">
@@ -135,75 +153,83 @@ export function PublicServicesDirectory({
         </Button>
       </div>
 
-      {/* Search & Category Filter Bar */}
-      <FadeIn>
-        <Card className="border-border/90 bg-emerald-card-gradient shadow-xs">
-          <CardContent className="p-3.5 sm:p-5 space-y-3 sm:space-y-4">
-            <form
-              onSubmit={handleSubmit}
-              role="search"
-              className="relative max-w-md"
-            >
-              <Search
-                className="size-4 text-brand absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <Input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={tServices("filterSearchPlaceholder")}
-                className="h-9 sm:h-10 ps-10 pe-9 text-xs sm:text-sm bg-background/80 focus-visible:border-brand/70 focus-visible:shadow-[var(--glow-turquoise-sm)]"
-                aria-label={tServices("filterSearchPlaceholder")}
-                maxLength={120}
-              />
-              {searchInput && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchInput("");
-                    if (query) {
-                      navigate({ query: null });
-                    }
-                  }}
-                  aria-label={tServices("resetFiltersButton")}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              )}
-            </form>
+      {/* Modern Compact Search & Geometric Category Navigation Bar */}
+      <FadeIn className="relative z-20 space-y-2.5">
+        <SearchBar
+          value={searchInput}
+          onValueChange={setSearchInput}
+          onSubmitSearch={(sanitized) =>
+            navigate({ query: sanitized || null })
+          }
+          onClear={() => {
+            setSearchInput("");
+            if (query) {
+              navigate({ query: null });
+            }
+          }}
+          scope="services"
+          categories={categories}
+          categorySlug={categorySlug}
+          subcategorySlug={subcategorySlug}
+          onSelectCategory={({
+            categorySlug: nextCat,
+            subcategorySlug: nextSub,
+          }) =>
+            navigate({
+              query: searchInput.trim() || null,
+              categorySlug: nextCat,
+              subcategorySlug: nextSub,
+            })
+          }
+          placeholder={tServices("filterSearchPlaceholder")}
+          locale={locale}
+          isLoading={isPending}
+        />
 
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0 max-w-full">
-              <Button
+        {hasActiveFilters && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {activeCategory && (
+              <button
                 type="button"
-                size="sm"
-                variant={categorySlug === null ? "brand" : "outline"}
-                onClick={() => navigate({ categorySlug: null })}
-                className="shrink-0 whitespace-nowrap h-8 px-2.5 text-xs sm:h-9 sm:px-3"
+                onClick={() =>
+                  navigate({ categorySlug: null, subcategorySlug: null })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-brand/35 bg-brand-subtle px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:border-brand/60 cursor-pointer"
               >
-                {tServices("filterAllCategories")}
-              </Button>
+                <span>
+                  {locale === "ar"
+                    ? activeCategory.nameAr
+                    : activeCategory.nameEn}
+                </span>
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            )}
 
-              {categories.map((cat) => {
-                const catName = locale === "ar" ? cat.nameAr : cat.nameEn;
-                const isSelected = categorySlug === cat.slug;
-                return (
-                  <Button
-                    key={cat.id}
-                    type="button"
-                    size="sm"
-                    variant={isSelected ? "brand" : "outline"}
-                    onClick={() => navigate({ categorySlug: cat.slug })}
-                    className="shrink-0 whitespace-nowrap gap-1.5 h-8 px-2.5 text-xs sm:h-9 sm:px-3"
-                  >
-                    <CategoryIcon iconName={cat.iconName} className="size-3.5" />
-                    <span>{catName}</span>
-                  </Button>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+            {activeSubcategory && (
+              <button
+                type="button"
+                onClick={() => navigate({ subcategorySlug: null })}
+                className="inline-flex items-center gap-1.5 rounded-full border border-brand/45 bg-brand text-brand-foreground px-2.5 py-1 text-xs font-medium transition-colors hover:bg-brand-hover cursor-pointer"
+              >
+                <span>
+                  {locale === "ar"
+                    ? activeSubcategory.nameAr
+                    : activeSubcategory.nameEn}
+                </span>
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              <span>{tServices("resetFiltersButton")}</span>
+            </button>
+          </div>
+        )}
       </FadeIn>
 
       <StateTransition
@@ -211,8 +237,8 @@ export function PublicServicesDirectory({
           isPending
             ? "pending"
             : services.length === 0
-              ? `empty:${categorySlug ?? "all"}:${query}`
-              : `list:${categorySlug ?? "all"}:${query}:${page}`
+              ? `empty:${categorySlug ?? "all"}:${subcategorySlug ?? "all"}:${query}`
+              : `list:${categorySlug ?? "all"}:${subcategorySlug ?? "all"}:${query}:${page}`
         }
       >
         {services.length === 0 ? (
@@ -257,7 +283,12 @@ export function PublicServicesDirectory({
               totalPages={totalPages}
               totalCount={totalCount}
               hrefForPage={(targetPage) =>
-                buildServicesHref({ query, categorySlug, page: targetPage })
+                buildServicesHref({
+                  query,
+                  categorySlug,
+                  subcategorySlug,
+                  page: targetPage,
+                })
               }
             />
           </div>

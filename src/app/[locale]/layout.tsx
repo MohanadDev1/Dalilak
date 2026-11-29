@@ -9,10 +9,10 @@ import {
 
 import { NavigationProgress } from "@/components/shared/navigation-progress";
 import { ThemeProvider } from "@/components/shared/theme-provider";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { siteConfig } from "@/config/site";
 import { SUPPORTED_LOCALES } from "@/lib/constants";
 import { fontVariables } from "@/lib/fonts";
+import { BASE_CLIENT_NAMESPACES, pickMessages } from "@/lib/i18n/messages";
 import { getLocaleDirection, isValidLocale } from "@/lib/i18n/routing";
 
 export function generateStaticParams() {
@@ -91,7 +91,10 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   const direction = getLocaleDirection(locale);
-  const messages = await getMessages();
+  const allMessages = await getMessages();
+  const baseMessages = pickMessages(allMessages, BASE_CLIENT_NAMESPACES);
+  const primaryFontHref =
+    locale === "ar" ? "/fonts/cairo-arabic.woff2" : "/fonts/cairo-latin.woff2";
 
   return (
     <html
@@ -101,17 +104,10 @@ export default async function LocaleLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Preload Cairo (the platform typeface) to avoid a visible font swap. */}
+        {/* Preload only the active locale's Cairo subset; secondary script loads on demand via unicode-range. */}
         <link
           rel="preload"
-          href="/fonts/cairo-arabic.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/cairo-latin.woff2"
+          href={primaryFontHref}
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
@@ -120,13 +116,13 @@ export default async function LocaleLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-brand/25 selection:text-foreground">
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <NextIntlClientProvider locale={locale} messages={baseMessages}>
           <ThemeProvider
             locale={locale}
             direction={direction}
           >
             <NavigationProgress />
-            <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+            {children}
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

@@ -8,20 +8,26 @@ import { useForm } from "react-hook-form";
 
 import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
-  Input,
-  Label,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ROUTES } from "@/lib/constants";
+import {
+  createRhfInvalidHandler,
+  focusFirstInvalidField,
+} from "@/lib/form-validation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -83,6 +89,12 @@ export function RegisterForm({
     },
   });
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const handleInvalidSubmit = React.useMemo(
+    () => createRhfInvalidHandler<RegisterFormValues>(formRef),
+    [],
+  );
+
   const onSubmit = async (values: RegisterFormValues) => {
     setServerError(null);
     setVerificationEmail(null);
@@ -112,6 +124,7 @@ export function RegisterForm({
             setError(field, { type: "server", message: firstMessage });
           }
         }
+        focusFirstInvalidField(formRef.current);
       } else {
         setServerError(result.error.message);
       }
@@ -194,12 +207,15 @@ export function RegisterForm({
           />
         ) : (
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            ref={formRef}
+            onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
             noValidate
             className="space-y-4"
           >
+            <RequiredFieldsLegend />
+
             <div className="space-y-2">
-              <Label htmlFor="register-full-name">
+              <Label htmlFor="register-full-name" required>
                 {tAuth("fullNameLabel")}
               </Label>
               <Input
@@ -208,25 +224,23 @@ export function RegisterForm({
                 autoComplete="name"
                 placeholder={tAuth("fullNamePlaceholder")}
                 disabled={isAuthBusy}
+                aria-required="true"
                 aria-invalid={Boolean(errors.fullName)}
                 aria-describedby={
                   errors.fullName ? "register-full-name-error" : undefined
                 }
                 {...register("fullName")}
               />
-              {errors.fullName && (
-                <p
-                  id="register-full-name-error"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.fullName.message}
-                </p>
-              )}
+              <FormFieldError
+                id="register-full-name-error"
+                message={errors.fullName?.message}
+              />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="register-email">{tAuth("emailLabel")}</Label>
+              <Label htmlFor="register-email" required>
+                {tAuth("emailLabel")}
+              </Label>
               <Input
                 id="register-email"
                 type="email"
@@ -234,25 +248,21 @@ export function RegisterForm({
                 dir="ltr"
                 placeholder={tAuth("emailPlaceholder")}
                 disabled={isAuthBusy}
+                aria-required="true"
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={
                   errors.email ? "register-email-error" : undefined
                 }
                 {...register("email")}
               />
-              {errors.email && (
-                <p
-                  id="register-email-error"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.email.message}
-                </p>
-              )}
+              <FormFieldError
+                id="register-email-error"
+                message={errors.email?.message}
+              />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="register-password">
+              <Label htmlFor="register-password" required>
                 {tAuth("passwordLabel")}
               </Label>
               <PasswordInput
@@ -262,6 +272,7 @@ export function RegisterForm({
                 showPasswordLabel={tAuth("showPassword")}
                 hidePasswordLabel={tAuth("hidePassword")}
                 disabled={isAuthBusy}
+                aria-required="true"
                 aria-invalid={Boolean(errors.password)}
                 aria-describedby={
                   errors.password
@@ -271,13 +282,10 @@ export function RegisterForm({
                 {...register("password")}
               />
               {errors.password ? (
-                <p
+                <FormFieldError
                   id="register-password-error"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.password.message}
-                </p>
+                  message={errors.password.message}
+                />
               ) : (
                 <p
                   id="register-password-hint"
@@ -289,7 +297,7 @@ export function RegisterForm({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="register-confirm-password">
+              <Label htmlFor="register-confirm-password" required>
                 {tAuth("confirmPasswordLabel")}
               </Label>
               <PasswordInput
@@ -299,6 +307,7 @@ export function RegisterForm({
                 showPasswordLabel={tAuth("showPassword")}
                 hidePasswordLabel={tAuth("hidePassword")}
                 disabled={isAuthBusy}
+                aria-required="true"
                 aria-invalid={Boolean(errors.confirmPassword)}
                 aria-describedby={
                   errors.confirmPassword
@@ -307,15 +316,10 @@ export function RegisterForm({
                 }
                 {...register("confirmPassword")}
               />
-              {errors.confirmPassword && (
-                <p
-                  id="register-confirm-password-error"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.confirmPassword.message}
-                </p>
-              )}
+              <FormFieldError
+                id="register-confirm-password-error"
+                message={errors.confirmPassword?.message}
+              />
             </div>
 
             <Button

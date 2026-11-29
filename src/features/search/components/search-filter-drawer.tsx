@@ -4,16 +4,16 @@ import * as React from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Badge,
-  Button,
   Dialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui";
+} from "@/components/ui/dialog";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { Locale } from "@/types";
 import type {

@@ -19,23 +19,19 @@ import {
   StaggerItem,
 } from "@/components/shared/motion-primitives";
 import { shouldBypassImageOptimization } from "@/lib/utils/image";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Heading,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/dialog";
+import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";

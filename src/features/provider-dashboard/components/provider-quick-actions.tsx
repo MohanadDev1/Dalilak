@@ -14,13 +14,8 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Text,
-} from "@/components/ui";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Text } from "@/components/ui/typography";
 import { NotificationList } from "@/features/notifications/components/notification-list";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";

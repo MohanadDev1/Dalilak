@@ -1,7 +1,12 @@
 import "server-only";
 
 import { createSupabaseServerClient } from "@/lib/supabase";
-import type { ProfileRow, ProviderProfileRow, ServiceRow } from "@/types";
+import type {
+  ProfileRow,
+  ProviderProfileRow,
+  PublicProfileViewRow,
+  ServiceRow,
+} from "@/types";
 
 /**
  * Server-only query helper to prepare the new service request page data.
@@ -46,9 +51,18 @@ export async function getServiceRequestInitData(
       return null;
     }
 
+    const { data: providerPublicProfile } = await supabase
+      .from("public_profiles")
+      .select("avatar_url")
+      .eq("id", provider.user_id)
+      .maybeSingle<Pick<PublicProfileViewRow, "avatar_url">>();
+
     return {
       service,
-      provider,
+      provider: {
+        ...provider,
+        avatar_url: providerPublicProfile?.avatar_url ?? null,
+      },
       customerProfile: profileRes.data ?? null,
     };
   } catch {

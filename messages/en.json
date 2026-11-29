@@ -49,6 +49,29 @@
       "slowNetworkHint": "Connection is a bit slow — almost there...",
       "redirecting": "Redirecting now...",
       "progressAriaLabel": "Page loading progress"
+    },
+    "fileUpload": {
+      "noFileSelectedTitle": "Drag and drop a file here, or browse",
+      "dropHereActive": "Drop file here to attach",
+      "chooseFileButton": "Choose File",
+      "chooseAnotherButton": "Choose Another File",
+      "replaceButton": "Replace File",
+      "removeButton": "Remove",
+      "openPdfPreview": "Preview PDF",
+      "attachedFileFallback": "Attached file",
+      "stateSelected": "File selected",
+      "stateUploading": "Uploading...",
+      "stateSuccess": "Upload successful",
+      "stateInvalidType": "Unsupported file type",
+      "stateTooLarge": "File size exceeds limit",
+      "stateUploadFailed": "Upload failed",
+      "readyToSubmitHint": "Ready to submit. You can replace or remove this file first.",
+      "uploadingHint": "Please wait while the file uploads..."
+    },
+    "forms": {
+      "requiredLegend": "Indicates required fields",
+      "optionalTag": "Optional",
+      "pleaseCheckFields": "Please complete the highlighted required fields below."
     }
   },
   "Navigation": {
@@ -1242,6 +1265,18 @@
       "contactForPrice": "Upon request"
     },
     "allCategoriesFilter": "All Categories",
+    "categoryMenu": {
+      "triggerLabel": "Categories",
+      "triggerAriaLabel": "Browse service categories and specializations",
+      "panelTitle": "Service Categories",
+      "allCategories": "All Categories",
+      "allInCategory": "All in {category}",
+      "subcategoriesCount": "{count} specialties",
+      "selectParentHint": "Select a category to view specializations",
+      "emptySubcategories": "Browse all listings in this category",
+      "browseByCategoryToggle": "Browse Categories",
+      "closeMenu": "Close categories menu"
+    },
     "activeCategoryBadge": "Category: {name}",
     "activeSubcategoryBadge": "Specialization: {name}",
     "tabs": {
@@ -1470,7 +1505,7 @@
     "prefilledNotice": "Pre-filled from your profile location.",
     "noPaymentNotice": "Submitting a request is free. Service fees are agreed upon and settled directly with the specialist.",
     "confirmationTitle": "Service Request Sent Successfully!",
-    "confirmationSubtitle": "Your request has been forwarded to {provider}. They will review your requirements and follow up with you shortly.",
+    "confirmationSubtitle": "Your request has been sent to {provider} and is now pending review. You will be notified in Dalilak when its status changes.",
     "statusPending": "Pending Review",
     "statusAccepted": "Accepted",
     "statusRejected": "Rejected",
@@ -1573,7 +1608,80 @@
       "descriptionRequired": "Request description is required.",
       "descriptionMinLength": "Request description must be at least {min} characters.",
       "descriptionMaxLength": "Request description cannot exceed {max} characters."
-    }
+    },
+    "journey": {
+      "stepperAriaLabel": "Service request steps",
+      "stepDetails": "Request Details",
+      "stepReview": "Review & Confirm",
+      "stepSubmitted": "Submitted",
+      "detailsStepTitle": "Share your request details",
+      "detailsStepSubtitle": "Provide the key information below so the provider clearly understands what you need. Nothing is sent until you review it in the next step.",
+      "deliveryGroupTitle": "Delivery & Location",
+      "deliveryGroupHint": "Choose how you prefer to receive the service so the provider can confirm suitability.",
+      "deliveryFixedInPerson": "This service is offered in-person only",
+      "deliveryFixedRemote": "This service is offered remotely (online) only",
+      "deliveryInPersonShortDesc": "On-site or at the specialist's location — requires your city or area.",
+      "deliveryRemoteShortDesc": "Delivered and coordinated entirely online — no street address required.",
+      "locationWhyNeeded": "Helps the provider confirm coverage in your area and coordinate the visit.",
+      "locationNotNeededRemote": "No street address is needed because this service is delivered remotely.",
+      "addOptionalLocation": "Add city or area (optional)",
+      "hideOptionalLocation": "Hide optional field",
+      "optionalBadge": "Optional",
+      "descriptionGroupTitle": "Describe what you need",
+      "descriptionHelpTitle": "Helpful details to include for a clearer review:",
+      "descriptionTipGoal": "What you want done",
+      "descriptionTipTiming": "Preferred timing or deadline",
+      "descriptionTipNotes": "Special requirements or constraints",
+      "nextStepReviewHint": "Next step: you will review a clear summary of your request before sending it.",
+      "continueToReview": "Continue to Review",
+      "reviewStepTitle": "Review your request before sending",
+      "reviewStepSubtitle": "Check your details below before submitting to the provider. You can go back to edit without losing anything.",
+      "editDetailsButton": "Edit Details",
+      "reviewServiceLabel": "Selected Service",
+      "reviewProviderLabel": "Service Provider",
+      "reviewDeliveryLabel": "Delivery Mode",
+      "reviewLocationLabel": "Location / Address",
+      "reviewLocationRemoteNone": "Remote — no address needed",
+      "reviewDescriptionLabel": "Project Description & Requirements",
+      "reviewWhatNextTitle": "What happens after you send?",
+      "reviewWhatNextBody": "Your request is sent directly to the provider with Pending Review status — free and with no upfront payment. You will receive an in-platform notification once the provider updates its status.",
+      "viewRequestDetails": "View Request Details",
+      "allMyRequests": "All My Requests",
+      "requestNumberLabel": "Request Reference",
+      "whatHappensNextTitle": "What happens next?",
+      "nextStep1Title": "Provider reviews your request",
+      "nextStep1Desc": "The provider will review your details and decide whether to accept or decline. Acceptance and response timing depend on the provider's availability.",
+      "nextStep2Title": "In-platform status notification",
+      "nextStep2Desc": "You will be notified inside Dalilak when your status updates. If accepted, direct contact and payment coordination unlock on the request details page.",
+      "nextStep3Title": "Track or cancel anytime while pending",
+      "nextStep3Desc": "Follow full status updates on the request details page, or cancel your request anytime while it remains Pending Review.",
+      "selfRequestPageTitle": "You cannot request your own service",
+      "selfRequestPageDesc": "You are the owner of this service listing. You can update or manage it from your provider workspace.",
+      "editOwnServiceButton": "Edit Service",
+      "mobileSelectedServiceLabel": "Selected Service",
+      "mobileQuickRequestHint": "Free, no upfront payment — 2 quick steps: details, then review & send.",
+      "lifecycleAriaLabel": "Request lifecycle progress",
+      "closedBannerRejected": "The provider declined this request. You can browse similar services and submit a new request anytime.",
+      "closedBannerCancelled": "This request was cancelled and closed. You can submit a new request whenever you are ready.",
+      "jumpToActionsButton": "Jump to Actions",
+      "nextStepCustomerPending": "Your request is awaiting the provider's review. You will receive a notification when the status changes, and you can still cancel while pending.",
+      "nextStepCustomerAccepted": "Your request was accepted! You can now contact the provider and coordinate payment details on this page.",
+      "nextStepCustomerInProgress": "Work is currently in progress. Follow updates and payment coordination on this page.",
+      "nextStepCustomerCompleted": "This service is completed. You can now share a verified review of your experience below.",
+      "nextStepProviderPending": "A new client request is awaiting your decision. Review the requirements below, then accept or decline.",
+      "nextStepProviderAccepted": "Request accepted — contact channels and payment coordination are unlocked. Start progress when you begin work.",
+      "nextStepProviderInProgress": "This request is in progress. Mark it as completed once the service has been delivered.",
+      "nextStepProviderCompleted": "This request is marked completed. The client's verified review will appear here once submitted.",
+      "cardCueProviderPending": "Awaiting your review & decision",
+      "cardCueCustomerAccepted": "Accepted — contact & payment open",
+      "cardCueCustomerCompleted": "Completed — ready for your review",
+      "closedBannerAutoCancelled": "This request expired and was automatically cancelled because the provider did not accept it within the waiting period. You can submit a new request anytime.",
+      "closedBannerAutoCancelledDays": "This request expired and was automatically cancelled because the provider did not accept it within the {days}-day waiting period. You can submit a new request anytime."
+    },
+    "actorSystem": "System (Automatic)",
+    "actorAdmin": "Platform Admin",
+    "timelineAutoCancelledReason": "Automatically cancelled by the system because the provider did not accept the request within the configured waiting period.",
+    "timelineAutoCancelledReasonDays": "Automatically cancelled by the system because the provider did not accept the request within the {days}-day waiting period."
   },
   "Notifications": {
     "title": "Notifications",
@@ -2253,25 +2361,25 @@
       "browseServicesCta": "Browse Services"
     },
     "howItWorks": {
-      "badge": "Simple Request Flow",
-      "title": "How Dalilak Works",
-      "subtitle": "Four clear steps from finding the right specialist to completing your service request.",
+      "badge": "How Dalilak Works",
+      "title": "How Does Dalilak Work?",
+      "subtitle": "Four clear steps connecting you from finding the right service to following your request with ease.",
       "steps": {
         "discover": {
-          "title": "Discover a Provider or Service",
-          "description": "Search by keyword, city, or delivery mode, or browse active categories and specializations."
+          "title": "Find a Service Provider",
+          "description": "Use search or browse categories to find the service provider or service that fits your needs."
         },
         "review": {
-          "title": "Review Profile & Details",
-          "description": "Inspect the specialist's experience, qualifications, portfolio samples, pricing, and client reviews."
+          "title": "Review the Provider Profile",
+          "description": "Explore service information, portfolio work, ratings, and available provider details."
         },
         "submit": {
           "title": "Submit a Service Request",
-          "description": "Describe your needs, preferred delivery option, and location, then send your request directly."
+          "description": "Specify your request details and requirements, then send your request to the service provider."
         },
         "follow": {
-          "title": "Follow Request Status",
-          "description": "Track every status update from submission through acceptance, progress, and completion."
+          "title": "Follow Your Request",
+          "description": "Monitor your request status from your dashboard and follow updates until the service is completed."
         }
       }
     },
@@ -2515,6 +2623,10 @@
       "providerRequiredError": "Activate your specialist profile first to manage receiving payment methods.",
       "validationError": "Please verify all submitted fields.",
       "requiredMethodFields": "Please enter the bank/exchange name, beneficiary name, and account/transfer number.",
+      "providerNameRequired": "Please enter the bank, exchange, or wallet name (at least 2 characters).",
+      "beneficiaryNameRequired": "Please enter the full beneficiary name (at least 2 characters).",
+      "accountIdentifierRequired": "Please enter the account, phone, or transfer number (at least 2 characters).",
+      "transferDateRequired": "Please select the transfer date.",
       "methodSaveError": "Unable to save payment method right now.",
       "methodDeleteError": "Unable to delete payment method right now.",
       "methodLimitReached": "Maximum number of receiving payment methods reached ({max}).",
@@ -2544,6 +2656,82 @@
       "receiptConfirmedSuccess": "Payment receipt confirmed.",
       "receiptRejectedSuccess": "Receipt rejected and reason shared with the client so they can upload a new receipt.",
       "previewFailedError": "Unable to generate private receipt preview right now."
+    }
+  },
+  "AdminSettings": {
+    "pageTitle": "Platform Settings & Operational Policies",
+    "pageSubtitle": "Configure the automatic cancellation window for pending service requests that remain unaccepted by the provider beyond the waiting period.",
+    "securityBadge": "Admin Settings Control",
+    "currentPolicyLabel": "Active waiting period",
+    "daysUnit": "days",
+    "daysValue": "{days} days",
+    "defaultBadge": "Default",
+    "migrationPendingTitle": "Database Migration Pending",
+    "migrationPendingDesc": "Showing the default policy ({days} days) in read-only mode until the automatic cancellation database migration (20261129000036_request_auto_cancellation_policy.sql) is applied.",
+    "readOnlyTitle": "Read-Only Access",
+    "readOnlyDesc": "Your administrator account can inspect platform settings, while editing the expiration policy requires the settings management permission.",
+    "metrics": {
+      "activePeriodTitle": "Maximum Waiting Period",
+      "lastUpdatedAt": "Last updated: {date}",
+      "usingDefaultPolicy": "Default platform policy ({days} days)",
+      "pendingRequestsTitle": "Currently Pending Requests",
+      "pendingRequestsDesc": "Requests currently awaiting provider response",
+      "eligibleNowTitle": "Requests Past Current Period",
+      "eligibleNowDesc": "Pending requests older than {days} days"
+    },
+    "form": {
+      "cardTitle": "Automatic Cancellation of Unaccepted Requests",
+      "cardDescription": "Set the maximum number of days a service request may stay in pending status before the system automatically cancels it and notifies both parties.",
+      "daysLabel": "Maximum waiting period before automatic cancellation (in days)",
+      "daysRangeHint": "Whole number between {min} and {max} days (default: {defaultDays} days)",
+      "presetsLabel": "Quick presets",
+      "lastModifiedBy": "Last modified by {admin} on {date}",
+      "defaultPolicyNotice": "The default policy ({days} days) applies until a custom period is saved.",
+      "resetButton": "Reset",
+      "saveButton": "Save Setting",
+      "savingButton": "Saving..."
+    },
+    "policyRules": {
+      "title": "Policy Scope & Safeguards",
+      "ruleEligible": "Applies strictly to requests still awaiting provider acceptance (`pending`) that exceed the configured duration.",
+      "ruleProtected": "Requests already accepted, in progress, completed, rejected, or cancelled are never modified.",
+      "ruleHistory": "Every automatic cancellation is logged in request status history as system-initiated with a clear reason while preserving all original request details.",
+      "ruleNotifications": "Both the customer and provider receive clear, deduplicated notifications safe across repeated scheduled executions."
+    },
+    "scheduler": {
+      "title": "Server-Side Scheduled Execution",
+      "secretConfigured": "CRON_SECRET configured",
+      "secretPending": "CRON_SECRET pending",
+      "description": "Automatic cancellation executes strictly server-side (never via browser timers) through the protected endpoint:",
+      "securityNote": "Invoking this endpoint requires an Authorization Bearer header matching the server-only CRON_SECRET environment variable."
+    },
+    "audit": {
+      "title": "Policy Change Audit Log",
+      "description": "Immutable audit history of administrative changes to the automatic cancellation period.",
+      "empty": "No manual changes to this policy have been recorded yet.",
+      "colChange": "Change",
+      "colAdmin": "Administrator",
+      "colDate": "Date & Time",
+      "changedFromTo": "Changed from {from} days to {to} days",
+      "setTo": "Set period to {to} days",
+      "unknownAdmin": "Platform Administrator"
+    },
+    "validation": {
+      "daysRequired": "Please enter the waiting period in days.",
+      "daysInteger": "The waiting period must be a whole number of days.",
+      "daysMin": "The waiting period must be at least {min} day.",
+      "daysMax": "The waiting period cannot exceed {max} days."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Database configuration is not available in this environment.",
+      "unauthorizedError": "Please sign in with an administrator account to continue.",
+      "forbiddenError": "Administrator authorization is required to view platform settings.",
+      "editPermissionDenied": "Your account does not have permission to edit platform settings.",
+      "migrationRequiredError": "Unable to save because the platform settings database migration has not been applied yet.",
+      "loadErrorTitle": "Unable to Load Platform Settings",
+      "loadError": "An error occurred while loading platform settings. Please try again.",
+      "saveError": "Could not save the updated setting. Please try again.",
+      "saveSuccess": "Automatic cancellation period saved ({days} days)."
     }
   }
 }

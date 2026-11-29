@@ -27,30 +27,25 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
 import {
   FadeIn,
-  InteractiveCardSurface,
   StateTransition,
 } from "@/components/shared/motion-primitives";
 import { shouldBypassImageOptimization } from "@/lib/utils/image";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Heading,
-  Separator,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Heading, Text } from "@/components/ui/typography";
 import { formatServicePrice } from "@/features/services/utils";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -653,9 +648,8 @@ export function PublicProviderProfile({
                         );
 
                         return (
-                          <InteractiveCardSurface
+                          <CardHoverSurface
                             key={service.id}
-                            maxTilt={2}
                             className="h-full"
                           >
                             <Card className="h-full flex flex-col justify-between overflow-hidden border-border/90 bg-surface/45 transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-md">
@@ -729,7 +723,7 @@ export function PublicProviderProfile({
                                 </div>
                               </CardContent>
                             </Card>
-                          </InteractiveCardSurface>
+                          </CardHoverSurface>
                         );
                       })}
                     </div>

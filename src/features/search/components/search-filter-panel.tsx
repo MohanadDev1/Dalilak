@@ -12,22 +12,19 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Input,
-  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
-} from "@/components/ui";
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { cn } from "@/lib/utils";
 import type { Locale, ProviderDeliveryPreference } from "@/types";

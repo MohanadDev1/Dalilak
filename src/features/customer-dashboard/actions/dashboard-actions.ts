@@ -2,7 +2,7 @@
 
 import { getTranslations } from "next-intl/server";
 
-import { getCurrentAuthUser } from "@/features/authentication";
+import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { getCustomerRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";

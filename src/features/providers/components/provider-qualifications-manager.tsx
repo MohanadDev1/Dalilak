@@ -16,19 +16,27 @@ import {
 import { useTranslations } from "next-intl";
 
 import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
+  FileAttachmentField,
+  type FileUploadStatus,
+} from "@/components/shared/file-attachment-field";
+import {
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Input,
-  Label,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Text } from "@/components/ui/typography";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import type { Locale, QualificationType } from "@/types";
 import {
   addQualificationAction,
@@ -39,7 +47,10 @@ import {
   ALLOWED_DOCUMENT_MIME_TYPES,
   QUALIFICATION_TYPES,
 } from "../constants";
-import { validateSupportingDocumentMetadata } from "../schemas";
+import {
+  createAddQualificationSchema,
+  validateSupportingDocumentMetadata,
+} from "../schemas";
 import type { ProviderQualificationItem } from "../types";
 
 export interface ProviderQualificationsManagerProps {
@@ -65,6 +76,14 @@ export function ProviderQualificationsManager({
     React.useState<QualificationType>("academic_degree");
   const [issueYear, setIssueYear] = React.useState("");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = React.useState<string | null>(
+    null,
+  );
+  const [fileUploadStatus, setFileUploadStatus] =
+    React.useState<FileUploadStatus>("idle");
+  const [fileUploadError, setFileUploadError] = React.useState<string | null>(
+    null,
+  );
   const [isAdding, setIsAdding] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = React.useState<string | null>(
@@ -77,19 +96,59 @@ export function ProviderQualificationsManager({
     mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
   } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<{
+    title?: string;
+    institutionName?: string;
+    issueYear?: string;
+  }>({});
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null,
   );
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
+  const qualificationSchema = React.useMemo(
+    () =>
+      createAddQualificationSchema({
+        qualificationTitleRequired: tValidation("qualificationTitleRequired"),
+        institutionRequired: tValidation("institutionRequired"),
+        issueYearRange: tValidation("issueYearRange"),
+      }),
+    [tValidation],
+  );
+
+  const clearFieldError = (
+    field: "title" | "institutionName" | "issueYear",
+  ) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  React.useEffect(() => {
+    if (!selectedFile) {
+      setLocalPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setLocalPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [selectedFile]);
+
+  const handleFileSelect = (file: File | null) => {
     setError(null);
     setSuccessMessage(null);
 
     if (!file) {
       setSelectedFile(null);
+      setFileUploadStatus("idle");
+      setFileUploadError(null);
       return;
     }
 
@@ -102,36 +161,77 @@ export function ProviderQualificationsManager({
     );
 
     if (!check.valid) {
-      setError(check.message);
-      event.target.value = "";
+      const isTooLarge = check.message === tValidation("documentTooLarge");
       setSelectedFile(null);
+      setFileUploadStatus(isTooLarge ? "error_too_large" : "error_invalid_type");
+      setFileUploadError(check.message);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       return;
     }
 
     setSelectedFile(file);
+    setFileUploadStatus("selected");
+    setFileUploadError(null);
+  };
+
+  const handleRemoveSelectedFile = () => {
+    setSelectedFile(null);
+    setFileUploadStatus("idle");
+    setFileUploadError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
   const handleAddQualification = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
     setSuccessMessage(null);
 
-    if (title.trim().length < 2) {
-      setError(tValidation("qualificationTitleRequired"));
-      return;
-    }
-    if (institutionName.trim().length < 2) {
-      setError(tValidation("institutionRequired"));
+    const parsed = qualificationSchema.safeParse({
+      title,
+      institutionName,
+      credentialType,
+      issueYear,
+    });
+
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten().fieldErrors;
+      const nextErrors: {
+        title?: string;
+        institutionName?: string;
+        issueYear?: string;
+      } = {};
+      if (flattened.title?.[0]) nextErrors.title = flattened.title[0];
+      if (flattened.institutionName?.[0]) {
+        nextErrors.institutionName = flattened.institutionName[0];
+      }
+      if (flattened.issueYear?.[0]) {
+        nextErrors.issueYear = flattened.issueYear[0];
+      }
+      setFieldErrors(nextErrors);
+      focusFirstInvalidField(
+        formRef.current,
+        ["qual-title", "qual-institution", "qual-year"],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
     setIsAdding(true);
+    if (selectedFile) {
+      setFileUploadStatus("uploading");
+      setFileUploadError(null);
+    }
     try {
       const formData = new FormData();
-      formData.set("title", title.trim());
-      formData.set("institutionName", institutionName.trim());
-      formData.set("credentialType", credentialType);
-      formData.set("issueYear", issueYear.trim());
+      formData.set("title", parsed.data.title);
+      formData.set("institutionName", parsed.data.institutionName);
+      formData.set("credentialType", parsed.data.credentialType);
+      formData.set("issueYear", parsed.data.issueYear);
       if (selectedFile) {
         formData.set("document", selectedFile);
       }
@@ -139,7 +239,36 @@ export function ProviderQualificationsManager({
       const result = await addQualificationAction(formData, locale);
 
       if (!result.success) {
+        if (result.error.fieldErrors) {
+          const mapped: {
+            title?: string;
+            institutionName?: string;
+            issueYear?: string;
+          } = {};
+          if (result.error.fieldErrors.title?.[0]) {
+            mapped.title = result.error.fieldErrors.title[0];
+          }
+          if (result.error.fieldErrors.institutionName?.[0]) {
+            mapped.institutionName =
+              result.error.fieldErrors.institutionName[0];
+          }
+          if (result.error.fieldErrors.issueYear?.[0]) {
+            mapped.issueYear = result.error.fieldErrors.issueYear[0];
+          }
+          if (Object.keys(mapped).length > 0) {
+            setFieldErrors(mapped);
+            focusFirstInvalidField(
+              formRef.current,
+              ["qual-title", "qual-institution", "qual-year"],
+              { requireAriaInvalid: true },
+            );
+          }
+        }
         setError(result.error.message);
+        if (selectedFile) {
+          setFileUploadStatus("error_upload_failed");
+          setFileUploadError(result.error.message);
+        }
         return;
       }
 
@@ -151,10 +280,19 @@ export function ProviderQualificationsManager({
       setInstitutionName("");
       setIssueYear("");
       setSelectedFile(null);
+      setFileUploadStatus("idle");
+      setFileUploadError(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
       setSuccessMessage(tProvider("feedback.qualificationAdded"));
+    } catch {
+      const fallback = tProvider("qualifications.documentHint");
+      setError(fallback);
+      if (selectedFile) {
+        setFileUploadStatus("error_upload_failed");
+        setFileUploadError(fallback);
+      }
     } finally {
       setIsAdding(false);
     }
@@ -407,15 +545,17 @@ export function ProviderQualificationsManager({
                         <iframe
                           src={previewState.signedUrl}
                           title={previewState.fileName}
-                          className="h-80 w-full rounded-lg border border-border bg-background"
+                          className="h-72 sm:h-80 w-full rounded-lg border border-border bg-background"
                         />
                       ) : (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={previewState.signedUrl}
-                          alt={previewState.fileName}
-                          className="max-h-96 w-full rounded-lg border border-border bg-background object-contain"
-                        />
+                        <div className="flex h-60 sm:h-72 w-full max-w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-background/90 p-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={previewState.signedUrl}
+                            alt={previewState.fileName}
+                            className="max-h-full max-w-full h-auto w-auto rounded object-contain"
+                          />
+                        </div>
                       )}
                     </div>
                   )}
@@ -427,45 +567,75 @@ export function ProviderQualificationsManager({
 
         {/* Add Qualification Form */}
         <form
+          ref={formRef}
           onSubmit={handleAddQualification}
           noValidate
           className="space-y-4 rounded-lg border border-border bg-card p-4"
         >
-          <h4 className="text-sm font-semibold text-foreground">
-            {tProvider("qualifications.addCardTitle")}
-          </h4>
+          <div className="space-y-1">
+            <h4 className="text-sm font-semibold text-foreground">
+              {tProvider("qualifications.addCardTitle")}
+            </h4>
+            <RequiredFieldsLegend />
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="qual-title">
+              <Label htmlFor="qual-title" required>
                 {tProvider("qualifications.titleLabel")}
               </Label>
               <Input
                 id="qual-title"
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  clearFieldError("title");
+                }}
                 placeholder={tProvider("qualifications.titlePlaceholder")}
                 disabled={isAdding}
+                aria-required="true"
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={
+                  fieldErrors.title ? "qual-title-error" : undefined
+                }
+              />
+              <FormFieldError
+                id="qual-title-error"
+                message={fieldErrors.title}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="qual-institution">
+              <Label htmlFor="qual-institution" required>
                 {tProvider("qualifications.institutionLabel")}
               </Label>
               <Input
                 id="qual-institution"
                 type="text"
                 value={institutionName}
-                onChange={(e) => setInstitutionName(e.target.value)}
+                onChange={(e) => {
+                  setInstitutionName(e.target.value);
+                  clearFieldError("institutionName");
+                }}
                 placeholder={tProvider("qualifications.institutionPlaceholder")}
                 disabled={isAdding}
+                aria-required="true"
+                aria-invalid={Boolean(fieldErrors.institutionName)}
+                aria-describedby={
+                  fieldErrors.institutionName
+                    ? "qual-institution-error"
+                    : undefined
+                }
+              />
+              <FormFieldError
+                id="qual-institution-error"
+                message={fieldErrors.institutionName}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="qual-type">
+              <Label htmlFor="qual-type" required>
                 {tProvider("qualifications.typeLabel")}
               </Label>
               <select
@@ -475,7 +645,8 @@ export function ProviderQualificationsManager({
                   setCredentialType(e.target.value as QualificationType)
                 }
                 disabled={isAdding}
-                className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-required="true"
+                className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {QUALIFICATION_TYPES.map((typeOption) => (
                   <option key={typeOption} value={typeOption}>
@@ -496,29 +667,43 @@ export function ProviderQualificationsManager({
                 max={2100}
                 dir="ltr"
                 value={issueYear}
-                onChange={(e) => setIssueYear(e.target.value)}
+                onChange={(e) => {
+                  setIssueYear(e.target.value);
+                  clearFieldError("issueYear");
+                }}
                 placeholder={tProvider("qualifications.issueYearPlaceholder")}
                 disabled={isAdding}
+                aria-invalid={Boolean(fieldErrors.issueYear)}
+                aria-describedby={
+                  fieldErrors.issueYear ? "qual-year-error" : undefined
+                }
+              />
+              <FormFieldError
+                id="qual-year-error"
+                message={fieldErrors.issueYear}
               />
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="qual-document">
               {tProvider("qualifications.documentLabel")}
             </Label>
-            <Input
-              ref={fileInputRef}
+            <FileAttachmentField
               id="qual-document"
-              type="file"
+              inputRef={fileInputRef}
               accept={ALLOWED_DOCUMENT_MIME_TYPES.join(",")}
-              onChange={handleFileChange}
+              selectedFile={selectedFile}
+              previewUrl={localPreviewUrl}
+              previewAlt={selectedFile?.name}
+              status={fileUploadStatus}
+              statusMessage={fileUploadError}
+              hintText={tProvider("qualifications.documentHint")}
               disabled={isAdding}
-              className="cursor-pointer"
+              allowPdf
+              onFileSelect={handleFileSelect}
+              onRemove={handleRemoveSelectedFile}
             />
-            <p className="text-xs text-muted-foreground">
-              {tProvider("qualifications.documentHint")}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

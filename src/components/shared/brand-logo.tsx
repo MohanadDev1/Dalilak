@@ -78,6 +78,12 @@ export function BrandLogo({
   const sizesAttr = isMark ? MARK_SIZES_ATTR[size] : FULL_SIZES_ATTR[size];
   const resolvedAlt = decorative ? "" : alt;
 
+  // Note: Never pass `priority` onto both CSS-toggled light/dark `<Image>` tags,
+  // because Next.js injects `<link rel="preload">` for both variants even though
+  // one is `display: none`. Native `loading="lazy"` fetches the visible above-the-fold
+  // logo immediately while skipping the hidden theme's image until theme toggle.
+  void priority;
+
   return (
     <span
       data-brand-logo={variant}
@@ -89,7 +95,7 @@ export function BrandLogo({
         width={width}
         height={height}
         sizes={sizesAttr}
-        priority={priority}
+        loading="lazy"
         draggable={false}
         aria-hidden={decorative || undefined}
         className={cn(sizeClass, "block object-contain dark:hidden")}
@@ -100,7 +106,7 @@ export function BrandLogo({
         width={width}
         height={height}
         sizes={sizesAttr}
-        priority={priority}
+        loading="lazy"
         draggable={false}
         aria-hidden={decorative || undefined}
         className={cn(sizeClass, "hidden object-contain dark:block")}

@@ -12,23 +12,19 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Heading,
-  Switch,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Heading, Text } from "@/components/ui/typography";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,

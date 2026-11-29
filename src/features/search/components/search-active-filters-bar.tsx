@@ -5,7 +5,8 @@ import { RotateCcw, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
-import { Badge, Button } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { MOTION_TRANSITION, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
 import { cn } from "@/lib/utils";

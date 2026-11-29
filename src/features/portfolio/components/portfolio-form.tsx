@@ -1,24 +1,24 @@
 "use client";
 
 import * as React from "react";
-import {
-  AlertCircle,
-  ImageIcon,
-  Upload,
-  X,
-} from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
-  Alert,
-  AlertDescription,
-  Button,
-  Input,
-  Label,
-  Switch,
-  Text,
-  Textarea,
-} from "@/components/ui";
+  FileAttachmentField,
+  type FileUploadStatus,
+} from "@/components/shared/file-attachment-field";
+import {
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import type { Locale } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 import {
@@ -27,8 +27,9 @@ import {
 } from "../actions/portfolio-actions";
 import {
   ALLOWED_PORTFOLIO_IMAGE_MIME_TYPES,
+  MAX_PORTFOLIO_IMAGE_BYTES,
   MIN_PORTFOLIO_TITLE_LENGTH,
-  validatePortfolioImage,
+  isAllowedPortfolioImageMimeType,
 } from "../lib/portfolio-validation";
 
 export interface PortfolioFormProps {
@@ -45,6 +46,8 @@ export function PortfolioForm({
   onCancel,
 }: PortfolioFormProps) {
   const t = useTranslations("Portfolio");
+  const tVal = useTranslations("Validation");
+  const tUpload = useTranslations("Common.fileUpload");
   const isEditing = Boolean(item);
 
   const [title, setTitle] = React.useState(item?.title ?? "");
@@ -58,13 +61,33 @@ export function PortfolioForm({
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(
     item?.image_url ?? null,
   );
+  const [hasRemovedExistingImage, setHasRemovedExistingImage] =
+    React.useState(false);
+  const [fileUploadStatus, setFileUploadStatus] =
+    React.useState<FileUploadStatus>(() =>
+      item?.image_url ? "selected" : "idle",
+    );
+  const [fileUploadError, setFileUploadError] = React.useState<string | null>(
+    null,
+  );
 
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [generalError, setGeneralError] = React.useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
-  const [isDragging, setIsDragging] = React.useState(false);
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
+    {},
+  );
 
+  const formRef = React.useRef<HTMLFormElement | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   // Clean up object URL on unmount or file change
   React.useEffect(() => {
@@ -77,26 +100,39 @@ export function PortfolioForm({
 
   const handleFileChange = (file: File | null) => {
     setGeneralError(null);
-    setFieldErrors((prev) => {
-      const copy = { ...prev };
-      delete copy.image;
-      return copy;
-    });
+    clearFieldError("image");
 
     if (!file) {
+      return;
+    }
+
+    if (!isAllowedPortfolioImageMimeType(file.type)) {
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
       setSelectedFile(null);
-      if (!item?.image_url) {
-        setPreviewUrl(null);
+      setPreviewUrl(null);
+      setHasRemovedExistingImage(true);
+      setFileUploadStatus("error_invalid_type");
+      setFileUploadError(tVal("portfolioImageInvalidType"));
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
       }
       return;
     }
 
-    const check = validatePortfolioImage(file);
-    if (!check.valid) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        image: check.error ?? t("imageHint"),
-      }));
+    if (file.size <= 0 || file.size > MAX_PORTFOLIO_IMAGE_BYTES) {
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      setHasRemovedExistingImage(true);
+      setFileUploadStatus("error_too_large");
+      setFileUploadError(tVal("portfolioImageTooLarge"));
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       return;
     }
 
@@ -106,28 +142,9 @@ export function PortfolioForm({
 
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const files = e.dataTransfer.files;
-    if (files && files.length > 0) {
-      const file = files[0];
-      if (file) {
-        handleFileChange(file);
-      }
-    }
+    setHasRemovedExistingImage(false);
+    setFileUploadStatus("selected");
+    setFileUploadError(null);
   };
 
   const handleRemoveImage = () => {
@@ -136,6 +153,10 @@ export function PortfolioForm({
     }
     setSelectedFile(null);
     setPreviewUrl(null);
+    setHasRemovedExistingImage(true);
+    setFileUploadStatus("idle");
+    setFileUploadError(null);
+    clearFieldError("image");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -150,17 +171,28 @@ export function PortfolioForm({
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      errors.title = t("titleLabel") + " - " + t("feedback.genericError");
+      errors.title = tVal("portfolioTitleRequired");
     } else if (trimmedTitle.length < MIN_PORTFOLIO_TITLE_LENGTH) {
-      errors.title = `${t("titleLabel")} must be at least ${MIN_PORTFOLIO_TITLE_LENGTH} characters.`;
+      errors.title = tVal("portfolioTitleMinLength");
     }
 
-    if (!isEditing && !selectedFile && !previewUrl) {
-      errors.image = t("imageLabel") + " is required.";
+    const hasValidImage =
+      Boolean(selectedFile) ||
+      (isEditing && Boolean(item?.image_url) && !hasRemovedExistingImage);
+
+    if (!hasValidImage) {
+      errors.image = tVal("portfolioImageRequired");
+      setFileUploadStatus("error_upload_failed");
+      setFileUploadError(tVal("portfolioImageRequired"));
     }
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      focusFirstInvalidField(
+        formRef.current,
+        ["portfolio-title", "portfolio-description", "portfolio-image-input"],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
@@ -171,12 +203,14 @@ export function PortfolioForm({
 
     if (selectedFile) {
       formData.append("image", selectedFile);
-    } else if (item?.image_url) {
+    } else if (item?.image_url && !hasRemovedExistingImage) {
       formData.append("image_url", item.image_url);
     }
 
     try {
       setIsSubmitting(true);
+      setFileUploadStatus("uploading");
+      setFileUploadError(null);
       let result;
 
       if (isEditing && item) {
@@ -195,23 +229,47 @@ export function PortfolioForm({
             }
           }
           setFieldErrors(map);
+          if (map.image) {
+            setFileUploadStatus("error_upload_failed");
+            setFileUploadError(map.image);
+          }
+          focusFirstInvalidField(
+            formRef.current,
+            ["portfolio-title", "portfolio-description", "portfolio-image-input"],
+            { requireAriaInvalid: true },
+          );
         }
-        setGeneralError(result.error.message || t("feedback.genericError"));
+        const msg = result.error.message || t("feedback.genericError");
+        setGeneralError(msg);
+        if (!result.error.fieldErrors?.image) {
+          setFileUploadStatus("error_upload_failed");
+          setFileUploadError(msg);
+        }
         return;
       }
 
+      setFileUploadStatus("success");
       onSuccess?.(result.data);
     } catch (err: unknown) {
-      setGeneralError(
-        err instanceof Error ? err.message : t("feedback.genericError"),
-      );
+      const msg =
+        err instanceof Error ? err.message : t("feedback.genericError");
+      setGeneralError(msg);
+      setFileUploadStatus("error_upload_failed");
+      setFileUploadError(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      noValidate
+      className="min-w-0 space-y-5"
+    >
+      <RequiredFieldsLegend />
+
       {generalError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
@@ -221,25 +279,29 @@ export function PortfolioForm({
 
       {/* 1. Project Title */}
       <div className="space-y-2">
-        <Label htmlFor="portfolio-title" className="text-sm font-medium">
-          {t("titleLabel")} <span className="text-destructive">*</span>
+        <Label htmlFor="portfolio-title" required className="text-sm font-medium">
+          {t("titleLabel")}
         </Label>
         <Input
           id="portfolio-title"
           name="title"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            clearFieldError("title");
+          }}
           placeholder={t("titlePlaceholder")}
           disabled={isSubmitting}
+          aria-required="true"
           aria-invalid={Boolean(fieldErrors.title)}
-          className={fieldErrors.title ? "border-destructive" : ""}
-          required
+          aria-describedby={
+            fieldErrors.title ? "portfolio-title-error" : undefined
+          }
         />
-        {fieldErrors.title && (
-          <Text variant="caption" className="text-xs text-destructive">
-            {fieldErrors.title}
-          </Text>
-        )}
+        <FormFieldError
+          id="portfolio-title-error"
+          message={fieldErrors.title}
+        />
       </div>
 
       {/* 2. Project Description */}
@@ -251,115 +313,68 @@ export function PortfolioForm({
           id="portfolio-description"
           name="description"
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => {
+            setDescription(e.target.value);
+            clearFieldError("description");
+          }}
           placeholder={t("descriptionPlaceholder")}
           disabled={isSubmitting}
-          rows={4}
+          rows={3}
           maxLength={2000}
+          aria-invalid={Boolean(fieldErrors.description)}
+          aria-describedby={
+            fieldErrors.description ? "portfolio-description-error" : undefined
+          }
         />
-        <div className="flex justify-end">
-          <span className="text-xs text-muted-foreground">
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <FormFieldError
+              id="portfolio-description-error"
+              message={fieldErrors.description}
+            />
+          </div>
+          <span className="shrink-0 text-xs text-muted-foreground font-numeric">
             {description.length}/2000
           </span>
         </div>
-        {fieldErrors.description && (
-          <Text variant="caption" className="text-xs text-destructive">
-            {fieldErrors.description}
-          </Text>
-        )}
       </div>
 
-      {/* 3. Image Upload & Preview */}
-      <div className="space-y-2">
-        <Label className="text-sm font-medium">
-          {t("imageLabel")}{" "}
-          {!isEditing && <span className="text-destructive">*</span>}
+      {/* 3. Constrained Image Upload & Preview */}
+      <div className="min-w-0 space-y-2">
+        <Label
+          htmlFor="portfolio-image-input"
+          required
+          className="text-sm font-medium"
+        >
+          {t("imageLabel")}
         </Label>
 
-        {previewUrl ? (
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-border bg-muted/40">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewUrl}
-              alt={t("imagePreviewAlt")}
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute top-2 end-2 flex gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isSubmitting}
-                className="bg-background/80 shadow-xs backdrop-blur-xs hover:bg-background"
-              >
-                {t("changeImage")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="icon-sm"
-                onClick={handleRemoveImage}
-                disabled={isSubmitting}
-                aria-label={t("removeImage")}
-              >
-                <X className="size-4" aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
-              isDragging
-                ? "border-primary bg-primary/5"
-                : fieldErrors.image
-                  ? "border-destructive/80 bg-destructive/5"
-                  : "border-border hover:border-primary/60 hover:bg-surface/60"
-            }`}
-          >
-            <div className="flex size-12 items-center justify-center rounded-full bg-surface shadow-xs mb-3 text-muted-foreground">
-              {isDragging ? (
-                <Upload className="size-6 text-primary animate-bounce" />
-              ) : (
-                <ImageIcon className="size-6" />
-              )}
-            </div>
-            <p className="text-sm font-medium text-foreground mb-1">
-              {t("dropImageHere")}
-            </p>
-            <p className="text-xs text-muted-foreground">{t("imageHint")}</p>
-          </div>
-        )}
-
-        <input
-          ref={fileInputRef}
-          type="file"
+        <FileAttachmentField
+          id="portfolio-image-input"
+          inputRef={fileInputRef}
           accept={ALLOWED_PORTFOLIO_IMAGE_MIME_TYPES.join(",")}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) {
-              handleFileChange(file);
-            }
-          }}
-          className="hidden"
+          selectedFile={selectedFile}
+          previewUrl={previewUrl}
+          previewAlt={t("imagePreviewAlt")}
+          existingFileLabel={item?.title || tUpload("attachedFileFallback")}
+          status={fileUploadStatus}
+          statusMessage={fileUploadError ?? fieldErrors.image ?? null}
+          hintText={t("imageHint")}
           disabled={isSubmitting}
+          replaceLabel={t("changeImage")}
+          removeLabel={t("removeImage")}
+          onFileSelect={handleFileChange}
+          onRemove={handleRemoveImage}
         />
-
-        {fieldErrors.image && (
-          <Text variant="caption" className="text-xs text-destructive">
-            {fieldErrors.image}
-          </Text>
-        )}
       </div>
 
       {/* 4. Publish / Draft Toggle */}
-      <div className="flex items-center justify-between rounded-lg border border-border p-4 bg-surface/40">
-        <div className="space-y-0.5 pe-4">
-          <Label htmlFor="portfolio-published" className="text-sm font-medium cursor-pointer">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5 bg-surface/40">
+        <div className="min-w-0 space-y-0.5 pe-2">
+          <Label
+            htmlFor="portfolio-published"
+            className="text-sm font-medium cursor-pointer"
+          >
             {t("publishedLabel")}
           </Label>
           <p className="text-xs text-muted-foreground leading-relaxed">
@@ -375,7 +390,7 @@ export function PortfolioForm({
       </div>
 
       {/* 5. Form Actions */}
-      <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+      <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-border">
         {onCancel && (
           <Button
             type="button"

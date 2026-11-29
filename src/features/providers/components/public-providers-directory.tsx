@@ -16,11 +16,9 @@ import {
   StaggerItem,
   StateTransition,
 } from "@/components/shared/motion-primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
-  Button,
-  Card,
-  CardContent,
-  Heading,
   Pagination,
   PaginationContent,
   PaginationEllipsis,
@@ -28,8 +26,9 @@ import {
   PaginationLink,
   PaginationNext,
   PaginationPrevious,
-  Text,
-} from "@/components/ui";
+} from "@/components/ui/pagination";
+import { Heading, Text } from "@/components/ui/typography";
+import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { SearchBar } from "@/features/search/components/search-bar";
 import type { SearchSuggestionChip } from "@/features/search/types";
 import { buildSearchHref } from "@/features/search/utils";
@@ -42,6 +41,7 @@ import { ProviderCard } from "./provider-card";
 
 export interface PublicProvidersDirectoryProps {
   initialData: PublishedProvidersDirectoryData;
+  categories?: readonly CategoryWithSubcategories[];
   locale: Locale;
 }
 
@@ -76,6 +76,7 @@ function buildProvidersUrl({
  */
 export function PublicProvidersDirectory({
   initialData,
+  categories,
   locale,
 }: PublicProvidersDirectoryProps) {
   const tProvider = useTranslations("ProviderProfile");
@@ -201,21 +202,38 @@ export function PublicProvidersDirectory({
         </Button>
       </div>
 
-      {/* 2. Search Bar Connected to Core Search Engine */}
-      <FadeIn>
-        <div className="bg-emerald-card-gradient rounded-2xl border border-border/90 p-3.5 sm:p-5 shadow-xs space-y-3">
-          <SearchBar
-            defaultValue={query}
-            onSubmitSearch={handleSearch}
-            onClear={handleClearSearch}
-            scope="providers"
-            suggestions={suggestions}
-            placeholder={tProvider("directory.searchPlaceholder")}
-            locale={locale}
-            isLoading={isPending}
-            onSelectSuggestion={(chip) => handleSearch(chip.query)}
-          />
-        </div>
+      {/* 2. Modern Compact Search & Geometric Category Navigation Bar */}
+      <FadeIn className="relative z-20">
+        <SearchBar
+          defaultValue={query}
+          onSubmitSearch={handleSearch}
+          onClear={handleClearSearch}
+          scope="providers"
+          categories={categories}
+          onSelectCategory={({ categorySlug, subcategorySlug }) => {
+            if (!categorySlug && !subcategorySlug) {
+              startTransition(() => {
+                router.push(ROUTES.providers);
+              });
+              return;
+            }
+            startTransition(() => {
+              router.push(
+                buildSearchHref({
+                  query,
+                  scope: "providers",
+                  categorySlug,
+                  subcategorySlug,
+                }),
+              );
+            });
+          }}
+          suggestions={suggestions}
+          placeholder={tProvider("directory.searchPlaceholder")}
+          locale={locale}
+          isLoading={isPending}
+          onSelectSuggestion={(chip) => handleSearch(chip.query)}
+        />
       </FadeIn>
 
       {/* 3. Query Results & Discovery Summary Bar */}

@@ -1,5 +1,5 @@
 import { Container } from "@/components/layout/container";
-import { PublicServiceDetailSkeleton } from "@/features/services";
+import { PublicServiceDetailSkeleton } from "@/features/services/components/public-service-detail-skeleton";
 
 /**
  * Route-level loading boundary for `/[locale]/services/[id]`.

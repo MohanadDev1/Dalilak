@@ -1,7 +1,9 @@
 import { getTranslations } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import { Badge, Button, Heading, Text } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Heading, Text } from "@/components/ui/typography";
 import { Link } from "@/lib/i18n/navigation";
 
 export default async function LocaleNotFoundPage() {

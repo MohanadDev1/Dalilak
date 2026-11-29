@@ -11,6 +11,7 @@ const ADMIN_ROUTES = [
   "/admin/dashboard",
   "/admin/users",
   "/admin/categories",
+  "/admin/settings",
 ];
 
 test.describe("Admin access — guests", () => {
@@ -77,5 +78,12 @@ test.describe("Admin access — administrator", () => {
   test("category management loads", async ({ page }) => {
     await page.goto("/en/admin/categories");
     await expect(page.getByText("Categories & Subcategories").first()).toBeVisible();
+  });
+
+  test("platform settings loads", async ({ page }) => {
+    await page.goto("/en/admin/settings");
+    await expect(
+      page.getByText("Platform Settings & Operational Policies").first(),
+    ).toBeVisible();
   });
 });

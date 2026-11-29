@@ -1,5 +1,5 @@
 import { Container } from "@/components/layout/container";
-import { ProviderProfileSkeleton } from "@/features/providers";
+import { ProviderProfileSkeleton } from "@/features/providers/components/provider-profile-skeleton";
 
 /**
  * Route-level loading boundary for `/[locale]/providers/[slug]`.

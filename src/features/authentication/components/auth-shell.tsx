@@ -6,7 +6,9 @@ import { Container } from "@/components/layout/container";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Badge, Button, Text } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 
@@ -31,7 +33,7 @@ export function AuthShell({ children }: AuthShellProps) {
             aria-label={tCommon("appName")}
             className="flex items-center rounded-lg py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <BrandLogo size="md" alt={tCommon("appName")} priority />
+            <BrandLogo size="md" alt={tCommon("appName")} />
           </Link>
 
           <div className="flex items-center gap-2">
@@ -63,7 +65,7 @@ export function AuthShell({ children }: AuthShellProps) {
               aria-label={tCommon("appName")}
               className="inline-flex rounded-xl p-1 transition-transform duration-150 hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <BrandLogo size="lg" alt={tCommon("appName")} priority />
+              <BrandLogo size="lg" alt={tCommon("appName")} />
             </Link>
           </div>
 

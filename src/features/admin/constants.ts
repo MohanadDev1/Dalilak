@@ -87,7 +87,7 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavItem[] = [
     titleKey: "nav.settings",
     href: "/admin/settings",
     iconName: "Settings",
-    isComingSoon: true,
+    isComingSoon: false,
     descriptionKey: "modules.settingsDesc",
   },
 ] as const;

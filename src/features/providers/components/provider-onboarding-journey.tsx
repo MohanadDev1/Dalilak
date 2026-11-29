@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import {
   AlertCircle,
   ArrowLeft,
@@ -26,30 +28,33 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
-import { AnimatedNumber } from "@/components/shared/motion-primitives";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
+  FormFieldError,
+  RequiredFieldsLegend,
+} from "@/components/shared/form-field-error";
+import { AnimatedNumber } from "@/components/shared/motion-primitives";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+} from "@/components/ui/card";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  Heading,
-  Input,
-  Label,
-  Switch,
-  Text,
-  Textarea,
-} from "@/components/ui";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { PortfolioForm } from "@/features/portfolio/components/portfolio-form";
 import {
@@ -63,6 +68,7 @@ import {
 import { formatServicePrice } from "@/features/services/utils";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import {
   MOTION_DURATION,
@@ -417,6 +423,11 @@ export function ProviderOnboardingJourney({
 
     if (Object.keys(errors).length > 0) {
       setStepErrors(errors);
+      focusFirstInvalidField(
+        document,
+        ["onb-display-name", "onb-city", "onb-area"],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
@@ -459,6 +470,17 @@ export function ProviderOnboardingJourney({
 
     if (Object.keys(errors).length > 0) {
       setStepErrors(errors);
+      focusFirstInvalidField(
+        document,
+        [
+          "onb-category",
+          "onb-specialization",
+          "onb-headline",
+          "onb-bio",
+          "onb-skill-input",
+        ],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
@@ -520,6 +542,16 @@ export function ProviderOnboardingJourney({
 
     if (Object.keys(errors).length > 0) {
       setStepErrors(errors);
+      focusFirstInvalidField(
+        document,
+        [
+          "onb-svc-title",
+          "onb-svc-category",
+          "onb-svc-desc",
+          "onb-svc-price",
+        ],
+        { requireAriaInvalid: true },
+      );
       return;
     }
 
@@ -1029,11 +1061,12 @@ export function ProviderOnboardingJourney({
                 </div>
 
                 {/* Professional Display Name (Pre-filled from Personal Profile) */}
+                <RequiredFieldsLegend />
+
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="onb-display-name">
-                      {tProvider("form.displayNameLabel")}{" "}
-                      <span className="text-destructive">*</span>
+                    <Label htmlFor="onb-display-name" required>
+                      {tProvider("form.displayNameLabel")}
                     </Label>
                     <span className="text-[11px] text-muted-foreground">
                       {tOnb("stage1.displayNamePrefilledHint")}
@@ -1054,13 +1087,18 @@ export function ProviderOnboardingJourney({
                     }}
                     placeholder={tProvider("form.displayNamePlaceholder")}
                     disabled={isSaving}
+                    aria-required="true"
                     aria-invalid={Boolean(stepErrors.displayName)}
+                    aria-describedby={
+                      stepErrors.displayName
+                        ? "onb-display-name-error"
+                        : undefined
+                    }
                   />
-                  {stepErrors.displayName && (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      {stepErrors.displayName}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="onb-display-name-error"
+                    message={stepErrors.displayName}
+                  />
                 </div>
 
                 {/* Location: Only Shown Automatically If Missing from Personal Profile! */}
@@ -1089,9 +1127,8 @@ export function ProviderOnboardingJourney({
                 ) : (
                   <div className="grid gap-5 sm:grid-cols-2 rounded-lg border border-border/80 bg-surface/40 p-4">
                     <div className="space-y-2">
-                      <Label htmlFor="onb-city">
-                        {tProvider("form.cityLabel")}{" "}
-                        <span className="text-destructive">*</span>
+                      <Label htmlFor="onb-city" required>
+                        {tProvider("form.cityLabel")}
                       </Label>
                       <Input
                         id="onb-city"
@@ -1108,12 +1145,17 @@ export function ProviderOnboardingJourney({
                         }}
                         placeholder={tProvider("form.cityPlaceholder")}
                         disabled={isSaving}
+                        aria-required="true"
                         aria-invalid={Boolean(stepErrors.city)}
+                        aria-describedby={
+                          stepErrors.city ? "onb-city-error" : undefined
+                        }
                       />
                       {stepErrors.city ? (
-                        <p role="alert" className="text-xs font-medium text-destructive">
-                          {stepErrors.city}
-                        </p>
+                        <FormFieldError
+                          id="onb-city-error"
+                          message={stepErrors.city}
+                        />
                       ) : city.trim().length < 2 ? (
                         <p className="text-xs text-warning-subtle-foreground">
                           {tOnb("stage1.missingCityHint")}
@@ -1128,7 +1170,16 @@ export function ProviderOnboardingJourney({
                             <button
                               key={c.slug}
                               type="button"
-                              onClick={() => setCity(label)}
+                              onClick={() => {
+                                setCity(label);
+                                if (stepErrors.city) {
+                                  setStepErrors((p) => {
+                                    const copy = { ...p };
+                                    delete copy.city;
+                                    return copy;
+                                  });
+                                }
+                              }}
                               className={cn(
                                 "rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer",
                                 isSelected
@@ -1144,9 +1195,8 @@ export function ProviderOnboardingJourney({
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="onb-area">
-                        {tProvider("form.areaLabel")}{" "}
-                        <span className="text-destructive">*</span>
+                      <Label htmlFor="onb-area" required>
+                        {tProvider("form.areaLabel")}
                       </Label>
                       <Input
                         id="onb-area"
@@ -1163,12 +1213,17 @@ export function ProviderOnboardingJourney({
                         }}
                         placeholder={tProvider("form.areaPlaceholder")}
                         disabled={isSaving}
+                        aria-required="true"
                         aria-invalid={Boolean(stepErrors.area)}
+                        aria-describedby={
+                          stepErrors.area ? "onb-area-error" : undefined
+                        }
                       />
                       {stepErrors.area ? (
-                        <p role="alert" className="text-xs font-medium text-destructive">
-                          {stepErrors.area}
-                        </p>
+                        <FormFieldError
+                          id="onb-area-error"
+                          message={stepErrors.area}
+                        />
                       ) : area.trim().length < 2 ? (
                         <p className="text-xs text-warning-subtle-foreground">
                           {tOnb("stage1.missingAreaHint")}
@@ -1185,7 +1240,16 @@ export function ProviderOnboardingJourney({
                                 <button
                                   key={a.slug}
                                   type="button"
-                                  onClick={() => setArea(label)}
+                                  onClick={() => {
+                                    setArea(label);
+                                    if (stepErrors.area) {
+                                      setStepErrors((p) => {
+                                        const copy = { ...p };
+                                        delete copy.area;
+                                        return copy;
+                                      });
+                                    }
+                                  }}
                                   className={cn(
                                     "rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer",
                                     isSelected
@@ -1265,11 +1329,12 @@ export function ProviderOnboardingJourney({
               </CardHeader>
 
               <CardContent className="space-y-5">
+                <RequiredFieldsLegend />
+
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="onb-category">
-                      {tProvider("form.primaryCategoryLabel")}{" "}
-                      <span className="text-destructive">*</span>
+                    <Label htmlFor="onb-category" required>
+                      {tProvider("form.primaryCategoryLabel")}
                     </Label>
                     <select
                       id="onb-category"
@@ -1285,10 +1350,17 @@ export function ProviderOnboardingJourney({
                         }
                       }}
                       disabled={isSaving}
-                      className={cn(
-                        "flex h-10 w-full rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      aria-required="true"
+                      aria-invalid={Boolean(stepErrors.primaryCategoryId)}
+                      aria-describedby={
                         stepErrors.primaryCategoryId
-                          ? "border-destructive"
+                          ? "onb-category-error"
+                          : undefined
+                      }
+                      className={cn(
+                        "flex h-10 w-full scroll-mt-28 rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        stepErrors.primaryCategoryId
+                          ? "border-destructive focus-visible:ring-destructive"
                           : "border-input",
                       )}
                     >
@@ -1301,17 +1373,15 @@ export function ProviderOnboardingJourney({
                         </option>
                       ))}
                     </select>
-                    {stepErrors.primaryCategoryId && (
-                      <p role="alert" className="text-xs font-medium text-destructive">
-                        {stepErrors.primaryCategoryId}
-                      </p>
-                    )}
+                    <FormFieldError
+                      id="onb-category-error"
+                      message={stepErrors.primaryCategoryId}
+                    />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="onb-specialization">
-                      {tProvider("form.primarySpecializationLabel")}{" "}
-                      <span className="text-destructive">*</span>
+                    <Label htmlFor="onb-specialization" required>
+                      {tProvider("form.primarySpecializationLabel")}
                     </Label>
                     <Input
                       id="onb-specialization"
@@ -1330,21 +1400,25 @@ export function ProviderOnboardingJourney({
                         "form.primarySpecializationPlaceholder",
                       )}
                       disabled={isSaving}
+                      aria-required="true"
                       aria-invalid={Boolean(stepErrors.primarySpecialization)}
+                      aria-describedby={
+                        stepErrors.primarySpecialization
+                          ? "onb-specialization-error"
+                          : undefined
+                      }
                     />
-                    {stepErrors.primarySpecialization && (
-                      <p role="alert" className="text-xs font-medium text-destructive">
-                        {stepErrors.primarySpecialization}
-                      </p>
-                    )}
+                    <FormFieldError
+                      id="onb-specialization-error"
+                      message={stepErrors.primarySpecialization}
+                    />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="onb-headline">
-                      {tProvider("form.headlineArLabel")}{" "}
-                      <span className="text-destructive">*</span>
+                    <Label htmlFor="onb-headline" required>
+                      {tProvider("form.headlineArLabel")}
                     </Label>
                     <span className="text-[11px] text-muted-foreground font-mono">
                       {headlineAr.trim().length}/{MIN_HEADLINE_LENGTH}+
@@ -1365,12 +1439,17 @@ export function ProviderOnboardingJourney({
                     }}
                     placeholder={tProvider("form.headlineArPlaceholder")}
                     disabled={isSaving}
+                    aria-required="true"
                     aria-invalid={Boolean(stepErrors.headlineAr)}
+                    aria-describedby={
+                      stepErrors.headlineAr ? "onb-headline-error" : undefined
+                    }
                   />
                   {stepErrors.headlineAr ? (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      {stepErrors.headlineAr}
-                    </p>
+                    <FormFieldError
+                      id="onb-headline-error"
+                      message={stepErrors.headlineAr}
+                    />
                   ) : headlineAr.trim().length > 0 &&
                     headlineAr.trim().length < MIN_HEADLINE_LENGTH ? (
                     <p className="text-xs text-muted-foreground">
@@ -1381,9 +1460,8 @@ export function ProviderOnboardingJourney({
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="onb-bio">
-                      {tProvider("form.bioArLabel")}{" "}
-                      <span className="text-destructive">*</span>
+                    <Label htmlFor="onb-bio" required>
+                      {tProvider("form.bioArLabel")}
                     </Label>
                     <span className="text-[11px] text-muted-foreground font-mono">
                       {bioAr.trim().length}/{MIN_PROVIDER_BIO_LENGTH}+
@@ -1405,12 +1483,17 @@ export function ProviderOnboardingJourney({
                     }}
                     placeholder={tProvider("form.bioArPlaceholder")}
                     disabled={isSaving}
+                    aria-required="true"
                     aria-invalid={Boolean(stepErrors.bioAr)}
+                    aria-describedby={
+                      stepErrors.bioAr ? "onb-bio-error" : undefined
+                    }
                   />
                   {stepErrors.bioAr ? (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      {stepErrors.bioAr}
-                    </p>
+                    <FormFieldError
+                      id="onb-bio-error"
+                      message={stepErrors.bioAr}
+                    />
                   ) : bioAr.trim().length < MIN_PROVIDER_BIO_LENGTH ? (
                     <p className="text-xs text-muted-foreground">
                       {tVal("providerBioMinLength")}
@@ -1420,9 +1503,8 @@ export function ProviderOnboardingJourney({
 
                 {/* Skills Manager */}
                 <div className="space-y-2.5">
-                  <Label htmlFor="onb-skill-input">
-                    {tProvider("form.skillsLabel")}{" "}
-                    <span className="text-destructive">*</span>
+                  <Label htmlFor="onb-skill-input" required>
+                    {tProvider("form.skillsLabel")}
                   </Label>
                   <div className="flex gap-2">
                     <Input
@@ -1437,6 +1519,11 @@ export function ProviderOnboardingJourney({
                       }}
                       placeholder={tProvider("form.skillsPlaceholder")}
                       disabled={isSaving}
+                      aria-required="true"
+                      aria-invalid={Boolean(stepErrors.skills)}
+                      aria-describedby={
+                        stepErrors.skills ? "onb-skills-error" : undefined
+                      }
                     />
                     <Button
                       type="button"
@@ -1473,11 +1560,10 @@ export function ProviderOnboardingJourney({
                     </div>
                   ) : null}
 
-                  {stepErrors.skills && (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      {stepErrors.skills}
-                    </p>
-                  )}
+                  <FormFieldError
+                    id="onb-skills-error"
+                    message={stepErrors.skills}
+                  />
                 </div>
 
                 {/* Footer Navigation */}
@@ -1749,11 +1835,11 @@ export function ProviderOnboardingJourney({
                 {/* Focused First Service Form */}
                 {showServiceForm && (
                   <div className="space-y-4 rounded-lg border border-border/80 bg-surface/35 p-4 sm:p-5">
+                    <RequiredFieldsLegend />
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-2 sm:col-span-2">
-                        <Label htmlFor="onb-svc-title">
-                          {tServices("form.titleArLabel")}{" "}
-                          <span className="text-destructive">*</span>
+                        <Label htmlFor="onb-svc-title" required>
+                          {tServices("form.titleArLabel")}
                         </Label>
                         <Input
                           id="onb-svc-title"
@@ -1770,19 +1856,23 @@ export function ProviderOnboardingJourney({
                           }}
                           placeholder={tServices("form.titleArPlaceholder")}
                           disabled={isSaving}
+                          aria-required="true"
                           aria-invalid={Boolean(stepErrors.serviceTitleAr)}
+                          aria-describedby={
+                            stepErrors.serviceTitleAr
+                              ? "onb-svc-title-error"
+                              : undefined
+                          }
                         />
-                        {stepErrors.serviceTitleAr && (
-                          <p role="alert" className="text-xs font-medium text-destructive">
-                            {stepErrors.serviceTitleAr}
-                          </p>
-                        )}
+                        <FormFieldError
+                          id="onb-svc-title-error"
+                          message={stepErrors.serviceTitleAr}
+                        />
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="onb-svc-category">
-                          {tServices("form.categoryLabel")}{" "}
-                          <span className="text-destructive">*</span>
+                        <Label htmlFor="onb-svc-category" required>
+                          {tServices("form.categoryLabel")}
                         </Label>
                         <select
                           id="onb-svc-category"
@@ -1790,9 +1880,28 @@ export function ProviderOnboardingJourney({
                           onChange={(e) => {
                             setServiceCategoryId(e.target.value);
                             setServiceSubcategoryId("none");
+                            if (stepErrors.serviceCategoryId) {
+                              setStepErrors((p) => {
+                                const c = { ...p };
+                                delete c.serviceCategoryId;
+                                return c;
+                              });
+                            }
                           }}
                           disabled={isSaving}
-                          className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          aria-required="true"
+                          aria-invalid={Boolean(stepErrors.serviceCategoryId)}
+                          aria-describedby={
+                            stepErrors.serviceCategoryId
+                              ? "onb-svc-category-error"
+                              : undefined
+                          }
+                          className={cn(
+                            "flex h-10 w-full scroll-mt-28 rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            stepErrors.serviceCategoryId
+                              ? "border-destructive focus-visible:ring-destructive"
+                              : "border-input",
+                          )}
                         >
                           <option value="">
                             {tServices("form.categoryPlaceholder")}
@@ -1803,11 +1912,10 @@ export function ProviderOnboardingJourney({
                             </option>
                           ))}
                         </select>
-                        {stepErrors.serviceCategoryId && (
-                          <p role="alert" className="text-xs font-medium text-destructive">
-                            {stepErrors.serviceCategoryId}
-                          </p>
-                        )}
+                        <FormFieldError
+                          id="onb-svc-category-error"
+                          message={stepErrors.serviceCategoryId}
+                        />
                       </div>
 
                       <div className="space-y-2">
@@ -1825,7 +1933,7 @@ export function ProviderOnboardingJourney({
                             !activeServiceCategory ||
                             activeServiceCategory.subcategories.length === 0
                           }
-                          className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <option value="none">
                             {tServices("form.subcategoryNoneOption")}
@@ -1842,9 +1950,8 @@ export function ProviderOnboardingJourney({
 
                       <div className="space-y-2 sm:col-span-2">
                         <div className="flex items-center justify-between gap-2">
-                          <Label htmlFor="onb-svc-desc">
-                            {tServices("form.descriptionArLabel")}{" "}
-                            <span className="text-destructive">*</span>
+                          <Label htmlFor="onb-svc-desc" required>
+                            {tServices("form.descriptionArLabel")}
                           </Label>
                           <span className="font-mono text-[11px] text-muted-foreground">
                             {serviceDescriptionAr.trim().length}/15+
@@ -1866,17 +1973,22 @@ export function ProviderOnboardingJourney({
                           }}
                           placeholder={tServices("form.descriptionArPlaceholder")}
                           disabled={isSaving}
+                          aria-required="true"
                           aria-invalid={Boolean(stepErrors.serviceDescriptionAr)}
+                          aria-describedby={
+                            stepErrors.serviceDescriptionAr
+                              ? "onb-svc-desc-error"
+                              : undefined
+                          }
                         />
-                        {stepErrors.serviceDescriptionAr && (
-                          <p role="alert" className="text-xs font-medium text-destructive">
-                            {stepErrors.serviceDescriptionAr}
-                          </p>
-                        )}
+                        <FormFieldError
+                          id="onb-svc-desc-error"
+                          message={stepErrors.serviceDescriptionAr}
+                        />
                       </div>
 
                       <div className="space-y-2 sm:col-span-2">
-                        <Label>{tServices("pricingModels.label")}</Label>
+                        <Label required>{tServices("pricingModels.label")}</Label>
                         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                           {SERVICE_PRICING_MODELS.map((pm) => {
                             const active = servicePricingModel === pm;
@@ -1913,15 +2025,13 @@ export function ProviderOnboardingJourney({
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="onb-svc-price">
-                          {servicePricingModel === "custom_quote" ? (
-                            tServices("pricingModels.optionalPriceLabel")
-                          ) : (
-                            <>
-                              {tServices("form.priceAmountLabel")}{" "}
-                              <span className="text-destructive">*</span>
-                            </>
-                          )}
+                        <Label
+                          htmlFor="onb-svc-price"
+                          required={servicePricingModel !== "custom_quote"}
+                        >
+                          {servicePricingModel === "custom_quote"
+                            ? tServices("pricingModels.optionalPriceLabel")
+                            : tServices("form.priceAmountLabel")}
                         </Label>
                         <div className="flex gap-2">
                           <Input
@@ -1946,7 +2056,15 @@ export function ProviderOnboardingJourney({
                                 : "15000"
                             }
                             disabled={isSaving}
+                            aria-required={
+                              servicePricingModel !== "custom_quote" || undefined
+                            }
                             aria-invalid={Boolean(stepErrors.servicePriceAmount)}
+                            aria-describedby={
+                              stepErrors.servicePriceAmount
+                                ? "onb-svc-price-error"
+                                : undefined
+                            }
                           />
                           <select
                             aria-label={tServices("form.currencyLabel")}
@@ -1970,11 +2088,10 @@ export function ProviderOnboardingJourney({
                               {tServices("pricingModels.customQuotePriceHint")}
                             </p>
                           )}
-                        {stepErrors.servicePriceAmount && (
-                          <p role="alert" className="text-xs font-medium text-destructive">
-                            {stepErrors.servicePriceAmount}
-                          </p>
-                        )}
+                        <FormFieldError
+                          id="onb-svc-price-error"
+                          message={stepErrors.servicePriceAmount}
+                        />
                       </div>
 
                       <div className="space-y-2">
@@ -2120,10 +2237,13 @@ export function ProviderOnboardingJourney({
                           className="flex items-center gap-3 rounded-lg border border-border bg-surface/60 p-3"
                         >
                           {item.image_url && (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
+                            <Image
                               src={item.image_url}
                               alt={item.title}
+                              width={48}
+                              height={48}
+                              sizes="48px"
+                              unoptimized={shouldBypassImageOptimization(item.image_url)}
                               className="size-12 shrink-0 rounded-md object-cover border border-border"
                             />
                           )}

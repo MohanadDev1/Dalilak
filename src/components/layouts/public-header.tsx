@@ -1,29 +1,39 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 
 import { HeaderSearch } from "@/components/navigation/header-search";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { MainNavigation } from "@/components/navigation/main-navigation";
 import { MobileNavigation } from "@/components/navigation/mobile-navigation";
-import {
-  UserMenu,
-  type UserMenuProfile,
-  type UserMenuProviderProfile,
+import type {
+  UserMenuProfile,
+  UserMenuProviderProfile,
 } from "@/components/navigation/user-menu";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Button } from "@/components/ui";
-// eslint-disable-next-line no-restricted-imports
-import { NotificationDropdown } from "@/features/notifications/components/notification-dropdown";
+import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import { MOTION_EASING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { NotificationItem } from "@/types/notification";
+
+const LazyUserMenu = dynamic(
+  () =>
+    import("@/components/navigation/user-menu").then((mod) => mod.UserMenu),
+  { ssr: false },
+);
+
+const LazyNotificationDropdown = dynamic(
+  () =>
+    import("@/features/notifications/components/notification-dropdown").then(
+      (mod) => mod.NotificationDropdown,
+    ),
+  { ssr: false },
+);
 
 export interface PublicHeaderProps {
   user?: UserMenuProfile | null;
@@ -39,13 +49,13 @@ export interface PublicHeaderProps {
  * Floating Glass Public Navigation (`src/components/layouts/public-header.tsx`).
  *
  * Visual Architecture:
- * - Floats cleanly above the animated 3D hero and page content in a refined
- *   glassmorphism pill container with subtle translucent borders, backdrop blur,
- *   and controlled Petrol Blue & Silver depth in both Light Mode and Dark Mode.
+ * - Floats cleanly above the hero and page content in a refined glassmorphism
+ *   pill container with translucent borders, backdrop blur, and Petrol Blue &
+ *   Silver depth in both Light Mode and Dark Mode.
  * - Adapts surface opacity, border luminance, and elevation subtly on scroll
  *   using a lightweight passive scroll threshold listener (zero continuous re-renders).
- * - Preserves all existing Dalilak destinations, expanding navbar search,
- *   RTL Arabic / LTR English ordering, auth controls, and mobile drawer.
+ * - Code-splits authenticated controls (`UserMenu`, `NotificationDropdown`) so
+ *   guest visitors never download dropdown-menu or notification JS.
  */
 export function PublicHeader({
   user,
@@ -58,7 +68,6 @@ export function PublicHeader({
 }: PublicHeaderProps) {
   const tCommon = useTranslations("Common");
   const tNav = useTranslations("Navigation");
-  const prefersReducedMotion = Boolean(useReducedMotion());
 
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const [isScrolled, setIsScrolled] = React.useState(false);
@@ -89,14 +98,7 @@ export function PublicHeader({
         className,
       )}
     >
-      <motion.div
-        initial={false}
-        animate={{ opacity: 1, y: 0 }}
-        transition={
-          prefersReducedMotion
-            ? { duration: 0.01 }
-            : { duration: 0.34, ease: MOTION_EASING.standard }
-        }
+      <div
         className={cn(
           "pointer-events-auto relative mx-auto w-full max-w-7xl rounded-2xl border backdrop-blur-xl transition-[background-color,border-color,box-shadow] duration-200 motion-reduce:transition-none",
           isScrolled
@@ -131,7 +133,7 @@ export function PublicHeader({
               aria-label={tCommon("appName")}
               className="group flex shrink-0 items-center rounded-lg py-0.5 transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none"
             >
-              <BrandLogo size="md" alt={tCommon("appName")} priority />
+              <BrandLogo size="md" alt={tCommon("appName")} />
             </Link>
 
             <MainNavigation className="hidden lg:flex" />
@@ -158,13 +160,13 @@ export function PublicHeader({
               {user ? (
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   {notificationsSlot ?? (
-                    <NotificationDropdown
+                    <LazyNotificationDropdown
                       initialNotifications={initialNotifications}
                       initialUnreadCount={initialUnreadCount}
                       locale={locale}
                     />
                   )}
-                  <UserMenu
+                  <LazyUserMenu
                     user={user}
                     providerProfile={providerProfile}
                     locale={locale}
@@ -183,7 +185,7 @@ export function PublicHeader({
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
     </header>
   );
 }

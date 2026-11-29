@@ -66,6 +66,7 @@ export function FadeIn({
   distance = 8,
   isRtl = false,
   inView = false,
+  initial,
   className,
   ...props
 }: FadeInProps) {
@@ -85,11 +86,18 @@ export function FadeIn({
   );
 
   const shouldUseInView = inView && !prefersReducedMotion;
+  // Never hide above-the-fold SSR content at opacity: 0 before JS hydration.
+  const resolvedInitial =
+    initial !== undefined
+      ? initial
+      : shouldUseInView
+        ? "hidden"
+        : false;
 
   return (
     <motion.div
       variants={variants}
-      initial="hidden"
+      initial={resolvedInitial}
       animate={shouldUseInView ? undefined : "visible"}
       whileInView={shouldUseInView ? "visible" : undefined}
       viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
@@ -122,6 +130,7 @@ export function StaggerContainer({
   staggerChildren = 0.04,
   delayChildren = 0.02,
   inView = false,
+  initial,
   className,
   ...props
 }: StaggerContainerProps) {
@@ -138,11 +147,18 @@ export function StaggerContainer({
   );
 
   const shouldUseInView = inView && !prefersReducedMotion;
+  // Render above-the-fold grids immediately at opacity: 1 in SSR HTML so LCP is never blocked by hydration.
+  const resolvedInitial =
+    initial !== undefined
+      ? initial
+      : shouldUseInView
+        ? "hidden"
+        : false;
 
   return (
     <motion.div
       variants={variants}
-      initial={prefersReducedMotion ? "visible" : "hidden"}
+      initial={resolvedInitial}
       animate={shouldUseInView ? undefined : "visible"}
       whileInView={shouldUseInView ? "visible" : undefined}
       viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
@@ -264,12 +280,14 @@ export function DrawerPresence({
 }: DrawerPresenceProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { lenis } = useSmoothScroll();
-  const [isClient, setIsClient] = React.useState(false);
+  const [hasOpened, setHasOpened] = React.useState(isOpen);
   const panelRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
-    setIsClient(true);
-  }, []);
+    if (isOpen && !hasOpened) {
+      setHasOpened(true);
+    }
+  }, [isOpen, hasOpened]);
 
   // Lock background page scroll (documentElement + touchAction + Lenis) while drawer is open
   // without resetting window.scrollY, and trap Tab focus within the drawer panel.
@@ -320,7 +338,7 @@ export function DrawerPresence({
     [side, isRtl, prefersReducedMotion],
   );
 
-  if (!isClient) {
+  if (!hasOpened || typeof document === "undefined") {
     return null;
   }
 
@@ -529,7 +547,7 @@ export function InteractiveCardSurface({
           : style
       }
       className={cn(
-        "group/card relative will-change-transform",
+        "group/card relative",
         className,
       )}
       {...props}

@@ -13,6 +13,7 @@ const PLACEHOLDER_VALUES = new Set([
   "your-supabase-url-here",
   "your-service-role-key-here",
   "your-otp-hash-secret-here",
+  "your-cron-secret-here",
   "changeme",
 ]);
 
@@ -25,6 +26,12 @@ if (process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) {
 if (process.env.NEXT_PUBLIC_OTP_HASH_SECRET) {
   throw new Error(
     "Security Violation: OTP_HASH_SECRET must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
+if (process.env.NEXT_PUBLIC_CRON_SECRET) {
+  throw new Error(
+    "Security Violation: CRON_SECRET must never be exposed via a NEXT_PUBLIC_ prefix.",
   );
 }
 
@@ -153,4 +160,45 @@ export function getOtpHashSecret(): string {
   }
 
   return DEV_ONLY_OTP_FALLBACK_SECRET;
+}
+
+const MIN_CRON_SECRET_LENGTH = 16;
+
+/**
+ * Checks whether a valid server-only `CRON_SECRET` is configured for scheduled job invocation.
+ * Never returns or exposes the secret value itself.
+ */
+export function isCronSecretConfigured(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+
+  const secret = (process.env.CRON_SECRET ?? "").trim();
+  return (
+    secret.length >= MIN_CRON_SECRET_LENGTH &&
+    !PLACEHOLDER_VALUES.has(secret.toLowerCase())
+  );
+}
+
+/**
+ * Server-only helper returning the configured `CRON_SECRET` used to authenticate
+ * scheduled job invocations (`Authorization: Bearer <CRON_SECRET>`).
+ * Fails closed (`null`) if unset, too short, or a placeholder value.
+ */
+export function getCronSecret(): string | null {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getCronSecret() cannot be called in client-side code.",
+    );
+  }
+
+  const secret = (process.env.CRON_SECRET ?? "").trim();
+  if (
+    secret.length < MIN_CRON_SECRET_LENGTH ||
+    PLACEHOLDER_VALUES.has(secret.toLowerCase())
+  ) {
+    return null;
+  }
+
+  return secret;
 }

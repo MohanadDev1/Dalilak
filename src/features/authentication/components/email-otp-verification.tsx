@@ -12,13 +12,11 @@ import {
 import { useTranslations } from "next-intl";
 
 import { ActionLoadingBanner } from "@/components/shared/action-loading-banner";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Label,
-} from "@/components/ui";
+import { FormFieldError } from "@/components/shared/form-field-error";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { focusInvalidElement } from "@/lib/form-validation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -309,13 +307,14 @@ export function EmailOtpVerification({
     const normalizedCode = normalizeDigits(digits.join(""));
     if (!normalizedCode) {
       setFieldError(tVal("otpRequired"));
-      focusBox(0);
+      focusInvalidElement(inputRefs.current[0] ?? null);
       return;
     }
     if (normalizedCode.length !== OTP_LENGTH) {
       setFieldError(tVal("otpInvalidFormat"));
       const firstEmpty = digits.findIndex((d) => !d);
-      focusBox(firstEmpty >= 0 ? firstEmpty : OTP_LENGTH - 1);
+      const targetIdx = firstEmpty >= 0 ? firstEmpty : OTP_LENGTH - 1;
+      focusInvalidElement(inputRefs.current[targetIdx] ?? null);
       return;
     }
 
@@ -473,7 +472,9 @@ export function EmailOtpVerification({
       <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Label htmlFor="auth-otp-digit-0">{tAuth("otp.codeLabel")}</Label>
+            <Label htmlFor="auth-otp-digit-0" required>
+              {tAuth("otp.codeLabel")}
+            </Label>
             {sentAt && expirySecondsLeft > 0 && (
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <Clock className="size-3" aria-hidden="true" />
@@ -509,6 +510,7 @@ export function EmailOtpVerification({
                 value={digit}
                 placeholder="•"
                 disabled={isDisabled}
+                aria-required="true"
                 aria-label={tAuth("otp.digitLabel", {
                   index: idx + 1,
                   total: OTP_LENGTH,
@@ -525,7 +527,7 @@ export function EmailOtpVerification({
                 onPaste={handlePaste}
                 onFocus={(e) => e.currentTarget.select()}
                 className={cn(
-                  "h-14 w-full rounded-xl border bg-background text-center font-mono text-2xl font-bold text-foreground shadow-2xs transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                  "h-14 w-full scroll-mt-28 rounded-xl border bg-background text-center font-mono text-2xl font-bold text-foreground shadow-2xs transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
                   fieldError || deliveryState === "invalid_code"
                     ? "border-destructive focus-visible:ring-destructive/40"
                     : digit
@@ -537,13 +539,7 @@ export function EmailOtpVerification({
           </div>
 
           {fieldError ? (
-            <p
-              id="auth-otp-code-error"
-              role="alert"
-              className="text-xs font-medium text-destructive"
-            >
-              {fieldError}
-            </p>
+            <FormFieldError id="auth-otp-code-error" message={fieldError} />
           ) : (
             <p id="auth-otp-hint" className="text-xs text-muted-foreground">
               {tAuth("otp.codeHint", {

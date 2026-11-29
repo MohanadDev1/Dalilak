@@ -1,6 +1,7 @@
 import * as React from "react";
 
-import { Card, CardContent, CardHeader, Skeleton } from "@/components/ui";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * Loading skeleton placeholder for the public service details page (T-015).

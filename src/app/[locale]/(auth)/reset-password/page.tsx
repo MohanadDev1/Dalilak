@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { ResetPasswordForm } from "@/features/authentication";
+import { ResetPasswordForm } from "@/features/authentication/components/reset-password-form";
 import { ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale, routing } from "@/lib/i18n/routing";

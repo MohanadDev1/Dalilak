@@ -10,7 +10,7 @@ import {
   FileText,
   KeyRound,
   Layers,
-  Lock,
+  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -24,14 +24,14 @@ import {
   StaggerContainer,
   StaggerItem,
 } from "@/components/shared/motion-primitives";
+import { Badge } from "@/components/ui/badge";
 import {
-  Badge,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui";
+} from "@/components/ui/card";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { AdminOverviewStats, AdminUserContext } from "@/types";
@@ -163,8 +163,9 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
       id: "settings-module",
       titleKey: "modules.settingsTitle",
       descKey: "modules.settingsDesc",
-      icon: Lock,
-      isLive: false,
+      icon: Settings,
+      href: "/admin/settings",
+      isLive: true,
     },
   ];
 

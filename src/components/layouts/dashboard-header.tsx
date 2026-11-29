@@ -12,7 +12,8 @@ import {
 } from "@/components/navigation/user-menu";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Badge, Button } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 // eslint-disable-next-line no-restricted-imports
 import { NotificationDropdown } from "@/features/notifications/components/notification-dropdown";
 import { ROUTES } from "@/lib/constants";
@@ -91,7 +92,7 @@ export function DashboardHeader({
             aria-label={tCommon("appName")}
             className="flex items-center rounded-md py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
-            <BrandLogo size="sm" alt={tCommon("appName")} priority />
+            <BrandLogo size="sm" alt={tCommon("appName")} />
           </Link>
 
           <Badge

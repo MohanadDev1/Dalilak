@@ -56,9 +56,13 @@ test.describe("Service requests — customer (read-only checks)", () => {
     await loginAs(page, "customer");
     await page.goto(`/en/customer/requests/new?serviceId=${serviceId}`);
 
-    await page.getByRole("button", { name: "Send Service Request" }).click();
-    // Nothing is sent: we stay on the form and the description is flagged.
+    await page.getByRole("button", { name: "Continue to Review" }).click();
+    // Nothing is sent: we stay on Step 1 of the form and the description is flagged.
     await expect(page).toHaveURL(/\/customer\/requests\/new/);
+    await expect(page.locator("#req-description")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     await expect(
       page.getByText("Service Request Sent Successfully!"),
     ).toHaveCount(0);
@@ -92,7 +96,7 @@ test.describe("Core journey — request → provider status updates → notifica
     const provider = await providerContext.newPage();
 
     try {
-      // 5–6. Customer signs in and submits a request.
+      // 5–6. Customer signs in, completes details, reviews summary, and submits a request.
       await loginAs(customer, "customer");
       await customer.goto(`/en/customer/requests/new?serviceId=${serviceId}`);
       await customer
@@ -102,10 +106,17 @@ test.describe("Core journey — request → provider status updates → notifica
       if (await location.count()) {
         await location.fill("Sana'a");
       }
+      await customer.getByRole("button", { name: "Continue to Review" }).click();
+      await expect(
+        customer.locator('[data-request-review-step="true"]'),
+      ).toBeVisible();
       await customer.getByRole("button", { name: "Send Service Request" }).click();
       await expect(
         customer.getByText("Service Request Sent Successfully!"),
       ).toBeVisible({ timeout: 30_000 });
+      await expect(
+        customer.locator('[data-confirmation-view-details="true"]'),
+      ).toBeVisible();
 
       // 7. Provider receives the request.
       await loginAs(provider, "provider");

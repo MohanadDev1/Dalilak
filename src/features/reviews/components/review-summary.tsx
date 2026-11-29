@@ -4,7 +4,8 @@ import * as React from "react";
 import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Card, CardContent, Heading, Text } from "@/components/ui";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import type { Locale } from "@/types";
 import type { ReviewSummary as ReviewSummaryType } from "@/types/review";
 
@@ -81,7 +82,7 @@ export function ReviewSummary({ summary }: ReviewSummaryProps) {
 
                   <div className="flex-1 h-2 rounded-full bg-muted/60 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-brand transition-all duration-500"
+                      className="h-full rounded-full bg-brand transition-[width] duration-500"
                       style={{ width: `${percentage}%` }}
                     />
                   </div>

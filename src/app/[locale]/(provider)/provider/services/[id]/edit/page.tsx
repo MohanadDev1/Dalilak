@@ -3,11 +3,9 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import { getActiveCategoriesWithSubcategories } from "@/features/categories";
-import {
-  requireProviderOwnedServiceById,
-  ServiceForm,
-} from "@/features/services";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { ServiceForm } from "@/features/services/components/service-form";
+import { requireProviderOwnedServiceById } from "@/features/services/queries";
 import { YEMEN_CITIES_CATALOG } from "@/features/users";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";

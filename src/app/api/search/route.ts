@@ -1,15 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import {
-  executeMarketplaceSearch,
-  parseSearchScope,
-  rawSearchUrlParamsSchema,
-} from "@/features/search";
+import { executeMarketplaceSearch } from "@/features/search/queries";
+import { rawSearchUrlParamsSchema } from "@/features/search/schemas";
+import { parseSearchScope } from "@/features/search/utils";
 import type { QuickSearchResponse } from "@/types/search";
 
 const MAX_QUICK_SERVICES = 5;
 const MAX_QUICK_PROVIDERS = 5;
-const MAX_QUICK_CATEGORIES = 6;
+const MAX_QUICK_CATEGORIES = 24;
 const MAX_MATCHED_CATEGORIES = 4;
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -172,6 +170,15 @@ export async function GET(request: NextRequest): Promise<NextResponse<QuickSearc
         nameAr: category.nameAr,
         nameEn: category.nameEn,
         iconName: category.iconName,
+        subcategories: category.subcategories
+          .filter((sub) => sub.isActive)
+          .map((sub) => ({
+            id: sub.id,
+            slug: sub.slug,
+            nameAr: sub.nameAr,
+            nameEn: sub.nameEn,
+            iconName: sub.iconName,
+          })),
       })),
     matchedCategories: result.matchedCategories
       .filter((category) => category.isActive)

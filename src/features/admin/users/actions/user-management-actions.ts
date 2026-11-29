@@ -3,8 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { getCurrentAuthUser } from "@/features/authentication";
+import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
+import {
+  PUBLIC_CACHE_TAGS,
+  revalidatePublicCatalogTags,
+} from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -209,6 +213,11 @@ function revalidateAdminUserRoutes(targetUserId?: string, providerSlug?: string)
     revalidatePath(`/ar${ROUTES.providers}/${providerSlug}`);
     revalidatePath(`/en${ROUTES.providers}/${providerSlug}`);
   }
+  revalidatePublicCatalogTags(
+    PUBLIC_CACHE_TAGS.providers,
+    PUBLIC_CACHE_TAGS.services,
+    PUBLIC_CACHE_TAGS.home,
+  );
 }
 
 /**

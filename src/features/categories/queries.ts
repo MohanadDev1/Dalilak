@@ -1,8 +1,13 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 
-import { getCurrentAuthUser } from "@/features/authentication";
+import { getCurrentAuthUser } from "@/features/authentication/queries";
+import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { isSupabaseConfigured } from "@/lib/env";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import type {
   CategoryRow,
   ProfileRow,
@@ -27,22 +32,21 @@ import {
   mapSubcategoryRowToItem,
 } from "./utils";
 
-/**
- * Retrieves all active top-level service categories ordered by `sort_order ASC`.
- * Inactive categories (`is_active = false`) are never returned to public callers.
- */
-export async function getActiveCategories(): Promise<readonly CategoryItem[]> {
-  if (!isSupabaseConfigured()) {
-    return INITIAL_CATEGORIES_SEED.filter((c) => c.isActive)
-      .slice()
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-  }
+const CATEGORY_SELECT_COLUMNS =
+  "id, slug, name_ar, name_en, description_ar, description_en, icon_name, sort_order, is_active";
 
-  try {
-    const supabase = await createSupabaseServerClient();
+const SUBCATEGORY_SELECT_COLUMNS =
+  "id, category_id, slug, name_ar, name_en, description_ar, description_en, sort_order, is_active";
+
+const CATEGORY_PROVIDER_PREVIEW_COLUMNS =
+  "id, user_id, slug, display_name, headline_ar, headline_en, primary_specialization, city, area, years_of_experience, is_available, verification_status";
+
+const getCrossRequestActiveCategories = unstable_cache(
+  async (): Promise<readonly CategoryItem[]> => {
+    const supabase = createSupabasePublicClient();
     const { data, error } = await supabase
       .from("categories")
-      .select("*")
+      .select(CATEGORY_SELECT_COLUMNS)
       .eq("is_active", true)
       .order("sort_order", { ascending: true })
       .order("name_en", { ascending: true })
@@ -55,6 +59,27 @@ export async function getActiveCategories(): Promise<readonly CategoryItem[]> {
     }
 
     return data.map(mapCategoryRowToItem);
+  },
+  ["public-active-categories-v1"],
+  {
+    revalidate: 300,
+    tags: [PUBLIC_CACHE_TAGS.catalog, PUBLIC_CACHE_TAGS.categories],
+  },
+);
+
+/**
+ * Retrieves all active top-level service categories ordered by `sort_order ASC`.
+ * Inactive categories (`is_active = false`) are never returned to public callers.
+ */
+export async function getActiveCategories(): Promise<readonly CategoryItem[]> {
+  if (!isSupabaseConfigured()) {
+    return INITIAL_CATEGORIES_SEED.filter((c) => c.isActive)
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  try {
+    return await getCrossRequestActiveCategories();
   } catch {
     return INITIAL_CATEGORIES_SEED.filter((c) => c.isActive)
       .slice()
@@ -84,10 +109,16 @@ export async function getActiveSubcategoriesByCategoryId(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const allCategories = await getActiveCategoriesWithSubcategories();
+    const matched = allCategories.find((c) => c.id === categoryId);
+    if (matched) {
+      return matched.subcategories;
+    }
+
+    const supabase = createSupabasePublicClient();
     const { data, error } = await supabase
       .from("subcategories")
-      .select("*")
+      .select(SUBCATEGORY_SELECT_COLUMNS)
       .eq("category_id", categoryId)
       .eq("is_active", true)
       .order("sort_order", { ascending: true })
@@ -112,46 +143,20 @@ export async function getActiveSubcategoriesByCategoryId(
   }
 }
 
-const getCachedActiveCategoriesWithSubcategories = cache(
-  async (): Promise<readonly CategoryWithSubcategories[]> =>
-    fetchActiveCategoriesWithSubcategories(),
-);
-
-/**
- * Retrieves all active categories together with their associated active subcategories,
- * ordered by `sort_order ASC`. Memoized per request via `React.cache()`.
- * Strictly excludes inactive categories and inactive subcategories.
- */
-export async function getActiveCategoriesWithSubcategories(): Promise<
-  readonly CategoryWithSubcategories[]
-> {
-  return getCachedActiveCategoriesWithSubcategories();
-}
-
-async function fetchActiveCategoriesWithSubcategories(): Promise<
-  readonly CategoryWithSubcategories[]
-> {
-  if (!isSupabaseConfigured()) {
-    return assembleCategoriesWithSubcategories(
-      INITIAL_CATEGORIES_SEED,
-      INITIAL_SUBCATEGORIES_SEED,
-      { activeOnly: true },
-    );
-  }
-
-  try {
-    const supabase = await createSupabaseServerClient();
+const getCrossRequestActiveCategoriesWithSubcategories = unstable_cache(
+  async (): Promise<readonly CategoryWithSubcategories[]> => {
+    const supabase = createSupabasePublicClient();
     const [categoriesRes, subcategoriesRes] = await Promise.all([
       supabase
         .from("categories")
-        .select("*")
+        .select(CATEGORY_SELECT_COLUMNS)
         .eq("is_active", true)
         .order("sort_order", { ascending: true })
         .order("name_en", { ascending: true })
         .returns<CategoryRow[]>(),
       supabase
         .from("subcategories")
-        .select("*")
+        .select(SUBCATEGORY_SELECT_COLUMNS)
         .eq("is_active", true)
         .order("sort_order", { ascending: true })
         .order("name_en", { ascending: true })
@@ -195,6 +200,44 @@ async function fetchActiveCategoriesWithSubcategories(): Promise<
       effectiveSubcategories,
       { activeOnly: true },
     );
+  },
+  ["public-active-categories-with-subcategories-v1"],
+  {
+    revalidate: 300,
+    tags: [PUBLIC_CACHE_TAGS.catalog, PUBLIC_CACHE_TAGS.categories],
+  },
+);
+
+const getCachedActiveCategoriesWithSubcategories = cache(
+  async (): Promise<readonly CategoryWithSubcategories[]> =>
+    fetchActiveCategoriesWithSubcategories(),
+);
+
+/**
+ * Retrieves all active categories together with their associated active subcategories,
+ * ordered by `sort_order ASC`. Memoized per request via `React.cache()` and cached
+ * across requests via `unstable_cache` (`revalidate: 300`, invalidated by admin actions).
+ * Strictly excludes inactive categories and inactive subcategories.
+ */
+export async function getActiveCategoriesWithSubcategories(): Promise<
+  readonly CategoryWithSubcategories[]
+> {
+  return getCachedActiveCategoriesWithSubcategories();
+}
+
+async function fetchActiveCategoriesWithSubcategories(): Promise<
+  readonly CategoryWithSubcategories[]
+> {
+  if (!isSupabaseConfigured()) {
+    return assembleCategoriesWithSubcategories(
+      INITIAL_CATEGORIES_SEED,
+      INITIAL_SUBCATEGORIES_SEED,
+      { activeOnly: true },
+    );
+  }
+
+  try {
+    return await getCrossRequestActiveCategoriesWithSubcategories();
   } catch {
     return assembleCategoriesWithSubcategories(
       INITIAL_CATEGORIES_SEED,
@@ -204,8 +247,138 @@ async function fetchActiveCategoriesWithSubcategories(): Promise<
   }
 }
 
+const getCrossRequestCategoryProvidersPage = unstable_cache(
+  async (
+    categoryId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{
+    providers: CategoryProviderPreviewItem[];
+    totalProviders: number;
+  }> => {
+    const supabase = createSupabasePublicClient();
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    const { data: providerRows, count } = await supabase
+      .from("provider_profiles")
+      .select(CATEGORY_PROVIDER_PREVIEW_COLUMNS, { count: "exact" })
+      .eq("is_published", true)
+      .eq("primary_category_id", categoryId)
+      .order("created_at", { ascending: false })
+      .range(from, to)
+      .returns<ProviderProfileRow[]>();
+
+    const totalProviders = count ?? 0;
+    if (!providerRows || providerRows.length === 0) {
+      return { providers: [], totalProviders };
+    }
+
+    const userIds = providerRows.map((p) => p.user_id);
+    const { data: publicProfiles } = await supabase
+      .from("public_profiles")
+      .select("id, avatar_url")
+      .in("id", userIds)
+      .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>();
+
+    const avatarByUserId = new Map<string, string | null>();
+    for (const pub of publicProfiles ?? []) {
+      avatarByUserId.set(pub.id, pub.avatar_url);
+    }
+
+    const providers: CategoryProviderPreviewItem[] = providerRows.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      displayName: p.display_name,
+      avatarUrl: avatarByUserId.get(p.user_id) ?? null,
+      headlineAr: p.headline_ar,
+      headlineEn: p.headline_en,
+      primarySpecialization: p.primary_specialization,
+      city: p.city,
+      area: p.area,
+      yearsOfExperience: p.years_of_experience,
+      isAvailable: p.is_available,
+      isVerified: p.verification_status === "verified",
+    }));
+
+    return { providers, totalProviders };
+  },
+  ["public-category-providers-page-v1"],
+  {
+    revalidate: 60,
+    tags: [
+      PUBLIC_CACHE_TAGS.catalog,
+      PUBLIC_CACHE_TAGS.categories,
+      PUBLIC_CACHE_TAGS.providers,
+    ],
+  },
+);
+
+const getCachedActiveCategoryDetailBySlug = cache(
+  async (
+    normalizedSlug: string,
+    page: number,
+    pageSize: number,
+  ): Promise<CategoryDetailViewModel | null> => {
+    const allCategoriesWithSubs = await getActiveCategoriesWithSubcategories();
+
+    const matchedCategory =
+      allCategoriesWithSubs.find(
+        (c) => c.slug === normalizedSlug && c.isActive,
+      ) ?? null;
+
+    if (!matchedCategory) {
+      return null;
+    }
+
+    const allCategories: CategoryItem[] = allCategoriesWithSubs.map((cat) => ({
+      id: cat.id,
+      slug: cat.slug,
+      nameAr: cat.nameAr,
+      nameEn: cat.nameEn,
+      descriptionAr: cat.descriptionAr,
+      descriptionEn: cat.descriptionEn,
+      iconName: cat.iconName,
+      sortOrder: cat.sortOrder,
+      isActive: cat.isActive,
+    }));
+
+    let providers: CategoryProviderPreviewItem[] = [];
+    let totalProviders = 0;
+
+    if (isSupabaseConfigured()) {
+      try {
+        const result = await getCrossRequestCategoryProvidersPage(
+          matchedCategory.id,
+          page,
+          pageSize,
+        );
+        providers = result.providers;
+        totalProviders = result.totalProviders;
+      } catch {
+        providers = [];
+        totalProviders = 0;
+      }
+    }
+
+    const totalPages = Math.max(1, Math.ceil(totalProviders / pageSize));
+
+    return {
+      category: matchedCategory,
+      allCategories,
+      providers,
+      page,
+      pageSize,
+      totalProviders,
+      totalPages,
+    };
+  },
+);
+
 /**
  * Retrieves the detail view model for a single active category by its `slug`.
+ * Deduplicated per HTTP request via `React.cache()` so `generateMetadata` and
+ * the page share a single lookup, and cached across requests via `unstable_cache`.
  * Returns `null` if the category does not exist or is inactive (`is_active = false`).
  */
 export async function getActiveCategoryDetailBySlug(
@@ -213,96 +386,9 @@ export async function getActiveCategoryDetailBySlug(
   pagination?: { page?: number; pageSize?: number },
 ): Promise<CategoryDetailViewModel | null> {
   const normalizedSlug = slug.trim().toLowerCase();
-  const allCategoriesWithSubs = await getActiveCategoriesWithSubcategories();
-
-  const matchedCategory =
-    allCategoriesWithSubs.find(
-      (c) => c.slug === normalizedSlug && c.isActive,
-    ) ?? null;
-
-  if (!matchedCategory) {
-    return null;
-  }
-
-  const allCategories: CategoryItem[] = allCategoriesWithSubs.map((cat) => ({
-    id: cat.id,
-    slug: cat.slug,
-    nameAr: cat.nameAr,
-    nameEn: cat.nameEn,
-    descriptionAr: cat.descriptionAr,
-    descriptionEn: cat.descriptionEn,
-    iconName: cat.iconName,
-    sortOrder: cat.sortOrder,
-    isActive: cat.isActive,
-  }));
-
   const page = Math.max(1, pagination?.page ?? 1);
   const pageSize = Math.max(1, Math.min(pagination?.pageSize ?? 12, 48));
-  let providers: CategoryProviderPreviewItem[] = [];
-  let totalProviders = 0;
-
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await createSupabaseServerClient();
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      const { data: providerRows, count } = await supabase
-        .from("provider_profiles")
-        .select("*", { count: "exact" })
-        .eq("is_published", true)
-        .eq("primary_category_id", matchedCategory.id)
-        .order("created_at", { ascending: false })
-        .range(from, to)
-        .returns<ProviderProfileRow[]>();
-
-      totalProviders = count ?? 0;
-
-      if (providerRows && providerRows.length > 0) {
-        const userIds = providerRows.map((p) => p.user_id);
-        const { data: publicProfiles } = await supabase
-          .from("public_profiles")
-          .select("*")
-          .in("id", userIds)
-          .returns<PublicProfileViewRow[]>();
-
-        const avatarByUserId = new Map<string, string | null>();
-        for (const pub of publicProfiles ?? []) {
-          avatarByUserId.set(pub.id, pub.avatar_url);
-        }
-
-        providers = providerRows.map((p) => ({
-          id: p.id,
-          slug: p.slug,
-          displayName: p.display_name,
-          avatarUrl: avatarByUserId.get(p.user_id) ?? null,
-          headlineAr: p.headline_ar,
-          headlineEn: p.headline_en,
-          primarySpecialization: p.primary_specialization,
-          city: p.city,
-          area: p.area,
-          yearsOfExperience: p.years_of_experience,
-          isAvailable: p.is_available,
-          isVerified: p.verification_status === "verified",
-        }));
-      }
-    } catch {
-      providers = [];
-      totalProviders = 0;
-    }
-  }
-
-  const totalPages = Math.max(1, Math.ceil(totalProviders / pageSize));
-
-  return {
-    category: matchedCategory,
-    allCategories,
-    providers,
-    page,
-    pageSize,
-    totalProviders,
-    totalPages,
-  };
+  return getCachedActiveCategoryDetailBySlug(normalizedSlug, page, pageSize);
 }
 
 /**

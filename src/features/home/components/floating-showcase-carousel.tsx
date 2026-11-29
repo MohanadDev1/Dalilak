@@ -13,22 +13,17 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
-import { useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Badge,
-  Button,
-  Heading,
-  Text,
-} from "@/components/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Heading, Text } from "@/components/ui/typography";
 import type { HomeShowcaseCardItem } from "@/features/home/actions/home-actions";
 import { formatServicePrice } from "@/features/services/utils";
 import { getProfileInitials } from "@/features/users/utils";
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -164,7 +159,7 @@ export function FloatingShowcaseCarousel({
   locale,
 }: FloatingShowcaseCarouselProps) {
   const tShowcase = useTranslations("Home.showcase");
-  const prefersReducedMotion = Boolean(useReducedMotion());
+  const prefersReducedMotion = usePrefersReducedMotion();
   const isRtl = locale === "ar";
   const total = items.length;
 
@@ -173,6 +168,7 @@ export function FloatingShowcaseCarousel({
   const sectionRef = React.useRef<HTMLDivElement | null>(null);
   const stageRef = React.useRef<HTMLDivElement | null>(null);
   const cardElsRef = React.useRef<Array<HTMLDivElement | null>>([]);
+  const wakeEngineRef = React.useRef<(() => void) | null>(null);
 
   // Fluid motion refs (zero React re-renders during 60fps gliding & dragging)
   const positionRef = React.useRef(0);
@@ -204,6 +200,7 @@ export function FloatingShowcaseCarousel({
 
   React.useEffect(() => {
     prefersReducedRef.current = prefersReducedMotion;
+    wakeEngineRef.current?.();
   }, [prefersReducedMotion]);
 
   const applyCardTransforms = React.useCallback(
@@ -219,6 +216,7 @@ export function FloatingShowcaseCarousel({
         el.style.zIndex = String(visual.zIndex);
         el.style.visibility = visual.isVisible ? "visible" : "hidden";
         el.style.pointerEvents = visual.isInteractive ? "auto" : "none";
+        el.style.willChange = visual.isVisible ? "transform, opacity" : "auto";
       }
 
       const nearest = normalizeIndex(pos, total);
@@ -237,30 +235,38 @@ export function FloatingShowcaseCarousel({
     const sync = () => {
       isCompactRef.current = mq.matches;
       applyCardTransforms(positionRef.current);
+      wakeEngineRef.current?.();
     };
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, [applyCardTransforms]);
 
-  // Pause animation loop cleanly when tab is hidden
+  // Pause animation loop cleanly when tab is hidden and wake on return
   React.useEffect(() => {
     if (typeof document === "undefined") return;
     const syncVisibility = () => {
       isTabVisibleRef.current = document.visibilityState === "visible";
+      if (isTabVisibleRef.current) {
+        wakeEngineRef.current?.();
+      }
     };
     syncVisibility();
     document.addEventListener("visibilitychange", syncVisibility);
     return () => document.removeEventListener("visibilitychange", syncVisibility);
   }, []);
 
-  // Pause animation work when carousel scrolls completely offscreen
+  // Pause animation work completely when carousel scrolls offscreen and wake on entry
   React.useEffect(() => {
     const node = sectionRef.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
-        isInViewportRef.current = entries.some((entry) => entry.isIntersecting);
+        const nextVisible = entries.some((entry) => entry.isIntersecting);
+        isInViewportRef.current = nextVisible;
+        if (nextVisible) {
+          wakeEngineRef.current?.();
+        }
       },
       { threshold: 0.01, rootMargin: "120px 0px" },
     );
@@ -268,7 +274,7 @@ export function FloatingShowcaseCarousel({
     return () => observer.disconnect();
   }, []);
 
-  // Smooth spring / continuous glide 60fps animation engine
+  // On-demand spring / continuous glide 60fps engine (0 rAF work when idle, hidden, offscreen, or dwelling)
   React.useEffect(() => {
     if (total <= 1) {
       applyCardTransforms(0);
@@ -276,11 +282,40 @@ export function FloatingShowcaseCarousel({
     }
 
     let rafId = 0;
+    let wakeTimerId: number | null = null;
     let lastTs = performance.now();
-    let nextMobileAdvanceAt = lastTs + MOBILE_SPRING_INTERVAL_MS;
+
+    const clearWakeTimer = () => {
+      if (wakeTimerId !== null) {
+        window.clearTimeout(wakeTimerId);
+        wakeTimerId = null;
+      }
+    };
+
+    const scheduleWakeIn = (delayMs: number) => {
+      clearWakeTimer();
+      wakeTimerId = window.setTimeout(() => {
+        wakeTimerId = null;
+        startLoop();
+      }, Math.max(16, delayMs));
+    };
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const startLoop = () => {
+      if (rafId !== 0) return;
+      if (!isTabVisibleRef.current || !isInViewportRef.current) return;
+      lastTs = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
 
     const tick = (now: number) => {
-      rafId = window.requestAnimationFrame(tick);
+      rafId = 0;
 
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
@@ -291,20 +326,21 @@ export function FloatingShowcaseCarousel({
 
       const drag = dragSessionRef.current;
       if (drag && drag.active) {
-        nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+        clearWakeTimer();
         applyCardTransforms(positionRef.current);
+        rafId = window.requestAnimationFrame(tick);
         return;
       }
 
       // Mode 1: Critically damped spring settling to an explicit manual/drag target
       if (targetRef.current !== null) {
+        clearWakeTimer();
         const target =
           total === 2 ? clamp(targetRef.current, 0, 1) : targetRef.current;
         if (prefersReducedRef.current) {
           positionRef.current = target;
           springVelocityRef.current = 0;
           targetRef.current = null;
-          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
           applyCardTransforms(positionRef.current);
           return;
         }
@@ -323,38 +359,50 @@ export function FloatingShowcaseCarousel({
           positionRef.current = target;
           springVelocityRef.current = 0;
           targetRef.current = null;
-          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+          applyCardTransforms(positionRef.current);
+          if (total >= 3 && !prefersReducedRef.current) {
+            if (isCompactRef.current) {
+              scheduleWakeIn(MOBILE_SPRING_INTERVAL_MS);
+            } else {
+              scheduleWakeIn(Math.max(16, dwellUntilRef.current - now));
+            }
+          }
+          return;
         }
 
         applyCardTransforms(positionRef.current);
+        rafId = window.requestAnimationFrame(tick);
         return;
       }
 
-      const canAutoAdvance =
-        total >= 3 &&
-        !prefersReducedRef.current &&
-        !isHoveredRef.current &&
-        !isFocusedRef.current &&
-        now >= dwellUntilRef.current;
+      const isBlockedByUser =
+        total < 3 ||
+        prefersReducedRef.current ||
+        isHoveredRef.current ||
+        isFocusedRef.current;
 
-      // Mode 2a (Mobile < 768px): Stay crisply centered to read, then spring-glide smoothly to next card
+      const canAutoAdvance = !isBlockedByUser && now >= dwellUntilRef.current;
+
+      // Mode 2a (Mobile < 768px): Stay crisply centered with ZERO rAF ticks during dwell,
+      // then wake once via setTimeout to spring-glide to the next card.
       if (isCompactRef.current) {
         cruiseVelocityRef.current = 0;
         const nearestInt = Math.round(positionRef.current);
         if (Math.abs(positionRef.current - nearestInt) > 0.002) {
           targetRef.current = nearestInt;
+          rafId = window.requestAnimationFrame(tick);
           return;
         }
-        if (canAutoAdvance && now >= nextMobileAdvanceAt) {
+        if (canAutoAdvance) {
           targetRef.current = nearestInt + 1;
-          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
-        } else if (!canAutoAdvance) {
-          nextMobileAdvanceAt = now + MOBILE_SPRING_INTERVAL_MS;
+          rafId = window.requestAnimationFrame(tick);
+        } else if (!isBlockedByUser) {
+          scheduleWakeIn(dwellUntilRef.current - now);
         }
         return;
       }
 
-      // Mode 2b (Desktop >= 768px): Slow, continuous luxury horizontal flow with silky ease-in/ease-out
+      // Mode 2b (Desktop >= 768px): Slow continuous luxury horizontal flow with silky ease-in/ease-out
       const desiredSpeed = canAutoAdvance ? AUTO_GLIDE_SPEED : 0;
       const easeRate = 1 - Math.exp(-dt * 5.2);
       cruiseVelocityRef.current +=
@@ -363,21 +411,40 @@ export function FloatingShowcaseCarousel({
       if (Math.abs(cruiseVelocityRef.current) > 0.00025) {
         positionRef.current += cruiseVelocityRef.current * dt;
         // Keep floating point bounded cleanly around [0, total)
-        if (positionRef.current >= total * 10 || positionRef.current < -total * 10) {
+        if (
+          positionRef.current >= total * 10 ||
+          positionRef.current < -total * 10
+        ) {
           positionRef.current =
             ((positionRef.current % total) + total) % total;
         }
         applyCardTransforms(positionRef.current);
+        rafId = window.requestAnimationFrame(tick);
       } else {
         cruiseVelocityRef.current = 0;
+        // Completely stop rAF while settled; schedule a single wake if waiting for post-interaction dwell
+        if (!isBlockedByUser && dwellUntilRef.current > now) {
+          scheduleWakeIn(dwellUntilRef.current - now);
+        }
       }
     };
 
+    wakeEngineRef.current = () => {
+      clearWakeTimer();
+      startLoop();
+    };
+
     applyCardTransforms(positionRef.current);
-    rafId = window.requestAnimationFrame(tick);
+    if (isCompactRef.current && total >= 3 && !prefersReducedRef.current) {
+      scheduleWakeIn(MOBILE_SPRING_INTERVAL_MS);
+    } else if (!prefersReducedRef.current && total >= 3) {
+      startLoop();
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      wakeEngineRef.current = null;
+      clearWakeTimer();
+      stopLoop();
     };
   }, [applyCardTransforms, total]);
 
@@ -387,6 +454,7 @@ export function FloatingShowcaseCarousel({
       cruiseVelocityRef.current = 0;
       dwellUntilRef.current = performance.now() + INTERACTION_DWELL_MS;
       targetRef.current = total === 2 ? clamp(nextTarget, 0, 1) : nextTarget;
+      wakeEngineRef.current?.();
     },
     [total],
   );
@@ -558,7 +626,7 @@ export function FloatingShowcaseCarousel({
     <div
       ref={sectionRef}
       data-floating-showcase-section="true"
-      className="relative z-20 -mt-14 overflow-x-clip pb-10 sm:-mt-20 sm:pb-14 lg:-mt-24 lg:pb-16"
+      className="relative z-20 -mt-10 overflow-x-clip pb-6 sm:-mt-18 sm:pb-12 lg:-mt-22 lg:pb-14"
     >
       <Container>
         {/* Outer GSAP ScrollTrigger target (GSAP settles overlap into page layout; zero conflict with inner cards) */}
@@ -577,6 +645,7 @@ export function FloatingShowcaseCarousel({
             }}
             onMouseLeave={() => {
               isHoveredRef.current = false;
+              wakeEngineRef.current?.();
             }}
             onFocusCapture={() => {
               isFocusedRef.current = true;
@@ -584,14 +653,15 @@ export function FloatingShowcaseCarousel({
             onBlurCapture={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                 isFocusedRef.current = false;
+                wakeEngineRef.current?.();
               }
             }}
             className="relative rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
           >
-            {/* Atmospheric glass halo cradling the overlapping showcase deck */}
+            {/* Atmospheric glass halo cradling the overlapping showcase deck (pure radial gradient) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 -top-8 bottom-6 rounded-full opacity-50 blur-3xl dark:opacity-65"
+              className="pointer-events-none absolute inset-x-0 -top-8 bottom-6 rounded-full opacity-50 dark:opacity-65"
               style={{
                 backgroundImage:
                   "radial-gradient(ellipse 68% 54% at 50% 40%, color-mix(in srgb, var(--scene-accent-light) 22%, transparent), transparent 72%)",
@@ -643,7 +713,9 @@ export function FloatingShowcaseCarousel({
                       zIndex: initialVisual.zIndex,
                       visibility: initialVisual.isVisible ? "visible" : "hidden",
                       pointerEvents: initialVisual.isInteractive ? "auto" : "none",
-                      willChange: "transform, opacity",
+                      willChange: initialVisual.isVisible
+                        ? "transform, opacity"
+                        : "auto",
                       backfaceVisibility: "hidden",
                     }}
                     className={cn(
@@ -672,7 +744,7 @@ export function FloatingShowcaseCarousel({
             {/* Sleek Glass Carousel Navigation Controls (RTL/LTR aware, keyboard & touch accessible) */}
             {total > 1 ? (
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-7">
-                <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/86 px-2.5 py-1.5 shadow-md backdrop-blur-md dark:border-border/70 dark:bg-card/78">
+                <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/95 px-2.5 py-1.5 shadow-md dark:border-border/70 dark:bg-card/90">
                   <Button
                     type="button"
                     variant="ghost"
@@ -704,7 +776,7 @@ export function FloatingShowcaseCarousel({
                           aria-label={tShowcase("goToSlide", { index: idx + 1 })}
                           onClick={() => goToIndex(idx)}
                           className={cn(
-                            "h-2 rounded-full transition-all duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                            "h-2 rounded-full transition-[width,background-color,box-shadow] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                             selected
                               ? "w-7 bg-brand shadow-[var(--glow-turquoise-sm)]"
                               : "w-2 bg-border hover:bg-brand/55",
@@ -766,7 +838,7 @@ function ShowcaseCoverImage({
               "radial-gradient(ellipse 72% 85% at 75% 25%, color-mix(in srgb, var(--scene-accent-light) 28%, transparent), transparent 70%)",
           }}
         />
-        <div className="relative flex size-14 items-center justify-center rounded-2xl border border-brand/25 bg-card/75 shadow-sm backdrop-blur-md">
+        <div className="relative flex size-14 items-center justify-center rounded-2xl border border-brand/25 bg-card/90 shadow-sm">
           {fallbackIcon === "portfolio" ? (
             <FolderKanban className="size-6 text-brand" aria-hidden="true" />
           ) : (
@@ -798,17 +870,17 @@ interface ShowcaseCardSurfaceProps {
   tShowcase: ReturnType<typeof useTranslations<"Home.showcase">>;
 }
 
-function ShowcaseCardSurface({
+const ShowcaseCardSurface = React.memo(function ShowcaseCardSurface({
   item,
   locale,
   isActive,
   tShowcase,
 }: ShowcaseCardSurfaceProps) {
   const cardShellClass = cn(
-    "group relative flex h-[416px] sm:h-[436px] flex-col overflow-hidden rounded-[22px] border backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-300 ease-out",
+    "group relative flex h-[416px] sm:h-[436px] flex-col overflow-hidden rounded-[22px] border transition-[border-color,box-shadow,background-color] duration-300 ease-out",
     isActive
-      ? "border-brand/50 bg-card/[0.97] shadow-2xl ring-1 ring-inset ring-brand/20 dark:border-brand/55 dark:bg-card/[0.96]"
-      : "border-border/80 bg-card/88 shadow-lg dark:border-border/70 dark:bg-card/76",
+      ? "border-brand/50 bg-card/[0.98] shadow-2xl ring-1 ring-inset ring-brand/20 dark:border-brand/55 dark:bg-card/[0.97]"
+      : "border-border/80 bg-card/94 shadow-lg dark:border-border/70 dark:bg-card/88",
   );
 
   if (item.kind === "service") {
@@ -854,7 +926,7 @@ function ShowcaseCardSurface({
           <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
             <Badge
               variant="secondary"
-              className="border border-border/70 bg-card/88 text-[11px] font-semibold text-foreground shadow-xs backdrop-blur-md"
+              className="border border-border/70 bg-card/94 text-[11px] font-semibold text-foreground shadow-xs"
             >
               <Briefcase className="size-3 text-brand" aria-hidden="true" />
               <span>{categoryName ?? tShowcase("serviceTag")}</span>
@@ -863,7 +935,7 @@ function ShowcaseCardSurface({
             {item.providerRating !== null && item.providerReviewCount > 0 ? (
               <Badge
                 variant="secondary"
-                className="font-numeric border border-brand/25 bg-card/90 text-[11px] font-semibold text-foreground shadow-xs backdrop-blur-md"
+                className="font-numeric border border-brand/25 bg-card/95 text-[11px] font-semibold text-foreground shadow-xs"
               >
                 <Star
                   className="size-3 fill-brand text-brand"
@@ -976,7 +1048,7 @@ function ShowcaseCardSurface({
           <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
             <Badge
               variant="secondary"
-              className="border border-border/70 bg-card/88 text-[11px] font-semibold text-foreground shadow-xs backdrop-blur-md"
+              className="border border-border/70 bg-card/94 text-[11px] font-semibold text-foreground shadow-xs"
             >
               <FolderKanban className="size-3 text-brand" aria-hidden="true" />
               <span>{tShowcase("portfolioTag")}</span>
@@ -984,7 +1056,7 @@ function ShowcaseCardSurface({
             {categoryName ? (
               <Badge
                 variant="outline"
-                className="border-border/70 bg-card/85 text-[11px] text-foreground backdrop-blur-md"
+                className="border-border/70 bg-card/92 text-[11px] text-foreground"
               >
                 {categoryName}
               </Badge>
@@ -1084,7 +1156,7 @@ function ShowcaseCardSurface({
         <div className="relative z-10 flex items-center justify-between px-4 pt-3.5">
           <Badge
             variant="secondary"
-            className="border border-brand/25 bg-card/85 text-[11px] font-semibold text-brand-text backdrop-blur-md"
+            className="border border-brand/25 bg-card/94 text-[11px] font-semibold text-brand-text"
           >
             <Sparkles className="size-3 text-brand" aria-hidden="true" />
             <span>{categoryName ?? tShowcase("providerTag")}</span>
@@ -1203,4 +1275,4 @@ function ShowcaseCardSurface({
       </div>
     </article>
   );
-}
+});

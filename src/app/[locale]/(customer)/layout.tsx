@@ -2,8 +2,11 @@ import type { ReactNode } from "react";
 import { setRequestLocale } from "next-intl/server";
 
 import { CustomerLayout as CustomerLayoutShell } from "@/components/layouts/customer-layout";
-import { requireAuthenticatedUser } from "@/features/authentication";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { requireAuthenticatedUser } from "@/features/authentication/queries";
+import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
 import { ROUTES } from "@/lib/constants";
+import { CUSTOMER_ROUTE_NAMESPACES } from "@/lib/i18n/messages";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
 
@@ -51,12 +54,18 @@ export default async function CustomerLayout({
     : null;
 
   return (
-    <CustomerLayoutShell
-      user={user}
-      providerProfile={providerProfile}
+    <ScopedIntlProvider
       locale={resolvedLocale}
+      namespaces={CUSTOMER_ROUTE_NAMESPACES}
     >
-      {children}
-    </CustomerLayoutShell>
+      <CustomerLayoutShell
+        user={user}
+        providerProfile={providerProfile}
+        notificationsSlot={<NotificationBellSlot locale={resolvedLocale} />}
+        locale={resolvedLocale}
+      >
+        {children}
+      </CustomerLayoutShell>
+    </ScopedIntlProvider>
   );
 }

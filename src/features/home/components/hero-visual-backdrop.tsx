@@ -7,12 +7,12 @@ export interface HeroVisualBackdropProps {
 }
 
 /**
- * Lightweight 2D geometric hero backdrop representing Dalilak's
- * "Skill & Pathway Nexus".
+ * Lightweight 2D geometric honeycomb backdrop representing Dalilak's
+ * connected marketplace architecture (T-067).
  *
- * Pure Server Component (zero client JS, zero WebGL, zero raster images,
- * zero loading placeholder): renders instantaneously in SSR HTML and adapts
- * cleanly to both Light Mode and Dark Mode brand tokens.
+ * Pure Server Component (zero client JS, zero WebGL, zero continuous animation):
+ * renders an architectural connected honeycomb cluster radiating from Dalilak's
+ * central hexagon hub using semantic Light/Dark brand tokens.
  */
 export function HeroVisualBackdrop({ className }: HeroVisualBackdropProps) {
   return (
@@ -20,46 +20,29 @@ export function HeroVisualBackdrop({ className }: HeroVisualBackdropProps) {
       aria-hidden="true"
       data-hero-visual-backdrop="true"
       className={cn(
-        "pointer-events-none relative mx-auto flex h-[340px] w-full max-w-[520px] items-center justify-center overflow-hidden select-none sm:h-[420px] sm:max-w-[640px] lg:h-[520px] lg:max-w-[760px]",
+        "pointer-events-none relative mx-auto flex h-[300px] w-full max-w-[480px] items-center justify-center overflow-hidden select-none sm:h-[400px] sm:max-w-[640px] lg:h-[500px] lg:max-w-[780px]",
         className,
       )}
     >
-      {/* Soft Petrol Blue & Silver-Turquoise atmospheric halo */}
+      {/* Restrained Petrol Blue atmospheric crown */}
       <div
         className="absolute inset-0"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--scene-accent-light) 22%, transparent) 0%, color-mix(in srgb, var(--scene-ambient-light) 14%, transparent) 38%, transparent 72%)",
+            "radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--scene-accent-light) 18%, transparent) 0%, color-mix(in srgb, var(--scene-ambient-light) 12%, transparent) 40%, transparent 72%)",
         }}
       />
 
-      {/* Crisp lightweight 2D vector emblem aligned with Dalilak's identity */}
+      {/* Connected Honeycomb Architectural Emblem */}
       <svg
-        viewBox="0 0 560 440"
+        viewBox="0 0 600 440"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="relative z-10 h-[92%] w-[92%] max-h-[440px] max-w-[560px] opacity-40 dark:opacity-50"
+        className="relative z-10 h-[92%] w-[94%] max-h-[440px] max-w-[600px] opacity-38 dark:opacity-48"
       >
         <defs>
-          <radialGradient id="dalilakHero2DGlow" cx="50%" cy="50%" r="50%">
-            <stop
-              offset="0%"
-              stopColor="var(--scene-accent-light)"
-              stopOpacity="0.34"
-            />
-            <stop
-              offset="55%"
-              stopColor="var(--scene-ambient-light)"
-              stopOpacity="0.14"
-            />
-            <stop
-              offset="100%"
-              stopColor="var(--scene-bg)"
-              stopOpacity="0"
-            />
-          </radialGradient>
           <linearGradient
-            id="dalilakHero2DCore"
+            id="dalilakHeroHexCore"
             x1="0%"
             y1="0%"
             x2="100%"
@@ -68,164 +51,86 @@ export function HeroVisualBackdrop({ className }: HeroVisualBackdropProps) {
             <stop
               offset="0%"
               stopColor="var(--scene-accent-light)"
-              stopOpacity="0.72"
-            />
-            <stop
-              offset="55%"
-              stopColor="var(--scene-ambient-light)"
-              stopOpacity="0.65"
+              stopOpacity="0.45"
             />
             <stop
               offset="100%"
-              stopColor="var(--scene-bg)"
-              stopOpacity="0.55"
+              stopColor="var(--scene-ambient-light)"
+              stopOpacity="0.16"
             />
           </linearGradient>
         </defs>
 
-        {/* Soft luminous center aura */}
-        <circle cx="280" cy="220" r="185" fill="url(#dalilakHero2DGlow)" />
-
-        {/* Architectural orbital pathways (المسارات) */}
-        <ellipse
-          cx="280"
-          cy="220"
-          rx="236"
-          ry="88"
-          transform="rotate(-18 280 220)"
-          stroke="var(--scene-accent-light)"
-          strokeOpacity="0.38"
-          strokeWidth="1.25"
-        />
-        <ellipse
-          cx="280"
-          cy="220"
-          rx="208"
-          ry="78"
-          transform="rotate(24 280 220)"
-          stroke="var(--scene-ambient-light)"
-          strokeOpacity="0.48"
-          strokeWidth="1.15"
-        />
-        <circle
-          cx="280"
-          cy="220"
-          r="138"
-          stroke="var(--scene-accent-light)"
-          strokeOpacity="0.22"
-          strokeWidth="1"
-          strokeDasharray="5 8"
-        />
-        <circle
-          cx="280"
-          cy="220"
-          r="196"
-          stroke="var(--scene-ambient-light)"
-          strokeOpacity="0.14"
-          strokeWidth="1"
-        />
-
-        {/* Delicate connection filaments */}
+        {/* Outer connected honeycomb ring (6 architectural satellite cells) */}
         <g
           stroke="var(--scene-accent-light)"
-          strokeOpacity="0.26"
-          strokeWidth="1"
+          strokeOpacity="0.32"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
         >
-          <line x1="280" y1="220" x2="104" y2="150" />
-          <line x1="280" y1="220" x2="452" y2="132" />
-          <line x1="280" y1="220" x2="466" y2="278" />
-          <line x1="280" y1="220" x2="118" y2="306" />
-          <line x1="280" y1="220" x2="280" y2="62" />
-          <line x1="104" y1="150" x2="280" y2="62" strokeOpacity="0.16" />
-          <line x1="452" y1="132" x2="466" y2="278" strokeOpacity="0.16" />
+          {/* Left satellite cell */}
+          <polygon
+            points="178,154 232,185 232,247 178,278 124,247 124,185"
+            fill="var(--scene-accent-light)"
+            fillOpacity="0.045"
+          />
+          {/* Right satellite cell */}
+          <polygon
+            points="422,154 476,185 476,247 422,278 368,247 368,185"
+            fill="var(--scene-accent-light)"
+            fillOpacity="0.045"
+          />
+          {/* Top-left cell */}
+          <polygon points="239,58 293,89 293,151 239,182 185,151 185,89" />
+          {/* Top-right cell */}
+          <polygon points="361,58 415,89 415,151 361,182 307,151 307,89" />
+          {/* Bottom-left cell */}
+          <polygon points="239,250 293,281 293,343 239,374 185,343 185,281" />
+          {/* Bottom-right cell */}
+          <polygon points="361,250 415,281 415,343 361,374 307,343 307,281" />
         </g>
 
-        {/* Central geometric Dalilak hexagon hub */}
-        <polygon
-          points="280,154 338,187 338,253 280,286 222,253 222,187"
-          fill="url(#dalilakHero2DCore)"
+        {/* Subtle far-outer wing cells conveying platform breadth */}
+        <g
           stroke="var(--scene-accent-light)"
-          strokeOpacity="0.58"
-          strokeWidth="1.4"
-        />
-        <polygon
-          points="280,154 338,187 280,220 222,187"
-          fill="var(--scene-accent-light)"
-          fillOpacity="0.14"
-        />
-        <polygon
-          points="280,192 304,220 280,248 256,220"
-          fill="var(--scene-accent-light)"
-          fillOpacity="0.52"
-        />
-
-        {/* Constellation nodes marking specialist pathways */}
-        <g>
-          <circle
-            cx="104"
-            cy="150"
-            r="5.5"
-            fill="var(--scene-accent-light)"
-            fillOpacity="0.82"
-          />
-          <circle
-            cx="104"
-            cy="150"
-            r="12"
-            stroke="var(--scene-accent-light)"
-            strokeOpacity="0.26"
-            strokeWidth="1"
-          />
-
-          <circle
-            cx="452"
-            cy="132"
-            r="5"
-            fill="var(--scene-accent-light)"
-            fillOpacity="0.78"
-          />
-          <circle
-            cx="452"
-            cy="132"
-            r="11"
-            stroke="var(--scene-accent-light)"
-            strokeOpacity="0.22"
-            strokeWidth="1"
-          />
-
-          <circle
-            cx="466"
-            cy="278"
-            r="4.5"
-            fill="var(--scene-ambient-light)"
-            stroke="var(--scene-accent-light)"
-            strokeWidth="1.2"
-          />
-          <circle
-            cx="118"
-            cy="306"
-            r="5"
-            fill="var(--scene-ambient-light)"
-            stroke="var(--scene-accent-light)"
-            strokeWidth="1.2"
-          />
-          <circle
-            cx="280"
-            cy="62"
-            r="4.5"
-            fill="var(--scene-accent-light)"
-            fillOpacity="0.75"
-          />
+          strokeOpacity="0.16"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        >
+          <polygon points="117,58 171,89 171,151 117,182 63,151 63,89" />
+          <polygon points="483,58 537,89 537,151 483,182 429,151 429,89" />
+          <polygon points="117,250 171,281 171,343 117,374 63,343 63,281" />
+          <polygon points="483,250 537,281 537,343 483,374 429,343 429,281" />
         </g>
 
-        {/* Subtle outer coordinate points */}
+        {/* Central Dalilak Hexagon Hub */}
+        <polygon
+          points="300,148 358,182 358,250 300,284 242,250 242,182"
+          fill="url(#dalilakHeroHexCore)"
+          stroke="var(--scene-accent-light)"
+          strokeOpacity="0.6"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="300,174 335,194 335,238 300,258 265,238 265,194"
+          stroke="var(--scene-accent-light)"
+          strokeOpacity="0.35"
+          strokeWidth="1.1"
+          strokeDasharray="4 5"
+          strokeLinejoin="round"
+        />
+
+        {/* Delicate connection nodes at honeycomb vertices */}
         <g fill="var(--scene-accent-light)">
-          <circle cx="72" cy="96" r="1.6" opacity="0.48" />
-          <circle cx="492" cy="86" r="1.8" opacity="0.42" />
-          <circle cx="508" cy="340" r="1.5" opacity="0.46" />
-          <circle cx="66" cy="346" r="1.6" opacity="0.38" />
-          <circle cx="368" cy="48" r="1.4" opacity="0.44" />
-          <circle cx="192" cy="378" r="1.5" opacity="0.4" />
+          <circle cx="178" cy="216" r="3.5" opacity="0.55" />
+          <circle cx="422" cy="216" r="3.5" opacity="0.55" />
+          <circle cx="239" cy="120" r="3" opacity="0.48" />
+          <circle cx="361" cy="120" r="3" opacity="0.48" />
+          <circle cx="239" cy="312" r="2.8" opacity="0.42" />
+          <circle cx="361" cy="312" r="2.8" opacity="0.42" />
+          <circle cx="300" cy="148" r="3" opacity="0.7" />
+          <circle cx="300" cy="284" r="3" opacity="0.7" />
         </g>
       </svg>
     </div>

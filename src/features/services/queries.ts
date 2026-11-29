@@ -1,17 +1,19 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 
 import {
   getCurrentAuthUser,
   requireAuthenticatedUser,
-} from "@/features/authentication";
-import {
-  type CategoryItem,
-  getActiveCategoriesWithSubcategories,
-  type SubcategoryItem,
-} from "@/features/categories";
+} from "@/features/authentication/queries";
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import type { CategoryItem, SubcategoryItem } from "@/features/categories/types";
+import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
-import { createSupabaseServerClient } from "@/lib/supabase";
+import {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import type {
   Locale,
   ProfileRow,
@@ -244,6 +246,293 @@ export async function requireProviderOwnedServiceById(
   };
 }
 
+const SERVICE_DETAIL_COLUMNS =
+  "id, provider_id, category_id, subcategory_id, slug, title_ar, title_en, description_ar, description_en, pricing_model, price_amount, currency_code, pricing_unit, delivery_mode, delivery_type, city, area, cover_image_url, status, is_active, created_at, updated_at";
+
+const PROVIDER_SUMMARY_COLUMNS =
+  "id, user_id, slug, display_name, headline_ar, headline_en, primary_specialization, city, area, years_of_experience, is_available, is_published, verification_status";
+
+type PublicProviderContactRow = Pick<
+  ProfileRow,
+  "phone" | "contact_email" | "is_phone_visible" | "is_email_visible"
+>;
+
+async function assembleServiceDetailFromClient(
+  supabase: ReturnType<typeof createSupabasePublicClient>,
+  trimmed: string,
+  currentUserId: string | null,
+): Promise<PublicServiceDetailViewModel | null> {
+  const [categoriesWithSubs, serviceRes] = await Promise.all([
+    getActiveCategoriesWithSubcategories(),
+    (UUID_REGEX.test(trimmed)
+      ? supabase
+          .from("services")
+          .select(SERVICE_DETAIL_COLUMNS)
+          .eq("id", trimmed)
+      : supabase
+          .from("services")
+          .select(SERVICE_DETAIL_COLUMNS)
+          .eq("slug", trimmed.toLowerCase())
+    ).maybeSingle<ServiceRow>(),
+  ]);
+
+  const serviceRow = serviceRes.data;
+  if (serviceRes.error || !serviceRow) {
+    return null;
+  }
+
+  // Tier 2 (parallel): Fetch the service's provider AND related services in the same category concurrently.
+  const [providerRes, relatedRes] = await Promise.all([
+    supabase
+      .from("provider_profiles")
+      .select(PROVIDER_SUMMARY_COLUMNS)
+      .eq("id", serviceRow.provider_id)
+      .maybeSingle<ProviderProfileRow>(),
+    supabase
+      .from("services")
+      .select(SERVICE_DETAIL_COLUMNS)
+      .eq("status", "published")
+      .eq("category_id", serviceRow.category_id)
+      .neq("id", serviceRow.id)
+      .order("created_at", { ascending: false })
+      .limit(3)
+      .returns<ServiceRow[]>(),
+  ]);
+
+  const providerRow = providerRes.data;
+  if (!providerRow) {
+    return null;
+  }
+
+  const isOwner = Boolean(
+    currentUserId && currentUserId === providerRow.user_id,
+  );
+  const effectiveStatus =
+    serviceRow.status ?? (serviceRow.is_active ? "published" : "inactive");
+
+  if (
+    (effectiveStatus !== "published" || !providerRow.is_published) &&
+    !isOwner
+  ) {
+    return null;
+  }
+
+  const fetchProviderContact =
+    async (): Promise<PublicProviderContactRow | null> => {
+      try {
+        if (isOwner) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("phone, contact_email, is_phone_visible, is_email_visible")
+            .eq("id", providerRow.user_id)
+            .maybeSingle<PublicProviderContactRow>();
+          return data ?? null;
+        }
+
+        const { data, error: rpcError } = await supabase.rpc(
+          "get_public_provider_contact",
+          { p_provider_user_id: providerRow.user_id },
+        );
+
+        if (rpcError || !data) {
+          return null;
+        }
+
+        const row = Array.isArray(data)
+          ? (data[0] as PublicProviderContactRow | undefined)
+          : (data as PublicProviderContactRow);
+
+        return row ?? null;
+      } catch {
+        return null;
+      }
+    };
+
+  const relatedRows = relatedRes.data ?? [];
+  const relProviderIds = Array.from(
+    new Set(
+      relatedRows
+        .map((r) => r.provider_id)
+        .filter((pid) => pid !== providerRow.id),
+    ),
+  );
+
+  // Tier 3 (parallel): Fetch provider public profile, contact, reviews, AND related providers together.
+  const [publicProfileRes, contactProfile, reviewRes, relProvidersRes] =
+    await Promise.all([
+      supabase
+        .from("public_profiles")
+        .select("id, avatar_url, city, area")
+        .eq("id", providerRow.user_id)
+        .maybeSingle<
+          Pick<PublicProfileViewRow, "id" | "avatar_url" | "city" | "area">
+        >(),
+      fetchProviderContact(),
+      supabase
+        .from("reviews")
+        .select("rating")
+        .eq("provider_id", providerRow.id)
+        .eq("is_visible", true)
+        .returns<Array<Pick<ReviewRow, "rating">>>(),
+      relProviderIds.length > 0
+        ? supabase
+            .from("provider_profiles")
+            .select(PROVIDER_SUMMARY_COLUMNS)
+            .in("id", relProviderIds)
+            .eq("is_published", true)
+            .returns<ProviderProfileRow[]>()
+        : Promise.resolve({ data: [] as ProviderProfileRow[], error: null }),
+    ]);
+
+  const publicProfile = publicProfileRes.data;
+  const isPhoneVisible = Boolean(contactProfile?.is_phone_visible);
+  const isEmailVisible = Boolean(contactProfile?.is_email_visible);
+  const contactPhone =
+    isOwner || isPhoneVisible ? (contactProfile?.phone ?? null) : null;
+  const contactEmail =
+    isOwner || isEmailVisible ? (contactProfile?.contact_email ?? null) : null;
+
+  let providerRating: number | null = null;
+  let providerReviewCount = 0;
+  const reviewRows = reviewRes.data ?? [];
+  if (reviewRows.length > 0) {
+    providerReviewCount = reviewRows.length;
+    const sum = reviewRows.reduce(
+      (acc, r) => acc + (Number(r.rating) || 0),
+      0,
+    );
+    providerRating = Math.round((sum / providerReviewCount) * 10) / 10;
+  }
+
+  const providerSummary: ServiceProviderSummary = {
+    id: providerRow.id,
+    userId: providerRow.user_id,
+    slug: providerRow.slug,
+    displayName: providerRow.display_name,
+    avatarUrl: publicProfile?.avatar_url ?? null,
+    headlineAr: providerRow.headline_ar,
+    headlineEn: providerRow.headline_en,
+    primarySpecialization: providerRow.primary_specialization,
+    city: providerRow.city ?? publicProfile?.city ?? null,
+    area: providerRow.area ?? publicProfile?.area ?? null,
+    yearsOfExperience: providerRow.years_of_experience,
+    isAvailable: providerRow.is_available,
+    isVerified: providerRow.verification_status === "verified",
+    rating: providerRating,
+    reviewCount: providerReviewCount,
+    contactPhone,
+    contactEmail,
+  };
+
+  const { categoryById, subcategoryById } =
+    buildCategoryLookupMaps(categoriesWithSubs);
+
+  const viewModel = mapServiceRowToViewModel(
+    serviceRow,
+    providerSummary,
+    categoryById,
+    subcategoryById,
+  );
+
+  // Hydrate related services (Tier 4 only when related services belong to other providers)
+  const relatedServices: ServiceItemViewModel[] = [];
+  if (relatedRows.length > 0) {
+    const relProviderRows = relProvidersRes.data ?? [];
+    const relUserIds = Array.from(
+      new Set(
+        relProviderRows
+          .map((p) => p.user_id)
+          .filter((uid) => uid !== providerRow.user_id),
+      ),
+    );
+
+    const relAvatarMap = new Map<string, string | null>([
+      [providerRow.user_id, publicProfile?.avatar_url ?? null],
+    ]);
+
+    if (relUserIds.length > 0) {
+      const { data: relPublicProfiles } = await supabase
+        .from("public_profiles")
+        .select("id, avatar_url")
+        .in("id", relUserIds)
+        .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>();
+
+      for (const pub of relPublicProfiles ?? []) {
+        relAvatarMap.set(pub.id, pub.avatar_url);
+      }
+    }
+
+    const relProviderMap = new Map<string, ServiceProviderSummary>();
+    if (providerRow.is_published) {
+      relProviderMap.set(providerRow.id, providerSummary);
+    }
+    for (const p of relProviderRows) {
+      relProviderMap.set(p.id, {
+        id: p.id,
+        userId: p.user_id,
+        slug: p.slug,
+        displayName: p.display_name,
+        avatarUrl: relAvatarMap.get(p.user_id) ?? null,
+        headlineAr: p.headline_ar,
+        headlineEn: p.headline_en,
+        primarySpecialization: p.primary_specialization,
+        city: p.city,
+        area: p.area,
+        yearsOfExperience: p.years_of_experience,
+        isAvailable: p.is_available,
+        isVerified: p.verification_status === "verified",
+      });
+    }
+
+    for (const row of relatedRows) {
+      const relProv = relProviderMap.get(row.provider_id);
+      if (relProv) {
+        relatedServices.push(
+          mapServiceRowToViewModel(
+            row,
+            relProv,
+            categoryById,
+            subcategoryById,
+          ),
+        );
+      }
+    }
+  }
+
+  return {
+    service: viewModel,
+    isOwner,
+    isOwnerPreview: isOwner && effectiveStatus !== "published",
+    relatedServices,
+    providerRating,
+    providerReviewCount,
+    contactPhone,
+    contactEmail,
+    isPhoneVisible,
+    isEmailVisible,
+  };
+}
+
+const getCrossRequestPublishedServiceDetailById = unstable_cache(
+  async (
+    normalizedIdOrSlug: string,
+  ): Promise<PublicServiceDetailViewModel | null> => {
+    const supabase = createSupabasePublicClient();
+    return assembleServiceDetailFromClient(supabase, normalizedIdOrSlug, null);
+  },
+  ["public-service-detail-v1"],
+  {
+    revalidate: 60,
+    tags: [
+      PUBLIC_CACHE_TAGS.catalog,
+      PUBLIC_CACHE_TAGS.services,
+      PUBLIC_CACHE_TAGS.providers,
+      PUBLIC_CACHE_TAGS.reviews,
+      PUBLIC_CACHE_TAGS.categories,
+    ],
+  },
+);
+
 const getCachedPublicServiceDetailById = cache(
   async (
     normalizedIdOrSlug: string,
@@ -276,239 +565,26 @@ async function fetchPublicServiceDetailById(
 
   try {
     const trimmed = idOrSlug.trim();
-    const [supabase, currentUser, categoriesWithSubs] = await Promise.all([
-      createSupabaseServerClient(),
-      getCurrentAuthUser(),
-      getActiveCategoriesWithSubcategories(),
-    ]);
+    const currentUser = await getCurrentAuthUser();
 
-    const query = supabase.from("services").select("*");
-    const { data: serviceRow, error } = await (UUID_REGEX.test(trimmed)
-      ? query.eq("id", trimmed)
-      : query.eq("slug", trimmed.toLowerCase())
-    ).maybeSingle<ServiceRow>();
-
-    if (error || !serviceRow) {
-      return null;
+    // Fast cached path for public visitors and non-owner authenticated viewers.
+    const cachedPublic = await getCrossRequestPublishedServiceDetailById(trimmed);
+    if (!currentUser) {
+      return cachedPublic;
     }
 
-    const { data: providerRow } = await supabase
-      .from("provider_profiles")
-      .select("*")
-      .eq("id", serviceRow.provider_id)
-      .maybeSingle<ProviderProfileRow>();
-
-    if (!providerRow) {
-      return null;
+    if (cachedPublic && cachedPublic.service.provider.userId !== currentUser.id) {
+      return cachedPublic;
     }
 
-    const isOwner = Boolean(
-      currentUser && currentUser.id === providerRow.user_id,
+    // Authenticated owner preview (draft/inactive or private owner contact fields):
+    // always run directly against the user-scoped server client (never cached).
+    const supabase = await createSupabaseServerClient();
+    return await assembleServiceDetailFromClient(
+      supabase,
+      trimmed,
+      currentUser.id,
     );
-    const effectiveStatus =
-      serviceRow.status ?? (serviceRow.is_active ? "published" : "inactive");
-
-    if (
-      (effectiveStatus !== "published" || !providerRow.is_published) &&
-      !isOwner
-    ) {
-      return null;
-    }
-
-    type PublicProviderContactRow = Pick<
-      ProfileRow,
-      "phone" | "contact_email" | "is_phone_visible" | "is_email_visible"
-    >;
-
-    const fetchProviderContact = async (): Promise<PublicProviderContactRow | null> => {
-      try {
-        if (isOwner) {
-          const { data } = await supabase
-            .from("profiles")
-            .select("phone, contact_email, is_phone_visible, is_email_visible")
-            .eq("id", providerRow.user_id)
-            .maybeSingle<PublicProviderContactRow>();
-          return data ?? null;
-        }
-
-        const { data, error: rpcError } = await supabase.rpc(
-          "get_public_provider_contact",
-          { p_provider_user_id: providerRow.user_id },
-        );
-
-        if (rpcError || !data) {
-          return null;
-        }
-
-        const row = Array.isArray(data)
-          ? (data[0] as PublicProviderContactRow | undefined)
-          : (data as PublicProviderContactRow);
-
-        return row ?? null;
-      } catch {
-        return null;
-      }
-    };
-
-    const [{ data: publicProfile }, contactProfile] = await Promise.all([
-      supabase
-        .from("public_profiles")
-        .select("*")
-        .eq("id", providerRow.user_id)
-        .maybeSingle<PublicProfileViewRow>(),
-      fetchProviderContact(),
-    ]);
-
-    const isPhoneVisible = Boolean(contactProfile?.is_phone_visible);
-    const isEmailVisible = Boolean(contactProfile?.is_email_visible);
-    const contactPhone =
-      isOwner || isPhoneVisible ? (contactProfile?.phone ?? null) : null;
-    const contactEmail =
-      isOwner || isEmailVisible
-        ? (contactProfile?.contact_email ?? null)
-        : null;
-
-    let providerRating: number | null = null;
-    let providerReviewCount = 0;
-    try {
-      const { data: reviewRows } = await supabase
-        .from("reviews")
-        .select("rating")
-        .eq("provider_id", providerRow.id)
-        .eq("is_visible", true)
-        .returns<ReviewRow[]>();
-
-      if (reviewRows && reviewRows.length > 0) {
-        providerReviewCount = reviewRows.length;
-        const sum = reviewRows.reduce(
-          (acc, r) => acc + (Number(r.rating) || 0),
-          0,
-        );
-        providerRating = Math.round((sum / providerReviewCount) * 10) / 10;
-      }
-    } catch {
-      providerRating = null;
-      providerReviewCount = 0;
-    }
-
-    const providerSummary: ServiceProviderSummary = {
-      id: providerRow.id,
-      userId: providerRow.user_id,
-      slug: providerRow.slug,
-      displayName: providerRow.display_name,
-      avatarUrl: publicProfile?.avatar_url ?? null,
-      headlineAr: providerRow.headline_ar,
-      headlineEn: providerRow.headline_en,
-      primarySpecialization: providerRow.primary_specialization,
-      city: providerRow.city ?? publicProfile?.city ?? null,
-      area: providerRow.area ?? publicProfile?.area ?? null,
-      yearsOfExperience: providerRow.years_of_experience,
-      isAvailable: providerRow.is_available,
-      isVerified: providerRow.verification_status === "verified",
-      rating: providerRating,
-      reviewCount: providerReviewCount,
-      contactPhone,
-      contactEmail,
-    };
-
-    const { categoryById, subcategoryById } =
-      buildCategoryLookupMaps(categoriesWithSubs);
-
-    const viewModel = mapServiceRowToViewModel(
-      serviceRow,
-      providerSummary,
-      categoryById,
-      subcategoryById,
-    );
-
-    let relatedServices: ServiceItemViewModel[] = [];
-    try {
-      const { data: relatedRows } = await supabase
-        .from("services")
-        .select("*")
-        .eq("status", "published")
-        .eq("category_id", serviceRow.category_id)
-        .neq("id", serviceRow.id)
-        .order("created_at", { ascending: false })
-        .limit(3)
-        .returns<ServiceRow[]>();
-
-      if (relatedRows && relatedRows.length > 0) {
-        const relProviderIds = Array.from(
-          new Set(relatedRows.map((r) => r.provider_id)),
-        );
-        const { data: relProviderRows } = await supabase
-          .from("provider_profiles")
-          .select("*")
-          .in("id", relProviderIds)
-          .eq("is_published", true)
-          .returns<ProviderProfileRow[]>();
-
-        if (relProviderRows && relProviderRows.length > 0) {
-          const relUserIds = Array.from(
-            new Set(relProviderRows.map((p) => p.user_id)),
-          );
-          const { data: relPublicProfiles } = await supabase
-            .from("public_profiles")
-            .select("*")
-            .in("id", relUserIds)
-            .returns<PublicProfileViewRow[]>();
-
-          const relAvatarMap = new Map<string, string | null>();
-          for (const pub of relPublicProfiles ?? []) {
-            relAvatarMap.set(pub.id, pub.avatar_url);
-          }
-
-          const relProviderMap = new Map<string, ServiceProviderSummary>();
-          for (const p of relProviderRows) {
-            relProviderMap.set(p.id, {
-              id: p.id,
-              userId: p.user_id,
-              slug: p.slug,
-              displayName: p.display_name,
-              avatarUrl: relAvatarMap.get(p.user_id) ?? null,
-              headlineAr: p.headline_ar,
-              headlineEn: p.headline_en,
-              primarySpecialization: p.primary_specialization,
-              city: p.city,
-              area: p.area,
-              yearsOfExperience: p.years_of_experience,
-              isAvailable: p.is_available,
-              isVerified: p.verification_status === "verified",
-            });
-          }
-
-          for (const row of relatedRows) {
-            const relProv = relProviderMap.get(row.provider_id);
-            if (relProv) {
-              relatedServices.push(
-                mapServiceRowToViewModel(
-                  row,
-                  relProv,
-                  categoryById,
-                  subcategoryById,
-                ),
-              );
-            }
-          }
-        }
-      }
-    } catch {
-      relatedServices = [];
-    }
-
-    return {
-      service: viewModel,
-      isOwner,
-      isOwnerPreview: isOwner && effectiveStatus !== "published",
-      relatedServices,
-      providerRating,
-      providerReviewCount,
-      contactPhone,
-      contactEmail,
-      isPhoneVisible,
-      isEmailVisible,
-    };
   } catch {
     return null;
   }

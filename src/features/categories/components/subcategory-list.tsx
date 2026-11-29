@@ -1,15 +1,14 @@
-"use client";
-
 import * as React from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { CardHoverSurface } from "@/components/shared/card-hover-surface";
 import {
-  InteractiveCardSurface,
-  StaggerContainer,
-  StaggerItem,
-} from "@/components/shared/motion-primitives";
-import { Card, CardContent, Heading, Text } from "@/components/ui";
+  HexIconBadge,
+  HexNumberStamp,
+} from "@/components/shared/geometric/hex-surface";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -65,19 +64,15 @@ export function SubcategoryList({
   }
 
   return (
-    <StaggerContainer
-      staggerChildren={0.025}
-      delayChildren={0.01}
-      className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3 xl:grid-cols-4"
-    >
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3 xl:grid-cols-4">
       {subcategories.map((sub) => {
         const { name, description } = resolveLocalizedCategoryText(sub, locale);
         const searchHref = buildSubcategorySearchHref(sub.slug, categorySlug);
         const formattedOrder = String(sub.sortOrder).padStart(2, "0");
 
         return (
-          <StaggerItem key={sub.id} className="min-w-0">
-            <InteractiveCardSurface maxTilt={2} className="h-full">
+          <div key={sub.id} className="min-w-0">
+            <CardHoverSurface className="h-full">
               <Link
                 href={searchHref}
                 aria-label={name}
@@ -99,41 +94,24 @@ export function SubcategoryList({
                   }}
                 />
 
-                {/* Top row: Faceted Hexagonal Icon Medallion + Index & Subtle Action Indicator */}
+                {/* Top row: Unified Hexagonal Icon Medallion + Hexagonal Order Stamp */}
                 <div className="relative z-10 flex items-center justify-between gap-1.5">
-                  <div className="relative flex size-9 sm:size-11 shrink-0 items-center justify-center transition-transform duration-200 group-hover/tile:scale-105">
-                    <svg
-                      viewBox="0 0 44 44"
-                      fill="none"
-                      aria-hidden="true"
-                      className="absolute inset-0 size-full"
-                    >
-                      <polygon
-                        points="22,2 39,11.5 39,32.5 22,42 5,32.5 5,11.5"
-                        fill="var(--brand-subtle)"
-                        stroke="var(--brand)"
-                        strokeOpacity="0.38"
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                  <HexIconBadge
+                    size="md"
+                    variant="subtle"
+                    className="transition-transform duration-200 group-hover/tile:scale-105 motion-reduce:transform-none"
+                  >
                     <CategoryIcon
                       iconName={sub.iconName}
-                      className="relative z-10 size-4 sm:size-5 text-brand-text"
+                      className="size-4 sm:size-5"
                     />
-                  </div>
+                  </HexIconBadge>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      dir="ltr"
-                      aria-hidden="true"
-                      className="font-numeric inline-flex items-center rounded-md border border-border/75 bg-surface/85 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-muted-foreground transition-colors group-hover/tile:border-brand/35 group-hover/tile:text-brand-text"
-                    >
-                      {formattedOrder}
-                    </span>
+                    <HexNumberStamp value={formattedOrder} size="sm" />
                     <ArrowUpRight
                       aria-hidden="true"
-                      className="hidden sm:inline-block size-3.5 text-muted-foreground/70 transition-all duration-200 group-hover/tile:text-brand-text group-hover/tile:-translate-y-0.5 group-hover/tile:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/tile:-translate-x-0.5"
+                      className="hidden sm:inline-block size-3.5 text-muted-foreground/70 transition-[color,transform] duration-200 group-hover/tile:text-brand-text group-hover/tile:-translate-y-0.5 group-hover/tile:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/tile:-translate-x-0.5 motion-reduce:transform-none"
                     />
                   </div>
                 </div>
@@ -158,10 +136,10 @@ export function SubcategoryList({
                   )}
                 </div>
               </Link>
-            </InteractiveCardSurface>
-          </StaggerItem>
+            </CardHoverSurface>
+          </div>
         );
       })}
-    </StaggerContainer>
+    </div>
   );
 }

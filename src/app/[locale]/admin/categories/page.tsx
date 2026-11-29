@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getAdminCategoriesOverviewAction } from "@/features/admin/categories/actions/category-actions";
 import { CategoryTable } from "@/features/admin/categories/components/category-table";
 import { requireAdminUser } from "@/features/admin/lib/admin-permissions";

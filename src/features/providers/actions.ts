@@ -7,8 +7,12 @@ import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
 import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
-} from "@/features/authentication";
-import { formatProfileZodErrors } from "@/features/users";
+} from "@/features/authentication/queries";
+import { formatProfileZodErrors } from "@/features/users/utils";
+import {
+  PUBLIC_CACHE_TAGS,
+  revalidatePublicCatalogTags,
+} from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -73,6 +77,11 @@ function revalidateProviderRoutes(
       revalidatePath(`/${loc}${ROUTES.services}`);
     }
   }
+  revalidatePublicCatalogTags(
+    PUBLIC_CACHE_TAGS.providers,
+    PUBLIC_CACHE_TAGS.home,
+    ...(options?.includeServices ? [PUBLIC_CACHE_TAGS.services] : []),
+  );
 }
 
 const UUID_REGEX =

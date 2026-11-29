@@ -3,10 +3,9 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
-import {
-  getPublicProviderProfileBySlug,
-  PublicProviderProfile,
-} from "@/features/providers";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { PublicProviderProfile } from "@/features/providers/components/public-provider-profile";
+import { getPublicProviderProfileBySlug } from "@/features/providers/queries";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -78,8 +77,21 @@ export default async function PublicProviderProfilePage({
   }
 
   return (
-    <Container as="div" className="py-10">
-      <PublicProviderProfile profile={profile} locale={resolvedLocale} />
-    </Container>
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={[
+        "ProviderProfile",
+        "UserProfile",
+        "Services",
+        "Portfolio",
+        "ContactActions",
+        "Requests",
+        "Reviews",
+      ]}
+    >
+      <Container as="div" className="py-10">
+        <PublicProviderProfile profile={profile} locale={resolvedLocale} />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

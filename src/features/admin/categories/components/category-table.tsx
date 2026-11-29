@@ -22,38 +22,37 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { FormFieldError } from "@/components/shared/form-field-error";
 import {
   AnimatedNumber,
   StaggerContainer,
   StaggerItem,
   StateTransition,
 } from "@/components/shared/motion-primitives";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
-  Label,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
-} from "@/components/ui";
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import { useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
@@ -101,6 +100,10 @@ function CategoryDeleteReassignDialog({
   const [targetSubcategoryId, setTargetSubcategoryId] = React.useState("none");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [targetCategoryError, setTargetCategoryError] = React.useState<
+    string | null
+  >(null);
+  const formRef = React.useRef<HTMLFormElement | null>(null);
 
   const availableTargetCategories = React.useMemo(() => {
     if (!category) return [];
@@ -121,6 +124,7 @@ function CategoryDeleteReassignDialog({
   React.useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
+    setTargetCategoryError(null);
     setTargetCategoryId(availableTargetCategories[0]?.id ?? "");
     setTargetSubcategoryId("none");
   }, [availableTargetCategories, open]);
@@ -157,9 +161,17 @@ function CategoryDeleteReassignDialog({
   };
 
   const handleReassignOnly = async () => {
-    if (isSubmitting || !targetCategoryId) return;
+    if (isSubmitting) return;
+    if (!targetCategoryId) {
+      setTargetCategoryError(t("validation.reassignCategoryRequired"));
+      focusFirstInvalidField(formRef.current, ["reassign-target-category"], {
+        requireAriaInvalid: true,
+      });
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg(null);
+    setTargetCategoryError(null);
     try {
       const res = await reassignCategoryServicesAction(
         {
@@ -198,12 +210,16 @@ function CategoryDeleteReassignDialog({
     }
 
     if (requiresReassignmentForDelete && !targetCategoryId) {
-      setErrorMsg(t("validation.reassignCategoryRequired"));
+      setTargetCategoryError(t("validation.reassignCategoryRequired"));
+      focusFirstInvalidField(formRef.current, ["reassign-target-category"], {
+        requireAriaInvalid: true,
+      });
       return;
     }
 
     setIsSubmitting(true);
     setErrorMsg(null);
+    setTargetCategoryError(null);
     try {
       const res = await deleteAdminCategoryAction(
         {
@@ -236,7 +252,12 @@ function CategoryDeleteReassignDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <form onSubmit={handleDelete} className="space-y-4">
+        <form
+          ref={formRef}
+          onSubmit={handleDelete}
+          noValidate
+          className="space-y-4"
+        >
           <DialogHeader>
             <div className="mb-1 flex items-center gap-2">
               <div
@@ -325,6 +346,9 @@ function CategoryDeleteReassignDialog({
                   <div className="space-y-1.5">
                     <Label
                       htmlFor="reassign-target-category"
+                      required={
+                        intent === "reassign" || requiresReassignmentForDelete
+                      }
                       className="text-xs font-medium"
                     >
                       {t("deleteCategoryDialog.targetCategoryLabel")}
@@ -334,10 +358,24 @@ function CategoryDeleteReassignDialog({
                       onValueChange={(val) => {
                         setTargetCategoryId(val);
                         setTargetSubcategoryId("none");
+                        if (targetCategoryError) setTargetCategoryError(null);
                       }}
                       disabled={isSubmitting}
                     >
-                      <SelectTrigger id="reassign-target-category">
+                      <SelectTrigger
+                        id="reassign-target-category"
+                        aria-required={
+                          intent === "reassign" ||
+                          requiresReassignmentForDelete ||
+                          undefined
+                        }
+                        aria-invalid={Boolean(targetCategoryError)}
+                        aria-describedby={
+                          targetCategoryError
+                            ? "reassign-target-category-error"
+                            : undefined
+                        }
+                      >
                         <SelectValue
                           placeholder={t(
                             "deleteCategoryDialog.targetCategoryPlaceholder",
@@ -352,6 +390,10 @@ function CategoryDeleteReassignDialog({
                         ))}
                       </SelectContent>
                     </Select>
+                    <FormFieldError
+                      id="reassign-target-category-error"
+                      message={targetCategoryError}
+                    />
                   </div>
 
                   {selectedTargetCategory && (

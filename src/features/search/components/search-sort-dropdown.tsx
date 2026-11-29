@@ -10,7 +10,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui";
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { MarketplaceSearchMetadata, SearchSortOption } from "../types";

@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
 import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
-import { resolveActiveMutationUser } from "@/features/authentication";
+import { resolveActiveMutationUser } from "@/features/authentication/queries";
+import {
+  PUBLIC_CACHE_TAGS,
+  revalidatePublicCatalogTags,
+} from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -80,6 +84,12 @@ function revalidateProviderProfileRoutes(
     revalidatePath(`/ar/provider/requests/${serviceRequestId}`);
     revalidatePath(`/en/provider/requests/${serviceRequestId}`);
   }
+  revalidatePublicCatalogTags(
+    PUBLIC_CACHE_TAGS.reviews,
+    PUBLIC_CACHE_TAGS.providers,
+    PUBLIC_CACHE_TAGS.services,
+    PUBLIC_CACHE_TAGS.home,
+  );
 }
 
 /**
