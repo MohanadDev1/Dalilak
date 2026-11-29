@@ -14,6 +14,8 @@ const PLACEHOLDER_VALUES = new Set([
   "your-service-role-key-here",
   "your-otp-hash-secret-here",
   "your-cron-secret-here",
+  "your-sentry-dsn-here",
+  "your-sentry-auth-token-here",
   "changeme",
 ]);
 
@@ -35,6 +37,12 @@ if (process.env.NEXT_PUBLIC_CRON_SECRET) {
   );
 }
 
+if (process.env.NEXT_PUBLIC_SENTRY_AUTH_TOKEN) {
+  throw new Error(
+    "Security Violation: SENTRY_AUTH_TOKEN must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
 function normalizeUrl(rawUrl: string | undefined, fallback: string): string {
   const trimmed = rawUrl?.trim();
   if (!trimmed) {
@@ -52,6 +60,7 @@ export const env = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: (
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
   ).trim(),
+  NEXT_PUBLIC_SENTRY_DSN: (process.env.NEXT_PUBLIC_SENTRY_DSN ?? "").trim(),
 } as const;
 
 export class SupabaseConfigurationError extends Error {

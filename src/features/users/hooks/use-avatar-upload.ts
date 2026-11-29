@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import type { Locale } from "@/types";
 import {
   removeProfileAvatarAction,
@@ -96,16 +97,29 @@ export function useAvatarUpload({
 
       if (!result.success) {
         setAvatarUrl(previousAvatarUrl);
-        setError(result.error.message);
+        setError(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+            fallback: messages.uploadFailed,
+          }),
+        );
         return;
       }
 
       setAvatarUrl(result.data.avatarUrl);
       setSuccessMessage(messages.uploadSuccess);
       onAvatarChange?.(result.data.avatarUrl);
-    } catch {
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "useAvatarUpload.upload",
+      });
       setAvatarUrl(previousAvatarUrl);
-      setError(messages.uploadFailed ?? messages.avatarInvalidType);
+      setError(
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: messages.uploadFailed,
+        }),
+      );
     } finally {
       URL.revokeObjectURL(optimisticUrl);
       setIsUploading(false);
@@ -113,21 +127,35 @@ export function useAvatarUpload({
   };
 
   const handleRemoveAvatar = async () => {
+    if (isRemoving || isUploading) return;
     clearFeedback();
     setIsRemoving(true);
 
     try {
       const result = await removeProfileAvatarAction(locale);
       if (!result.success) {
-        setError(result.error.message);
+        setError(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+            fallback: messages.uploadFailed,
+          }),
+        );
         return;
       }
 
       setAvatarUrl(null);
       setSuccessMessage(messages.removeSuccess);
       onAvatarChange?.(null);
-    } catch {
-      setError(messages.uploadFailed ?? messages.avatarInvalidType);
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "useAvatarUpload.remove",
+      });
+      setError(
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: messages.uploadFailed,
+        }),
+      );
     } finally {
       setIsRemoving(false);
     }

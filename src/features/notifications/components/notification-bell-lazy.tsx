@@ -3,6 +3,8 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 
+import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
+import { logFrontendError } from "@/lib/errors";
 import type { Locale } from "@/types";
 import { NotificationBell } from "./notification-bell";
 
@@ -33,18 +35,28 @@ export function NotificationBellLazy({
   const [hasActivated, setHasActivated] = React.useState(false);
 
   const prefetchDropdown = React.useCallback(() => {
-    void loadNotificationDropdown();
+    void loadNotificationDropdown().catch((err) => {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "NotificationBellLazy.prefetch",
+      });
+    });
   }, []);
 
   if (hasActivated) {
     return (
-      <LazyNotificationDropdown
-        initialUnreadCount={initialUnreadCount}
-        deferInitialFetch
-        initialOpen
-        locale={locale}
-        className={className}
-      />
+      <ComponentErrorBoundary
+        componentName="NotificationDropdown"
+        variant="inline"
+      >
+        <LazyNotificationDropdown
+          initialUnreadCount={initialUnreadCount}
+          deferInitialFetch
+          initialOpen
+          locale={locale}
+          className={className}
+        />
+      </ComponentErrorBoundary>
     );
   }
 

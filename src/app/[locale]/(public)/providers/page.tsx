@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { PublicProvidersDirectory } from "@/features/providers/components/public-providers-directory";
@@ -79,11 +80,16 @@ export default async function ProvidersDirectoryPage({
       namespaces={["ProviderProfile", "Search"]}
     >
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
-        <PublicProvidersDirectory
-          initialData={directoryData}
-          categories={categories}
-          locale={resolvedLocale}
-        />
+        <RefreshableSectionBoundary
+          componentName="PublicProvidersDirectory"
+          sectionKey="providersList"
+        >
+          <PublicProvidersDirectory
+            initialData={directoryData}
+            categories={categories}
+            locale={resolvedLocale}
+          />
+        </RefreshableSectionBoundary>
       </Container>
     </ScopedIntlProvider>
   );

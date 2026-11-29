@@ -50,6 +50,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { focusFirstInvalidField } from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -341,6 +342,7 @@ export function RequestPaymentPanel({
       return;
     }
 
+    if (isSavingTerms) return;
     setIsSavingTerms(true);
     try {
       const result = await updateRequestPaymentTermsAction(
@@ -355,13 +357,23 @@ export function RequestPaymentPanel({
       );
 
       if (!result.success) {
-        setErrorMessage(result.error.message);
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
         return;
       }
 
       applyUpdatedData(result.data);
       setIsEditingTerms(false);
       setTermsSuccessMsg(tPay("feedback.termsSavedSuccess"));
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestPaymentPanel.saveTerms",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsSavingTerms(false);
     }
@@ -424,8 +436,11 @@ export function RequestPaymentPanel({
     }
   };
 
+  const receiptUploadLockRef = React.useRef(false);
+
   const handleUploadReceipt = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isUploading || receiptUploadLockRef.current) return;
     setErrorMessage(null);
     setReceiptErrors({});
     setUploadSuccessBanner(false);
@@ -476,6 +491,7 @@ export function RequestPaymentPanel({
       return;
     }
 
+    receiptUploadLockRef.current = true;
     setIsUploading(true);
     setFileUploadStatus("uploading");
     setFileUploadError(null);
@@ -496,9 +512,13 @@ export function RequestPaymentPanel({
 
       const result = await uploadPaymentReceiptAction(formData, locale);
       if (!result.success) {
-        setErrorMessage(result.error.message);
+        const msg = resolveUserFacingErrorMessage(result.error, locale, {
+          domainMessage: result.error.message,
+          fallback: tPay("feedback.uploadFailedError"),
+        });
+        setErrorMessage(msg);
         setFileUploadStatus("error_upload_failed");
-        setFileUploadError(result.error.message);
+        setFileUploadError(msg);
         return;
       }
 
@@ -514,12 +534,19 @@ export function RequestPaymentPanel({
       }
       setIsUploadFormOpen(false);
       setUploadSuccessBanner(true);
-    } catch {
-      const fallbackMsg = tPay("feedback.uploadFailedError");
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestPaymentPanel.uploadReceipt",
+      });
+      const fallbackMsg = resolveUserFacingErrorMessage(err, locale, {
+        fallback: tPay("feedback.uploadFailedError"),
+      });
       setErrorMessage(fallbackMsg);
       setFileUploadStatus("error_upload_failed");
       setFileUploadError(fallbackMsg);
     } finally {
+      receiptUploadLockRef.current = false;
       setIsUploading(false);
     }
   };
@@ -535,7 +562,11 @@ export function RequestPaymentPanel({
     try {
       const result = await getPaymentReceiptSignedUrlAction(receiptId, locale);
       if (!result.success) {
-        setErrorMessage(result.error.message);
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
         return;
       }
       setPreviewState({
@@ -544,6 +575,12 @@ export function RequestPaymentPanel({
         mimeType: result.data.mimeType,
         fileName: result.data.fileName,
       });
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestPaymentPanel.signedPreview",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setLoadingPreviewId(null);
     }
@@ -553,6 +590,7 @@ export function RequestPaymentPanel({
     receiptId: string,
     decision: "confirmed" | "rejected",
   ) => {
+    if (isSubmittingReview) return;
     setErrorMessage(null);
     setReviewError(null);
     setReviewSuccessMsg(null);
@@ -582,7 +620,11 @@ export function RequestPaymentPanel({
       );
 
       if (!result.success) {
-        setErrorMessage(result.error.message);
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
         return;
       }
 
@@ -596,6 +638,12 @@ export function RequestPaymentPanel({
           ? tPay("feedback.receiptConfirmedSuccess")
           : tPay("feedback.receiptRejectedSuccess"),
       );
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestPaymentPanel.reviewReceipt",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsSubmittingReview(false);
     }

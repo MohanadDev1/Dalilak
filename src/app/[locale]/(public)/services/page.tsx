@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { executeMarketplaceSearch } from "@/features/search/queries";
@@ -84,17 +85,22 @@ export default async function PublicServicesPage({
   return (
     <ScopedIntlProvider locale={resolvedLocale} namespaces={["Services", "Search"]}>
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
-        <PublicServicesDirectory
-          services={model.services.map((item) => item.service)}
-          categories={categories}
-          locale={resolvedLocale}
-          page={model.page}
-          totalPages={model.totalPages}
-          totalCount={model.totalServicesCount}
-          query={model.criteria.sanitizedQuery}
-          categorySlug={model.criteria.categorySlug}
-          subcategorySlug={model.criteria.subcategorySlug}
-        />
+        <RefreshableSectionBoundary
+          componentName="PublicServicesDirectory"
+          sectionKey="servicesList"
+        >
+          <PublicServicesDirectory
+            services={model.services.map((item) => item.service)}
+            categories={categories}
+            locale={resolvedLocale}
+            page={model.page}
+            totalPages={model.totalPages}
+            totalCount={model.totalServicesCount}
+            query={model.criteria.sanitizedQuery}
+            categorySlug={model.criteria.categorySlug}
+            subcategorySlug={model.criteria.subcategorySlug}
+          />
+        </RefreshableSectionBoundary>
       </Container>
     </ScopedIntlProvider>
   );

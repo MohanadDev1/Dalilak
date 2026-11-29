@@ -23,6 +23,7 @@ import {
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 
+import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import type { MediaLightboxItem } from "@/components/shared/media-lightbox";
 
 const LazyMediaLightbox = dynamic(
@@ -779,17 +780,23 @@ export function PublicServiceDetail({
 
       {/* Full-Resolution Uploaded Cover Image Lightbox (dynamically loaded on click) */}
       {coverLightboxItems.length > 0 && lightboxIndex !== null ? (
-        <LazyMediaLightbox
-          items={coverLightboxItems}
-          activeIndex={lightboxIndex}
-          onActiveIndexChange={setLightboxIndex}
-          isRtl={isRtl}
-          labels={{
-            close: tProvider("publicProfile.closePreview"),
-            previous: tProvider("publicProfile.previousImage"),
-            next: tProvider("publicProfile.nextImage"),
-          }}
-        />
+        <ComponentErrorBoundary
+          componentName="ServiceMediaLightbox"
+          variant="card"
+          onRetry={() => setLightboxIndex(null)}
+        >
+          <LazyMediaLightbox
+            items={coverLightboxItems}
+            activeIndex={lightboxIndex}
+            onActiveIndexChange={setLightboxIndex}
+            isRtl={isRtl}
+            labels={{
+              close: tProvider("publicProfile.closePreview"),
+              previous: tProvider("publicProfile.previousImage"),
+              next: tProvider("publicProfile.nextImage"),
+            }}
+          />
+        </ComponentErrorBoundary>
       ) : null}
     </div>
   );

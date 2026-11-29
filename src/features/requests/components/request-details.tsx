@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -293,57 +294,81 @@ export function RequestDetails({
           </div>
 
           {/* Local Bank & Remittance Payment Coordination & Receipt Verification (T-050) */}
-          <RequestPaymentPanel
-            requestId={request.id}
-            requestStatus={status}
-            role={role}
-            locale={locale}
-            initialData={request.payment_coordination}
-            customerDefaultName={request.customer?.full_name}
-            serviceReferencePrice={
-              request.service && pricing
-                ? {
-                    amount: request.service.price_amount,
-                    currencyCode: request.service.currency_code,
-                    displayLabel: pricing.displayPrice,
-                  }
-                : null
-            }
-            onPaymentStatusChange={(nextStatus) =>
-              setLivePaymentStatus(nextStatus)
-            }
-          />
+          <RefreshableSectionBoundary
+            componentName="RequestPaymentPanel"
+            sectionKey="paymentPanel"
+            variant="card"
+          >
+            <RequestPaymentPanel
+              requestId={request.id}
+              requestStatus={status}
+              role={role}
+              locale={locale}
+              initialData={request.payment_coordination}
+              customerDefaultName={request.customer?.full_name}
+              serviceReferencePrice={
+                request.service && pricing
+                  ? {
+                      amount: request.service.price_amount,
+                      currencyCode: request.service.currency_code,
+                      displayLabel: pricing.displayPrice,
+                    }
+                  : null
+              }
+              onPaymentStatusChange={(nextStatus) =>
+                setLivePaymentStatus(nextStatus)
+              }
+            />
+          </RefreshableSectionBoundary>
 
           {/* Completed-Service Verified Review Gating (T-051) */}
-          <RequestReviewSection
-            requestId={request.id}
-            providerId={request.provider_id}
-            requestStatus={status}
-            role={role}
-            initialReview={request.review}
-            locale={locale}
-            onReviewChanged={(updatedReview) =>
-              setRequest((prev) => ({ ...prev, review: updatedReview }))
-            }
-          />
+          <RefreshableSectionBoundary
+            componentName="RequestReviewSection"
+            sectionKey="reviews"
+            variant="card"
+          >
+            <RequestReviewSection
+              requestId={request.id}
+              providerId={request.provider_id}
+              requestStatus={status}
+              role={role}
+              initialReview={request.review}
+              locale={locale}
+              onReviewChanged={(updatedReview) =>
+                setRequest((prev) => ({ ...prev, review: updatedReview }))
+              }
+            />
+          </RefreshableSectionBoundary>
         </div>
 
         {/* Right / Sidebar Column: Actions + Timeline */}
         <div className="lg:col-span-5 xl:col-span-4 min-w-0 space-y-6">
-          <RequestActions
-            requestId={request.id}
-            currentStatus={status}
-            role={role}
-            locale={locale}
-            onStatusUpdated={(updated) => setRequest(updated)}
-          />
+          <RefreshableSectionBoundary
+            componentName="RequestActions"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <RequestActions
+              requestId={request.id}
+              currentStatus={status}
+              role={role}
+              locale={locale}
+              onStatusUpdated={(updated) => setRequest(updated)}
+            />
+          </RefreshableSectionBoundary>
 
-          <RequestStatusTimeline
-            history={request.status_history}
-            currentStatus={status}
-            createdAt={request.created_at}
-            locale={locale}
-          />
+          <RefreshableSectionBoundary
+            componentName="RequestStatusTimeline"
+            sectionKey="requestTimeline"
+            variant="card"
+          >
+            <RequestStatusTimeline
+              history={request.status_history}
+              currentStatus={status}
+              createdAt={request.created_at}
+              locale={locale}
+            />
+          </RefreshableSectionBoundary>
         </div>
       </div>
     </div>

@@ -1,9 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { RotateCcw, WifiOff } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
+import { Button } from "@/components/ui/button";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { useRouter } from "@/lib/i18n/navigation";
 import {
   MOTION_DURATION,
@@ -41,6 +44,7 @@ export function NotificationDropdown({
   className,
 }: NotificationDropdownProps) {
   const tNotifications = useTranslations("Notifications");
+  const tErrors = useTranslations("Errors");
   const router = useRouter();
   const containerRef = React.useRef<HTMLDivElement>(null);
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -58,6 +62,7 @@ export function NotificationDropdown({
   const [isLoading, setIsLoading] = React.useState(
     () => initialOpen && !initialNotifications,
   );
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
 
   const refreshNotifications = React.useCallback(
@@ -65,19 +70,37 @@ export function NotificationDropdown({
       if (showLoader) {
         setIsLoading(true);
       }
+      setLoadError(null);
       try {
         const result = await getUserNotificationsAction(25, locale);
         if (result.success) {
           setNotifications(result.data.notifications);
           setUnreadCount(result.data.unreadCount);
+        } else {
+          setLoadError(
+            resolveUserFacingErrorMessage(result.error, locale, {
+              domainMessage: result.error.message,
+              fallback: tErrors("sections.notifications"),
+            }),
+          );
         }
+      } catch (err) {
+        logFrontendError(err, {
+          boundaryLevel: "async",
+          component: "NotificationDropdown.refresh",
+        });
+        setLoadError(
+          resolveUserFacingErrorMessage(err, locale, {
+            fallback: tErrors("sections.notifications"),
+          }),
+        );
       } finally {
         if (showLoader) {
           setIsLoading(false);
         }
       }
     },
-    [locale],
+    [locale, tErrors],
   );
 
   // Load initial notifications only when opened on mount or when not deferred
@@ -131,9 +154,16 @@ export function NotificationDropdown({
     );
     setUnreadCount((prev) => Math.max(0, prev - 1));
 
-    const res = await markNotificationAsReadAction(notificationId, locale);
-    if (!res.success) {
-      void refreshNotifications(false);
+    try {
+      const res = await markNotificationAsReadAction(notificationId, locale);
+      if (!res.success) {
+        void refreshNotifications(false);
+      }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "NotificationDropdown.markAsRead",
+      });
     }
   };
 
@@ -152,6 +182,12 @@ export function NotificationDropdown({
       if (!res.success) {
         await refreshNotifications(false);
       }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "NotificationDropdown.markAllAsRead",
+      });
+      setLoadError(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsMarkingAll(false);
     }
@@ -209,16 +245,53 @@ export function NotificationDropdown({
               aria-hidden="true"
               className="h-px w-full bg-gradient-to-r from-transparent via-brand/55 to-transparent"
             />
-            <NotificationList
-              notifications={notifications}
-              unreadCount={unreadCount}
-              locale={locale}
-              isLoading={isLoading}
-              isMarkingAll={isMarkingAll}
-              onMarkAsRead={handleMarkAsRead}
-              onMarkAllAsRead={handleMarkAllAsRead}
-              onNavigate={handleNavigate}
-            />
+            {loadError && notifications.length === 0 ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center gap-3 px-5 py-7 text-center"
+              >
+                <span className="inline-flex size-10 items-center justify-center rounded-xl border border-brand/25 bg-brand-subtle/75 text-brand-text">
+                  <WifiOff className="size-4.5" aria-hidden="true" />
+                </span>
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-foreground">
+                    {tErrors("sections.notifications")}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {loadError}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  isLoading={isLoading}
+                  disabled={isLoading}
+                  onClick={() => void refreshNotifications(true)}
+                  className="min-h-8 text-xs"
+                >
+                  {!isLoading && (
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isLoading
+                      ? tErrors("retryingButton")
+                      : tErrors("retryButton")}
+                  </span>
+                </Button>
+              </div>
+            ) : (
+              <NotificationList
+                notifications={notifications}
+                unreadCount={unreadCount}
+                locale={locale}
+                isLoading={isLoading}
+                isMarkingAll={isMarkingAll}
+                onMarkAsRead={handleMarkAsRead}
+                onMarkAllAsRead={handleMarkAllAsRead}
+                onNavigate={handleNavigate}
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>

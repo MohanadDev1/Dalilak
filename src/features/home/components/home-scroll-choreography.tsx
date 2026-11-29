@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { logFrontendError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 /**
@@ -179,7 +180,12 @@ export function HomeSectionStage({
     };
 
     const timerId = window.setTimeout(() => {
-      void init();
+      void init().catch((err) => {
+        logFrontendError(err, {
+          boundaryLevel: "async",
+          component: "HomeScrollChoreography.gsap",
+        });
+      });
     }, 0);
 
     return () => {
@@ -346,7 +352,12 @@ export function HomeWorkflowStory({
     };
 
     const timerId = window.setTimeout(() => {
-      void init();
+      void init().catch((err) => {
+        logFrontendError(err, {
+          boundaryLevel: "async",
+          component: "HomeScrollChoreography.gsap",
+        });
+      });
     }, 0);
 
     return () => {
@@ -510,7 +521,12 @@ export function HomeCtaShowcase({
     };
 
     const timerId = window.setTimeout(() => {
-      void init();
+      void init().catch((err) => {
+        logFrontendError(err, {
+          boundaryLevel: "async",
+          component: "HomeScrollChoreography.gsap",
+        });
+      });
     }, 0);
 
     return () => {

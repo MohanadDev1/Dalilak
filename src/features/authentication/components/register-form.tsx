@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import {
   createRhfInvalidHandler,
   focusFirstInvalidField,
@@ -103,8 +104,16 @@ export function RegisterForm({
     let result;
     try {
       result = await registerAction(values, locale);
-    } catch {
-      setServerError(tAuth("errors.genericError"));
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RegisterForm.submit",
+      });
+      setServerError(
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: tAuth("errors.genericError"),
+        }),
+      );
       return;
     }
 

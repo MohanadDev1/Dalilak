@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Text } from "@/components/ui/typography";
 import { useRouter } from "@/lib/i18n/navigation";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import type { Locale } from "@/types";
 import {
   getAllowedStatusTransitions,
@@ -74,8 +75,11 @@ export function RequestActions({
     cancelled: tReq("statusCancelled"),
   };
 
+  const updateLockRef = React.useRef(false);
+
   const executeTransition = async (targetStatus: RequestStatus) => {
-    if (isUpdating) return;
+    if (isUpdating || updateLockRef.current) return;
+    updateLockRef.current = true;
     setErrorMessage(null);
     setSuccessMessage(null);
     setIsUpdating(true);
@@ -88,7 +92,12 @@ export function RequestActions({
       );
 
       if (!result.success) {
-        setErrorMessage(result.error.message || tReq("feedback.genericError"));
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+            fallback: tReq("feedback.genericError"),
+          }),
+        );
         return;
       }
 
@@ -103,10 +112,17 @@ export function RequestActions({
       onStatusUpdated?.(result.data);
       router.refresh();
     } catch (err: unknown) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestActions.updateStatus",
+      });
       setErrorMessage(
-        err instanceof Error ? err.message : tReq("feedback.genericError"),
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: tReq("feedback.genericError"),
+        }),
       );
     } finally {
+      updateLockRef.current = false;
       setIsUpdating(false);
     }
   };

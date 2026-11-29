@@ -12,6 +12,7 @@ import {
   type HTMLMotionProps,
 } from "motion/react";
 
+import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import {
   createDirectionalRevealVariants,
   createDrawerVariants,
@@ -467,22 +468,19 @@ export function InteractiveCardSurface({
       return;
     }
 
-    if (typeof window.matchMedia !== "function") {
+    const mq = safeMatchMedia("(hover: hover) and (pointer: fine)");
+    if (!mq) {
       setSupportsHoverTilt(false);
       return;
     }
 
-    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
     setSupportsHoverTilt(mq.matches);
 
     const handleChange = (event: MediaQueryListEvent) => {
       setSupportsHoverTilt(event.matches);
     };
 
-    mq.addEventListener("change", handleChange);
-    return () => {
-      mq.removeEventListener("change", handleChange);
-    };
+    return subscribeMediaQuery(mq, handleChange);
   }, [enableTilt, prefersReducedMotion]);
 
   const rawRotateX = useMotionValue(0);

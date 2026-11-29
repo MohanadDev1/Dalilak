@@ -39,6 +39,7 @@ import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import {
   createRhfInvalidHandler,
   focusFirstInvalidField,
@@ -350,10 +351,25 @@ export function ServiceForm({
       formData.set("coverImage", selectedFile);
     }
 
-    const result =
-      mode === "edit" && initialService
-        ? await updateServiceAction(initialService.id, formData, locale)
-        : await createServiceAction(formData, locale);
+    let result;
+    try {
+      result =
+        mode === "edit" && initialService
+          ? await updateServiceAction(initialService.id, formData, locale)
+          : await createServiceAction(formData, locale);
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ServiceForm.submit",
+      });
+      const fallbackMsg = resolveUserFacingErrorMessage(err, locale);
+      if (selectedFile) {
+        setImageUploadStatus("error_upload_failed");
+        setImageError(fallbackMsg);
+      }
+      setServerError(fallbackMsg);
+      return;
+    }
 
     if (!result.success) {
       if (result.error.fieldErrors) {
@@ -381,11 +397,14 @@ export function ServiceForm({
           "area",
         ]);
       }
+      const safeMsg = resolveUserFacingErrorMessage(result.error, locale, {
+        domainMessage: result.error.message,
+      });
       if (selectedFile) {
         setImageUploadStatus("error_upload_failed");
-        setImageError(result.error.message);
+        setImageError(safeMsg);
       }
-      setServerError(result.error.message);
+      setServerError(safeMsg);
       return;
     }
 

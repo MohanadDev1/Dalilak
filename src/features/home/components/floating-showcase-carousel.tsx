@@ -24,6 +24,7 @@ import type { HomeShowcaseCardItem } from "@/features/home/actions/home-actions"
 import { formatServicePrice } from "@/features/services/utils";
 import { getProfileInitials } from "@/features/users/utils";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
+import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -230,16 +231,15 @@ export function FloatingShowcaseCarousel({
 
   // Keep viewport compact breakpoint in sync
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(max-width: 767px)");
+    const mq = safeMatchMedia("(max-width: 767px)");
+    if (!mq) return;
     const sync = () => {
       isCompactRef.current = mq.matches;
       applyCardTransforms(positionRef.current);
       wakeEngineRef.current?.();
     };
     sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    return subscribeMediaQuery(mq, sync);
   }, [applyCardTransforms]);
 
   // Pause animation loop cleanly when tab is hidden and wake on return

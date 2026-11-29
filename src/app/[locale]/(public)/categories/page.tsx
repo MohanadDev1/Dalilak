@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { CategoriesDirectory } from "@/features/categories/components/categories-directory";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
@@ -51,7 +52,12 @@ export default async function CategoriesPage({ params }: CategoriesPageProps) {
   return (
     <ScopedIntlProvider locale={resolvedLocale} namespaces={["Categories"]}>
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
-        <CategoriesDirectory categories={categories} locale={resolvedLocale} />
+        <RefreshableSectionBoundary
+          componentName="CategoriesDirectory"
+          sectionKey="categoriesNav"
+        >
+          <CategoriesDirectory categories={categories} locale={resolvedLocale} />
+        </RefreshableSectionBoundary>
       </Container>
     </ScopedIntlProvider>
   );

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +33,7 @@ import {
 import { toggleProviderStatusAction } from "@/features/providers/actions";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -127,8 +129,30 @@ export function ProviderDashboard({
               }
             : prev,
         );
-        setErrorMessage(result.error.message);
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
       }
+    } catch (err) {
+      setData((prev) =>
+        prev.provider
+          ? {
+              ...prev,
+              provider: {
+                ...prev.provider,
+                is_available: prevAvailable,
+                is_published: prevPublished,
+              },
+            }
+          : prev,
+      );
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ProviderDashboard.toggleStatus",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsTogglingStatus(false);
     }
@@ -144,8 +168,18 @@ export function ProviderDashboard({
       if (result.success) {
         setData(result.data);
       } else {
-        setErrorMessage(result.error.message);
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
       }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ProviderDashboard.refresh",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsRefreshing(false);
     }
@@ -169,9 +203,16 @@ export function ProviderDashboard({
       };
     });
 
-    const res = await markNotificationAsReadAction(notificationId, locale);
-    if (!res.success) {
-      void handleRefresh();
+    try {
+      const res = await markNotificationAsReadAction(notificationId, locale);
+      if (!res.success) {
+        void handleRefresh();
+      }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ProviderDashboard.markNotificationRead",
+      });
     }
   };
 
@@ -193,6 +234,12 @@ export function ProviderDashboard({
       if (!res.success) {
         await handleRefresh();
       }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ProviderDashboard.markAllNotificationsRead",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsMarkingAll(false);
     }
@@ -443,39 +490,63 @@ export function ProviderDashboard({
       </Card>
 
       {/* Workspace Statistics */}
-      <ProviderStats stats={data.stats} isLoading={isRefreshing} />
+      <RefreshableSectionBoundary
+        componentName="ProviderStats"
+        sectionKey="dashboard"
+        variant="card"
+      >
+        <ProviderStats stats={data.stats} isLoading={isRefreshing} />
+      </RefreshableSectionBoundary>
 
       {/* Main Content Grid: Recent Requests & Services Overview + Quick Actions & Notifications */}
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         <div className="lg:col-span-7 xl:col-span-8 space-y-6">
-          <RecentRequests
-            requests={data.recentRequests}
-            locale={locale}
-            isLoading={isRefreshing}
-          />
+          <RefreshableSectionBoundary
+            componentName="ProviderRecentRequests"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <RecentRequests
+              requests={data.recentRequests}
+              locale={locale}
+              isLoading={isRefreshing}
+            />
+          </RefreshableSectionBoundary>
 
-          <ServiceOverview
-            services={data.services}
-            publishedCount={data.stats.publishedServicesCount}
-            totalCount={data.stats.totalServicesCount}
-            locale={locale}
-            isLoading={isRefreshing}
-          />
+          <RefreshableSectionBoundary
+            componentName="ProviderServiceOverview"
+            sectionKey="servicesList"
+            variant="card"
+          >
+            <ServiceOverview
+              services={data.services}
+              publishedCount={data.stats.publishedServicesCount}
+              totalCount={data.stats.totalServicesCount}
+              locale={locale}
+              isLoading={isRefreshing}
+            />
+          </RefreshableSectionBoundary>
         </div>
 
         <div className="lg:col-span-5 xl:col-span-4">
-          <ProviderQuickActions
-            providerSlug={provider.slug}
-            publishedPortfolioCount={data.stats.publishedPortfolioCount}
-            recentNotifications={data.recentNotifications}
-            unreadNotificationsCount={data.unreadNotificationsCount}
-            locale={locale}
-            isLoadingNotifications={isRefreshing}
-            isMarkingAllNotifications={isMarkingAll}
-            onMarkNotificationRead={handleMarkNotificationRead}
-            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-            onNotificationNavigate={handleNotificationNavigate}
-          />
+          <RefreshableSectionBoundary
+            componentName="ProviderQuickActions"
+            sectionKey="notifications"
+            variant="card"
+          >
+            <ProviderQuickActions
+              providerSlug={provider.slug}
+              publishedPortfolioCount={data.stats.publishedPortfolioCount}
+              recentNotifications={data.recentNotifications}
+              unreadNotificationsCount={data.unreadNotificationsCount}
+              locale={locale}
+              isLoadingNotifications={isRefreshing}
+              isMarkingAllNotifications={isMarkingAll}
+              onMarkNotificationRead={handleMarkNotificationRead}
+              onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+              onNotificationNavigate={handleNotificationNavigate}
+            />
+          </RefreshableSectionBoundary>
         </div>
       </div>
     </div>

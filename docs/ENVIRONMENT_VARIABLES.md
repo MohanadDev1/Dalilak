@@ -12,6 +12,8 @@ files are git-ignored except `.env.example`.
 | `NEXT_PUBLIC_SITE_URL` | Browser + server | Yes (defaults to `http://localhost:3000`) | Canonical site origin used for SEO metadata and auth email callback links. **Must equal the production origin in production.** No trailing slash (normalized automatically). |
 | `NEXT_PUBLIC_SUPABASE_URL` | Browser + server | Yes | Supabase project URL (`https://<project-ref>.supabase.co`). |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser + server | Yes | Supabase **anon/public** key. Safe to expose; all data access it grants is constrained by Row Level Security (RLS). |
+| `NEXT_PUBLIC_SENTRY_DSN` | Browser + server | Optional (recommended in production) | Public Sentry DSN (`https://<key>@<host>/<project-id>`). Activates Dalilak's lazy, privacy-scrubbed client + server/edge error monitoring automatically. Dormant (zero overhead) when unset. |
+| `NEXT_PUBLIC_APP_VERSION` | Browser + server | Optional (defaults to `0.1.0` / `VERCEL_GIT_COMMIT_SHA`) | Release identifier attached to structured frontend logs and Sentry issues. |
 
 ## 2. Server-Only Variables (NEVER prefix with `NEXT_PUBLIC_`)
 
@@ -20,6 +22,8 @@ files are git-ignored except `.env.example`.
 | `SUPABASE_SERVICE_ROLE_KEY` | **Server only** | **Yes** (for OTP & admin session revocation) | Supabase `service_role` secret used strictly on the server via [`src/lib/supabase/admin.ts`](../src/lib/supabase/admin.ts) (`createSupabaseAdminClient()`) to manage 4-digit Email OTP verification (`public.email_otp_challenges`, `verify_or_increment_otp_attempt`, `get_auth_user_for_otp`) and immediately ban/revoke active auth sessions when an administrator suspends a user (`revoke_user_auth_sessions`). |
 | `OTP_HASH_SECRET` | **Server only** | **Yes in production** (`>= 16` chars) | Dedicated HMAC-SHA256 secret used by [`src/features/authentication/otp-service.ts`](../src/features/authentication/otp-service.ts) to hash 4-digit OTP challenges alongside a per-challenge random salt. Generate with `openssl rand -hex 32`. **Never falls back to `SUPABASE_SERVICE_ROLE_KEY`.** In local development (`NODE_ENV !== "production"`), a dev-only fallback is used with a console warning. |
 | `CRON_SECRET` | **Server only** | **Yes before enabling auto-cancellation cron** (`>= 16` chars) | Dedicated bearer secret authenticating server-side scheduled calls to [`/api/cron/cancel-expired-requests`](../src/app/api/cron/cancel-expired-requests/route.ts) (`Authorization: Bearer <CRON_SECRET>`). Verified in constant time via SHA-256 + `crypto.timingSafeEqual`. Fails closed (`503`) if unset. Generate with `openssl rand -hex 32`. **NEVER prefix with `NEXT_PUBLIC_`.** |
+| `SENTRY_DSN` | **Server only** | Optional | Optional server/edge override DSN for [`src/instrumentation.ts`](../src/instrumentation.ts). Falls back to `NEXT_PUBLIC_SENTRY_DSN` when omitted. |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | **Build / CI only** | Optional | Enables automatic Sentry source-map upload during `next build` (with source maps deleted after upload). **NEVER prefix `SENTRY_AUTH_TOKEN` with `NEXT_PUBLIC_`.** |
 
 ### Email Delivery for 4-Digit OTP Codes (Server Only)
 
@@ -40,7 +44,7 @@ See [`docs/EMAIL_OTP_AND_SMTP_SETUP.md`](./EMAIL_OTP_AND_SMTP_SETUP.md) for step
 
 ### Built-In Security Guards (`src/lib/env.ts`)
 
-- Throws immediately at module import time if `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_OTP_HASH_SECRET`, or `NEXT_PUBLIC_CRON_SECRET` is defined.
+- Throws immediately at module import time if `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_OTP_HASH_SECRET`, `NEXT_PUBLIC_CRON_SECRET`, or `NEXT_PUBLIC_SENTRY_AUTH_TOKEN` is defined.
 - `getServerServiceRoleKey()`, `getOtpHashSecret()`, `getCronSecret()`, and `createSupabaseAdminClient()` throw immediately if invoked in a browser environment (`typeof window !== "undefined"`).
 - Rejects placeholder strings (`your-anon-key-here`, `your-service-role-key-here`, `your-otp-hash-secret-here`, `changeme`, etc.).
 - `isSupabaseConfigured()` fails closed when credentials are missing or invalid (protected/admin routes redirect to login; public queries return empty results).

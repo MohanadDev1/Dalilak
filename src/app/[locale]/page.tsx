@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
 import { PublicLayout } from "@/components/layouts/public-layout";
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -55,20 +56,38 @@ async function HomeDynamicSections({ locale }: { locale: Locale }) {
 
   return (
     <>
-      <FloatingShowcaseCarousel
-        items={landingData.showcaseItems}
-        locale={locale}
-      />
+      <RefreshableSectionBoundary
+        componentName="FloatingShowcaseCarousel"
+        sectionKey="homeShowcase"
+        className="mx-4"
+      >
+        <FloatingShowcaseCarousel
+          items={landingData.showcaseItems}
+          locale={locale}
+        />
+      </RefreshableSectionBoundary>
 
-      <CategorySection
-        categories={landingData.categories}
-        locale={locale}
-      />
+      <RefreshableSectionBoundary
+        componentName="CategorySection"
+        sectionKey="homeCategories"
+        className="mx-4"
+      >
+        <CategorySection
+          categories={landingData.categories}
+          locale={locale}
+        />
+      </RefreshableSectionBoundary>
 
-      <FeaturedProviders
-        providers={landingData.featuredProviders}
-        locale={locale}
-      />
+      <RefreshableSectionBoundary
+        componentName="FeaturedProviders"
+        sectionKey="homeProviders"
+        className="mx-4"
+      >
+        <FeaturedProviders
+          providers={landingData.featuredProviders}
+          locale={locale}
+        />
+      </RefreshableSectionBoundary>
     </>
   );
 }
@@ -147,11 +166,23 @@ export default async function HomePage({ params }: HomePageProps) {
               hasProviderProfile={hasProviderProfile}
             />
 
-            <React.Suspense fallback={<HomeDynamicSectionsFallback />}>
-              <HomeDynamicSections locale={resolvedLocale} />
-            </React.Suspense>
+            <RefreshableSectionBoundary
+              componentName="HomeDynamicSections"
+              sectionKey="homeDynamic"
+              className="mx-4"
+            >
+              <React.Suspense fallback={<HomeDynamicSectionsFallback />}>
+                <HomeDynamicSections locale={resolvedLocale} />
+              </React.Suspense>
+            </RefreshableSectionBoundary>
 
-            <HowItWorks locale={resolvedLocale} />
+            <RefreshableSectionBoundary
+              componentName="HowItWorks"
+              sectionKey="homeHowItWorks"
+              className="mx-4"
+            >
+              <HowItWorks locale={resolvedLocale} />
+            </RefreshableSectionBoundary>
 
             <CallToAction
               locale={resolvedLocale}

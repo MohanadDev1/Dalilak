@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { STORAGE_THEME_KEY, type ThemeMode } from "@/config/theme";
+import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import type { Direction, Locale } from "@/types";
 
 interface ThemeContextValue {
@@ -80,11 +81,11 @@ export function ThemeProvider({
     setThemeState(initialOsTheme);
     applyThemeToDocument(initialOsTheme);
 
-    if (typeof window.matchMedia !== "function") {
+    const mediaQuery = safeMatchMedia("(prefers-color-scheme: dark)");
+    if (!mediaQuery) {
       return;
     }
 
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handleSystemChange = (event: MediaQueryListEvent) => {
       try {
         const currentSaved = window.localStorage.getItem(STORAGE_THEME_KEY);
@@ -99,10 +100,7 @@ export function ThemeProvider({
       applyThemeToDocument(nextOsTheme);
     };
 
-    mediaQuery.addEventListener("change", handleSystemChange);
-    return () => {
-      mediaQuery.removeEventListener("change", handleSystemChange);
-    };
+    return subscribeMediaQuery(mediaQuery, handleSystemChange);
   }, []);
 
   React.useEffect(() => {

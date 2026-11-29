@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { focusFirstInvalidField } from "@/lib/form-validation";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import type { Locale } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 import {
@@ -79,6 +80,7 @@ export function PortfolioForm({
 
   const formRef = React.useRef<HTMLFormElement | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const submitLockRef = React.useRef(false);
 
   const clearFieldError = (field: string) => {
     setFieldErrors((prev) => {
@@ -164,6 +166,7 @@ export function PortfolioForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || submitLockRef.current) return;
     setGeneralError(null);
     setFieldErrors({});
 
@@ -207,6 +210,7 @@ export function PortfolioForm({
       formData.append("image_url", item.image_url);
     }
 
+    submitLockRef.current = true;
     try {
       setIsSubmitting(true);
       setFileUploadStatus("uploading");
@@ -239,7 +243,10 @@ export function PortfolioForm({
             { requireAriaInvalid: true },
           );
         }
-        const msg = result.error.message || t("feedback.genericError");
+        const msg = resolveUserFacingErrorMessage(result.error, locale, {
+          domainMessage: result.error.message,
+          fallback: t("feedback.genericError"),
+        });
         setGeneralError(msg);
         if (!result.error.fieldErrors?.image) {
           setFileUploadStatus("error_upload_failed");
@@ -251,12 +258,18 @@ export function PortfolioForm({
       setFileUploadStatus("success");
       onSuccess?.(result.data);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : t("feedback.genericError");
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "PortfolioForm.submit",
+      });
+      const msg = resolveUserFacingErrorMessage(err, locale, {
+        fallback: t("feedback.genericError"),
+      });
       setGeneralError(msg);
       setFileUploadStatus("error_upload_failed");
       setFileUploadError(msg);
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };

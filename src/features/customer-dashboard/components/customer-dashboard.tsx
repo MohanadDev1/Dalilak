@@ -4,12 +4,14 @@ import * as React from "react";
 import { AlertCircle, ShieldAlert, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
 } from "@/features/notifications/actions/notification-actions";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { getCustomerDashboardDataAction } from "../actions/dashboard-actions";
@@ -58,8 +60,18 @@ export function CustomerDashboard({
       if (result.success) {
         setData(result.data);
       } else {
-        setErrorMessage(result.error.message);
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
       }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "CustomerDashboard.refresh",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsRefreshing(false);
     }
@@ -84,9 +96,16 @@ export function CustomerDashboard({
       };
     });
 
-    const res = await markNotificationAsReadAction(notificationId, locale);
-    if (!res.success) {
-      void handleRefresh();
+    try {
+      const res = await markNotificationAsReadAction(notificationId, locale);
+      if (!res.success) {
+        void handleRefresh();
+      }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "CustomerDashboard.markNotificationRead",
+      });
     }
   };
 
@@ -108,6 +127,12 @@ export function CustomerDashboard({
       if (!res.success) {
         await handleRefresh();
       }
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "CustomerDashboard.markAllNotificationsRead",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsMarkingAll(false);
     }
@@ -170,29 +195,47 @@ export function CustomerDashboard({
       />
 
       {/* Key Request Statistics */}
-      <CustomerStats stats={data.stats} isLoading={isRefreshing} />
+      <RefreshableSectionBoundary
+        componentName="CustomerStats"
+        sectionKey="dashboard"
+        variant="card"
+      >
+        <CustomerStats stats={data.stats} isLoading={isRefreshing} />
+      </RefreshableSectionBoundary>
 
       {/* Main Content Grid: Recent Requests + Quick Actions & Notifications */}
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         <div className="lg:col-span-7 xl:col-span-8">
-          <RecentRequests
-            requests={data.recentRequests}
-            locale={locale}
-            isLoading={isRefreshing}
-          />
+          <RefreshableSectionBoundary
+            componentName="CustomerRecentRequests"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <RecentRequests
+              requests={data.recentRequests}
+              locale={locale}
+              isLoading={isRefreshing}
+            />
+          </RefreshableSectionBoundary>
         </div>
 
         <div className="lg:col-span-5 xl:col-span-4">
-          <QuickActions
-            recentNotifications={data.recentNotifications}
-            unreadNotificationsCount={data.unreadNotificationsCount}
-            locale={locale}
-            isLoadingNotifications={isRefreshing}
-            isMarkingAllNotifications={isMarkingAll}
-            onMarkNotificationRead={handleMarkNotificationRead}
-            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-            onNotificationNavigate={handleNotificationNavigate}
-          />
+          <RefreshableSectionBoundary
+            componentName="CustomerQuickActions"
+            sectionKey="notifications"
+            variant="card"
+          >
+            <QuickActions
+              recentNotifications={data.recentNotifications}
+              unreadNotificationsCount={data.unreadNotificationsCount}
+              locale={locale}
+              isLoadingNotifications={isRefreshing}
+              isMarkingAllNotifications={isMarkingAll}
+              onMarkNotificationRead={handleMarkNotificationRead}
+              onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+              onNotificationNavigate={handleNotificationNavigate}
+            />
+          </RefreshableSectionBoundary>
         </div>
       </div>
     </div>

@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import type Lenis from "lenis";
 import type { LenisOptions } from "lenis";
 
+import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
+import { logFrontendError } from "@/lib/errors";
 import {
   SmoothScrollContext,
   type SmoothScrollContextValue,
@@ -103,8 +105,24 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
         return;
       }
 
-      const [{ default: LenisCtor }, { ensureGsapRegistered, gsap, ScrollTrigger }] =
-        await Promise.all([import("lenis"), import("@/lib/gsap")]);
+      let LenisCtor: typeof Lenis;
+      let gsapMod: typeof import("@/lib/gsap");
+      try {
+        const [{ default: loadedLenis }, loadedGsap] = await Promise.all([
+          import("lenis"),
+          import("@/lib/gsap"),
+        ]);
+        LenisCtor = loadedLenis;
+        gsapMod = loadedGsap;
+      } catch (err) {
+        logFrontendError(err, {
+          boundaryLevel: "async",
+          component: "SmoothScrollProvider.import",
+        });
+        return;
+      }
+
+      const { ensureGsapRegistered, gsap, ScrollTrigger } = gsapMod;
 
       if (disposed || currentVersion !== setupVersion || !shouldEnableLenis()) {
         return;
@@ -145,17 +163,17 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
 
     void setup();
 
-    if (typeof window.matchMedia !== "function") {
+    const reducedMotionQuery = safeMatchMedia(
+      "(prefers-reduced-motion: reduce)",
+    );
+    const finePointerQuery = safeMatchMedia("(any-pointer: fine)");
+
+    if (!reducedMotionQuery || !finePointerQuery) {
       return () => {
         disposed = true;
         teardown();
       };
     }
-
-    const reducedMotionQuery = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    );
-    const finePointerQuery = window.matchMedia("(any-pointer: fine)");
 
     const handleEnvironmentChange = () => {
       void setup().then(() => {
@@ -163,13 +181,19 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
       });
     };
 
-    reducedMotionQuery.addEventListener("change", handleEnvironmentChange);
-    finePointerQuery.addEventListener("change", handleEnvironmentChange);
+    const unsubReduced = subscribeMediaQuery(
+      reducedMotionQuery,
+      handleEnvironmentChange,
+    );
+    const unsubPointer = subscribeMediaQuery(
+      finePointerQuery,
+      handleEnvironmentChange,
+    );
 
     return () => {
       disposed = true;
-      reducedMotionQuery.removeEventListener("change", handleEnvironmentChange);
-      finePointerQuery.removeEventListener("change", handleEnvironmentChange);
+      unsubReduced();
+      unsubPointer();
       teardown();
     };
   }, []);

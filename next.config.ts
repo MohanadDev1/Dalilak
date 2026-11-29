@@ -147,4 +147,34 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default applyNextIntlConfig(nextConfig);
+function applySentryBuildConfig(config: NextConfig): NextConfig {
+  const authToken = (process.env.SENTRY_AUTH_TOKEN ?? "").trim();
+  const org = (process.env.SENTRY_ORG ?? "").trim();
+  const project = (process.env.SENTRY_PROJECT ?? "").trim();
+
+  // Only invoke Sentry's build-time webpack/source-map plugin when upload
+  // credentials are explicitly configured; keeps local and DSN-only builds fast
+  // and avoids injecting unused client bundle overhead.
+  if (!authToken || !org || !project) {
+    return config;
+  }
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { withSentryConfig } = require("@sentry/nextjs/config") as typeof import("@sentry/nextjs/config");
+    return withSentryConfig(config, {
+      org,
+      project,
+      authToken,
+      silent: !process.env.CI,
+      telemetry: false,
+      sourcemaps: {
+        deleteSourcemapsAfterUpload: true,
+      },
+    }) as NextConfig;
+  } catch {
+    return config;
+  }
+}
+
+export default applySentryBuildConfig(applyNextIntlConfig(nextConfig));

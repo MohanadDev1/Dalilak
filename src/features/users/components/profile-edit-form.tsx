@@ -35,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import {
   createRhfInvalidHandler,
   focusFirstInvalidField,
@@ -163,7 +164,17 @@ export function ProfileEditForm({
     setServerError(null);
     setIsUpdateSuccess(false);
 
-    const result = await updateUserProfileAction(values, locale, profile.id);
+    let result;
+    try {
+      result = await updateUserProfileAction(values, locale, profile.id);
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ProfileEditForm.submit",
+      });
+      setServerError(resolveUserFacingErrorMessage(err, locale));
+      return;
+    }
 
     if (!result.success) {
       if (result.error.fieldErrors) {
@@ -180,7 +191,11 @@ export function ProfileEditForm({
         }
         focusFirstInvalidField(formRef.current);
       } else {
-        setServerError(result.error.message);
+        setServerError(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
       }
       return;
     }

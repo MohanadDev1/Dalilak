@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { UnifiedSearchView } from "@/features/search/components/unified-search-view";
 import { executeMarketplaceSearch } from "@/features/search/queries";
@@ -125,7 +126,12 @@ export default async function SearchPage({
       namespaces={["Search", "Services", "ProviderProfile", "Categories"]}
     >
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
-        <UnifiedSearchView searchModel={searchModel} locale={resolvedLocale} />
+        <RefreshableSectionBoundary
+          componentName="UnifiedSearchView"
+          sectionKey="searchResults"
+        >
+          <UnifiedSearchView searchModel={searchModel} locale={resolvedLocale} />
+        </RefreshableSectionBoundary>
       </Container>
     </ScopedIntlProvider>
   );

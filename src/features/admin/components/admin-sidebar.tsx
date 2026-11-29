@@ -22,6 +22,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import {
@@ -81,18 +82,15 @@ export function AdminSidebar({
 
   // Track `md:` (768px) desktop breakpoint so closed mobile drawer is strictly inert/aria-hidden
   React.useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    const mq = safeMatchMedia("(min-width: 768px)");
+    if (!mq) {
       return;
     }
 
-    const mq = window.matchMedia("(min-width: 768px)");
     const update = () => setIsDesktop(mq.matches);
     update();
 
-    mq.addEventListener("change", update);
-    return () => {
-      mq.removeEventListener("change", update);
-    };
+    return subscribeMediaQuery(mq, update);
   }, []);
 
   const isMobileHidden = !isDesktop && !isOpen;

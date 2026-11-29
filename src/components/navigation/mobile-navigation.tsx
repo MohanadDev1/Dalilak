@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { Menu } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import { Button } from "@/components/ui/button";
+import { logFrontendError } from "@/lib/errors";
 import { usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -57,7 +59,12 @@ export function MobileNavigation({
   }, []);
 
   const prefetchDrawer = React.useCallback(() => {
-    void loadMobileNavigationDrawer();
+    void loadMobileNavigationDrawer().catch((err) => {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "MobileNavigation.prefetch",
+      });
+    });
   }, []);
 
   // Close when pathname changes
@@ -113,14 +120,20 @@ export function MobileNavigation({
       </Button>
 
       {hasMountedDrawer ? (
-        <LazyMobileNavigationDrawer
-          isOpen={isOpen}
-          onClose={closeDrawer}
-          closeButtonRef={closeButtonRef}
-          user={user}
-          providerProfile={providerProfile}
-          locale={locale}
-        />
+        <ComponentErrorBoundary
+          componentName="MobileNavigationDrawer"
+          variant="inline"
+          onRetry={openDrawer}
+        >
+          <LazyMobileNavigationDrawer
+            isOpen={isOpen}
+            onClose={closeDrawer}
+            closeButtonRef={closeButtonRef}
+            user={user}
+            providerProfile={providerProfile}
+            locale={locale}
+          />
+        </ComponentErrorBoundary>
       ) : null}
     </div>
   );

@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError } from "@/lib/errors";
 import { usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -72,7 +74,12 @@ export function HeaderSearch({
   );
 
   const prefetchPanel = React.useCallback(() => {
-    void loadHeaderSearchPanel();
+    void loadHeaderSearchPanel().catch((err) => {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "HeaderSearch.prefetch",
+      });
+    });
   }, []);
 
   // Global keyboard shortcut (Ctrl+K / Cmd+K)
@@ -121,12 +128,18 @@ export function HeaderSearch({
       </button>
 
       {hasRequestedPanel || isOpen ? (
-        <LazyHeaderSearchPanel
-          locale={locale}
-          isOpen={isOpen}
-          onOpenChange={setOpenState}
-          triggerRef={triggerRef}
-        />
+        <ComponentErrorBoundary
+          componentName="HeaderSearchPanel"
+          variant="inline"
+          onRetry={() => setOpenState(true)}
+        >
+          <LazyHeaderSearchPanel
+            locale={locale}
+            isOpen={isOpen}
+            onOpenChange={setOpenState}
+            triggerRef={triggerRef}
+          />
+        </ComponentErrorBoundary>
       ) : null}
     </>
   );

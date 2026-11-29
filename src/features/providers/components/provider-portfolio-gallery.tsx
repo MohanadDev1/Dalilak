@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 
 import { CardHoverSurface } from "@/components/shared/card-hover-surface";
+import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import type { MediaLightboxItem } from "@/components/shared/media-lightbox";
 import {
   StaggerContainer,
@@ -227,19 +228,25 @@ export function ProviderPortfolioGallery({
       </StaggerContainer>
 
       {activeLightboxIndex !== null ? (
-        <LazyMediaLightbox
-          items={lightboxItems}
-          activeIndex={activeLightboxIndex}
-          onActiveIndexChange={setActiveLightboxIndex}
-          isRtl={isRtl}
-          labels={{
-            close: tProvider("publicProfile.closePreview"),
-            previous: tProvider("publicProfile.previousImage"),
-            next: tProvider("publicProfile.nextImage"),
-            counter: (current, total) =>
-              tProvider("publicProfile.galleryCounter", { current, total }),
-          }}
-        />
+        <ComponentErrorBoundary
+          componentName="PortfolioMediaLightbox"
+          variant="card"
+          onRetry={() => setActiveLightboxIndex(null)}
+        >
+          <LazyMediaLightbox
+            items={lightboxItems}
+            activeIndex={activeLightboxIndex}
+            onActiveIndexChange={setActiveLightboxIndex}
+            isRtl={isRtl}
+            labels={{
+              close: tProvider("publicProfile.closePreview"),
+              previous: tProvider("publicProfile.previousImage"),
+              next: tProvider("publicProfile.nextImage"),
+              counter: (current, total) =>
+                tProvider("publicProfile.galleryCounter", { current, total }),
+            }}
+          />
+        </ComponentErrorBoundary>
       ) : null}
     </>
   );

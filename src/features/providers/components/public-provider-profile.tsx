@@ -28,6 +28,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { CardHoverSurface } from "@/components/shared/card-hover-surface";
+import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import {
   FadeIn,
   StateTransition,
@@ -765,11 +766,17 @@ export function PublicProviderProfile({
                       </Text>
                     </div>
                   ) : (
-                    <ProviderPortfolioGallery
-                      items={galleryItems}
-                      locale={locale}
-                      columns={2}
-                    />
+                    <RefreshableSectionBoundary
+                      componentName="ProviderPortfolioGallery"
+                      sectionKey="portfolio"
+                      variant="card"
+                    >
+                      <ProviderPortfolioGallery
+                        items={galleryItems}
+                        locale={locale}
+                        columns={2}
+                      />
+                    </RefreshableSectionBoundary>
                   )}
                 </CardContent>
               </Card>

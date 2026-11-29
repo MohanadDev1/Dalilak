@@ -30,6 +30,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CategoryIcon } from "@/components/shared/category-icon";
 import { ROUTES } from "@/lib/constants";
+import {
+  classifyClientError,
+  resolveUserFacingErrorMessage,
+  safeFetchJson,
+} from "@/lib/errors";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import {
   MOTION_DURATION,
@@ -221,7 +226,10 @@ export function HeaderSearchPanel({
     null,
   );
   const [errorKey, setErrorKey] = React.useState<
-    "invalidQueryError" | "searchFailedError" | null
+    "invalidQueryError" | "searchFailedError" | "networkError" | "timeoutError" | null
+  >(null);
+  const [errorMessageOverride, setErrorMessageOverride] = React.useState<
+    string | null
   >(null);
 
   const searchShellRef = React.useRef<HTMLDivElement | null>(null);
@@ -287,19 +295,16 @@ export function HeaderSearchPanel({
     }
 
     setIsLoadingSuggestions(true);
-    const requestPromise = fetch("/api/search")
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error("Failed to fetch initial suggestions");
-        }
-        return (await res.json()) as QuickSearchResponse;
-      })
-      .then((data) => {
+    const requestPromise = safeFetchJson<QuickSearchResponse>("/api/search", {
+      timeoutMs: 8_000,
+      component: "HeaderSearchPanel.initialMetadata",
+    })
+      .then(({ data }) => {
         hasLoadedInitialRef.current = true;
-        if (data.suggestions?.length) {
+        if (data?.suggestions?.length) {
           setCachedSuggestions(data.suggestions);
         }
-        if (data.categories?.length) {
+        if (data?.categories?.length) {
           setCachedCategories(data.categories);
         }
       })
@@ -448,15 +453,17 @@ export function HeaderSearchPanel({
         params.set("type", scope);
       }
 
-      fetch(`/api/search?${params.toString()}`, { signal: controller.signal })
-        .then(async (res) => {
-          const data = (await res.json()) as QuickSearchResponse;
-          if (!res.ok && !data.error) {
+      safeFetchJson<QuickSearchResponse>(`/api/search?${params.toString()}`, {
+        signal: controller.signal,
+        timeoutMs: 8_000,
+        component: "HeaderSearchPanel.liveSearch",
+        allowErrorPayload: true,
+      })
+        .then(({ ok, data }) => {
+          if (!data || (!ok && !data.error)) {
             throw new Error("Search request failed");
           }
-          return data;
-        })
-        .then((data) => {
+
           if (data.suggestions?.length) {
             hasLoadedInitialRef.current = true;
             setCachedSuggestions(data.suggestions);
@@ -467,6 +474,7 @@ export function HeaderSearchPanel({
 
           if (data.error) {
             setResponse(null);
+            setErrorMessageOverride(null);
             setErrorKey(data.error.messageKey);
           } else {
             // Store in bounded session cache to prevent duplicate requests
@@ -479,14 +487,27 @@ export function HeaderSearchPanel({
             responseCacheRef.current.set(cacheKey, data);
             setResponse(data);
             setErrorKey(null);
+            setErrorMessageOverride(null);
           }
         })
         .catch((err: unknown) => {
           if (err instanceof DOMException && err.name === "AbortError") {
             return;
           }
+          const classified = classifyClientError(err);
           setResponse(null);
-          setErrorKey("searchFailedError");
+          setErrorMessageOverride(
+            resolveUserFacingErrorMessage(err, locale, {
+              fallback: tSearch("states.searchFailedError"),
+            }),
+          );
+          if (classified.kind === "network") {
+            setErrorKey("networkError");
+          } else if (classified.kind === "timeout") {
+            setErrorKey("timeoutError");
+          } else {
+            setErrorKey("searchFailedError");
+          }
         })
         .finally(() => {
           if (inFlightKeyRef.current === cacheKey) {
@@ -512,6 +533,8 @@ export function HeaderSearchPanel({
     normalizedTypedQuery,
     scope,
     retryCounter,
+    locale,
+    tSearch,
   ]);
 
   // Reset highlighted keyboard index when query or scope changes
@@ -694,8 +717,12 @@ export function HeaderSearchPanel({
     if (!activeItemId || !panelBodyRef.current) {
       return;
     }
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(activeItemId)
+        : activeItemId.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
     const activeNode = panelBodyRef.current.querySelector<HTMLElement>(
-      `#${CSS.escape(activeItemId)}`,
+      `#${escapedId}`,
     );
     activeNode?.scrollIntoView({ block: "nearest" });
   }, [activeItemId]);
@@ -1216,31 +1243,39 @@ export function HeaderSearchPanel({
                     )}
                   </div>
                 ) : errorKey ? (
-                  /* Validation or Search Error State */
+                  /* Validation, Network, or Search Error State */
                   <div
                     role="alert"
-                    className="flex flex-col items-center gap-3 rounded-xl border border-destructive/30 bg-destructive-subtle/70 p-5 text-center"
+                    data-search-error-kind={errorKey}
+                    className="flex flex-col items-center gap-3 rounded-xl border border-brand/25 bg-surface/85 p-5 text-center"
                   >
-                    <div className="flex size-10 items-center justify-center rounded-full bg-destructive/15 text-destructive">
+                    <div className="flex size-10 items-center justify-center rounded-xl border border-brand/25 bg-brand-subtle/80 text-brand-text">
                       <AlertCircle className="size-5" aria-hidden="true" />
                     </div>
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-foreground">
                         {tSearch("states.errorTitle")}
                       </p>
-                      <p className="text-xs text-muted-foreground max-w-sm">
-                        {tSearch(`states.${errorKey}`)}
+                      <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+                        {errorMessageOverride ??
+                          tSearch(
+                            `states.${errorKey === "invalidQueryError" ? "invalidQueryError" : "searchFailedError"}`,
+                          )}
                       </p>
                     </div>
-                    {errorKey === "searchFailedError" ? (
+                    {errorKey !== "invalidQueryError" ? (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
+                        isLoading={isSearching}
+                        disabled={isSearching}
                         onClick={() => setRetryCounter((n) => n + 1)}
                         className="gap-1.5"
                       >
-                        <RotateCcw className="size-3.5" aria-hidden="true" />
+                        {!isSearching && (
+                          <RotateCcw className="size-3.5" aria-hidden="true" />
+                        )}
                         <span>{tSearch("states.retryButton")}</span>
                       </Button>
                     ) : null}

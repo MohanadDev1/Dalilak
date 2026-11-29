@@ -42,6 +42,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import {
   createRhfInvalidHandler,
   focusFirstInvalidField,
@@ -229,11 +230,21 @@ export function ProviderProfileForm({
     setServerError(null);
     setIsSavedSuccess(false);
 
-    const result = await upsertProviderProfileAction(
-      values,
-      locale,
-      workspace.userId,
-    );
+    let result;
+    try {
+      result = await upsertProviderProfileAction(
+        values,
+        locale,
+        workspace.userId,
+      );
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ProviderProfileForm.submit",
+      });
+      setServerError(resolveUserFacingErrorMessage(err, locale));
+      return;
+    }
 
     if (!result.success) {
       if (result.error.fieldErrors) {
@@ -250,7 +261,11 @@ export function ProviderProfileForm({
         }
         focusFirstInvalidField(formRef.current);
       } else {
-        setServerError(result.error.message);
+        setServerError(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
       }
       return;
     }

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { focusFirstInvalidField } from "@/lib/form-validation";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { Review } from "@/types/review";
@@ -141,14 +142,25 @@ export function ReviewForm({
             { requireAriaInvalid: true },
           );
         }
-        setGeneralError(result.error.message || t("feedback.genericError"));
+        setGeneralError(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+            fallback: t("feedback.genericError"),
+          }),
+        );
         return;
       }
 
       onSuccess?.(result.data);
     } catch (err: unknown) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "ReviewForm.submit",
+      });
       setGeneralError(
-        err instanceof Error ? err.message : t("feedback.genericError"),
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: t("feedback.genericError"),
+        }),
       );
     } finally {
       setIsSubmitting(false);

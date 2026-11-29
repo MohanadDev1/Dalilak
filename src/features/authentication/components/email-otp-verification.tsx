@@ -17,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { focusInvalidElement } from "@/lib/form-validation";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -261,47 +262,78 @@ export function EmailOtpVerification({
     focusBox(Math.min(OTP_LENGTH - 1, Math.max(0, cleaned.length - 1)));
   };
 
+  const actionLockRef = React.useRef(false);
+
   const handleSendOrResend = async () => {
-    if (cooldownLeft > 0 || deliveryState === "sending" || isVerifying) {
+    if (
+      actionLockRef.current ||
+      cooldownLeft > 0 ||
+      deliveryState === "sending" ||
+      isVerifying
+    ) {
       return;
     }
 
+    actionLockRef.current = true;
     setFieldError(null);
     setStatusMessage(null);
     setDeliveryState("sending");
 
-    const result = await resendEmailOtpAction(
-      {
-        email,
-        mode,
-        next: nextPath,
-      },
-      locale,
-    );
+    try {
+      const result = await resendEmailOtpAction(
+        {
+          email,
+          mode,
+          next: nextPath,
+        },
+        locale,
+      );
 
-    if (!result.success) {
+      if (!result.success) {
+        setDeliveryState("send_failed");
+        setStatusMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+            fallback: tAuth("errors.otpSendFailed"),
+          }),
+        );
+        return;
+      }
+
+      const now = Date.now();
+      setSentAt(now);
+      clearDigits();
+      setCooldownLeft(result.data.cooldownSeconds);
+      setExpirySecondsLeft(result.data.expiryMinutes * 60);
+      setDeliveryState("sent");
+      setStatusMessage(
+        tAuth("otp.sentDescription", {
+          email: result.data.email,
+          minutes: result.data.expiryMinutes,
+        }),
+      );
+      window.requestAnimationFrame(() => focusBox(0));
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "EmailOtpVerification.resend",
+      });
       setDeliveryState("send_failed");
-      setStatusMessage(result.error.message);
-      return;
+      setStatusMessage(
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: tAuth("errors.otpSendFailed"),
+        }),
+      );
+    } finally {
+      actionLockRef.current = false;
     }
-
-    const now = Date.now();
-    setSentAt(now);
-    clearDigits();
-    setCooldownLeft(result.data.cooldownSeconds);
-    setExpirySecondsLeft(result.data.expiryMinutes * 60);
-    setDeliveryState("sent");
-    setStatusMessage(
-      tAuth("otp.sentDescription", {
-        email: result.data.email,
-        minutes: result.data.expiryMinutes,
-      }),
-    );
-    window.requestAnimationFrame(() => focusBox(0));
   };
 
   const handleVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current || isVerifying || deliveryState === "verified") {
+      return;
+    }
     setFieldError(null);
 
     const normalizedCode = normalizeDigits(digits.join(""));
@@ -318,6 +350,7 @@ export function EmailOtpVerification({
       return;
     }
 
+    actionLockRef.current = true;
     setIsVerifying(true);
     try {
       const result = await verifyEmailOtpAction(
@@ -331,15 +364,19 @@ export function EmailOtpVerification({
       );
 
       if (!result.success) {
+        const safeMessage = resolveUserFacingErrorMessage(result.error, locale, {
+          domainMessage: result.error.message,
+          fallback: tAuth("errors.genericError"),
+        });
         if (result.error.code === AUTH_ERROR_CODES.OTP_EXPIRED) {
           setDeliveryState("expired_code");
-          setStatusMessage(result.error.message);
+          setStatusMessage(safeMessage);
         } else if (result.error.code === AUTH_ERROR_CODES.OTP_INVALID) {
           setDeliveryState("invalid_code");
-          setStatusMessage(result.error.message);
+          setStatusMessage(safeMessage);
         } else {
           setDeliveryState("send_failed");
-          setStatusMessage(result.error.message);
+          setStatusMessage(safeMessage);
         }
         return;
       }
@@ -357,7 +394,19 @@ export function EmailOtpVerification({
       startNavigationProgress(redirectLabel);
       router.push(result.data.redirectTo);
       router.refresh();
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "EmailOtpVerification.verify",
+      });
+      setDeliveryState("send_failed");
+      setStatusMessage(
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: tAuth("errors.genericError"),
+        }),
+      );
     } finally {
+      actionLockRef.current = false;
       setIsVerifying(false);
     }
   };

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { logFrontendError } from "@/lib/errors";
+
 export interface HomepageScrollExperienceProps {
   isRtl: boolean;
   children: React.ReactNode;
@@ -41,78 +43,85 @@ export function HomepageScrollExperience({
     let revertFn: (() => void) | null = null;
 
     const init = async () => {
-      const { ensureGsapRegistered, gsap } = await import("@/lib/gsap");
-      if (cancelled || !ensureGsapRegistered() || !wrapperRef.current) {
-        return;
-      }
+      try {
+        const { ensureGsapRegistered, gsap } = await import("@/lib/gsap");
+        if (cancelled || !ensureGsapRegistered() || !wrapperRef.current) {
+          return;
+        }
 
-      const wrapperEl = wrapperRef.current;
-      const ctx = gsap.context(() => {
-        const mm = gsap.matchMedia();
+        const wrapperEl = wrapperRef.current;
+        const ctx = gsap.context(() => {
+          const mm = gsap.matchMedia();
 
-        mm.add(STAGE_MEDIA_CONDITIONS, (context) => {
-          const isDesktop = Boolean(context.conditions?.isDesktop);
-          const isCompact = Boolean(context.conditions?.isCompact);
-          const isReduced = Boolean(context.conditions?.isReduced);
+          mm.add(STAGE_MEDIA_CONDITIONS, (context) => {
+            const isDesktop = Boolean(context.conditions?.isDesktop);
+            const isCompact = Boolean(context.conditions?.isCompact);
+            const isReduced = Boolean(context.conditions?.isReduced);
 
-          if (isReduced || (!isDesktop && !isCompact)) {
-            return;
-          }
+            if (isReduced || (!isDesktop && !isCompact)) {
+              return;
+            }
 
-          const heroEl = wrapperEl.querySelector<HTMLElement>(
-            '[data-home-chapter="hero"]',
-          );
-          const heroContentEl = wrapperEl.querySelector<HTMLElement>(
-            "[data-gsap-hero-content]",
-          );
-          if (heroEl && heroContentEl) {
-            gsap.fromTo(
-              heroContentEl,
-              { y: 0, scale: 1, opacity: 1 },
-              {
-                y: isDesktop ? -28 : -14,
-                scale: isDesktop ? 0.975 : 0.99,
-                opacity: isDesktop ? 0.48 : 0.72,
-                ease: "none",
-                scrollTrigger: {
-                  trigger: heroEl,
-                  start: "top top",
-                  end: "bottom top",
-                  scrub: isDesktop ? 0.35 : 0.2,
-                  invalidateOnRefresh: true,
-                },
-              },
+            const heroEl = wrapperEl.querySelector<HTMLElement>(
+              '[data-home-chapter="hero"]',
             );
-          }
-
-          const floatingDeckEl = wrapperEl.querySelector<HTMLElement>(
-            "[data-gsap-floating-deck]",
-          );
-          if (floatingDeckEl) {
-            gsap.fromTo(
-              floatingDeckEl,
-              {
-                y: isDesktop ? -16 : -8,
-                scale: isDesktop ? 1.015 : 1,
-              },
-              {
-                y: 0,
-                scale: 1,
-                ease: "none",
-                scrollTrigger: {
-                  trigger: floatingDeckEl,
-                  start: "top 86%",
-                  end: "top 22%",
-                  scrub: isDesktop ? 0.4 : 0.25,
-                  invalidateOnRefresh: true,
-                },
-              },
+            const heroContentEl = wrapperEl.querySelector<HTMLElement>(
+              "[data-gsap-hero-content]",
             );
-          }
+            if (heroEl && heroContentEl) {
+              gsap.fromTo(
+                heroContentEl,
+                { y: 0, scale: 1, opacity: 1 },
+                {
+                  y: isDesktop ? -28 : -14,
+                  scale: isDesktop ? 0.975 : 0.99,
+                  opacity: isDesktop ? 0.48 : 0.72,
+                  ease: "none",
+                  scrollTrigger: {
+                    trigger: heroEl,
+                    start: "top top",
+                    end: "bottom top",
+                    scrub: isDesktop ? 0.35 : 0.2,
+                    invalidateOnRefresh: true,
+                  },
+                },
+              );
+            }
+
+            const floatingDeckEl = wrapperEl.querySelector<HTMLElement>(
+              "[data-gsap-floating-deck]",
+            );
+            if (floatingDeckEl) {
+              gsap.fromTo(
+                floatingDeckEl,
+                {
+                  y: isDesktop ? -16 : -8,
+                  scale: isDesktop ? 1.015 : 1,
+                },
+                {
+                  y: 0,
+                  scale: 1,
+                  ease: "none",
+                  scrollTrigger: {
+                    trigger: floatingDeckEl,
+                    start: "top 86%",
+                    end: "top 22%",
+                    scrub: isDesktop ? 0.4 : 0.25,
+                    invalidateOnRefresh: true,
+                  },
+                },
+              );
+            }
+          });
+        }, wrapperEl);
+
+        revertFn = () => ctx.revert();
+      } catch (err) {
+        logFrontendError(err, {
+          boundaryLevel: "async",
+          component: "HomepageScrollExperience.gsap",
         });
-      }, wrapperEl);
-
-      revertFn = () => ctx.revert();
+      }
     };
 
     const timerId = window.setTimeout(() => {

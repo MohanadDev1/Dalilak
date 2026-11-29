@@ -7,6 +7,7 @@ import {
   setRequestLocale,
 } from "next-intl/server";
 
+import { ClientErrorObserver } from "@/components/shared/client-error-observer";
 import { NavigationProgress } from "@/components/shared/navigation-progress";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { siteConfig } from "@/config/site";
@@ -121,6 +122,7 @@ export default async function LocaleLayout({
             locale={locale}
             direction={direction}
           >
+            <ClientErrorObserver />
             <NavigationProgress />
             {children}
           </ThemeProvider>

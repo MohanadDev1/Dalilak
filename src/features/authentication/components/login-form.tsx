@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { ROUTES } from "@/lib/constants";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import {
   createRhfInvalidHandler,
   focusFirstInvalidField,
@@ -159,8 +160,16 @@ export function LoginForm({
         },
         locale,
       );
-    } catch {
-      setServerError(tAuth("errors.genericError"));
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "LoginForm.submit",
+      });
+      setServerError(
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: tAuth("errors.genericError"),
+        }),
+      );
       return;
     }
 

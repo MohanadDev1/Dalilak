@@ -39,6 +39,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { focusFirstInvalidField } from "@/lib/form-validation";
+import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type {
@@ -106,6 +107,7 @@ export function RequestForm({
 
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const formRef = React.useRef<HTMLFormElement | null>(null);
+  const submitLockRef = React.useRef(false);
 
   const isSingleDeliveryMode = supportedDeliveryType !== "both";
   const isLocationRequired =
@@ -196,12 +198,13 @@ export function RequestForm({
   };
 
   const handleFinalSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || submitLockRef.current) return;
     if (!validateDetailsStep()) {
       setStep("details");
       return;
     }
 
+    submitLockRef.current = true;
     setGeneralError(null);
     const trimmedDesc = description.trim();
     const effectiveLocation =
@@ -237,7 +240,12 @@ export function RequestForm({
             { requireAriaInvalid: true },
           );
         }
-        setGeneralError(res.error.message || tReq("feedback.genericError"));
+        setGeneralError(
+          resolveUserFacingErrorMessage(res.error, locale, {
+            domainMessage: res.error.message,
+            fallback: tReq("feedback.genericError"),
+          }),
+        );
         return;
       }
 
@@ -245,10 +253,17 @@ export function RequestForm({
       onSuccess?.(res.data);
       scrollJourneyTop();
     } catch (err: unknown) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestForm.submit",
+      });
       setGeneralError(
-        err instanceof Error ? err.message : tReq("feedback.genericError"),
+        resolveUserFacingErrorMessage(err, locale, {
+          fallback: tReq("feedback.genericError"),
+        }),
       );
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };

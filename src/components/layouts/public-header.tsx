@@ -13,6 +13,7 @@ import type {
   UserMenuProviderProfile,
 } from "@/components/navigation/user-menu";
 import { BrandLogo } from "@/components/shared/brand-logo";
+import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/constants";
@@ -159,18 +160,28 @@ export function PublicHeader({
 
               {user ? (
                 <div className="flex items-center gap-1.5 sm:gap-2">
-                  {notificationsSlot ?? (
-                    <LazyNotificationDropdown
-                      initialNotifications={initialNotifications}
-                      initialUnreadCount={initialUnreadCount}
+                  <ComponentErrorBoundary
+                    componentName="HeaderNotifications"
+                    variant="inline"
+                  >
+                    {notificationsSlot ?? (
+                      <LazyNotificationDropdown
+                        initialNotifications={initialNotifications}
+                        initialUnreadCount={initialUnreadCount}
+                        locale={locale}
+                      />
+                    )}
+                  </ComponentErrorBoundary>
+                  <ComponentErrorBoundary
+                    componentName="HeaderUserMenu"
+                    variant="inline"
+                  >
+                    <LazyUserMenu
+                      user={user}
+                      providerProfile={providerProfile}
                       locale={locale}
                     />
-                  )}
-                  <LazyUserMenu
-                    user={user}
-                    providerProfile={providerProfile}
-                    locale={locale}
-                  />
+                  </ComponentErrorBoundary>
                 </div>
               ) : (
                 <div className="hidden sm:flex items-center gap-1.5">
