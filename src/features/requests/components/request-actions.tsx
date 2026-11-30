@@ -132,7 +132,7 @@ export function RequestActions({
       id="request-actions-panel"
       className="scroll-mt-24 border border-border/90 bg-emerald-card-gradient shadow-xs"
     >
-      <CardHeader className="pb-3">
+      <CardHeader className="px-4 pt-4 pb-2.5 sm:px-6 sm:pt-6 sm:pb-3">
         <CardTitle className="text-sm font-semibold text-foreground">
           {tReq("actionsCardTitle")}
         </CardTitle>
@@ -143,7 +143,7 @@ export function RequestActions({
         </Text>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-3.5 sm:space-y-4">
         {errorMessage && (
           <Alert variant="destructive">
             <AlertCircle className="size-4" />
@@ -181,13 +181,14 @@ export function RequestActions({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-1">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 disabled={isUpdating}
                 onClick={() => setConfirmingTarget(null)}
+                className="w-full sm:w-auto min-h-11 sm:min-h-9"
               >
                 {tReq("keepRequest")}
               </Button>
@@ -202,7 +203,7 @@ export function RequestActions({
                 size="sm"
                 isLoading={isUpdating}
                 onClick={() => executeTransition(confirmingTarget)}
-                className="gap-1.5"
+                className="w-full sm:w-auto min-h-11 sm:min-h-9 gap-1.5"
               >
                 <span>
                   {isUpdating
@@ -223,7 +224,7 @@ export function RequestActions({
                   type="button"
                   isLoading={isUpdating}
                   onClick={() => executeTransition("accepted")}
-                  className="w-full gap-2"
+                  className="w-full min-h-11 gap-2"
                 >
                   {!isUpdating && (
                     <ThumbsUp className="size-4" aria-hidden="true" />
@@ -236,7 +237,7 @@ export function RequestActions({
                   variant="outline"
                   disabled={isUpdating}
                   onClick={() => setConfirmingTarget("rejected")}
-                  className="w-full gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                  className="w-full min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
                 >
                   <XCircle className="size-4" aria-hidden="true" />
                   <span>{tReq("rejectRequest")}</span>
@@ -250,7 +251,7 @@ export function RequestActions({
                   type="button"
                   isLoading={isUpdating}
                   onClick={() => executeTransition("in_progress")}
-                  className="w-full gap-2"
+                  className="w-full min-h-11 gap-2"
                 >
                   {!isUpdating && (
                     <PlayCircle className="size-4" aria-hidden="true" />
@@ -263,7 +264,7 @@ export function RequestActions({
                   variant="outline"
                   disabled={isUpdating}
                   onClick={() => setConfirmingTarget("completed")}
-                  className="w-full gap-2 border-success/40 text-success-subtle-foreground hover:border-success/60 hover:bg-success-subtle hover:text-success-subtle-foreground"
+                  className="w-full min-h-11 gap-2 border-success/40 text-success-subtle-foreground hover:border-success/60 hover:bg-success-subtle hover:text-success-subtle-foreground"
                 >
                   <CheckCircle2 className="size-4" aria-hidden="true" />
                   <span>{tReq("markCompleted")}</span>
@@ -276,7 +277,7 @@ export function RequestActions({
                 type="button"
                 isLoading={isUpdating}
                 onClick={() => setConfirmingTarget("completed")}
-                className="w-full gap-2"
+                className="w-full min-h-11 gap-2"
               >
                 {!isUpdating && (
                   <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -291,7 +292,7 @@ export function RequestActions({
                 variant="outline"
                 disabled={isUpdating}
                 onClick={() => setConfirmingTarget("cancelled")}
-                className="w-full gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                className="w-full min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
               >
                 <Ban className="size-4" aria-hidden="true" />
                 <span>{tReq("cancelRequest")}</span>

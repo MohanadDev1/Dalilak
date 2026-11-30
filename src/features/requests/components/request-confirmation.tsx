@@ -110,7 +110,7 @@ export function RequestConfirmation({
           aria-hidden="true"
           className="h-1 w-full bg-gradient-to-r from-success/80 via-brand to-success/80"
         />
-        <CardContent className="p-5 sm:p-8 space-y-6">
+        <CardContent className="p-4 sm:p-8 space-y-5 sm:space-y-6">
           {/* Success Hero */}
           <div className="text-center space-y-3">
             <div className="mx-auto flex size-15 items-center justify-center rounded-full bg-success-subtle text-success-subtle-foreground ring-4 ring-success/15">
@@ -198,7 +198,7 @@ export function RequestConfirmation({
                   <FileText className="size-3" aria-hidden="true" />
                   <span>{tReq("descriptionLabel")}</span>
                 </span>
-                <p className="text-xs leading-relaxed text-foreground whitespace-pre-line line-clamp-3">
+                <p className="text-xs leading-relaxed text-foreground whitespace-pre-line break-words line-clamp-3">
                   {request.description}
                 </p>
               </div>
@@ -237,7 +237,7 @@ export function RequestConfirmation({
             <Button
               asChild
               size="lg"
-              className="w-full sm:w-auto gap-2 shadow-xs"
+              className="w-full sm:w-auto min-h-11 gap-2 shadow-xs"
               data-confirmation-view-details="true"
             >
               <Link href={requestDetailsHref}>
@@ -251,7 +251,7 @@ export function RequestConfirmation({
               asChild
               variant="outline"
               size="lg"
-              className="w-full sm:w-auto gap-2"
+              className="w-full sm:w-auto min-h-11 gap-2"
             >
               <Link href={ROUTES.customer.requests}>
                 <ListChecks className="size-4" aria-hidden="true" />
@@ -264,7 +264,7 @@ export function RequestConfirmation({
             {request.service?.slug && (
               <Link
                 href={`${ROUTES.services}/${request.service.slug}`}
-                className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground transition-colors"
+                className="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
                 <BackIcon className="size-3.5" aria-hidden="true" />
                 <span>{tReq("backToService")}</span>
@@ -272,7 +272,7 @@ export function RequestConfirmation({
             )}
             <Link
               href={ROUTES.services}
-              className="font-medium text-primary hover:underline transition-colors"
+              className="inline-flex min-h-10 sm:min-h-0 items-center font-medium text-primary hover:underline transition-colors"
             >
               {tReq("browseMoreServices")}
             </Link>

@@ -1577,6 +1577,9 @@
     "summaryStatus": "Initial Status",
     "viewAccountRequests": "My Requests",
     "browseMoreServices": "Browse More Services",
+    "missingServiceTitle": "Select a Service First",
+    "missingServiceDesc": "Choose a published service from the marketplace directory before creating a request so your details are routed directly to the right specialist.",
+    "exploreServicesCta": "Explore Available Services",
     "requestServiceAction": "Request This Service",
     "ownServiceNotice": "This is your own service package.",
     "customerListTitle": "My Service Requests",
@@ -1672,6 +1675,11 @@
       "stepDetails": "Request Details",
       "stepReview": "Review & Confirm",
       "stepSubmitted": "Submitted",
+      "postRequestRoadmapAria": "Steps after submitting your request",
+      "roadmapStep1": "Send Request",
+      "roadmapStep2": "Provider Accepts",
+      "roadmapStep3": "Transfer & Execute",
+      "roadmapStep4": "Leave Review",
       "detailsStepTitle": "Share your request details",
       "detailsStepSubtitle": "Provide the key information below so the provider clearly understands what you need. Nothing is sent until you review it in the next step.",
       "deliveryGroupTitle": "Delivery & Location",
@@ -2509,7 +2517,8 @@
   "Payments": {
     "common": {
       "cancel": "Cancel",
-      "copy": "Copy"
+      "copy": "Copy",
+      "copied": "Copied"
     },
     "status": {
       "not_uploaded": "Receipt Not Uploaded",
@@ -2578,7 +2587,13 @@
       "pendingCustomerDesc": "Once the specialist accepts your request and both parties align on scope, amount, and payment timing, available transfer accounts and receipt upload will appear here.",
       "pendingProviderTitle": "Awaiting Request Acceptance First",
       "pendingProviderDesc": "Accept this request first to share your active local receiving accounts and specify agreed amount and payment schedule.",
-      "closedNoPaymentNotice": "This request was closed without any recorded transfer receipts."
+      "closedNoPaymentNotice": "This request was closed without any recorded transfer receipts.",
+      "statusPendingCustomerTitle": "Transfer Receipt Awaiting Specialist Review",
+      "statusPendingCustomerDesc": "Your transfer slip is saved and the specialist has been notified to verify and confirm receipt of funds.",
+      "statusPendingProviderTitle": "{count} Transfer Receipt Awaiting Your Review",
+      "statusPendingProviderDesc": "Preview the receipt file and verify funds arrived in your account before confirming or rejecting.",
+      "statusConfirmedTitle": "Payment Receipt Confirmed",
+      "statusConfirmedDesc": "The specialist confirmed receiving your transfer. Service execution continues independently until completion."
     },
     "terms": {
       "sectionTitle": "Agreed Amount & Payment Schedule",
@@ -2633,7 +2648,10 @@
       "submittingButton": "Uploading Receipt...",
       "receivedBannerTitle": "Transfer Receipt File Received on Platform",
       "receivedBannerDesc": "Your receipt file has been recorded and sent to the specialist for review. Uploading a file does not automatically verify payment; payment status updates only after the specialist confirms actual receipt of funds.",
-      "rejectedAlertTitle": "Previous Receipt Was Rejected — You May Upload a New Receipt"
+      "rejectedAlertTitle": "Previous Receipt Was Rejected — You May Upload a New Receipt",
+      "optionalDetailsShow": "Add reference # or note (optional)",
+      "optionalDetailsHide": "Hide optional fields",
+      "optionalBadge": "Optional"
     },
     "receiptsList": {
       "title": "Submitted Transfer Receipts ({count})",

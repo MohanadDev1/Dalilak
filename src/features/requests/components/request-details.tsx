@@ -132,24 +132,24 @@ export function RequestDetails({
   const BackIcon = locale === "ar" ? ArrowRight : ArrowLeft;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
       {/* Top Navigation & Header */}
-      <div className="space-y-3">
+      <div className="space-y-2.5 sm:space-y-3">
         <Link
           href={backHref}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          <BackIcon className="size-3.5" />
+          <BackIcon className="size-3.5" aria-hidden="true" />
           <span>{backLabel}</span>
         </Link>
 
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/80 pb-5">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 border-b border-border/80 pb-4 sm:pb-5">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Heading
                 variant="page"
                 as="h1"
-                className="text-xl sm:text-2xl font-bold tracking-tight"
+                className="text-lg sm:text-2xl font-bold tracking-tight break-words"
               >
                 {serviceTitle}
               </Heading>
@@ -161,18 +161,18 @@ export function RequestDetails({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
               <span className="font-mono">
                 {tReq("requestReference")}: #{request.id.slice(0, 8)}
               </span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span className="inline-flex items-center gap-1">
-                <Calendar className="size-3.5 shrink-0" />
+                <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>{tReq("requestedOn", { date: createdDate })}</span>
               </span>
               {updatedDate && updatedDate !== createdDate && (
                 <>
-                  <span>•</span>
+                  <span aria-hidden="true">•</span>
                   <span>{tReq("updatedOn", { date: updatedDate })}</span>
                 </>
               )}
@@ -189,46 +189,80 @@ export function RequestDetails({
         autoCancellationDays={autoCancellationInfo.days}
       />
 
-      {/* Main Layout Grid */}
-      <div className="grid gap-6 lg:grid-cols-12 items-start">
-        {/* Left / Main Details Column */}
-        <div className="lg:col-span-7 xl:col-span-8 min-w-0 space-y-6">
+      {/* Main Layout Grid — Mobile-First: Actions prioritized at top on < lg; classic 2-col on lg+ */}
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-12 items-start">
+        {/* Actions + Desktop Sidebar Timeline */}
+        <div className="lg:col-span-5 xl:col-span-4 lg:col-start-8 xl:col-start-9 lg:row-start-1 min-w-0 space-y-4 sm:space-y-6">
+          <RefreshableSectionBoundary
+            componentName="RequestActions"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <RequestActions
+              requestId={request.id}
+              currentStatus={status}
+              role={role}
+              locale={locale}
+              onStatusUpdated={(updated) => setRequest(updated)}
+            />
+          </RefreshableSectionBoundary>
+
+          <div className="hidden lg:block">
+            <RefreshableSectionBoundary
+              componentName="RequestStatusTimeline"
+              sectionKey="requestTimeline"
+              variant="card"
+            >
+              <RequestStatusTimeline
+                history={request.status_history}
+                currentStatus={status}
+                createdAt={request.created_at}
+                locale={locale}
+              />
+            </RefreshableSectionBoundary>
+          </div>
+        </div>
+
+        {/* Main Details Column */}
+        <div className="lg:col-span-7 xl:col-span-8 lg:col-start-1 lg:row-start-1 min-w-0 space-y-4 sm:space-y-6">
           {/* Project Requirements Card */}
           <Card className="border border-border/80 bg-surface shadow-2xs">
-            <CardHeader className="pb-3">
+            <CardHeader className="px-4 pt-4 pb-2.5 sm:px-6 sm:pt-6 sm:pb-3">
               <div className="flex items-center gap-2 text-primary">
-                <FileText className="size-4 shrink-0" />
+                <FileText className="size-4 shrink-0" aria-hidden="true" />
                 <CardTitle className="text-sm font-semibold">
                   {tReq("requirementsSection")}
                 </CardTitle>
               </div>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-lg border border-border/60 bg-background/60 p-4 text-sm leading-relaxed text-foreground whitespace-pre-line">
+            <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-3.5 sm:space-y-4">
+              <div className="rounded-lg border border-border/60 bg-background/60 p-3.5 sm:p-4 text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
                 {request.description}
               </div>
 
               <Separator />
 
               {/* Delivery Mode & Location */}
-              <div className="grid gap-4 sm:grid-cols-2 text-xs">
-                <div className="space-y-1">
+              <div className="grid gap-3.5 sm:gap-4 sm:grid-cols-2 text-xs">
+                <div className="min-w-0 space-y-1">
                   <span className="text-muted-foreground block font-medium">
                     {tReq("summaryDelivery")}
                   </span>
                   <div className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                    <Globe className="size-3.5 text-primary shrink-0" />
-                    <span>{deliveryLabel}</span>
+                    <Globe className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+                    <span className="break-words">{deliveryLabel}</span>
                   </div>
                 </div>
 
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <span className="text-muted-foreground block font-medium">
                     {tReq("summaryLocation")}
                   </span>
                   <div className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                    <MapPin className="size-3.5 text-primary shrink-0" />
-                    <span>{request.location || tReq("notSpecified")}</span>
+                    <MapPin className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+                    <span className="break-words">
+                      {request.location || tReq("notSpecified")}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -236,30 +270,30 @@ export function RequestDetails({
           </Card>
 
           {/* Service Info & Counterparty Grid */}
-          <div className="grid gap-6 sm:grid-cols-2">
+          <div className="grid gap-4 sm:gap-6 sm:grid-cols-2">
             {/* Selected Service Card */}
-            <Card className="border border-border/80 bg-surface shadow-2xs">
-              <CardHeader className="pb-2">
+            <Card className="min-w-0 border border-border/80 bg-surface shadow-2xs">
+              <CardHeader className="px-4 pt-4 pb-2 sm:px-6 sm:pt-6">
                 <div className="flex items-center gap-2 text-primary">
-                  <Briefcase className="size-4 shrink-0" />
+                  <Briefcase className="size-4 shrink-0" aria-hidden="true" />
                   <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {tReq("serviceInfoSection")}
                   </CardTitle>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-sm font-semibold text-foreground line-clamp-2">
+              <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-3">
+                <p className="text-sm font-semibold text-foreground line-clamp-2 break-words">
                   {serviceTitle}
                 </p>
 
                 {pricing && (
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-muted-foreground">
                       {pricing.modelBadgeLabel}
                     </span>
                     <Badge
                       variant="secondary"
-                      className="font-mono font-bold text-xs"
+                      className="font-numeric font-bold text-xs"
                     >
                       {pricing.displayPrice}
                     </Badge>
@@ -272,11 +306,11 @@ export function RequestDetails({
                       asChild
                       variant="outline"
                       size="sm"
-                      className="w-full gap-1.5 text-xs"
+                      className="w-full min-h-11 sm:min-h-9 gap-1.5 text-xs"
                     >
                       <Link href={`${ROUTES.services}/${request.service.slug}`}>
                         <span>{tReq("viewServicePage")}</span>
-                        <ExternalLink className="size-3.5" />
+                        <ExternalLink className="size-3.5" aria-hidden="true" />
                       </Link>
                     </Button>
                   </div>
@@ -341,22 +375,8 @@ export function RequestDetails({
           </RefreshableSectionBoundary>
         </div>
 
-        {/* Right / Sidebar Column: Actions + Timeline */}
-        <div className="lg:col-span-5 xl:col-span-4 min-w-0 space-y-6">
-          <RefreshableSectionBoundary
-            componentName="RequestActions"
-            sectionKey="dashboard"
-            variant="card"
-          >
-            <RequestActions
-              requestId={request.id}
-              currentStatus={status}
-              role={role}
-              locale={locale}
-              onStatusUpdated={(updated) => setRequest(updated)}
-            />
-          </RefreshableSectionBoundary>
-
+        {/* Mobile Status Timeline (positioned cleanly after payment & details on < lg) */}
+        <div className="lg:hidden min-w-0">
           <RefreshableSectionBoundary
             componentName="RequestStatusTimeline"
             sectionKey="requestTimeline"

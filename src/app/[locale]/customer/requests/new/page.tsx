@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Heading, Text } from "@/components/ui/typography";
@@ -89,22 +88,22 @@ export default async function CustomerNewRequestPage({
   // Case 1: No serviceId provided
   if (!serviceId) {
     return (
-      <Container as="div" className="py-12">
-        <Card className="mx-auto max-w-lg text-center p-8 border-border/80">
+      <Container as="div" className="py-8 sm:py-12">
+        <Card className="mx-auto max-w-lg text-center p-5 sm:p-8 border-border/80 bg-surface">
           <CardContent className="space-y-4 p-0">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Briefcase className="size-7" />
+            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-brand-subtle text-brand-text ring-1 ring-brand/20">
+              <Briefcase className="size-7" aria-hidden="true" />
             </div>
-            <Heading variant="subsection" as="h1" className="text-xl font-bold">
-              {tReq("pageTitle")}
+            <Heading variant="subsection" as="h1" className="text-lg sm:text-xl font-bold">
+              {tReq("missingServiceTitle")}
             </Heading>
-            <Text variant="muted" className="text-sm">
-              {tServ("publicEmptyDesc")}
+            <Text variant="muted" className="text-sm leading-relaxed">
+              {tReq("missingServiceDesc")}
             </Text>
             <div className="pt-2">
-              <Button asChild className="gap-2">
+              <Button asChild size="lg" className="w-full sm:w-auto min-h-11 gap-2">
                 <Link href={ROUTES.services}>
-                  <span>{tReq("browseMoreServices")}</span>
+                  <span>{tReq("exploreServicesCta")}</span>
                 </Link>
               </Button>
             </div>
@@ -122,23 +121,28 @@ export default async function CustomerNewRequestPage({
 
   if (!initData) {
     return (
-      <Container as="div" className="py-12">
-        <Card className="mx-auto max-w-lg text-center p-8 border-border/80">
+      <Container as="div" className="py-8 sm:py-12">
+        <Card className="mx-auto max-w-lg text-center p-5 sm:p-8 border-border/80 bg-surface">
           <CardContent className="space-y-4 p-0">
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-              <Briefcase className="size-7" />
+              <Briefcase className="size-7" aria-hidden="true" />
             </div>
-            <Heading variant="subsection" as="h1" className="text-xl font-bold">
+            <Heading variant="subsection" as="h1" className="text-lg sm:text-xl font-bold">
               {tReq("feedback.serviceUnavailableError")}
             </Heading>
-            <Text variant="muted" className="text-sm">
-              {tReq("feedback.genericError")}
+            <Text variant="muted" className="text-sm leading-relaxed">
+              {tReq("missingServiceDesc")}
             </Text>
             <div className="pt-2">
-              <Button asChild variant="outline" className="gap-2">
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="w-full sm:w-auto min-h-11 gap-2"
+              >
                 <Link href={ROUTES.services}>
-                  <BackIcon className="size-4" />
-                  <span>{tReq("browseMoreServices")}</span>
+                  <BackIcon className="size-4" aria-hidden="true" />
+                  <span>{tReq("exploreServicesCta")}</span>
                 </Link>
               </Button>
             </div>
@@ -171,7 +175,7 @@ export default async function CustomerNewRequestPage({
               {tReq("journey.selfRequestPageDesc")}
             </Text>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
-              <Button asChild className="w-full sm:w-auto gap-2">
+              <Button asChild className="w-full sm:w-auto min-h-11 gap-2">
                 <Link href={`${ROUTES.provider.services}/${service.id}/edit`}>
                   <Edit3 className="size-4" aria-hidden="true" />
                   <span>{tReq("journey.editOwnServiceButton")}</span>
@@ -180,7 +184,7 @@ export default async function CustomerNewRequestPage({
               <Button
                 asChild
                 variant="outline"
-                className="w-full sm:w-auto gap-2"
+                className="w-full sm:w-auto min-h-11 gap-2"
               >
                 <Link href={`${ROUTES.services}/${service.slug}`}>
                   <BackIcon className="size-4" aria-hidden="true" />
@@ -216,8 +220,8 @@ export default async function CustomerNewRequestPage({
     <div className="min-h-screen bg-background pb-12">
       {/* Top Breadcrumb Navigation */}
       <div className="border-b border-border/60 bg-surface/40">
-        <Container className="flex h-12 items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2 text-muted-foreground truncate">
+        <Container className="flex min-h-12 items-center justify-between gap-2 sm:gap-4 py-1 text-xs">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2 text-muted-foreground">
             <Link
               href={ROUTES.services}
               className="flex items-center gap-1.5 hover:text-foreground transition-colors shrink-0"
@@ -228,12 +232,12 @@ export default async function CustomerNewRequestPage({
             <span aria-hidden="true">/</span>
             <Link
               href={`${ROUTES.services}/${service.slug}`}
-              className="hover:text-foreground transition-colors truncate max-w-[140px] sm:max-w-xs"
+              className="hover:text-foreground transition-colors truncate max-w-[120px] sm:max-w-xs"
             >
               {serviceTitle}
             </Link>
-            <span aria-hidden="true">/</span>
-            <span className="font-medium text-foreground shrink-0">
+            <span aria-hidden="true" className="hidden sm:inline">/</span>
+            <span className="hidden sm:inline font-medium text-foreground shrink-0">
               {tReq("pageTitle")}
             </span>
           </div>
@@ -242,23 +246,23 @@ export default async function CustomerNewRequestPage({
             asChild
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
+            className="min-h-10 sm:min-h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
           >
             <Link href={`${ROUTES.services}/${service.slug}`}>
               <BackIcon className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{tReq("backToService")}</span>
+              <span>{tReq("backToService")}</span>
             </Link>
           </Button>
         </Container>
       </div>
 
       {/* Main Form Content */}
-      <Container as="div" className="py-6 sm:py-8">
-        <div className="mb-5 sm:mb-6 space-y-1">
+      <Container as="div" className="py-4 sm:py-8">
+        <div className="mb-4 sm:mb-6 space-y-1">
           <Heading
             variant="section"
             as="h1"
-            className="text-xl sm:text-2xl font-bold tracking-tight text-foreground"
+            className="text-lg sm:text-2xl font-bold tracking-tight text-foreground"
           >
             {tReq("pageTitle")}
           </Heading>
@@ -267,27 +271,14 @@ export default async function CustomerNewRequestPage({
           </Text>
         </div>
 
-        {/* Mobile Compact Selected-Service Banner (visible immediately above form on < lg) */}
-        <div className="mb-5 lg:hidden rounded-xl border border-brand/25 bg-surface/75 p-3.5 shadow-2xs">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <span className="text-[11px] font-medium text-muted-foreground block">
-                {tReq("journey.mobileSelectedServiceLabel")}
-              </span>
-              <p className="text-sm font-bold text-foreground line-clamp-2">
-                {serviceTitle}
-              </p>
-              <p className="text-xs text-muted-foreground truncate">
-                {provider.display_name}
-              </p>
-            </div>
-            <Badge
-              variant="default"
-              className="shrink-0 font-mono text-xs font-bold"
-            >
-              {pricing.displayPrice}
-            </Badge>
-          </div>
+        {/* Mobile Compact Selected-Service Summary (visible immediately above form on < lg) */}
+        <div className="mb-4 lg:hidden">
+          <RequestSummary
+            service={service}
+            provider={provider}
+            locale={resolvedLocale}
+            compact
+          />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">

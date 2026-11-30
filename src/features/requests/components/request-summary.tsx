@@ -35,12 +35,15 @@ export interface RequestSummaryProps {
     avatar_url?: string | null;
   };
   locale?: Locale;
+  /** Compact mobile-first layout showing service, provider, pricing model, and free-submission pill without bulky vertical spacing. */
+  compact?: boolean;
 }
 
 export function RequestSummary({
   service,
   provider,
   locale = "ar",
+  compact = false,
 }: RequestSummaryProps) {
   const tReq = useTranslations("Requests");
 
@@ -65,6 +68,53 @@ export function RequestSummary({
   );
 
   const locationText = [service.city, service.area].filter(Boolean).join(" — ");
+
+  if (compact) {
+    return (
+      <div className="min-w-0 rounded-xl border border-brand/25 bg-surface/80 p-3.5 shadow-2xs space-y-2.5">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <Avatar size="sm" className="mt-0.5 shrink-0">
+              {provider.avatar_url && (
+                <AvatarImage
+                  src={provider.avatar_url}
+                  alt={provider.display_name}
+                />
+              )}
+              <AvatarFallback className="bg-primary/10 text-primary font-semibold text-xs">
+                {getProfileInitials(provider.display_name)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-sm font-bold text-foreground line-clamp-2 break-words leading-snug">
+                {title}
+              </p>
+              <p className="text-xs text-muted-foreground truncate">
+                {provider.display_name}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <Badge
+              variant="default"
+              className="max-w-[140px] truncate font-numeric text-xs font-bold"
+            >
+              {pricing.displayPrice}
+            </Badge>
+            <span className="text-[10px] text-muted-foreground">
+              {pricing.modelBadgeLabel}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 rounded-lg bg-success-subtle/75 border border-success/30 px-2.5 py-1.5 text-[11px] font-medium text-success-subtle-foreground">
+          <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="leading-snug">{tReq("noPaymentNotice")}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Card className="border border-border/80 bg-surface/50 shadow-2xs">

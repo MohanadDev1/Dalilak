@@ -76,11 +76,11 @@ export function RequestStatusTimeline({
   }, [history, createdAt]);
 
   return (
-    <Card className="border border-border/80 bg-surface shadow-2xs">
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-2">
+    <Card className="min-w-0 border border-border/80 bg-surface shadow-2xs">
+      <CardHeader className="px-4 pt-4 pb-2.5 sm:px-6 sm:pt-6 sm:pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-primary">
-            <History className="size-4 shrink-0" />
+            <History className="size-4 shrink-0" aria-hidden="true" />
             <CardTitle className="text-sm font-semibold">
               {tReq("timelineTitle")}
             </CardTitle>
@@ -89,8 +89,8 @@ export function RequestStatusTimeline({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-2">
-        <ol className="relative ms-3 border-s border-border/80 space-y-5">
+      <CardContent className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6">
+        <ol className="relative ms-2.5 sm:ms-3 border-s border-border/80 space-y-4 sm:space-y-5">
           {timelineItems.map((item, idx) => {
             const isLatest = idx === timelineItems.length - 1;
             const prevNorm = item.previous_status
@@ -147,9 +147,9 @@ export function RequestStatusTimeline({
                   aria-hidden="true"
                 />
 
-                <div className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">
+                <div className="min-w-0 flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+                    <span className="text-xs font-semibold text-foreground break-words">
                       {prevNorm === null
                         ? tReq("timelineInitialSubmitted")
                         : tReq("timelineTransition", {
@@ -161,21 +161,23 @@ export function RequestStatusTimeline({
                   </div>
 
                   {reasonNote && (
-                    <p className="rounded-md border border-border/70 bg-muted/45 px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground/90">
+                    <p className="rounded-md border border-border/70 bg-muted/45 px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground/90 break-words">
                       {reasonNote}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+                    <span className="inline-flex min-w-0 items-center gap-1">
                       {isSystemActor ? (
                         <Bot className="size-3 shrink-0 text-primary" aria-hidden="true" />
                       ) : (
                         <User className="size-3 shrink-0" aria-hidden="true" />
                       )}
-                      <span>{tReq("timelineChangedBy", { actor: actorDisplay })}</span>
+                      <span className="break-words">
+                        {tReq("timelineChangedBy", { actor: actorDisplay })}
+                      </span>
                     </span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
                     <time dateTime={item.created_at}>
                       {formatHistoryDateTime(item.created_at, locale)}
                     </time>

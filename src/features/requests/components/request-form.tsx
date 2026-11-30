@@ -289,6 +289,13 @@ export function RequestForm({
     { id: "submitted", num: 3, label: tReq("journey.stepSubmitted") },
   ];
 
+  const postRequestRoadmap = [
+    tReq("journey.roadmapStep1"),
+    tReq("journey.roadmapStep2"),
+    tReq("journey.roadmapStep3"),
+    tReq("journey.roadmapStep4"),
+  ];
+
   const activeStepIndex = step === "details" ? 0 : 1;
 
   return (
@@ -296,21 +303,21 @@ export function RequestForm({
       ref={containerRef}
       data-request-journey="true"
       data-request-step={step}
-      className="scroll-mt-24 space-y-5"
+      className="min-w-0 scroll-mt-24 space-y-4 sm:space-y-5"
     >
-      {/* Clear 3-Stage Progress Indicator */}
+      {/* Clear 3-Stage Form Progress Indicator */}
       <nav
         aria-label={tReq("journey.stepperAriaLabel")}
-        className="rounded-xl border border-border/80 bg-surface/75 px-3 py-3 sm:px-5"
+        className="rounded-xl border border-border/80 bg-surface/75 px-2.5 py-2.5 sm:px-5 sm:py-3"
       >
-        <ol className="grid grid-cols-3 gap-2">
+        <ol className="grid grid-cols-3 gap-1.5 sm:gap-2">
           {stepperSteps.map((item, idx) => {
             const isCompleted = idx < activeStepIndex;
             const isCurrent = idx === activeStepIndex;
             const canClickBack = item.id === "details" && step === "review";
 
             const content = (
-              <span className="flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 text-center">
+              <span className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 text-center">
                 <span
                   className={cn(
                     "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold font-mono transition-colors",
@@ -351,7 +358,7 @@ export function RequestForm({
                     type="button"
                     onClick={handleReturnToDetails}
                     disabled={isSubmitting}
-                    className="rounded-lg px-2 py-1 hover:bg-card/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-11 rounded-lg px-2 py-1 hover:bg-card/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {content}
                   </button>
@@ -364,13 +371,33 @@ export function RequestForm({
         </ol>
       </nav>
 
+      {/* Compact 4-Step Post-Request Roadmap Strip */}
+      <div
+        aria-label={tReq("journey.postRequestRoadmapAria")}
+        className="rounded-xl border border-brand/20 bg-brand-subtle/30 px-3 py-2.5 sm:px-4"
+      >
+        <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {postRequestRoadmap.map((label, idx) => (
+            <li
+              key={label}
+              className="flex min-w-0 items-center gap-1.5 text-[11px] text-foreground/90"
+            >
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-text font-numeric text-[10px] font-bold">
+                {idx + 1}
+              </span>
+              <span className="truncate font-medium">{label}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
       {/* ================================================================= */}
       {/* STEP 1: Simplified, Grouped & Guided Request Details              */}
       {/* ================================================================= */}
       {step === "details" && (
         <Card className="border border-border/85 bg-surface shadow-xs">
-          <CardHeader className="pb-4 space-y-1.5">
-            <CardTitle className="text-lg font-bold text-foreground">
+          <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 space-y-1">
+            <CardTitle className="text-base sm:text-lg font-bold text-foreground">
               {tReq("journey.detailsStepTitle")}
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm leading-relaxed">
@@ -378,12 +405,12 @@ export function RequestForm({
             </CardDescription>
           </CardHeader>
 
-          <CardContent>
+          <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6">
             <form
               ref={formRef}
               onSubmit={handleContinueToReview}
               noValidate
-              className="space-y-6"
+              className="space-y-4 sm:space-y-5"
             >
               <RequiredFieldsLegend />
 
@@ -395,7 +422,7 @@ export function RequestForm({
               )}
 
               {/* Logical Group 1: Delivery Mode & Location */}
-              <div className="rounded-xl border border-border/75 bg-card/60 p-4 sm:p-5 space-y-4">
+              <div className="rounded-xl border border-border/75 bg-card/60 p-3.5 sm:p-5 space-y-3.5">
                 <div className="space-y-0.5">
                   <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                     <Globe
@@ -508,14 +535,14 @@ export function RequestForm({
 
                 {/* Smart Location Field: Required for in-person, compact optional toggle for remote */}
                 {isRemoteSelected && !showOptionalRemoteLocation ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-surface/60 px-3.5 py-2.5 text-xs">
-                    <span className="text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-surface/60 px-3 py-2 text-xs">
+                    <span className="text-muted-foreground leading-relaxed">
                       {tReq("journey.locationNotNeededRemote")}
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowOptionalRemoteLocation(true)}
-                      className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
+                      className="inline-flex min-h-11 sm:min-h-8 items-center gap-1 px-1 font-semibold text-primary hover:underline cursor-pointer"
                     >
                       <Plus className="size-3.5" aria-hidden="true" />
                       <span>{tReq("journey.addOptionalLocation")}</span>
@@ -549,7 +576,7 @@ export function RequestForm({
                             setShowOptionalRemoteLocation(false);
                             clearFieldError("location");
                           }}
-                          className="text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                          className="min-h-9 sm:min-h-0 px-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
                         >
                           {tReq("journey.hideOptionalLocation")}
                         </button>
@@ -565,7 +592,7 @@ export function RequestForm({
 
                     <div className="relative">
                       <MapPin
-                        className="absolute start-3 top-3 size-4 text-muted-foreground/60"
+                        className="absolute start-3 top-3.5 size-4 text-muted-foreground/60"
                         aria-hidden="true"
                       />
                       <Input
@@ -578,7 +605,7 @@ export function RequestForm({
                         }}
                         placeholder={tReq("locationPlaceholder")}
                         disabled={isSubmitting}
-                        className="ps-9"
+                        className="min-h-11 ps-9"
                         aria-required={isLocationRequired || undefined}
                         aria-invalid={Boolean(fieldErrors.location)}
                         aria-describedby={
@@ -609,7 +636,7 @@ export function RequestForm({
               </div>
 
               {/* Logical Group 2: Project Description & Helpful Tips */}
-              <div className="rounded-xl border border-border/75 bg-card/60 p-4 sm:p-5 space-y-3.5">
+              <div className="rounded-xl border border-border/75 bg-card/60 p-3.5 sm:p-5 space-y-3">
                 <div className="space-y-1">
                   <Label
                     htmlFor="req-description"
@@ -647,7 +674,7 @@ export function RequestForm({
                   }}
                   placeholder={tReq("descriptionPlaceholder")}
                   disabled={isSubmitting}
-                  rows={5}
+                  rows={4}
                   maxLength={MAX_REQUEST_DESC_LENGTH}
                   aria-required="true"
                   aria-invalid={Boolean(fieldErrors.description)}
@@ -710,7 +737,7 @@ export function RequestForm({
                       variant="outline"
                       onClick={onCancel}
                       disabled={isSubmitting}
-                      className="w-full sm:w-auto"
+                      className="w-full sm:w-auto min-h-11"
                     >
                       {tReq("cancelButton")}
                     </Button>
@@ -720,7 +747,7 @@ export function RequestForm({
                     type="submit"
                     size="lg"
                     data-request-continue-review="true"
-                    className="w-full sm:w-auto min-w-44 gap-2"
+                    className="w-full sm:w-auto min-h-11 min-w-44 gap-2"
                   >
                     <span>{tReq("journey.continueToReview")}</span>
                     <ForwardIcon className="size-4" aria-hidden="true" />
@@ -740,10 +767,10 @@ export function RequestForm({
           data-request-review-step="true"
           className="border border-brand/35 bg-surface shadow-xs"
         >
-          <CardHeader className="pb-4 space-y-1.5">
+          <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 space-y-1">
             <div className="flex items-center gap-2 text-primary">
               <ClipboardCheck className="size-5 shrink-0" aria-hidden="true" />
-              <CardTitle className="text-lg font-bold text-foreground">
+              <CardTitle className="text-base sm:text-lg font-bold text-foreground">
                 {tReq("journey.reviewStepTitle")}
               </CardTitle>
             </div>
@@ -752,7 +779,7 @@ export function RequestForm({
             </CardDescription>
           </CardHeader>
 
-          <CardContent className="space-y-5">
+          <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-4 sm:space-y-5">
             {generalError && (
               <Alert variant="destructive">
                 <AlertCircle className="size-4" aria-hidden="true" />
@@ -761,30 +788,37 @@ export function RequestForm({
             )}
 
             {/* Structured Request Summary */}
-            <div className="rounded-xl border border-border/80 bg-card/80 p-4 sm:p-5 space-y-4">
+            <div className="rounded-xl border border-border/80 bg-card/80 p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
               {serviceSummary && (
                 <>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <span className="text-[11px] font-medium text-muted-foreground block">
                         {tReq("journey.reviewServiceLabel")}
                       </span>
-                      <p className="text-sm font-bold text-foreground">
+                      <p className="text-sm font-bold text-foreground break-words">
                         {serviceSummary.title}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-muted-foreground truncate">
                         {tReq("journey.reviewProviderLabel")}:{" "}
                         <span className="font-medium text-foreground">
                           {serviceSummary.providerName}
                         </span>
                       </p>
                     </div>
-                    <Badge
-                      variant="secondary"
-                      className="font-mono font-bold text-xs shrink-0"
-                    >
-                      {serviceSummary.pricingDisplay}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
+                      <Badge
+                        variant="secondary"
+                        className="font-numeric font-bold text-xs shrink-0"
+                      >
+                        {serviceSummary.pricingDisplay}
+                      </Badge>
+                      {serviceSummary.pricingModelLabel && (
+                        <span className="text-[10px] text-muted-foreground">
+                          {serviceSummary.pricingModelLabel}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <Separator />
                 </>
@@ -834,13 +868,13 @@ export function RequestForm({
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleReturnToDetails}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    className="inline-flex min-h-9 sm:min-h-0 items-center gap-1 px-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
                   >
                     <Edit3 className="size-3" aria-hidden="true" />
                     <span>{tReq("journey.editDetailsButton")}</span>
                   </button>
                 </div>
-                <div className="rounded-lg border border-border/70 bg-surface/65 p-3.5 text-sm leading-relaxed text-foreground whitespace-pre-line">
+                <div className="rounded-lg border border-border/70 bg-surface/65 p-3 sm:p-3.5 text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
                   {description.trim()}
                 </div>
               </div>
@@ -863,7 +897,7 @@ export function RequestForm({
             </div>
 
             {/* Final Action Bar: Edit Details <-> Confirm & Send */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-border/80">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 pt-2 border-t border-border/80">
               <Button
                 type="button"
                 variant="outline"
@@ -871,7 +905,7 @@ export function RequestForm({
                 disabled={isSubmitting}
                 onClick={handleReturnToDetails}
                 data-request-edit-details="true"
-                className="w-full sm:w-auto gap-2"
+                className="w-full sm:w-auto min-h-11 gap-2"
               >
                 <BackIcon className="size-4" aria-hidden="true" />
                 <span>{tReq("journey.editDetailsButton")}</span>
@@ -885,7 +919,7 @@ export function RequestForm({
                 disabled={isSubmitting}
                 onClick={() => void handleFinalSubmit()}
                 data-request-final-submit="true"
-                className="w-full sm:w-auto min-w-48 gap-2"
+                className="w-full sm:w-auto min-h-11 min-w-48 gap-2"
               >
                 {!isSubmitting && (
                   <Send

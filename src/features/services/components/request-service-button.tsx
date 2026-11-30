@@ -32,9 +32,9 @@ export function RequestServiceButton({
         variant="secondary"
         size={size}
         disabled
-        className={`opacity-70 cursor-not-allowed gap-2 ${className}`}
+        className={`min-h-11 opacity-70 cursor-not-allowed gap-2 ${className}`}
       >
-        <UserCheck className="size-4" aria-hidden="true" />
+        <UserCheck className="size-4 shrink-0" aria-hidden="true" />
         <span>{t("ownServiceNotice")}</span>
       </Button>
     );
@@ -48,7 +48,7 @@ export function RequestServiceButton({
       size={size}
       variant={variant}
       sheen={variant === "default"}
-      className={`gap-2 ${className}`}
+      className={`min-h-11 gap-2 ${className}`}
     >
       <Link href={href}>
         {children ?? (

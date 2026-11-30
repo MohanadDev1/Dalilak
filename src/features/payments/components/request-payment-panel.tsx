@@ -174,17 +174,40 @@ export function RequestPaymentPanel({
     requestStatus === "in_progress" ||
     requestStatus === "completed";
 
-  // Copy-to-clipboard feedback
+  // Copy-to-clipboard feedback (with mobile fallback when navigator.clipboard is unavailable)
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const handleCopy = async (key: string, text: string) => {
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const tempInput = document.createElement("textarea");
+        tempInput.value = text;
+        tempInput.setAttribute("readonly", "");
+        tempInput.style.position = "fixed";
+        tempInput.style.opacity = "0";
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(tempInput);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
       setCopiedKey(key);
       window.setTimeout(() => {
         setCopiedKey((prev) => (prev === key ? null : prev));
-      }, 1800);
-    } catch {
-      // Ignore clipboard failure
+      }, 2000);
     }
   };
 
@@ -232,6 +255,8 @@ export function RequestPaymentPanel({
     customerDefaultName ?? "",
   );
   const [customerNote, setCustomerNote] = React.useState("");
+  const [showOptionalReceiptDetails, setShowOptionalReceiptDetails] =
+    React.useState(false);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = React.useState<string | null>(
     null,
@@ -660,17 +685,17 @@ export function RequestPaymentPanel({
       data-request-payment-panel="true"
       className="min-w-0 overflow-hidden border border-border/85 bg-surface shadow-2xs"
     >
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
+      <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text">
               <Receipt className="size-4.5" aria-hidden="true" />
             </div>
-            <div className="space-y-1">
-              <CardTitle className="text-base font-bold text-foreground">
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="text-base font-bold text-foreground break-words">
                 {tPay("requestPanel.title")}
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-xs leading-relaxed">
                 {tPay("requestPanel.subtitle")}
               </CardDescription>
             </div>
@@ -680,7 +705,7 @@ export function RequestPaymentPanel({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-5">
+      <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-4 sm:space-y-5">
         {/* Independent Track Notice */}
         <div className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-card/75 p-3 text-xs leading-relaxed text-muted-foreground">
           <ShieldCheck
@@ -773,9 +798,9 @@ export function RequestPaymentPanel({
                     variant="outline"
                     size="sm"
                     onClick={() => setIsEditingTerms((v) => !v)}
-                    className="h-7 gap-1 px-2.5 text-xs"
+                    className="min-h-11 sm:min-h-8 gap-1.5 px-3 text-xs"
                   >
-                    <Edit3 className="size-3" aria-hidden="true" />
+                    <Edit3 className="size-3.5" aria-hidden="true" />
                     <span>
                       {isEditingTerms
                         ? tPay("common.cancel")
@@ -932,13 +957,14 @@ export function RequestPaymentPanel({
                     />
                   </div>
 
-                  <div className="flex justify-end gap-2">
+                  <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       disabled={isSavingTerms}
                       onClick={() => setIsEditingTerms(false)}
+                      className="w-full sm:w-auto min-h-11 sm:min-h-9"
                     >
                       {tPay("common.cancel")}
                     </Button>
@@ -947,6 +973,7 @@ export function RequestPaymentPanel({
                       size="sm"
                       variant="brand"
                       isLoading={isSavingTerms}
+                      className="w-full sm:w-auto min-h-11 sm:min-h-9"
                     >
                       {tPay("terms.saveButton")}
                     </Button>
@@ -1016,33 +1043,47 @@ export function RequestPaymentPanel({
                               </Badge>
                             </div>
 
-                            <div className="space-y-1.5 rounded-lg border border-border/65 bg-surface/70 p-2.5 text-xs">
+                            <div className="space-y-2 rounded-lg border border-border/65 bg-surface/70 p-2.5 sm:p-3 text-xs">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <span className="text-[11px] text-muted-foreground block">
                                     {tPay("providerMethods.beneficiaryLabel")}
                                   </span>
-                                  <span className="font-semibold text-foreground block truncate">
+                                  <span className="font-semibold text-foreground block break-words">
                                     {method.beneficiaryName}
                                   </span>
                                 </div>
                                 <Button
                                   type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() =>
                                     void handleCopy(
                                       copyNameKey,
                                       method.beneficiaryName,
                                     )
                                   }
-                                  aria-label={tPay("common.copy")}
-                                  className="size-7 shrink-0"
+                                  aria-live="polite"
+                                  className="min-h-11 shrink-0 gap-1.5 px-3 text-xs font-medium"
                                 >
                                   {copiedKey === copyNameKey ? (
-                                    <Check className="size-3.5 text-success" />
+                                    <>
+                                      <Check
+                                        className="size-3.5 text-success shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="text-success-subtle-foreground">
+                                        {tPay("common.copied")}
+                                      </span>
+                                    </>
                                   ) : (
-                                    <ClipboardCopy className="size-3.5" />
+                                    <>
+                                      <ClipboardCopy
+                                        className="size-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{tPay("common.copy")}</span>
+                                    </>
                                   )}
                                 </Button>
                               </div>
@@ -1050,7 +1091,7 @@ export function RequestPaymentPanel({
                               <Separator />
 
                               <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <span className="text-[11px] text-muted-foreground block">
                                     {method.accountLabel ||
                                       tPay(
@@ -1059,28 +1100,42 @@ export function RequestPaymentPanel({
                                   </span>
                                   <span
                                     dir="ltr"
-                                    className="font-mono font-bold text-foreground block truncate"
+                                    className="font-mono font-bold text-foreground block break-all text-start"
                                   >
                                     {method.accountIdentifier}
                                   </span>
                                 </div>
                                 <Button
                                   type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() =>
                                     void handleCopy(
                                       copyIdKey,
                                       method.accountIdentifier,
                                     )
                                   }
-                                  aria-label={tPay("common.copy")}
-                                  className="size-7 shrink-0"
+                                  aria-live="polite"
+                                  className="min-h-11 shrink-0 gap-1.5 px-3 text-xs font-medium"
                                 >
                                   {copiedKey === copyIdKey ? (
-                                    <Check className="size-3.5 text-success" />
+                                    <>
+                                      <Check
+                                        className="size-3.5 text-success shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="text-success-subtle-foreground">
+                                        {tPay("common.copied")}
+                                      </span>
+                                    </>
                                   ) : (
-                                    <ClipboardCopy className="size-3.5" />
+                                    <>
+                                      <ClipboardCopy
+                                        className="size-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{tPay("common.copy")}</span>
+                                    </>
                                   )}
                                 </Button>
                               </div>
@@ -1113,7 +1168,12 @@ export function RequestPaymentPanel({
                   </span>
                 </div>
 
-                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="w-full sm:w-auto min-h-11 sm:min-h-9 gap-1.5"
+                >
                   <Link href={ROUTES.provider.paymentMethods}>
                     <Landmark className="size-3.5" aria-hidden="true" />
                     <span>
@@ -1124,30 +1184,78 @@ export function RequestPaymentPanel({
               </div>
             )}
 
-            {/* 3. Customer Rejected Receipt Alert + Re-upload CTA */}
+            {/* 3. Explicit Receipt Status Feedback Banner (pending_review / confirmed / rejected) */}
+            {data.overallPaymentStatus === "pending_review" &&
+              !uploadSuccessBanner && (
+                <div
+                  data-payment-status-callout="pending_review"
+                  className="rounded-xl border border-info/40 bg-info-subtle/75 p-3.5 sm:p-4 space-y-1"
+                >
+                  <div className="flex items-center gap-2 text-xs font-bold text-info-subtle-foreground">
+                    <Clock className="size-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {role === "provider"
+                        ? tPay("requestPanel.statusPendingProviderTitle", {
+                            count: Math.max(1, data.pendingReceiptsCount),
+                          })
+                        : tPay("requestPanel.statusPendingCustomerTitle")}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-foreground/90">
+                    {role === "provider"
+                      ? tPay("requestPanel.statusPendingProviderDesc")
+                      : tPay("requestPanel.statusPendingCustomerDesc")}
+                  </p>
+                </div>
+              )}
+
+            {data.overallPaymentStatus === "confirmed" && (
+              <div
+                data-payment-status-callout="confirmed"
+                className="rounded-xl border border-success/40 bg-success-subtle/75 p-3.5 sm:p-4 space-y-1"
+              >
+                <div className="flex items-center gap-2 text-xs font-bold text-success-subtle-foreground">
+                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{tPay("requestPanel.statusConfirmedTitle")}</span>
+                </div>
+                <p className="text-xs leading-relaxed text-foreground/90">
+                  {tPay("requestPanel.statusConfirmedDesc")}
+                </p>
+              </div>
+            )}
+
             {role === "customer" &&
-              data.overallPaymentStatus === "rejected" &&
-              latestRejectedReceipt?.rejectionReason && (
-                <div className="rounded-xl border border-destructive/45 bg-destructive-subtle p-4 space-y-2">
+              data.overallPaymentStatus === "rejected" && (
+                <div
+                  data-payment-status-callout="rejected"
+                  className="rounded-xl border border-destructive/45 bg-destructive-subtle p-3.5 sm:p-4 space-y-2.5"
+                >
                   <div className="flex items-center gap-2 text-xs font-bold text-destructive-subtle-foreground">
                     <XCircle className="size-4 shrink-0" aria-hidden="true" />
                     <span>{tPay("upload.rejectedAlertTitle")}</span>
                   </div>
-                  <p className="text-xs leading-relaxed text-foreground">
-                    <span className="font-semibold">
-                      {tPay("review.rejectionReasonLabel")}:{" "}
-                    </span>
-                    {latestRejectedReceipt.rejectionReason}
-                  </p>
+                  {latestRejectedReceipt?.rejectionReason && (
+                    <p className="text-xs leading-relaxed text-foreground break-words">
+                      <span className="font-semibold">
+                        {tPay("review.rejectionReasonLabel")}:{" "}
+                      </span>
+                      {latestRejectedReceipt.rejectionReason}
+                    </p>
+                  )}
                   {!isUploadFormOpen && (
                     <Button
                       type="button"
                       size="sm"
                       variant="brand"
-                      onClick={() => setIsUploadFormOpen(true)}
-                      className="gap-1.5 mt-1"
+                      onClick={() => {
+                        setUploadSuccessBanner(false);
+                        setFileUploadStatus(selectedFile ? "selected" : "idle");
+                        setFileUploadError(null);
+                        setIsUploadFormOpen(true);
+                      }}
+                      className="w-full sm:w-auto min-h-11 gap-2 mt-1"
                     >
-                      <UploadCloud className="size-3.5" aria-hidden="true" />
+                      <UploadCloud className="size-4" aria-hidden="true" />
                       <span>{tPay("upload.reuploadButton")}</span>
                     </Button>
                   )}
@@ -1167,7 +1275,7 @@ export function RequestPaymentPanel({
                       setFileUploadError(null);
                       setIsUploadFormOpen(true);
                     }}
-                    className="w-full gap-2"
+                    className="w-full min-h-11 gap-2"
                   >
                     {data.receipts.length > 0 ? (
                       <Plus className="size-4" aria-hidden="true" />
@@ -1205,10 +1313,11 @@ export function RequestPaymentPanel({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-sm"
+                          size="icon"
                           disabled={isUploading}
                           onClick={() => setIsUploadFormOpen(false)}
                           aria-label={tPay("common.cancel")}
+                          className="size-11 shrink-0"
                         >
                           <X className="size-4" />
                         </Button>
@@ -1227,7 +1336,7 @@ export function RequestPaymentPanel({
                             handleSelectMethodPreset(e.target.value)
                           }
                           disabled={isUploading}
-                          className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground"
+                          className="flex h-11 w-full scroll-mt-28 rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground"
                         >
                           <option value="">
                             {tPay("upload.customMethodOption")}
@@ -1243,7 +1352,7 @@ export function RequestPaymentPanel({
                     )}
 
                     <div className="grid gap-3.5 sm:grid-cols-2">
-                      <div className="space-y-1.5">
+                      <div className="min-w-0 space-y-1.5">
                         <Label
                           htmlFor="rcpt-amount"
                           required
@@ -1251,7 +1360,7 @@ export function RequestPaymentPanel({
                         >
                           {tPay("upload.transferredAmountLabel")}
                         </Label>
-                        <div className="flex gap-2">
+                        <div className="flex min-w-0 gap-2">
                           <Input
                             id="rcpt-amount"
                             type="number"
@@ -1274,7 +1383,7 @@ export function RequestPaymentPanel({
                                 ? "rcpt-amount-error"
                                 : undefined
                             }
-                            className="flex-1"
+                            className="min-h-11 min-w-0 flex-1"
                           />
                           <select
                             aria-label={tPay("providerMethods.currencyLabel")}
@@ -1285,7 +1394,7 @@ export function RequestPaymentPanel({
                               )
                             }
                             disabled={isUploading}
-                            className="h-10 w-24 rounded-md border border-input bg-surface px-2 text-xs font-mono text-foreground"
+                            className="h-11 w-24 shrink-0 rounded-md border border-input bg-surface px-2 text-xs font-mono text-foreground"
                           >
                             {PAYMENT_CURRENCIES.map((cur) => (
                               <option key={cur} value={cur}>
@@ -1300,7 +1409,7 @@ export function RequestPaymentPanel({
                         />
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="min-w-0 space-y-1.5">
                         <Label
                           htmlFor="rcpt-channel"
                           required
@@ -1318,6 +1427,7 @@ export function RequestPaymentPanel({
                           }}
                           placeholder={tPay("upload.transferChannelPlaceholder")}
                           disabled={isUploading}
+                          className="min-h-11"
                           aria-required="true"
                           aria-invalid={Boolean(
                             receiptErrors.transferChannelName,
@@ -1334,7 +1444,7 @@ export function RequestPaymentPanel({
                         />
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="min-w-0 space-y-1.5">
                         <Label
                           htmlFor="rcpt-sender"
                           required
@@ -1352,6 +1462,7 @@ export function RequestPaymentPanel({
                           }}
                           placeholder={tPay("upload.senderNamePlaceholder")}
                           disabled={isUploading}
+                          className="min-h-11"
                           aria-required="true"
                           aria-invalid={Boolean(receiptErrors.senderName)}
                           aria-describedby={
@@ -1366,7 +1477,7 @@ export function RequestPaymentPanel({
                         />
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="min-w-0 space-y-1.5">
                         <Label htmlFor="rcpt-date" required className="text-xs">
                           {tPay("upload.transferDateLabel")}
                         </Label>
@@ -1380,6 +1491,7 @@ export function RequestPaymentPanel({
                             clearReceiptFieldError("transferDate");
                           }}
                           disabled={isUploading}
+                          className="min-h-11"
                           aria-required="true"
                           aria-invalid={Boolean(receiptErrors.transferDate)}
                           aria-describedby={
@@ -1394,35 +1506,78 @@ export function RequestPaymentPanel({
                         />
                       </div>
 
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="rcpt-reference" className="text-xs">
-                          {tPay("upload.referenceNumberLabel")}
-                        </Label>
-                        <Input
-                          id="rcpt-reference"
-                          type="text"
-                          dir="ltr"
-                          value={transferReference}
-                          onChange={(e) => setTransferReference(e.target.value)}
-                          placeholder={tPay(
-                            "upload.referenceNumberPlaceholder",
-                          )}
-                          disabled={isUploading}
-                        />
-                      </div>
+                      {/* Collapsible Optional Fields (Reference # & Note) to keep mobile form concise */}
+                      <div className="sm:col-span-2">
+                        {!showOptionalReceiptDetails &&
+                        !transferReference &&
+                        !customerNote ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowOptionalReceiptDetails(true)}
+                            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-surface/60 px-3 py-2 text-xs font-medium text-primary hover:bg-surface transition-colors cursor-pointer"
+                          >
+                            <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{tPay("upload.optionalDetailsShow")}</span>
+                          </button>
+                        ) : (
+                          <div className="space-y-3 rounded-lg border border-border/70 bg-surface/40 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] font-normal text-muted-foreground"
+                              >
+                                {tPay("upload.optionalBadge")}
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowOptionalReceiptDetails(false)
+                                }
+                                className="min-h-9 sm:min-h-0 px-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                              >
+                                {tPay("upload.optionalDetailsHide")}
+                              </button>
+                            </div>
 
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="rcpt-note" className="text-xs">
-                          {tPay("upload.customerNoteLabel")}
-                        </Label>
-                        <Textarea
-                          id="rcpt-note"
-                          rows={2}
-                          value={customerNote}
-                          onChange={(e) => setCustomerNote(e.target.value)}
-                          placeholder={tPay("upload.customerNotePlaceholder")}
-                          disabled={isUploading}
-                        />
+                            <div className="space-y-1.5">
+                              <Label htmlFor="rcpt-reference" className="text-xs">
+                                {tPay("upload.referenceNumberLabel")}
+                              </Label>
+                              <Input
+                                id="rcpt-reference"
+                                type="text"
+                                dir="ltr"
+                                value={transferReference}
+                                onChange={(e) =>
+                                  setTransferReference(e.target.value)
+                                }
+                                placeholder={tPay(
+                                  "upload.referenceNumberPlaceholder",
+                                )}
+                                disabled={isUploading}
+                                className="min-h-11"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label htmlFor="rcpt-note" className="text-xs">
+                                {tPay("upload.customerNoteLabel")}
+                              </Label>
+                              <Textarea
+                                id="rcpt-note"
+                                rows={2}
+                                value={customerNote}
+                                onChange={(e) =>
+                                  setCustomerNote(e.target.value)
+                                }
+                                placeholder={tPay(
+                                  "upload.customerNotePlaceholder",
+                                )}
+                                disabled={isUploading}
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1455,18 +1610,18 @@ export function RequestPaymentPanel({
 
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border/70 pt-3">
                       <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
-                        <Lock className="size-3.5 text-brand shrink-0" />
+                        <Lock className="size-3.5 text-brand shrink-0" aria-hidden="true" />
                         <span>{tPay("upload.privateStorageNotice")}</span>
                       </span>
 
                       <Button
                         type="submit"
                         variant="brand"
-                        size="sm"
+                        size="lg"
                         isLoading={isUploading}
                         disabled={isUploading}
                         data-receipt-submit-button="true"
-                        className="w-full sm:w-auto shrink-0 gap-1.5"
+                        className="w-full sm:w-auto min-h-11 shrink-0 gap-2"
                       >
                         <UploadCloud className="size-4" aria-hidden="true" />
                         <span>
@@ -1545,7 +1700,7 @@ export function RequestPaymentPanel({
                         size="sm"
                         isLoading={loadingPreviewId === receipt.id}
                         onClick={() => void handleOpenSignedPreview(receipt.id)}
-                        className="h-8 gap-1.5 text-xs"
+                        className="w-full sm:w-auto min-h-11 sm:min-h-9 gap-1.5 text-xs"
                       >
                         <Eye className="size-3.5" aria-hidden="true" />
                         <span>
@@ -1558,7 +1713,7 @@ export function RequestPaymentPanel({
 
                     {/* Transfer Details Grid */}
                     <div className="grid gap-2.5 sm:grid-cols-2 rounded-lg border border-border/65 bg-surface/65 p-3 text-xs">
-                      <div>
+                      <div className="min-w-0 break-words">
                         <span className="text-muted-foreground">
                           {tPay("upload.transferChannelLabel")}:{" "}
                         </span>
@@ -1567,7 +1722,7 @@ export function RequestPaymentPanel({
                         </span>
                       </div>
 
-                      <div>
+                      <div className="min-w-0 break-words">
                         <span className="text-muted-foreground">
                           {tPay("upload.senderNameLabel")}:{" "}
                         </span>
@@ -1576,7 +1731,7 @@ export function RequestPaymentPanel({
                         </span>
                       </div>
 
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-muted-foreground">
                           {tPay("upload.transferDateLabel")}:{" "}
                         </span>
@@ -1586,7 +1741,7 @@ export function RequestPaymentPanel({
                       </div>
 
                       {receipt.transferReference && (
-                        <div>
+                        <div className="min-w-0 break-all">
                           <span className="text-muted-foreground">
                             {tPay("upload.referenceShortLabel")}:{" "}
                           </span>
@@ -1601,7 +1756,7 @@ export function RequestPaymentPanel({
                     </div>
 
                     {receipt.customerNote && (
-                      <p className="text-xs text-muted-foreground leading-relaxed">
+                      <p className="text-xs text-muted-foreground leading-relaxed break-words">
                         <span className="font-semibold text-foreground">
                           {tPay("receiptsList.customerNotePrefix")}:{" "}
                         </span>
@@ -1691,7 +1846,7 @@ export function RequestPaymentPanel({
                       receipt.status === "pending_review" && (
                         <div className="pt-1 space-y-3">
                           {!isReviewingThis ? (
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                               <Button
                                 type="button"
                                 size="sm"
@@ -1702,7 +1857,7 @@ export function RequestPaymentPanel({
                                   setRejectionReasonInput("");
                                   setProviderReviewNoteInput("");
                                 }}
-                                className="gap-1.5"
+                                className="w-full sm:w-auto min-h-11 gap-1.5"
                               >
                                 <CheckCircle2
                                   className="size-4"
@@ -1711,133 +1866,137 @@ export function RequestPaymentPanel({
                                 <span>{tPay("review.confirmButton")}</span>
                               </Button>
 
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setActiveReviewReceiptId(receipt.id);
+                                  setActiveReviewMode("reject");
+                                  setRejectionReasonInput("");
+                                  setProviderReviewNoteInput("");
+                                  setReviewError(null);
+                                }}
+                                className="w-full sm:w-auto min-h-11 gap-1.5 border-destructive/40 text-destructive-subtle-foreground hover:bg-destructive-subtle"
+                              >
+                                <XCircle
+                                  className="size-4"
+                                  aria-hidden="true"
+                                />
+                                <span>{tPay("review.rejectButton")}</span>
+                              </Button>
+                            </div>
+                          ) : activeReviewMode === "confirm" ? (
+                            <div className="rounded-xl border border-brand/35 bg-brand-subtle/35 p-3.5 space-y-3">
+                              <p className="text-xs font-semibold text-foreground leading-relaxed">
+                                {tPay("review.confirmWarningPrompt")}
+                              </p>
+
+                              <div className="space-y-1">
+                                <Label
+                                  htmlFor={`confirm-note-${receipt.id}`}
+                                  className="text-xs"
+                                >
+                                  {tPay("review.optionalConfirmNoteLabel")}
+                                </Label>
+                                <Input
+                                  id={`confirm-note-${receipt.id}`}
+                                  type="text"
+                                  value={providerReviewNoteInput}
+                                  onChange={(e) =>
+                                    setProviderReviewNoteInput(e.target.value)
+                                  }
+                                  placeholder={tPay(
+                                    "review.optionalConfirmNotePlaceholder",
+                                  )}
+                                  disabled={isSubmittingReview}
+                                  className="min-h-11"
+                                />
+                              </div>
+
+                              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isSubmittingReview}
+                                  onClick={() => {
+                                    setActiveReviewReceiptId(null);
+                                    setActiveReviewMode(null);
+                                    setReviewError(null);
+                                  }}
+                                  className="w-full sm:w-auto min-h-11 sm:min-h-9"
+                                >
+                                  {tPay("common.cancel")}
+                                </Button>
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant="outline"
-                                  onClick={() => {
-                                    setActiveReviewReceiptId(receipt.id);
-                                    setActiveReviewMode("reject");
-                                    setRejectionReasonInput("");
-                                    setProviderReviewNoteInput("");
-                                    setReviewError(null);
-                                  }}
-                                  className="gap-1.5 border-destructive/40 text-destructive-subtle-foreground hover:bg-destructive-subtle"
+                                  variant="brand"
+                                  isLoading={isSubmittingReview}
+                                  onClick={() =>
+                                    void handleSubmitReview(
+                                      receipt.id,
+                                      "confirmed",
+                                    )
+                                  }
+                                  className="w-full sm:w-auto min-h-11 sm:min-h-9"
                                 >
-                                  <XCircle
-                                    className="size-4"
-                                    aria-hidden="true"
-                                  />
-                                  <span>{tPay("review.rejectButton")}</span>
+                                  {tPay("review.confirmSubmitAction")}
                                 </Button>
                               </div>
-                            ) : activeReviewMode === "confirm" ? (
-                              <div className="rounded-xl border border-brand/35 bg-brand-subtle/35 p-3.5 space-y-3">
-                                <p className="text-xs font-semibold text-foreground leading-relaxed">
-                                  {tPay("review.confirmWarningPrompt")}
-                                </p>
-
-                                <div className="space-y-1">
-                                  <Label
-                                    htmlFor={`confirm-note-${receipt.id}`}
-                                    className="text-xs"
-                                  >
-                                    {tPay("review.optionalConfirmNoteLabel")}
-                                  </Label>
-                                  <Input
-                                    id={`confirm-note-${receipt.id}`}
-                                    type="text"
-                                    value={providerReviewNoteInput}
-                                    onChange={(e) =>
-                                      setProviderReviewNoteInput(e.target.value)
-                                    }
-                                    placeholder={tPay(
-                                      "review.optionalConfirmNotePlaceholder",
-                                    )}
-                                    disabled={isSubmittingReview}
-                                  />
-                                </div>
-
-                                <div className="flex justify-end gap-2">
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={isSubmittingReview}
-                                    onClick={() => {
-                                      setActiveReviewReceiptId(null);
-                                      setActiveReviewMode(null);
-                                      setReviewError(null);
-                                    }}
-                                  >
-                                    {tPay("common.cancel")}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="brand"
-                                    isLoading={isSubmittingReview}
-                                    onClick={() =>
-                                      void handleSubmitReview(
-                                        receipt.id,
-                                        "confirmed",
-                                      )
-                                    }
-                                  >
-                                    {tPay("review.confirmSubmitAction")}
-                                  </Button>
-                                </div>
+                            </div>
+                          ) : (
+                            <div className="rounded-xl border border-destructive/45 bg-destructive-subtle/65 p-3.5 space-y-3">
+                              <div className="space-y-1.5">
+                                <Label
+                                  htmlFor={`reject-reason-${receipt.id}`}
+                                  required
+                                  className="text-xs font-semibold"
+                                >
+                                  {tPay("review.rejectionReasonInputLabel")}
+                                </Label>
+                                <Textarea
+                                  id={`reject-reason-${receipt.id}`}
+                                  rows={2}
+                                  value={rejectionReasonInput}
+                                  onChange={(e) => {
+                                    setRejectionReasonInput(e.target.value);
+                                    if (reviewError) setReviewError(null);
+                                  }}
+                                  placeholder={tPay(
+                                    "review.rejectionReasonPlaceholder",
+                                  )}
+                                  disabled={isSubmittingReview}
+                                  aria-required="true"
+                                  aria-invalid={Boolean(reviewError)}
+                                  aria-describedby={
+                                    reviewError
+                                      ? `reject-reason-${receipt.id}-error`
+                                      : undefined
+                                  }
+                                />
+                                <FormFieldError
+                                  id={`reject-reason-${receipt.id}-error`}
+                                  message={reviewError}
+                                />
                               </div>
-                            ) : (
-                              <div className="rounded-xl border border-destructive/45 bg-destructive-subtle/65 p-3.5 space-y-3">
-                                <div className="space-y-1.5">
-                                  <Label
-                                    htmlFor={`reject-reason-${receipt.id}`}
-                                    required
-                                    className="text-xs font-semibold"
-                                  >
-                                    {tPay("review.rejectionReasonInputLabel")}
-                                  </Label>
-                                  <Textarea
-                                    id={`reject-reason-${receipt.id}`}
-                                    rows={2}
-                                    value={rejectionReasonInput}
-                                    onChange={(e) => {
-                                      setRejectionReasonInput(e.target.value);
-                                      if (reviewError) setReviewError(null);
-                                    }}
-                                    placeholder={tPay(
-                                      "review.rejectionReasonPlaceholder",
-                                    )}
-                                    disabled={isSubmittingReview}
-                                    aria-required="true"
-                                    aria-invalid={Boolean(reviewError)}
-                                    aria-describedby={
-                                      reviewError
-                                        ? `reject-reason-${receipt.id}-error`
-                                        : undefined
-                                    }
-                                  />
-                                  <FormFieldError
-                                    id={`reject-reason-${receipt.id}-error`}
-                                    message={reviewError}
-                                  />
-                                </div>
 
-                                <div className="flex justify-end gap-2">
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={isSubmittingReview}
-                                    onClick={() => {
-                                      setActiveReviewReceiptId(null);
-                                      setActiveReviewMode(null);
-                                      setReviewError(null);
-                                    }}
-                                  >
-                                    {tPay("common.cancel")}
-                                  </Button>
+                              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isSubmittingReview}
+                                  onClick={() => {
+                                    setActiveReviewReceiptId(null);
+                                    setActiveReviewMode(null);
+                                    setReviewError(null);
+                                  }}
+                                  className="w-full sm:w-auto min-h-11 sm:min-h-9"
+                                >
+                                  {tPay("common.cancel")}
+                                </Button>
                                 <Button
                                   type="button"
                                   size="sm"
@@ -1849,6 +2008,7 @@ export function RequestPaymentPanel({
                                       "rejected",
                                     )
                                   }
+                                  className="w-full sm:w-auto min-h-11 sm:min-h-9"
                                 >
                                   {tPay("review.rejectSubmitAction")}
                                 </Button>
