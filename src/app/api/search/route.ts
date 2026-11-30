@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { executeMarketplaceSearch } from "@/features/search/queries";
 import { rawSearchUrlParamsSchema } from "@/features/search/schemas";
 import { parseSearchScope } from "@/features/search/utils";
+import { checkRateLimit, extractClientIp } from "@/lib/security/rate-limit";
 import type { QuickSearchResponse } from "@/types/search";
 
 const MAX_QUICK_SERVICES = 5;
@@ -10,92 +11,31 @@ const MAX_QUICK_PROVIDERS = 5;
 const MAX_QUICK_CATEGORIES = 24;
 const MAX_MATCHED_CATEGORIES = 4;
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_WINDOW_SECONDS = 60;
 const RATE_LIMIT_MAX_REQUESTS = 60;
-const MAX_TRACKED_CLIENTS = 2_000;
-
-interface RateLimitBucket {
-  count: number;
-  resetAt: number;
-}
-
-const searchRateLimitStore = new Map<string, RateLimitBucket>();
-
-function extractClientKey(request: NextRequest): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0]?.trim();
-    if (firstIp) return firstIp;
-  }
-
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-
-  return "unknown";
-}
-
-function checkSearchRateLimit(clientKey: string): {
-  allowed: boolean;
-  remaining: number;
-  resetSeconds: number;
-} {
-  const now = Date.now();
-
-  if (searchRateLimitStore.size > MAX_TRACKED_CLIENTS) {
-    for (const [key, bucket] of searchRateLimitStore) {
-      if (bucket.resetAt <= now) {
-        searchRateLimitStore.delete(key);
-      }
-    }
-    if (searchRateLimitStore.size > MAX_TRACKED_CLIENTS) {
-      searchRateLimitStore.clear();
-    }
-  }
-
-  const existing = searchRateLimitStore.get(clientKey);
-  if (!existing || existing.resetAt <= now) {
-    const resetAt = now + RATE_LIMIT_WINDOW_MS;
-    searchRateLimitStore.set(clientKey, { count: 1, resetAt });
-    return {
-      allowed: true,
-      remaining: RATE_LIMIT_MAX_REQUESTS - 1,
-      resetSeconds: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
-    };
-  }
-
-  existing.count += 1;
-  const resetSeconds = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
-  if (existing.count > RATE_LIMIT_MAX_REQUESTS) {
-    return {
-      allowed: false,
-      remaining: 0,
-      resetSeconds,
-    };
-  }
-
-  return {
-    allowed: true,
-    remaining: Math.max(0, RATE_LIMIT_MAX_REQUESTS - existing.count),
-    resetSeconds,
-  };
-}
 
 /**
  * Thin public Route Handler powering the header expanding quick-search panel (T-037).
  *
  * Strictly reuses `executeMarketplaceSearch` from `@/features/search/queries.ts`
  * without duplicating search logic or modifying database queries:
- * - Applies per-IP sliding-window rate limiting and short-lived public caching
- *   headers (`s-maxage=30, stale-while-revalidate=120`) on valid 200 responses.
+ * - Applies per-IP distributed-ready rate limiting (`src/lib/security/rate-limit.ts`)
+ *   and short-lived public caching headers (`s-maxage=30, stale-while-revalidate=120`)
+ *   on valid 200 responses.
  * - Empty query: returns active database category suggestion chips with zero
  *   service/provider queries.
  * - Active query: returns real ranked published services & published providers
  *   using explicit public column projections.
  */
 export async function GET(request: NextRequest): Promise<NextResponse<QuickSearchResponse>> {
-  const rateLimit = checkSearchRateLimit(extractClientKey(request));
+  const clientIp = extractClientIp(request.headers);
+  const rateLimit = await checkRateLimit({
+    key: `api:search:${clientIp}`,
+    limit: RATE_LIMIT_MAX_REQUESTS,
+    windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
+  });
   const rateLimitHeaders: Record<string, string> = {
-    "X-RateLimit-Limit": String(RATE_LIMIT_MAX_REQUESTS),
+    "X-RateLimit-Limit": String(rateLimit.limit),
     "X-RateLimit-Remaining": String(rateLimit.remaining),
     "X-RateLimit-Reset": String(rateLimit.resetSeconds),
   };

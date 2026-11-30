@@ -17,6 +17,51 @@ test.describe("HTTP security headers", () => {
     expect(headers["permissions-policy"]).toContain("camera=()");
     expect(headers["strict-transport-security"]).toContain("max-age=");
     expect(headers["x-powered-by"]).toBeUndefined();
+
+    const csp = headers["content-security-policy"];
+    expect(csp, "Content-Security-Policy header must be present").toBeTruthy();
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toMatch(/script-src [^;]*'nonce-[A-Za-z0-9+/=]+'/);
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
+  });
+
+  test("homepage hydrates cleanly with zero CSP violations and theme script nonce matches", async ({
+    page,
+  }) => {
+    const cspViolations: string[] = [];
+    page.on("console", (msg) => {
+      if (
+        msg.type() === "error" &&
+        /content security policy|refused to (execute|load|apply|connect)/i.test(
+          msg.text(),
+        )
+      ) {
+        cspViolations.push(msg.text());
+      }
+    });
+
+    await page.addInitScript(() => {
+      window.addEventListener("securitypolicyviolation", (event) => {
+        console.error(
+          `Content Security Policy violation: ${event.violatedDirective} -> ${event.blockedURI}`,
+        );
+      });
+    });
+
+    const response = await page.goto("/en", { waitUntil: "networkidle" });
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()["content-security-policy"]).toMatch(
+      /'nonce-[A-Za-z0-9+/=]+'/,
+    );
+
+    // Verify theme initialization ran and root html has colorScheme set without CSP errors.
+    const colorScheme = await page.evaluate(
+      () => document.documentElement.style.colorScheme,
+    );
+    expect(["light", "dark"]).toContain(colorScheme);
+    expect(cspViolations, "expected zero CSP violations").toEqual([]);
   });
 });
 

@@ -96,6 +96,20 @@ test.describe("Authentication — public forms", () => {
     await expect(page).toHaveURL(/\/en\/forgot-password/);
     await expect(page.locator("input[type='email']")).toBeVisible();
   });
+
+  test("reset-password shows expired session state for unauthenticated visitors", async ({
+    page,
+  }) => {
+    await page.goto("/en/reset-password");
+    await expect(page.locator('[data-reset-session-expired="true"]')).toBeVisible();
+    await expect(page.locator("#reset-password")).toHaveCount(0);
+    await expect(page.locator("a[href$='/forgot-password']").first()).toBeVisible();
+
+    await page.goto("/ar/reset-password");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.locator('[data-reset-session-expired="true"]')).toBeVisible();
+    await expect(page.locator("#reset-password")).toHaveCount(0);
+  });
 });
 
 test.describe("Authentication — route protection (guest)", () => {

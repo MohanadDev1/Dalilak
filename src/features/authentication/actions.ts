@@ -1,19 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isOtpMailerConfigured } from "@/lib/email/otp-mailer";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { checkRateLimit, extractClientIp } from "@/lib/security/rate-limit";
 import { createSupabaseServerClient, sanitizeRedirectPath } from "@/lib/supabase";
 import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
 import type { ActionResult, Locale, ProfileRow } from "@/types";
-import { AUTH_ERROR_CODES } from "./constants";
+import {
+  AUTH_ERROR_CODES,
+  OTP_DEFAULT_EXPIRY_MINUTES,
+  OTP_RESEND_COOLDOWN_SECONDS,
+} from "./constants";
 import {
   issueAndSendFourDigitOtp,
   lookupAuthUserByEmail,
@@ -47,6 +53,28 @@ import {
   type LocalizedAuthErrorMessages,
   mapSupabaseAuthError,
 } from "./utils";
+
+const AUTH_IP_RATE_LIMIT_MAX = 10;
+const AUTH_IP_RATE_LIMIT_WINDOW_SECONDS = 600; // 10 minutes
+const OTP_VERIFY_IP_RATE_LIMIT_MAX = 20;
+
+async function enforceAuthIpRateLimit(
+  actionName: string,
+  limit: number = AUTH_IP_RATE_LIMIT_MAX,
+): Promise<boolean> {
+  try {
+    const headerStore = await headers();
+    const clientIp = extractClientIp(headerStore);
+    const rateLimit = await checkRateLimit({
+      key: `auth:${actionName}:${clientIp}`,
+      limit,
+      windowSeconds: AUTH_IP_RATE_LIMIT_WINDOW_SECONDS,
+    });
+    return rateLimit.allowed;
+  } catch {
+    return true;
+  }
+}
 
 function resolveSafeLocale(locale: string | undefined): Locale {
   return locale && isValidLocale(locale) ? locale : DEFAULT_LOCALE;
@@ -132,6 +160,16 @@ export async function loginAction(
       error: {
         code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
         message: authErrorMessages.supabaseNotConfigured,
+      },
+    };
+  }
+
+  if (!(await enforceAuthIpRateLimit("login"))) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.RATE_LIMITED,
+        message: authErrorMessages.rateLimited,
       },
     };
   }
@@ -230,6 +268,16 @@ export async function registerAction(
       error: {
         code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
         message: authErrorMessages.supabaseNotConfigured,
+      },
+    };
+  }
+
+  if (!(await enforceAuthIpRateLimit("register"))) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.RATE_LIMITED,
+        message: authErrorMessages.rateLimited,
       },
     };
   }
@@ -352,14 +400,42 @@ export async function forgotPasswordAction(
     };
   }
 
+  if (!(await enforceAuthIpRateLimit("forgot"))) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.RATE_LIMITED,
+        message: authErrorMessages.rateLimited,
+      },
+    };
+  }
+
   try {
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
     const issued = await issueAndSendFourDigitOtp({
-      email: parsed.data.email,
+      email: normalizedEmail,
       purpose: "recovery",
       locale: resolvedLocale,
     });
 
     if (!issued.ok) {
+      // Anti-enumeration (SEC-06): never reveal whether an email is unregistered
+      // or suspended during password recovery; return the same neutral response
+      // without sending any email.
+      if (
+        issued.code === AUTH_ERROR_CODES.USER_NOT_FOUND ||
+        issued.code === AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED
+      ) {
+        return {
+          success: true,
+          data: {
+            email: normalizedEmail,
+            cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+            expiryMinutes: OTP_DEFAULT_EXPIRY_MINUTES,
+          },
+        };
+      }
+
       return {
         success: false,
         error: mapOtpServiceError(issued.code, authErrorMessages),
@@ -624,14 +700,42 @@ export async function resendEmailOtpAction(
     };
   }
 
+  if (!(await enforceAuthIpRateLimit("resend-otp"))) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.RATE_LIMITED,
+        message: authErrorMessages.rateLimited,
+      },
+    };
+  }
+
   try {
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
     const issued = await issueAndSendFourDigitOtp({
-      email: parsed.data.email,
+      email: normalizedEmail,
       purpose: parsed.data.mode,
       locale: resolvedLocale,
     });
 
     if (!issued.ok) {
+      // Anti-enumeration (SEC-06): keep recovery resend responses identical for
+      // nonexistent or suspended emails without sending any email.
+      if (
+        parsed.data.mode === "recovery" &&
+        (issued.code === AUTH_ERROR_CODES.USER_NOT_FOUND ||
+          issued.code === AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED)
+      ) {
+        return {
+          success: true,
+          data: {
+            email: normalizedEmail,
+            cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+            expiryMinutes: OTP_DEFAULT_EXPIRY_MINUTES,
+          },
+        };
+      }
+
       return {
         success: false,
         error: mapOtpServiceError(issued.code, authErrorMessages),
@@ -691,6 +795,18 @@ export async function verifyEmailOtpAction(
       error: {
         code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
         message: authErrorMessages.supabaseNotConfigured,
+      },
+    };
+  }
+
+  if (
+    !(await enforceAuthIpRateLimit("verify-otp", OTP_VERIFY_IP_RATE_LIMIT_MAX))
+  ) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.RATE_LIMITED,
+        message: authErrorMessages.rateLimited,
       },
     };
   }

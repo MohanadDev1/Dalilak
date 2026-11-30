@@ -38,11 +38,9 @@ function applyNextIntlConfig(nextConfig: NextConfig): NextConfig {
 /**
  * Baseline HTTP security headers applied to every route.
  *
- * A strict Content-Security-Policy is intentionally NOT set here: the root
- * layout injects a static inline theme-initialisation script and Supabase
- * storage images are loaded from the project's own origin, so a CSP needs
- * nonce support and an origin allow-list. It is tracked in
- * docs/PRODUCTION_CHECKLIST.md as a post-launch hardening item.
+ * The per-request Nonce-based `Content-Security-Policy` header is generated
+ * dynamically in `src/middleware.ts` so every response binds a unique nonce to
+ * Next.js hydration scripts and the zero-FOUC theme initialization script.
  */
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },

@@ -24,6 +24,29 @@ function isEmailOtpType(value: string | null): value is EmailOtpType {
 }
 
 /**
+ * Resolves the trusted redirect origin (`SEC-08`).
+ * In production, locks redirects strictly to `NEXT_PUBLIC_SITE_URL` when
+ * configured so forged `Host`/`X-Forwarded-Host` headers cannot influence
+ * post-callback redirects. Falls back to `request.nextUrl.origin` in local dev.
+ */
+function resolveTrustedOrigin(request: NextRequest): string {
+  if (process.env.NODE_ENV === "production") {
+    const rawConfiguredUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    if (rawConfiguredUrl) {
+      try {
+        const parsed = new URL(rawConfiguredUrl);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          return parsed.origin;
+        }
+      } catch {
+        // Ignore malformed env value and fall back to request origin
+      }
+    }
+  }
+  return request.nextUrl.origin;
+}
+
+/**
  * Auth callback route handler (`/[locale]/auth/callback`).
  * Exchanges PKCE `code` or verifies `token_hash` from email verification and
  * password recovery links, sets secure session cookies, and redirects safely.
@@ -35,7 +58,8 @@ export async function GET(
   const { locale: rawLocale } = await context.params;
   const locale = isValidLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
 
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  const origin = resolveTrustedOrigin(request);
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const otpType = searchParams.get("type");

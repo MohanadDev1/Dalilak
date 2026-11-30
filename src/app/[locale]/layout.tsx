@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import {
@@ -92,7 +93,11 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   const direction = getLocaleDirection(locale);
-  const allMessages = await getMessages();
+  const [headerStore, allMessages] = await Promise.all([
+    headers(),
+    getMessages(),
+  ]);
+  const nonce = headerStore.get("x-nonce") ?? undefined;
   const baseMessages = pickMessages(allMessages, BASE_CLIENT_NAMESPACES);
   const primaryFontHref =
     locale === "ar" ? "/fonts/cairo-arabic.woff2" : "/fonts/cairo-latin.woff2";
@@ -114,7 +119,11 @@ export default async function LocaleLayout({
           crossOrigin="anonymous"
         />
         {/* Apply the saved theme before first paint to prevent a light flash. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
       </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-brand/25 selection:text-foreground">
         <NextIntlClientProvider locale={locale} messages={baseMessages}>

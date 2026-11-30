@@ -307,10 +307,15 @@ export function EmailOtpVerification({
       setExpirySecondsLeft(result.data.expiryMinutes * 60);
       setDeliveryState("sent");
       setStatusMessage(
-        tAuth("otp.sentDescription", {
-          email: result.data.email,
-          minutes: result.data.expiryMinutes,
-        }),
+        tAuth(
+          mode === "recovery"
+            ? "otp.recoverySentDescription"
+            : "otp.sentDescription",
+          {
+            email: result.data.email,
+            minutes: result.data.expiryMinutes,
+          },
+        ),
       );
       window.requestAnimationFrame(() => focusBox(0));
     } catch (err) {
@@ -479,10 +484,15 @@ export function EmailOtpVerification({
           <AlertTitle>{tAuth("otp.sentTitle")}</AlertTitle>
           <AlertDescription>
             {statusMessage ??
-              tAuth("otp.sentDescription", {
-                email,
-                minutes: OTP_DEFAULT_EXPIRY_MINUTES,
-              })}
+              tAuth(
+                mode === "recovery"
+                  ? "otp.recoverySentDescription"
+                  : "otp.sentDescription",
+                {
+                  email,
+                  minutes: OTP_DEFAULT_EXPIRY_MINUTES,
+                },
+              )}
           </AlertDescription>
         </Alert>
       )}

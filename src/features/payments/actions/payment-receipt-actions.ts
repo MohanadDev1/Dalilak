@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
+import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
 import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
@@ -191,7 +192,7 @@ async function verifyRequestPaymentParticipant(
   const requestRow = reqData as RawRequestPaymentRow;
   const isCustomer = requestRow.customer_id === userId;
 
-  const [providerProfileRes, callerProfileRes] = await Promise.all([
+  const [providerProfileRes, callerProfileRes, isAdmin] = await Promise.all([
     supabase
       .from("provider_profiles")
       .select("id, user_id")
@@ -199,9 +200,10 @@ async function verifyRequestPaymentParticipant(
       .maybeSingle(),
     supabase
       .from("profiles")
-      .select("role, is_active")
+      .select("role, is_active, account_status")
       .eq("id", userId)
       .maybeSingle(),
+    checkUserIsAdmin(userId),
   ]);
 
   const providerProfile = providerProfileRes.data as {
@@ -210,15 +212,18 @@ async function verifyRequestPaymentParticipant(
   } | null;
   const callerProfile = callerProfileRes.data as Pick<
     ProfileRow,
-    "role" | "is_active"
+    "role" | "is_active" | "account_status"
   > | null;
 
   const providerUserId = providerProfile?.user_id ?? null;
   const isAssignedProvider = providerUserId === userId;
-  const isStaff = Boolean(
-    callerProfile?.is_active &&
-      (callerProfile.role === "admin" || callerProfile.role === "moderator"),
+  const isActiveModerator = Boolean(
+    callerProfile &&
+      callerProfile.is_active === true &&
+      callerProfile.account_status !== "suspended" &&
+      callerProfile.role === "moderator",
   );
+  const isStaff = Boolean(isAdmin || isActiveModerator);
 
   return {
     allowed: isCustomer || isAssignedProvider || isStaff,

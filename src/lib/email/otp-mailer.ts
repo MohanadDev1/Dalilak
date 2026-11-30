@@ -241,14 +241,34 @@ export async function sendDalilakOtpEmail(
           html: content.html,
           text: content.text,
         }),
+        signal: AbortSignal.timeout(10_000),
       });
 
       if (!response.ok) {
-        const body = await response.text().catch(() => "");
+        let safeErrorCode = "unknown_error";
+        try {
+          const errJson = (await response.json()) as {
+            name?: unknown;
+            code?: unknown;
+          } | null;
+          const candidate =
+            typeof errJson?.name === "string"
+              ? errJson.name
+              : typeof errJson?.code === "string"
+                ? errJson.code
+                : null;
+          if (candidate) {
+            safeErrorCode = candidate
+              .replace(/[^a-zA-Z0-9_.-]/g, "")
+              .slice(0, 64) || "unknown_error";
+          }
+        } catch {
+          // Intentionally ignore non-JSON bodies; never log raw response text.
+        }
         console.error(
           "[Dalilak OTP Mailer] Resend delivery error:",
-          response.status,
-          body,
+          `HTTP ${response.status}`,
+          safeErrorCode,
         );
         return {
           ok: false,
@@ -259,10 +279,16 @@ export async function sendDalilakOtpEmail(
 
       return { ok: true, transport: "resend" };
     } catch (error) {
-      const msg =
-        error instanceof Error ? error.message : "Resend delivery failed";
-      console.error("[Dalilak OTP Mailer] Resend network error:", msg);
-      return { ok: false, code: "DELIVERY_FAILED", message: msg };
+      const safeErrorName =
+        error instanceof Error
+          ? error.name.replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 64) || "Error"
+          : "UnknownError";
+      console.error("[Dalilak OTP Mailer] Resend network error:", safeErrorName);
+      return {
+        ok: false,
+        code: "DELIVERY_FAILED",
+        message: `Resend ${safeErrorName}`,
+      };
     }
   }
 

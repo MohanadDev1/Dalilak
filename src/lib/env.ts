@@ -16,6 +16,8 @@ const PLACEHOLDER_VALUES = new Set([
   "your-cron-secret-here",
   "your-sentry-dsn-here",
   "your-sentry-auth-token-here",
+  "your-upstash-redis-rest-url-here",
+  "your-upstash-redis-rest-token-here",
   "changeme",
 ]);
 
@@ -40,6 +42,12 @@ if (process.env.NEXT_PUBLIC_CRON_SECRET) {
 if (process.env.NEXT_PUBLIC_SENTRY_AUTH_TOKEN) {
   throw new Error(
     "Security Violation: SENTRY_AUTH_TOKEN must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
+if (process.env.NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN) {
+  throw new Error(
+    "Security Violation: UPSTASH_REDIS_REST_TOKEN must never be exposed via a NEXT_PUBLIC_ prefix.",
   );
 }
 
@@ -210,4 +218,43 @@ export function getCronSecret(): string | null {
   }
 
   return secret;
+}
+
+/**
+ * Server-only helper returning optional Upstash Redis REST API credentials for
+ * distributed rate limiting (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`).
+ * Returns `null` when unconfigured so callers can cleanly fall back to the
+ * bounded in-memory limiter in development or single-instance deployments.
+ */
+export function getUpstashRedisConfig(): { url: string; token: string } | null {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getUpstashRedisConfig() cannot be called in client-side code.",
+    );
+  }
+
+  const rawUrl = (process.env.UPSTASH_REDIS_REST_URL ?? "").trim();
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN ?? "").trim();
+
+  if (
+    !rawUrl ||
+    !token ||
+    PLACEHOLDER_VALUES.has(rawUrl.toLowerCase()) ||
+    PLACEHOLDER_VALUES.has(token.toLowerCase())
+  ) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    return {
+      url: rawUrl.replace(/\/+$/, ""),
+      token,
+    };
+  } catch {
+    return null;
+  }
 }
