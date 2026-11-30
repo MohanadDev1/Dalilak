@@ -32,6 +32,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Text } from "@/components/ui/typography";
@@ -579,11 +586,10 @@ export function ProviderPaymentMethodsManager({
                 <Label htmlFor="pm-method-type" required>
                   {tPay("providerMethods.methodTypeLabel")}
                 </Label>
-                <select
-                  id="pm-method-type"
+                <Select
                   value={methodType}
-                  onChange={(e) => {
-                    const nextType = e.target.value as ProviderPaymentMethodType;
+                  onValueChange={(value) => {
+                    const nextType = value as ProviderPaymentMethodType;
                     setMethodType(nextType);
                     if (nextType === "kuraimi" && !providerName.trim()) {
                       setProviderName(tPay("providerMethods.kuraimiDefaultName"));
@@ -591,15 +597,22 @@ export function ProviderPaymentMethodsManager({
                     }
                   }}
                   disabled={isSaving}
-                  aria-required="true"
-                  className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {PROVIDER_PAYMENT_METHOD_TYPES.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {tPay(`methodTypes.${opt}`)}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="pm-method-type"
+                    aria-required="true"
+                    className="min-h-11 sm:min-h-10"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROVIDER_PAYMENT_METHOD_TYPES.map((opt) => (
+                      <SelectItem key={opt} value={opt}>
+                        {tPay(`methodTypes.${opt}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -705,22 +718,28 @@ export function ProviderPaymentMethodsManager({
                 <Label htmlFor="pm-currency" required>
                   {tPay("providerMethods.currencyLabel")}
                 </Label>
-                <select
-                  id="pm-currency"
+                <Select
                   value={currencyCode}
-                  onChange={(e) =>
-                    setCurrencyCode(e.target.value as PaymentCurrencyCode)
+                  onValueChange={(value) =>
+                    setCurrencyCode(value as PaymentCurrencyCode)
                   }
                   disabled={isSaving}
-                  aria-required="true"
-                  className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {PAYMENT_CURRENCIES.map((cur) => (
-                    <option key={cur} value={cur}>
-                      {tPay(`currencies.${cur}`)}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="pm-currency"
+                    aria-required="true"
+                    className="min-h-11 sm:min-h-10"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PAYMENT_CURRENCIES.map((cur) => (
+                      <SelectItem key={cur} value={cur}>
+                        {tPay(`currencies.${cur}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

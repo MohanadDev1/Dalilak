@@ -47,6 +47,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/lib/constants";
@@ -900,23 +907,27 @@ export function RequestPaymentPanel({
                       <Label htmlFor="terms-currency" className="text-xs">
                         {tPay("providerMethods.currencyLabel")}
                       </Label>
-                      <select
-                        id="terms-currency"
+                      <Select
                         value={agreedCurrencyInput}
-                        onChange={(e) =>
-                          setAgreedCurrencyInput(
-                            e.target.value as PaymentCurrencyCode,
-                          )
+                        onValueChange={(value) =>
+                          setAgreedCurrencyInput(value as PaymentCurrencyCode)
                         }
                         disabled={isSavingTerms}
-                        className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground"
                       >
-                        {PAYMENT_CURRENCIES.map((cur) => (
-                          <option key={cur} value={cur}>
-                            {tPay(`currencies.${cur}`)}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger
+                          id="terms-currency"
+                          className="min-h-11 sm:min-h-10"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PAYMENT_CURRENCIES.map((cur) => (
+                            <SelectItem key={cur} value={cur}>
+                              {tPay(`currencies.${cur}`)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
 
@@ -924,23 +935,27 @@ export function RequestPaymentPanel({
                     <Label htmlFor="terms-timing" className="text-xs">
                       {tPay("terms.timingLabel")}
                     </Label>
-                    <select
-                      id="terms-timing"
+                    <Select
                       value={paymentTimingInput}
-                      onChange={(e) =>
-                        setPaymentTimingInput(
-                          e.target.value as PaymentTimingOption,
-                        )
+                      onValueChange={(value) =>
+                        setPaymentTimingInput(value as PaymentTimingOption)
                       }
                       disabled={isSavingTerms}
-                      className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground"
                     >
-                      {PAYMENT_TIMING_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {tPay(`timing.${opt}`)}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="terms-timing"
+                        className="min-h-11 sm:min-h-10"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PAYMENT_TIMING_OPTIONS.map((opt) => (
+                          <SelectItem key={opt} value={opt}>
+                            {tPay(`timing.${opt}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="space-y-1">
@@ -1329,25 +1344,33 @@ export function RequestPaymentPanel({
                         <Label htmlFor="rcpt-method-preset" className="text-xs">
                           {tPay("upload.selectReceivingMethodLabel")}
                         </Label>
-                        <select
-                          id="rcpt-method-preset"
-                          value={selectedMethodId}
-                          onChange={(e) =>
-                            handleSelectMethodPreset(e.target.value)
+                        <Select
+                          value={selectedMethodId ? selectedMethodId : "__custom__"}
+                          onValueChange={(value) =>
+                            handleSelectMethodPreset(
+                              value === "__custom__" ? "" : value,
+                            )
                           }
                           disabled={isUploading}
-                          className="flex h-11 w-full scroll-mt-28 rounded-md border border-input bg-surface px-3 py-2 text-sm text-foreground"
                         >
-                          <option value="">
-                            {tPay("upload.customMethodOption")}
-                          </option>
-                          {data.availableMethods.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.providerName} — {m.beneficiaryName} (
-                              {m.currencyCode})
-                            </option>
-                          ))}
-                        </select>
+                          <SelectTrigger
+                            id="rcpt-method-preset"
+                            className="min-h-11 bg-surface"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__custom__">
+                              {tPay("upload.customMethodOption")}
+                            </SelectItem>
+                            {data.availableMethods.map((m) => (
+                              <SelectItem key={m.id} value={m.id}>
+                                {m.providerName} — {m.beneficiaryName} (
+                                {m.currencyCode})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                     )}
 
@@ -1385,23 +1408,31 @@ export function RequestPaymentPanel({
                             }
                             className="min-h-11 min-w-0 flex-1"
                           />
-                          <select
-                            aria-label={tPay("providerMethods.currencyLabel")}
+                          <Select
                             value={receiptCurrency}
-                            onChange={(e) =>
-                              setReceiptCurrency(
-                                e.target.value as PaymentCurrencyCode,
-                              )
+                            onValueChange={(value) =>
+                              setReceiptCurrency(value as PaymentCurrencyCode)
                             }
                             disabled={isUploading}
-                            className="h-11 w-24 shrink-0 rounded-md border border-input bg-surface px-2 text-xs font-mono text-foreground"
                           >
-                            {PAYMENT_CURRENCIES.map((cur) => (
-                              <option key={cur} value={cur}>
-                                {cur}
-                              </option>
-                            ))}
-                          </select>
+                            <SelectTrigger
+                              aria-label={tPay("providerMethods.currencyLabel")}
+                              className="min-h-11 w-24 shrink-0 bg-surface px-2.5 text-xs font-mono"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {PAYMENT_CURRENCIES.map((cur) => (
+                                <SelectItem
+                                  key={cur}
+                                  value={cur}
+                                  className="font-mono text-xs"
+                                >
+                                  {cur}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                         <FormFieldError
                           id="rcpt-amount-error"
