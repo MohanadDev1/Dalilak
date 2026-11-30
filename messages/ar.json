@@ -868,8 +868,14 @@
     "specializationsSectionDesc": "قائمة التخصصات الفرعية المعتمدة ضمن هذا التصنيف الرئيسي.",
     "noSubcategoriesTitle": "تصنيف عام — لا توجد تخصصات فرعية مضافة",
     "noSubcategoriesDesc": "يتيح هذا التصنيف إدراج الخدمات مباشرة ضمن التصنيف الرئيسي دون اشتراط تخصص فرعي محدد.",
+    "servicesInCategoryTitle": "الخدمات المنشورة في هذا التصنيف",
+    "servicesInCategoryDesc": "تصفح الخدمات المهنية المنشورة من قبل المختصين ضمن هذا التصنيف.",
+    "servicesCountBadge": "{count} خدمة",
+    "viewAllCategoryServicesCta": "عرض جميع خدمات التصنيف",
+    "noServicesInCategoryTitle": "لا توجد خدمات منشورة في هذا التصنيف حتى الآن",
+    "noServicesInCategoryDesc": "لم يُنشر أي عرض خدمة في هذا التصنيف بعد. يمكنك إضافة خدمتك الأولى عبر لوحة مقدم الخدمة.",
     "providersInCategoryTitle": "مقدمو الخدمات المنشورون في هذا التصنيف",
-    "providersInCategoryDesc": "تصفح المختصين الذين يندرج تخصصهم الرئيسي ضمن هذا المجال.",
+    "providersInCategoryDesc": "تصفح المختصين المنشورين الذين يقدمون خدماتهم ضمن هذا المجال.",
     "noProvidersInCategoryTitle": "لا يوجد مقدمو خدمات منشورون في هذا التصنيف حتى الآن",
     "noProvidersInCategoryDesc": "هل تمتلك خبرة في هذا المجال؟ فعّل ملفك المهني كمقدم خدمة للظهور في هذا القسم.",
     "becomeProviderInCategoryCta": "انضم كمقدم خدمة في هذا التصنيف",
@@ -1422,6 +1428,7 @@
         "rating": "الأعلى تقييماً",
         "newest": "الأحدث نشرًا"
       },
+      "activeFiltersAriaLabel": "الفلاتر النشطة",
       "activeChips": {
         "category": "التصنيف: {name}",
         "subcategory": "التخصص: {name}",
@@ -2007,6 +2014,7 @@
     "roles": {
       "admin": "مشرف",
       "super_admin": "مشرف عام",
+      "support_admin": "مشرف دعم",
       "moderator": "مراقب"
     },
     "defaultAdminName": "مشرف"

@@ -188,5 +188,5 @@ export interface UpdateUserStatusResult {
   isActive: boolean;
   suspendedAt: string | null;
   suspensionReason: string | null;
-  auditLog: AdminAuditLogEntry;
+  auditLog: AdminAuditLogEntry | null;
 }

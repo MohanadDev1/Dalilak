@@ -1,3 +1,5 @@
+import type { ServiceItemViewModel } from "@/features/services/types";
+
 export type CategoryIconName =
   | "GraduationCap"
   | "Code"
@@ -71,9 +73,11 @@ export interface CategoryDetailViewModel {
   category: CategoryWithSubcategories;
   allCategories: readonly CategoryItem[];
   providers: readonly CategoryProviderPreviewItem[];
+  services: readonly ServiceItemViewModel[];
   page?: number;
   pageSize?: number;
   totalProviders?: number;
+  totalServices?: number;
   totalPages?: number;
 }
 

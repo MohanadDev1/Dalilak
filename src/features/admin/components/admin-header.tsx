@@ -21,6 +21,15 @@ export function AdminHeader({
   onOpenMobileSidebar,
 }: AdminHeaderProps) {
   const tAdmin = useTranslations("Admin");
+  const roleKey = String(admin.role);
+  const roleLabel =
+    roleKey === "super_admin"
+      ? tAdmin("roles.super_admin")
+      : roleKey === "support_admin"
+        ? tAdmin("roles.support_admin")
+        : roleKey === "moderator"
+          ? tAdmin("roles.moderator")
+          : tAdmin("roles.admin");
 
   return (
     <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-border/80 bg-background/88 px-4 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 sm:px-6">
@@ -61,9 +70,9 @@ export function AdminHeader({
 
         <Badge
           variant="outline"
-          className="hidden border-primary/40 bg-primary/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary sm:inline-flex"
+          className="hidden border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-primary sm:inline-flex"
         >
-          {admin.role.toUpperCase()}
+          {roleLabel}
         </Badge>
 
         <ThemeToggle />

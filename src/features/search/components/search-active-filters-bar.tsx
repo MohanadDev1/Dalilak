@@ -8,10 +8,73 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
 import { MOTION_TRANSITION, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { NormalizedSearchCriteria } from "../types";
+import { normalizeSearchText } from "../utils";
+
+function resolveLocalizedCityLabel(rawCity: string, locale: Locale): string {
+  const trimmed = rawCity.trim();
+  if (!trimmed) return rawCity;
+  const normalizedInput = normalizeSearchText(trimmed);
+  const lowerInput = trimmed.toLowerCase();
+
+  for (const city of YEMEN_CITIES_CATALOG) {
+    if (
+      city.slug.toLowerCase() === lowerInput ||
+      normalizeSearchText(city.slug) === normalizedInput ||
+      normalizeSearchText(city.nameAr) === normalizedInput ||
+      normalizeSearchText(city.nameEn) === normalizedInput
+    ) {
+      return locale === "ar" ? city.nameAr : city.nameEn;
+    }
+  }
+
+  return trimmed;
+}
+
+function resolveLocalizedAreaLabel(
+  rawArea: string,
+  rawCity: string | null,
+  locale: Locale,
+): string {
+  const trimmed = rawArea.trim();
+  if (!trimmed) return rawArea;
+  const normalizedInput = normalizeSearchText(trimmed);
+  const lowerInput = trimmed.toLowerCase();
+
+  const candidateCities = rawCity
+    ? (() => {
+        const normCity = normalizeSearchText(rawCity);
+        const lowerCity = rawCity.trim().toLowerCase();
+        const matched = YEMEN_CITIES_CATALOG.filter(
+          (city) =>
+            city.slug.toLowerCase() === lowerCity ||
+            normalizeSearchText(city.slug) === normCity ||
+            normalizeSearchText(city.nameAr) === normCity ||
+            normalizeSearchText(city.nameEn) === normCity,
+        );
+        return matched.length > 0 ? matched : YEMEN_CITIES_CATALOG;
+      })()
+    : YEMEN_CITIES_CATALOG;
+
+  for (const city of candidateCities) {
+    for (const area of city.areas) {
+      if (
+        area.slug.toLowerCase() === lowerInput ||
+        normalizeSearchText(area.slug) === normalizedInput ||
+        normalizeSearchText(area.nameAr) === normalizedInput ||
+        normalizeSearchText(area.nameEn) === normalizedInput
+      ) {
+        return locale === "ar" ? area.nameAr : area.nameEn;
+      }
+    }
+  }
+
+  return trimmed;
+}
 
 export interface SearchActiveFiltersBarProps {
   criteria: NormalizedSearchCriteria;
@@ -43,7 +106,10 @@ export function SearchActiveFiltersBar({
 
   // 1. Category
   if (criteria.categorySlug) {
-    const cat = categories.find((c) => c.slug === criteria.categorySlug);
+    const normalizedCatSlug = criteria.categorySlug.trim().toLowerCase();
+    const cat = categories.find(
+      (c) => c.slug.trim().toLowerCase() === normalizedCatSlug,
+    );
     const catName = cat
       ? locale === "ar"
         ? cat.nameAr
@@ -57,10 +123,11 @@ export function SearchActiveFiltersBar({
 
   // 2. Subcategory
   if (criteria.subcategorySlug) {
+    const normalizedSubSlug = criteria.subcategorySlug.trim().toLowerCase();
     let subName = criteria.subcategorySlug;
     for (const cat of categories) {
       const sub = cat.subcategories.find(
-        (s) => s.slug === criteria.subcategorySlug,
+        (s) => s.slug.trim().toLowerCase() === normalizedSubSlug,
       );
       if (sub) {
         subName = locale === "ar" ? sub.nameAr : sub.nameEn;
@@ -75,17 +142,23 @@ export function SearchActiveFiltersBar({
 
   // 3. City
   if (criteria.city) {
+    const localizedCity = resolveLocalizedCityLabel(criteria.city, locale);
     chips.push({
       key: "city",
-      label: tSearch("filters.activeChips.city", { name: criteria.city }),
+      label: tSearch("filters.activeChips.city", { name: localizedCity }),
     });
   }
 
   // 4. Area
   if (criteria.area) {
+    const localizedArea = resolveLocalizedAreaLabel(
+      criteria.area,
+      criteria.city,
+      locale,
+    );
     chips.push({
       key: "area",
-      label: tSearch("filters.activeChips.area", { name: criteria.area }),
+      label: tSearch("filters.activeChips.area", { name: localizedArea }),
     });
   }
 
@@ -160,7 +233,7 @@ export function SearchActiveFiltersBar({
         "flex flex-wrap items-center gap-1.5 pt-1",
         className,
       )}
-      aria-label="Active filters"
+      aria-label={tSearch("filters.activeFiltersAriaLabel")}
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {chips.map((chip) => (

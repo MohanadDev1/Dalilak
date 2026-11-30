@@ -120,7 +120,9 @@ export function UserDetails({
       isActive: result.isActive,
       suspendedAt: result.suspendedAt,
       suspensionReason: result.suspensionReason,
-      auditLogs: [result.auditLog, ...prev.auditLogs],
+      auditLogs: result.auditLog
+        ? [result.auditLog, ...prev.auditLogs]
+        : prev.auditLogs,
     }));
   };
 

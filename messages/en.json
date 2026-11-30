@@ -868,8 +868,14 @@
     "specializationsSectionDesc": "Detailed specializations available under this category.",
     "noSubcategoriesTitle": "General Category — No Subcategories Assigned",
     "noSubcategoriesDesc": "This category accepts general service listings directly at the main category level without requiring a specific subcategory.",
+    "servicesInCategoryTitle": "Published Services in This Category",
+    "servicesInCategoryDesc": "Browse published professional services offered by specialists in this category.",
+    "servicesCountBadge": "{count} Services",
+    "viewAllCategoryServicesCta": "View All Category Services",
+    "noServicesInCategoryTitle": "No Published Services in This Category Yet",
+    "noServicesInCategoryDesc": "No published services are listed under this category yet. Publish your first service from the provider dashboard.",
     "providersInCategoryTitle": "Published Specialists in This Category",
-    "providersInCategoryDesc": "Browse verified and published service providers whose primary specialization belongs to this category.",
+    "providersInCategoryDesc": "Browse published service providers offering their expertise in this category.",
     "noProvidersInCategoryTitle": "No Published Providers in This Category Yet",
     "noProvidersInCategoryDesc": "Are you a specialist in this field? Activate your provider profile to be listed here.",
     "becomeProviderInCategoryCta": "Become a Provider in This Category",
@@ -1422,6 +1428,7 @@
         "rating": "Highest Rated",
         "newest": "Recently Published"
       },
+      "activeFiltersAriaLabel": "Active filters",
       "activeChips": {
         "category": "Category: {name}",
         "subcategory": "Specialization: {name}",
@@ -2007,6 +2014,7 @@
     "roles": {
       "admin": "Admin",
       "super_admin": "Super Admin",
+      "support_admin": "Support Admin",
       "moderator": "Moderator"
     },
     "defaultAdminName": "Admin"

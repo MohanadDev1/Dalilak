@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Briefcase,
   CheckCircle2,
   MapPin,
@@ -21,6 +22,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Heading, Text } from "@/components/ui/typography";
 import { PaginationNav } from "@/components/shared/pagination-nav";
+import { ServiceCard } from "@/features/services/components/service-card";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -49,7 +51,9 @@ export function CategoryDetailView({
   const tCat = useTranslations("Categories");
   const tProvider = useTranslations("ProviderProfile");
 
-  const { category, allCategories, providers } = detail;
+  const { category, allCategories, providers, services } = detail;
+  const totalServices = detail.totalServices ?? services.length;
+  const totalProviders = detail.totalProviders ?? providers.length;
   const { name, description } = resolveLocalizedCategoryText(category, locale);
   const visualTheme = getCategoryVisualTheme(
     category.sortOrder,
@@ -213,6 +217,102 @@ export function CategoryDetailView({
           locale={locale}
           categorySlug={category.slug}
         />
+      </div>
+
+      <Separator />
+
+      {/* Published Services in This Category */}
+      <div className="space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 sm:gap-4">
+          <div className="space-y-0.5 sm:space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Heading
+                variant="section"
+                as="h2"
+                className="text-base sm:text-xl lg:text-2xl"
+              >
+                {tCat("servicesInCategoryTitle")}
+              </Heading>
+              {totalServices > 0 && (
+                <Badge
+                  variant="secondary"
+                  className="font-numeric text-[11px] sm:text-xs px-2 py-0.5"
+                >
+                  {tCat("servicesCountBadge", { count: totalServices })}
+                </Badge>
+              )}
+            </div>
+            <Text variant="muted" className="text-xs sm:text-sm">
+              {tCat("servicesInCategoryDesc")}
+            </Text>
+          </div>
+
+          {totalServices > 0 && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="self-start sm:self-auto h-8 sm:h-9 px-3 text-xs sm:text-sm gap-1.5 border-brand/30 hover:bg-brand-subtle hover:text-brand-text"
+            >
+              <Link
+                href={`${ROUTES.search}?category=${encodeURIComponent(category.slug)}&scope=services`}
+              >
+                <span>{tCat("viewAllCategoryServicesCta")}</span>
+                <ArrowRight
+                  className="size-3.5 rtl:rotate-180"
+                  aria-hidden="true"
+                />
+              </Link>
+            </Button>
+          )}
+        </div>
+
+        {services.length === 0 ? (
+          <Card className="rounded-2xl border-dashed border-brand/30 bg-surface/40">
+            <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-5">
+              <div className="flex items-start gap-3 min-w-0">
+                <HexIconBadge size="md" variant="subtle" className="mt-0.5">
+                  <Sparkles className="size-4 sm:size-5" aria-hidden="true" />
+                </HexIconBadge>
+                <div className="space-y-0.5 sm:space-y-1 min-w-0">
+                  <Heading
+                    variant="subsection"
+                    as="h3"
+                    className="text-sm sm:text-base leading-snug"
+                  >
+                    {tCat("noServicesInCategoryTitle")}
+                  </Heading>
+                  <Text
+                    variant="muted"
+                    className="text-xs sm:text-sm leading-relaxed"
+                  >
+                    {tCat("noServicesInCategoryDesc")}
+                  </Text>
+                </div>
+              </div>
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="w-full sm:w-auto h-9 px-3.5 text-xs sm:text-sm shrink-0 border-brand/35 hover:bg-brand-subtle hover:text-brand-text"
+              >
+                <Link href={ROUTES.provider.services}>
+                  {tCat("becomeProviderInCategoryCta")}
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-3.5 sm:gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {services.map((service) => (
+              <ServiceCard
+                key={service.id}
+                service={service}
+                locale={locale}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       <Separator />
@@ -407,7 +507,7 @@ export function CategoryDetailView({
             <PaginationNav
               page={detail.page ?? 1}
               totalPages={detail.totalPages}
-              totalCount={detail.totalProviders}
+              totalCount={Math.max(totalProviders, totalServices)}
               hrefForPage={(p: number) =>
                 p === 1
                   ? `${ROUTES.categories}/${category.slug}`

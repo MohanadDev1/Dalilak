@@ -646,6 +646,7 @@ export function PublicProviderProfile({
                           service.currencyCode,
                           service.pricingUnit ?? null,
                           locale,
+                          service.pricingModel,
                         );
 
                         return (

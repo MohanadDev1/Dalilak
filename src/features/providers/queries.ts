@@ -11,7 +11,6 @@ import type { ProviderPaymentMethodItem } from "@/features/payments/types";
 import {
   parseNormalizedSearchCriteria,
   sanitizeSearchQuery,
-  scoreProviderForSearch,
 } from "@/features/search/utils";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
@@ -709,6 +708,70 @@ async function fetchPublicProviderProfileBySlug(
   }
 }
 
+interface RpcProviderSearchItem {
+  id: string;
+  score: number;
+  avg_rating: number | string | null;
+  review_count: number;
+  reasons: string[] | null;
+}
+
+interface RpcProviderSearchPayload {
+  page: number;
+  page_size: number;
+  providers?: {
+    total?: number;
+    items?: RpcProviderSearchItem[];
+  };
+}
+
+async function fetchVisibleReviewAggregatesByProviderIds(
+  supabase: ReturnType<typeof createSupabasePublicClient>,
+  providerIds: readonly string[],
+): Promise<Map<string, { rating: number | null; reviewCount: number }>> {
+  const result = new Map<
+    string,
+    { rating: number | null; reviewCount: number }
+  >();
+  if (providerIds.length === 0) {
+    return result;
+  }
+
+  const { data: reviewRows } = await supabase
+    .from("reviews")
+    .select("provider_id, rating")
+    .in("provider_id", [...providerIds])
+    .eq("is_visible", true)
+    .returns<Array<Pick<ReviewRow, "provider_id" | "rating">>>();
+
+  const totalsByProvider = new Map<string, { sum: number; count: number }>();
+  for (const row of reviewRows ?? []) {
+    const ratingValue = Number(row.rating);
+    if (!Number.isFinite(ratingValue) || ratingValue <= 0) {
+      continue;
+    }
+    const existing = totalsByProvider.get(row.provider_id);
+    if (existing) {
+      existing.sum += ratingValue;
+      existing.count += 1;
+    } else {
+      totalsByProvider.set(row.provider_id, { sum: ratingValue, count: 1 });
+    }
+  }
+
+  for (const [providerId, stats] of totalsByProvider.entries()) {
+    result.set(providerId, {
+      rating:
+        stats.count > 0
+          ? Math.round((stats.sum / stats.count) * 10) / 10
+          : null,
+      reviewCount: stats.count,
+    });
+  }
+
+  return result;
+}
+
 const getCrossRequestPublishedProvidersBrowsePage = unstable_cache(
   async (
     page: number,
@@ -744,15 +807,20 @@ const getCrossRequestPublishedProvidersBrowsePage = unstable_cache(
       };
     }
 
-    const userIds = providerRows.map((p) => p.user_id);
-    const { data: publicProfiles } = await supabase
-      .from("public_profiles")
-      .select("id, avatar_url")
-      .in("id", userIds)
-      .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>();
+    const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
+    const providerIds = providerRows.map((p) => p.id);
+
+    const [publicProfilesRes, reviewStatsByProviderId] = await Promise.all([
+      supabase
+        .from("public_profiles")
+        .select("id, avatar_url")
+        .in("id", userIds)
+        .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>(),
+      fetchVisibleReviewAggregatesByProviderIds(supabase, providerIds),
+    ]);
 
     const avatarByUserId = new Map<string, string | null>();
-    for (const pub of publicProfiles ?? []) {
+    for (const pub of publicProfilesRes.data ?? []) {
       avatarByUserId.set(pub.id, pub.avatar_url);
     }
 
@@ -772,39 +840,42 @@ const getCrossRequestPublishedProvidersBrowsePage = unstable_cache(
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
     const providers: PublicProviderProfileViewModel[] = providerRows.map(
-      (provider) => ({
-        id: provider.id,
-        userId: provider.user_id,
-        slug: provider.slug,
-        displayName: provider.display_name,
-        avatarUrl: avatarByUserId.get(provider.user_id) ?? null,
-        headlineAr: provider.headline_ar,
-        headlineEn: provider.headline_en,
-        bioAr: provider.bio_ar,
-        bioEn: provider.bio_en,
-        primaryCategory: provider.primary_category_id
-          ? (categoryMap.get(provider.primary_category_id) ?? null)
-          : null,
-        primarySpecialization: provider.primary_specialization,
-        skills: Array.isArray(provider.skills) ? provider.skills : [],
-        yearsOfExperience: provider.years_of_experience,
-        experienceSummary: provider.experience_summary,
-        city: provider.city,
-        area: provider.area,
-        deliveryPreference: provider.delivery_preference ?? "both",
-        verificationStatus: provider.verification_status,
-        verifiedAt: provider.verified_at,
-        isAvailable: provider.is_available,
-        isPublished: provider.is_published,
-        isOwnerPreview: false,
-        createdAt: provider.created_at,
-        qualifications: [],
-        services: [],
-        portfolioItems: [],
-        reviews: [],
-        rating: null,
-        reviewCount: 0,
-      }),
+      (provider) => {
+        const reviewStats = reviewStatsByProviderId.get(provider.id);
+        return {
+          id: provider.id,
+          userId: provider.user_id,
+          slug: provider.slug,
+          displayName: provider.display_name,
+          avatarUrl: avatarByUserId.get(provider.user_id) ?? null,
+          headlineAr: provider.headline_ar,
+          headlineEn: provider.headline_en,
+          bioAr: provider.bio_ar,
+          bioEn: provider.bio_en,
+          primaryCategory: provider.primary_category_id
+            ? (categoryMap.get(provider.primary_category_id) ?? null)
+            : null,
+          primarySpecialization: provider.primary_specialization,
+          skills: Array.isArray(provider.skills) ? provider.skills : [],
+          yearsOfExperience: provider.years_of_experience,
+          experienceSummary: provider.experience_summary,
+          city: provider.city,
+          area: provider.area,
+          deliveryPreference: provider.delivery_preference ?? "both",
+          verificationStatus: provider.verification_status,
+          verifiedAt: provider.verified_at,
+          isAvailable: provider.is_available,
+          isPublished: provider.is_published,
+          isOwnerPreview: false,
+          createdAt: provider.created_at,
+          qualifications: [],
+          services: [],
+          portfolioItems: [],
+          reviews: [],
+          rating: reviewStats?.rating ?? null,
+          reviewCount: reviewStats?.reviewCount ?? 0,
+        };
+      },
     );
 
     return {
@@ -818,20 +889,22 @@ const getCrossRequestPublishedProvidersBrowsePage = unstable_cache(
       query: "",
     };
   },
-  ["public-providers-directory-browse-v1"],
+  ["public-providers-directory-browse-v2"],
   {
     revalidate: 60,
     tags: [
       PUBLIC_CACHE_TAGS.catalog,
       PUBLIC_CACHE_TAGS.providers,
       PUBLIC_CACHE_TAGS.categories,
+      PUBLIC_CACHE_TAGS.reviews,
     ],
   },
 );
 
 /**
  * Fetches paginated published provider profiles (`is_published = true`) for the public directory.
- * Connects directly to the core search foundation for bilingual normalized queries and ranking.
+ * Connects directly to the indexed `search_marketplace` PostgreSQL RPC for bilingual normalized
+ * queries, server-side pagination, and real aggregated ratings without in-memory row caps.
  * Never fabricates provider profiles, reviews, or ratings.
  */
 export async function getPublishedProvidersDirectory(
@@ -870,26 +943,53 @@ export async function getPublishedProvidersDirectory(
 
     const supabase = createSupabasePublicClient();
 
-    // Query path: Score published providers against normalized query criteria
+    // Query path: Delegate bilingual search, ranking, ratings aggregation, and pagination
+    // directly to the indexed `public.search_marketplace` RPC (no 150-row in-memory cap).
     const criteria = parseNormalizedSearchCriteria({
       query: sanitizedQuery,
       scope: "providers",
     });
 
-    const [categoriesHierarchy, providersRes] = await Promise.all([
+    const [categoriesHierarchy, rpcRes] = await Promise.all([
       getActiveCategoriesWithSubcategories(),
-      supabase
-        .from("provider_profiles")
-        .select(PROVIDER_PUBLIC_COLUMNS)
-        .eq("is_published", true)
-        .order("created_at", { ascending: false })
-        .limit(150)
-        .returns<ProviderProfileRow[]>(),
+      supabase.rpc("search_marketplace", {
+        p_scope: "providers",
+        p_tokens: [...criteria.tokens],
+        p_core_tokens: [...criteria.coreTokens],
+        p_normalized_query: criteria.normalizedQuery,
+        p_sort: "relevance",
+        p_page: page,
+        p_page_size: pageSize,
+      }),
     ]);
 
-    const { data: allPublishedProviders, error } = providersRes;
+    const payload = rpcRes.data as unknown as RpcProviderSearchPayload | null;
+    const rpcItems = payload?.providers?.items ?? [];
+    const totalCount = Math.max(0, Number(payload?.providers?.total ?? 0) || 0);
+    const totalPages = totalCount > 0 ? Math.ceil(totalCount / pageSize) : 0;
 
-    if (error || !allPublishedProviders || allPublishedProviders.length === 0) {
+    if (rpcRes.error || !payload || rpcItems.length === 0) {
+      return {
+        providers: [],
+        totalCount,
+        page,
+        pageSize,
+        totalPages,
+        hasNextPage: false,
+        hasPreviousPage: page > 1,
+        query: sanitizedQuery,
+      };
+    }
+
+    const providerIds = rpcItems.map((item) => item.id);
+    const { data: providerRows, error: providersError } = await supabase
+      .from("provider_profiles")
+      .select(PROVIDER_PUBLIC_COLUMNS)
+      .in("id", providerIds)
+      .eq("is_published", true)
+      .returns<ProviderProfileRow[]>();
+
+    if (providersError || !providerRows || providerRows.length === 0) {
       return {
         providers: [],
         totalCount: 0,
@@ -897,34 +997,25 @@ export async function getPublishedProvidersDirectory(
         pageSize,
         totalPages: 0,
         hasNextPage: false,
-        hasPreviousPage: false,
+        hasPreviousPage: page > 1,
         query: sanitizedQuery,
       };
     }
 
-    const userIds = allPublishedProviders.map((p) => p.user_id);
+    const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
     const { data: publicProfiles } = await supabase
       .from("public_profiles")
-      .select("id, avatar_url, city, area")
+      .select("id, avatar_url")
       .in("id", userIds)
-      .returns<
-        Array<Pick<PublicProfileViewRow, "id" | "avatar_url" | "city" | "area">>
-      >();
+      .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>();
 
     const avatarByUserId = new Map<string, string | null>();
-    const cityByUserId = new Map<string, string | null>();
-    const areaByUserId = new Map<string, string | null>();
     for (const pub of publicProfiles ?? []) {
       avatarByUserId.set(pub.id, pub.avatar_url);
-      cityByUserId.set(pub.id, pub.city);
-      areaByUserId.set(pub.id, pub.area);
     }
 
-    const categoryHierarchyMap = new Map<string, (typeof categoriesHierarchy)[number]>();
     const categoryCatalogMap = new Map<string, ProviderCategoryOption>();
     for (const cat of categoriesHierarchy) {
-      categoryHierarchyMap.set(cat.id, cat);
-      categoryHierarchyMap.set(cat.slug, cat);
       const option: ProviderCategoryOption = {
         id: cat.id,
         slug: cat.slug,
@@ -935,56 +1026,44 @@ export async function getPublishedProvidersDirectory(
       categoryCatalogMap.set(cat.slug, option);
     }
 
-    const scoredProviders = allPublishedProviders
-      .map((provider) => {
-        const primaryCatHier = provider.primary_category_id
-          ? categoryHierarchyMap.get(provider.primary_category_id) ?? null
+    const providerById = new Map<string, ProviderProfileRow>();
+    for (const row of providerRows) {
+      providerById.set(row.id, row);
+    }
+
+    const providers: PublicProviderProfileViewModel[] = [];
+    for (const rpcItem of rpcItems) {
+      const provider = providerById.get(rpcItem.id);
+      if (!provider) {
+        continue;
+      }
+
+      const reviewCount = Math.max(0, Number(rpcItem.review_count ?? 0) || 0);
+      const parsedRating =
+        rpcItem.avg_rating !== null && rpcItem.avg_rating !== undefined
+          ? Number(rpcItem.avg_rating)
           : null;
-        const matchedCatalogCat = provider.primary_category_id
-          ? categoryCatalogMap.get(provider.primary_category_id) ?? null
+      const rating =
+        reviewCount > 0 &&
+        parsedRating !== null &&
+        Number.isFinite(parsedRating) &&
+        parsedRating > 0
+          ? Math.round(parsedRating * 10) / 10
           : null;
 
-        const candidate = {
-          row: provider,
-          avatarUrl: avatarByUserId.get(provider.user_id) ?? null,
-          fallbackCity: cityByUserId.get(provider.user_id) ?? null,
-          fallbackArea: areaByUserId.get(provider.user_id) ?? null,
-          primaryCategory: primaryCatHier,
-          publishedServices: [],
-        };
-
-        const result = scoreProviderForSearch(candidate, criteria);
-        if (!result) {
-          return null;
-        }
-
-        return {
-          provider,
-          matchedCategory: matchedCatalogCat,
-          avatarUrl: avatarByUserId.get(provider.user_id) ?? null,
-          relevanceScore: result.relevanceScore,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null)
-      .sort((a, b) => b.relevanceScore - a.relevanceScore);
-
-    const totalCount = scoredProviders.length;
-    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const from = (page - 1) * pageSize;
-    const pageItems = scoredProviders.slice(from, from + pageSize);
-
-    const providers: PublicProviderProfileViewModel[] = pageItems.map(
-      ({ provider, matchedCategory, avatarUrl }) => ({
+      providers.push({
         id: provider.id,
         userId: provider.user_id,
         slug: provider.slug,
         displayName: provider.display_name,
-        avatarUrl,
+        avatarUrl: avatarByUserId.get(provider.user_id) ?? null,
         headlineAr: provider.headline_ar,
         headlineEn: provider.headline_en,
         bioAr: provider.bio_ar,
         bioEn: provider.bio_en,
-        primaryCategory: matchedCategory,
+        primaryCategory: provider.primary_category_id
+          ? (categoryCatalogMap.get(provider.primary_category_id) ?? null)
+          : null,
         primarySpecialization: provider.primary_specialization,
         skills: Array.isArray(provider.skills) ? provider.skills : [],
         yearsOfExperience: provider.years_of_experience,
@@ -1002,10 +1081,10 @@ export async function getPublishedProvidersDirectory(
         services: [],
         portfolioItems: [],
         reviews: [],
-        rating: null,
-        reviewCount: 0,
-      }),
-    );
+        rating,
+        reviewCount,
+      });
+    }
 
     return {
       providers,

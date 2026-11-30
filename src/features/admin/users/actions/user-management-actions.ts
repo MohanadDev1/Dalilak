@@ -958,7 +958,7 @@ export async function updateUserAccountStatusAction(
     const actionType: AdminAuditActionType =
       newStatus === "suspended" ? "suspend_user" : "reactivate_user";
 
-    const { data: insertedAudit } = await supabase
+    const { data: insertedAudit, error: auditInsertError } = await supabase
       .from("admin_audit_logs")
       .insert({
         admin_id: auth.adminUserId,
@@ -970,6 +970,14 @@ export async function updateUserAccountStatusAction(
       })
       .select("*")
       .maybeSingle<AdminAuditLogRow>();
+
+    if (auditInsertError || !insertedAudit) {
+      console.error("[admin/users] Failed to persist admin audit log entry:", {
+        targetUserId,
+        actionType,
+        error: auditInsertError?.message ?? "No audit row returned",
+      });
+    }
 
     await syncSuspendedUserAuthState(targetUserId, newStatus);
     revalidateAdminUserRoutes(targetUserId, providerRes.data?.slug);
@@ -996,18 +1004,7 @@ export async function updateUserAccountStatusAction(
               reason: insertedAudit.reason,
               createdAt: insertedAudit.created_at,
             }
-          : {
-              id: `audit-${Date.now()}`,
-              adminId: auth.adminUserId,
-              adminName: null,
-              adminEmail: null,
-              targetUserId,
-              actionType,
-              previousStatus: currentStatus,
-              newStatus,
-              reason: reason ?? null,
-              createdAt: nowIso,
-            },
+          : null,
       },
     };
   } catch {

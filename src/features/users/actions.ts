@@ -147,30 +147,30 @@ export async function updateUserProfileAction(
     const supabase = await createSupabaseServerClient();
 
     const normalizedCity = parsed.data.city.trim() || null;
-    const normalizedArea = parsed.data.area.trim() || null;
+    const normalizedArea = normalizedCity
+      ? parsed.data.area.trim() || null
+      : null;
     const normalizedBio = parsed.data.bio.trim() || null;
     const normalizedPhone = parsed.data.phone.trim() || null;
     const normalizedContactEmail = parsed.data.contactEmail.trim() || null;
 
-    // Optionally link `location_id` if the city matches a row in `public.locations`
-    const resolvedLocationId = await resolveCityLocationId(
-      supabase,
-      normalizedCity,
-    );
+    // Link `location_id` when the city matches a row in `public.locations`, and
+    // explicitly reset `location_id` (and `area`) to `null` whenever the city is cleared (`BUG-04`).
+    const resolvedLocationId = normalizedCity
+      ? await resolveCityLocationId(supabase, normalizedCity)
+      : null;
 
     const updatePayload: DatabaseProfileUpdate = {
       full_name: parsed.data.fullName.trim(),
       bio: normalizedBio,
       city: normalizedCity,
       area: normalizedArea,
+      location_id: resolvedLocationId,
       phone: normalizedPhone,
       contact_email: normalizedContactEmail,
       is_phone_visible: parsed.data.isPhoneVisible,
       is_email_visible: parsed.data.isEmailVisible,
       preferred_locale: parsed.data.preferredLocale,
-      ...(resolvedLocationId !== null
-        ? { location_id: resolvedLocationId }
-        : {}),
     };
 
     const { data: updatedRow, error } = await supabase

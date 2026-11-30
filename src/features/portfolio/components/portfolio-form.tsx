@@ -28,7 +28,9 @@ import {
 } from "../actions/portfolio-actions";
 import {
   ALLOWED_PORTFOLIO_IMAGE_MIME_TYPES,
+  MAX_PORTFOLIO_DESC_LENGTH,
   MAX_PORTFOLIO_IMAGE_BYTES,
+  MAX_PORTFOLIO_TITLE_LENGTH,
   MIN_PORTFOLIO_TITLE_LENGTH,
   isAllowedPortfolioImageMimeType,
 } from "../lib/portfolio-validation";
@@ -177,6 +179,12 @@ export function PortfolioForm({
       errors.title = tVal("portfolioTitleRequired");
     } else if (trimmedTitle.length < MIN_PORTFOLIO_TITLE_LENGTH) {
       errors.title = tVal("portfolioTitleMinLength");
+    } else if (trimmedTitle.length > MAX_PORTFOLIO_TITLE_LENGTH) {
+      errors.title = tVal("portfolioTitleMaxLength");
+    }
+
+    if (description.trim().length > MAX_PORTFOLIO_DESC_LENGTH) {
+      errors.description = tVal("portfolioDescMaxLength");
     }
 
     const hasValidImage =

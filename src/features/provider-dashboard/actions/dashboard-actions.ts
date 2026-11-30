@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
-import { getProviderRequests } from "@/features/requests/actions/request-actions";
+import { getPaginatedProviderRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -23,6 +23,7 @@ import {
   PROVIDER_RECENT_REQUESTS_LIMIT,
   PROVIDER_SERVICES_OVERVIEW_LIMIT,
   type ProviderDashboardData,
+  type ProviderDashboardStatistics,
   type ProviderProfileSummary,
   type ProviderServiceSummary,
 } from "../lib/dashboard-data";
@@ -138,8 +139,8 @@ export async function getProviderDashboardDataAction(
       };
     }
 
-    // 2. Fetch provider's services, published portfolio count, and incoming requests
-    const [servicesRes, portfolioCountRes, providerRequestsRes] =
+    // 2. Fetch provider's services, published portfolio count, and exact request counts + recent slice
+    const [servicesRes, portfolioCountRes, paginatedRequests] =
       await Promise.all([
         supabase
           .from("services")
@@ -152,7 +153,11 @@ export async function getProviderDashboardDataAction(
           .select("id", { count: "exact", head: true })
           .eq("provider_id", providerRow.id)
           .eq("is_published", true),
-        getProviderRequests("all"),
+        getPaginatedProviderRequests({
+          status: "all",
+          page: 1,
+          pageSize: PROVIDER_RECENT_REQUESTS_LIMIT,
+        }),
       ]);
 
     const allServices = ((servicesRes.data ?? []) as Array<
@@ -189,7 +194,7 @@ export async function getProviderDashboardDataAction(
         ? portfolioCountRes.count
         : 0;
 
-    const allRequests = providerRequestsRes.requests;
+    const { statusCounts } = paginatedRequests;
 
     const provider: ProviderProfileSummary = {
       id: providerRow.id,
@@ -212,11 +217,17 @@ export async function getProviderDashboardDataAction(
       avatar_url: userProfileRes.data?.avatar_url ?? null,
     };
 
-    const stats = calculateProviderDashboardStats(
-      allServices,
-      allRequests,
+    const publishedServicesCount = allServices.filter((s) => s.is_active).length;
+    const stats: ProviderDashboardStatistics = {
+      publishedServicesCount,
+      totalServicesCount: allServices.length,
+      pendingRequestsCount: statusCounts.pending,
+      acceptedRequestsCount: statusCounts.accepted,
+      inProgressRequestsCount: statusCounts.in_progress,
+      completedRequestsCount: statusCounts.completed,
+      totalRequestsCount: statusCounts.all,
       publishedPortfolioCount,
-    );
+    };
 
     const profileCompletion = calculateProviderProfileCompletion(
       provider,
@@ -232,7 +243,7 @@ export async function getProviderDashboardDataAction(
         profileCompletion,
         stats,
         services: allServices.slice(0, PROVIDER_SERVICES_OVERVIEW_LIMIT),
-        recentRequests: allRequests.slice(0, PROVIDER_RECENT_REQUESTS_LIMIT),
+        recentRequests: paginatedRequests.requests,
         recentNotifications,
         unreadNotificationsCount,
       },

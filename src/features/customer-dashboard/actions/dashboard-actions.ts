@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
-import { getCustomerRequests } from "@/features/requests/actions/request-actions";
+import { getPaginatedCustomerRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -17,6 +17,7 @@ import {
   RECENT_REQUESTS_LIMIT,
   type CustomerDashboardData,
   type CustomerProfileSummary,
+  type CustomerRequestStatistics,
 } from "../lib/dashboard-data";
 
 function resolveSafeLocale(locale?: string): Locale {
@@ -82,7 +83,7 @@ export async function getCustomerDashboardDataAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    const [profileRes, allRequests, notificationsRes] = await Promise.all([
+    const [profileRes, paginatedRequests, notificationsRes] = await Promise.all([
       supabase
         .from("profiles")
         .select("id, full_name, avatar_url, bio, city, area, phone, created_at")
@@ -100,7 +101,11 @@ export async function getCustomerDashboardDataAction(
             | "created_at"
           >
         >(),
-      getCustomerRequests("all"),
+      getPaginatedCustomerRequests({
+        status: "all",
+        page: 1,
+        pageSize: RECENT_REQUESTS_LIMIT,
+      }),
       getUserNotificationsAction(RECENT_NOTIFICATIONS_LIMIT, locale),
     ]);
 
@@ -119,8 +124,17 @@ export async function getCustomerDashboardDataAction(
     };
 
     const profileCompletion = calculateProfileCompletion(profile);
-    const stats = calculateCustomerRequestStats(allRequests);
-    const recentRequests = allRequests.slice(0, RECENT_REQUESTS_LIMIT);
+    const { statusCounts } = paginatedRequests;
+    const stats: CustomerRequestStatistics = {
+      totalRequests: statusCounts.all,
+      pendingRequests: statusCounts.pending,
+      acceptedRequests: statusCounts.accepted,
+      inProgressRequests: statusCounts.in_progress,
+      completedRequests: statusCounts.completed,
+      rejectedRequests: statusCounts.rejected,
+      cancelledRequests: statusCounts.cancelled,
+    };
+    const recentRequests = paginatedRequests.requests;
 
     const recentNotifications = notificationsRes.success
       ? notificationsRes.data.notifications

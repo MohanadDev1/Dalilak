@@ -871,8 +871,75 @@ export interface PaginatedProviderRequestsResult {
 }
 
 /**
+ * Computes exact per-status request counts directly in PostgreSQL via
+ * `{ count: "exact", head: true }` without pulling rows into memory or
+ * hitting pagination/row caps (`BUG-02`).
+ */
+async function fetchRequestStatusCounts(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  filterColumn: "customer_id" | "provider_id",
+  filterValue: string,
+): Promise<Record<RequestStatus | "all", number>> {
+  const [
+    pendingRes,
+    acceptedRes,
+    inProgressRes,
+    completedRes,
+    rejectedRes,
+    cancelledRes,
+  ] = await Promise.all([
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .eq("status", "pending"),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .eq("status", "accepted"),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .eq("status", "in_progress"),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .eq("status", "completed"),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .in("status", ["rejected", "declined"]),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .eq("status", "cancelled"),
+  ]);
+
+  const pending = typeof pendingRes.count === "number" ? pendingRes.count : 0;
+  const accepted =
+    typeof acceptedRes.count === "number" ? acceptedRes.count : 0;
+  const in_progress =
+    typeof inProgressRes.count === "number" ? inProgressRes.count : 0;
+  const completed =
+    typeof completedRes.count === "number" ? completedRes.count : 0;
+  const rejected =
+    typeof rejectedRes.count === "number" ? rejectedRes.count : 0;
+  const cancelled =
+    typeof cancelledRes.count === "number" ? cancelledRes.count : 0;
+
+  return {
+    all: pending + accepted + in_progress + completed + rejected + cancelled,
+    pending,
+    accepted,
+    in_progress,
+    completed,
+    rejected,
+    cancelled,
+  };
+}
+
+/**
  * Fetches paginated service requests submitted by the currently authenticated customer,
- * including per-status counts.
+ * including exact per-status counts from PostgreSQL.
  */
 export async function getPaginatedCustomerRequests(
   options?: GetCustomerRequestsOptions,
@@ -912,33 +979,27 @@ export async function getPaginatedCustomerRequests(
 
     const supabase = await createSupabaseServerClient();
 
-    // 1. Fetch lightweight status distribution for tabs
-    const { data: statusRows } = await getServiceRequestsTable(supabase)
-      .select("status")
-      .eq("customer_id", user.id);
-
-    const statusCounts: Record<RequestStatus | "all", number> = {
-      ...defaultCounts,
-      all: statusRows?.length ?? 0,
-    };
-    for (const r of (statusRows ?? []) as Array<{ status: string }>) {
-      const norm = normalizeRequestStatus(r.status);
-      statusCounts[norm] = (statusCounts[norm] ?? 0) + 1;
-    }
-
-    // 2. Fetch paginated slice
+    // 1. Fetch exact per-status counts & paginated slice in parallel
     let query = getServiceRequestsTable(supabase)
       .select("*", { count: "exact" })
       .eq("customer_id", user.id)
       .order("created_at", { ascending: false });
 
-    if (effectiveStatus !== "all") {
+    if (effectiveStatus === "rejected") {
+      query = query.in("status", ["rejected", "declined"]);
+    } else if (effectiveStatus !== "all") {
       query = query.eq("status", effectiveStatus);
     }
 
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
-    const { data, count, error } = await query.range(from, to);
+
+    const [statusCounts, sliceRes] = await Promise.all([
+      fetchRequestStatusCounts(supabase, "customer_id", user.id),
+      query.range(from, to),
+    ]);
+
+    const { data, count, error } = sliceRes;
 
     if (error || !data) {
       return {
@@ -968,22 +1029,25 @@ export async function getPaginatedCustomerRequests(
 }
 
 /**
- * Fetches all service requests submitted by the currently authenticated customer.
+ * Fetches recent service requests submitted by the currently authenticated customer.
+ * For full statistics across >50 requests, use `getPaginatedCustomerRequests` and
+ * read its exact `statusCounts`.
  */
 export async function getCustomerRequests(
   statusFilter?: RequestStatus | "all",
+  limit: number = 50,
 ): Promise<ServiceRequest[]> {
   const result = await getPaginatedCustomerRequests({
     status: statusFilter,
     page: 1,
-    pageSize: 1000,
+    pageSize: Math.max(1, Math.min(limit, 50)),
   });
   return result.requests;
 }
 
 /**
  * Fetches paginated incoming service requests assigned to the currently authenticated provider,
- * including per-status counts.
+ * including exact per-status counts from PostgreSQL.
  */
 export async function getPaginatedProviderRequests(
   options?: GetProviderRequestsOptions,
@@ -1034,33 +1098,27 @@ export async function getPaginatedProviderRequests(
     const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
     const effectiveStatus = options?.status ?? "all";
 
-    // 1. Fetch lightweight status distribution for tabs
-    const { data: statusRows } = await getServiceRequestsTable(supabase)
-      .select("status")
-      .eq("provider_id", providerProfile.id);
-
-    const statusCounts: Record<RequestStatus | "all", number> = {
-      ...defaultCounts,
-      all: statusRows?.length ?? 0,
-    };
-    for (const r of (statusRows ?? []) as Array<{ status: string }>) {
-      const norm = normalizeRequestStatus(r.status);
-      statusCounts[norm] = (statusCounts[norm] ?? 0) + 1;
-    }
-
-    // 2. Fetch paginated slice
+    // 1. Fetch exact per-status counts & paginated slice in parallel
     let query = getServiceRequestsTable(supabase)
       .select("*", { count: "exact" })
       .eq("provider_id", providerProfile.id)
       .order("created_at", { ascending: false });
 
-    if (effectiveStatus !== "all") {
+    if (effectiveStatus === "rejected") {
+      query = query.in("status", ["rejected", "declined"]);
+    } else if (effectiveStatus !== "all") {
       query = query.eq("status", effectiveStatus);
     }
 
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
-    const { data, count, error } = await query.range(from, to);
+
+    const [statusCounts, sliceRes] = await Promise.all([
+      fetchRequestStatusCounts(supabase, "provider_id", providerProfile.id),
+      query.range(from, to),
+    ]);
+
+    const { data, count, error } = sliceRes;
 
     if (error || !data) {
       return {
@@ -1094,10 +1152,13 @@ export async function getPaginatedProviderRequests(
 }
 
 /**
- * Fetches all incoming service requests assigned to the currently authenticated provider.
+ * Fetches recent incoming service requests assigned to the currently authenticated provider.
+ * For full statistics across >50 requests, use `getPaginatedProviderRequests` and
+ * read its exact `statusCounts`.
  */
 export async function getProviderRequests(
   statusFilter?: RequestStatus | "all",
+  limit: number = 50,
 ): Promise<{
   hasProviderProfile: boolean;
   providerId: string | null;
@@ -1106,7 +1167,7 @@ export async function getProviderRequests(
   const result = await getPaginatedProviderRequests({
     status: statusFilter,
     page: 1,
-    pageSize: 1000,
+    pageSize: Math.max(1, Math.min(limit, 50)),
   });
   return {
     hasProviderProfile: result.hasProviderProfile,

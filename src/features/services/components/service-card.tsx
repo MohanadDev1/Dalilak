@@ -78,6 +78,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
     service.currencyCode,
     service.pricingUnit,
     locale,
+    service.pricingModel,
   );
 
   const providerInitials = getProfileInitials(service.provider.displayName);

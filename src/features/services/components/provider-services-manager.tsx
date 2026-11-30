@@ -275,6 +275,7 @@ export function ProviderServicesManager({
               service.currencyCode,
               service.pricingUnit,
               locale,
+              service.pricingModel,
             );
             const deliveryLabel =
               service.deliveryType === "in_person"

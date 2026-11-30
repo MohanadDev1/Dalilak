@@ -48,21 +48,17 @@ function resolveSafeLocale(locale?: string): Locale {
 async function getServerPortfolioValidationMessages(
   locale: Locale,
 ): Promise<PortfolioValidationMessages> {
-  const [tVal, tPort] = await Promise.all([
-    getTranslations({ locale, namespace: "Validation" }),
-    getTranslations({ locale, namespace: "Portfolio" }),
-  ]);
+  const tVal = await getTranslations({ locale, namespace: "Validation" });
 
   return {
     required: tVal("required"),
-    portfolioTitleRequired:
-      tPort("titleLabel") + " - " + tVal("required"),
-    portfolioTitleMinLength: tVal("minLength"),
-    portfolioTitleMaxLength: tVal("maxLength"),
-    portfolioDescMaxLength: tVal("maxLength"),
-    portfolioImageRequired: tPort("imageLabel") + " - " + tVal("required"),
-    portfolioImageInvalidType: tVal("avatarInvalidType"),
-    portfolioImageTooLarge: tVal("avatarTooLarge"),
+    portfolioTitleRequired: tVal("portfolioTitleRequired"),
+    portfolioTitleMinLength: tVal("portfolioTitleMinLength"),
+    portfolioTitleMaxLength: tVal("portfolioTitleMaxLength"),
+    portfolioDescMaxLength: tVal("portfolioDescMaxLength"),
+    portfolioImageRequired: tVal("portfolioImageRequired"),
+    portfolioImageInvalidType: tVal("portfolioImageInvalidType"),
+    portfolioImageTooLarge: tVal("portfolioImageTooLarge"),
   };
 }
 
