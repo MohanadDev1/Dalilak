@@ -4,11 +4,6 @@ import * as React from "react";
 import { Compass, Layers, RotateCcw, SearchX, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  FadeIn,
-  StaggerContainer,
-  StaggerItem,
-} from "@/components/shared/motion-primitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -37,7 +32,7 @@ export function SearchEmptyQueryState({
 
   return (
     <div className="space-y-6 sm:space-y-10">
-      <FadeIn>
+      <div className="animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
         <Card className="border-dashed border-brand/25 bg-emerald-card-gradient shadow-xs">
           <CardContent className="p-5 sm:p-10 text-center space-y-3 sm:space-y-4">
             <div className="mx-auto flex size-10 sm:size-12 items-center justify-center rounded-2xl bg-brand-subtle text-brand ring-1 ring-brand/25">
@@ -69,7 +64,7 @@ export function SearchEmptyQueryState({
             </div>
           </CardContent>
         </Card>
-      </FadeIn>
+      </div>
 
       {categories.length > 0 && (
         <section className="space-y-3.5 sm:space-y-5">
@@ -80,15 +75,11 @@ export function SearchEmptyQueryState({
             </Heading>
           </div>
 
-          <StaggerContainer
-            staggerChildren={0.04}
-            delayChildren={0.01}
-            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
-          >
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6">
             {categories.map((category, index) => {
               const layout = getCategoryBentoLayout(index, categories.length);
               return (
-                <StaggerItem
+                <div
                   key={category.id}
                   className={layout.colSpanClass}
                 >
@@ -97,10 +88,10 @@ export function SearchEmptyQueryState({
                     locale={locale}
                     variant={layout.variant}
                   />
-                </StaggerItem>
+                </div>
               );
             })}
-          </StaggerContainer>
+          </div>
         </section>
       )}
     </div>
@@ -122,7 +113,7 @@ export function SearchNoResultsState({
   const tSearch = useTranslations("Search");
 
   return (
-    <FadeIn>
+    <div className="animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
       <Card className="border-dashed border-border/90 bg-emerald-card-gradient">
         <CardContent className="p-10 text-center space-y-4">
           <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-surface text-brand ring-1 ring-border">
@@ -154,6 +145,6 @@ export function SearchNoResultsState({
           </div>
         </CardContent>
       </Card>
-    </FadeIn>
+    </div>
   );
 }

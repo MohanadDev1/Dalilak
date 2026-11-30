@@ -17,6 +17,7 @@ import { FloatingShowcaseCarousel } from "@/features/home/components/floating-sh
 import { HeroSection } from "@/features/home/components/hero-section";
 import { HomepageScrollExperience } from "@/features/home/components/homepage-scroll-experience";
 import { HowItWorks } from "@/features/home/components/how-it-works";
+import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
@@ -145,6 +146,15 @@ export default async function HomePage({ params }: HomePageProps) {
     ? ["Search", "Home", "Authentication", "Notifications"]
     : ["Search", "Home"];
 
+  // Start authenticated notifications fetch without awaiting so homepage streaming
+  // stays non-blocking; `NotificationBellSlot` awaits it inside `<Suspense>` while
+  // public `HomeDynamicSections` remains purely cached via `unstable_cache`.
+  const initialNotificationsPromise = user
+    ? getUserNotificationsAction(15, resolvedLocale)
+        .then((res) => (res.success ? res.data : null))
+        .catch(() => null)
+    : undefined;
+
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
@@ -155,7 +165,12 @@ export default async function HomePage({ params }: HomePageProps) {
           user={user}
           providerProfile={providerProfile}
           notificationsSlot={
-            user ? <NotificationBellSlot locale={resolvedLocale} /> : undefined
+            user ? (
+              <NotificationBellSlot
+                locale={resolvedLocale}
+                initialSummaryPromise={initialNotificationsPromise}
+              />
+            ) : undefined
           }
           locale={resolvedLocale}
         >

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import {
   AlertCircle,
   ArrowRight,
@@ -10,18 +11,13 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  FadeIn,
-  StaggerContainer,
-  StaggerItem,
-  StateTransition,
-} from "@/components/shared/motion-primitives";
 import { PaginationNav } from "@/components/shared/pagination-nav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { ServiceCard } from "@/features/services/components/service-card";
@@ -44,10 +40,41 @@ import {
   SearchEmptyQueryState,
   SearchNoResultsState,
 } from "./search-empty-state";
-import { SearchFilterDrawer } from "./search-filter-drawer";
-import { SearchFilterPanel } from "./search-filter-panel";
 import { SearchLoadingSkeleton } from "./search-loading-skeleton";
-import { SearchSortDropdown } from "./search-sort-dropdown";
+
+const SearchFilterDrawer = dynamic(
+  () => import("./search-filter-drawer").then((mod) => mod.SearchFilterDrawer),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-9 w-24 rounded-md" />,
+  },
+);
+
+const SearchFilterPanel = dynamic(
+  () => import("./search-filter-panel").then((mod) => mod.SearchFilterPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <Card className="border-border/80 bg-surface/40">
+        <CardContent className="p-4 space-y-4">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </CardContent>
+      </Card>
+    ),
+  },
+);
+
+const SearchSortDropdown = dynamic(
+  () => import("./search-sort-dropdown").then((mod) => mod.SearchSortDropdown),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-8 w-36 rounded-md" />,
+  },
+);
 
 export interface UnifiedSearchViewProps {
   searchModel: MarketplaceSearchViewModel;
@@ -355,7 +382,7 @@ export function UnifiedSearchView({
   return (
     <div className="space-y-5 sm:space-y-8">
       {/* Search Page Header & Reusable Search Bar */}
-      <FadeIn className="space-y-4 sm:space-y-6">
+      <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-200 motion-reduce:animate-none">
         <div className="space-y-1.5 sm:space-y-2">
           <Badge
             variant="secondary"
@@ -402,9 +429,12 @@ export function UnifiedSearchView({
             size="lg"
           />
         </div>
-      </FadeIn>
+      </div>
 
-      <StateTransition stateKey={viewStateKey}>
+      <div
+        key={viewStateKey}
+        className="animate-in fade-in duration-150 motion-reduce:animate-none"
+      >
         {/* 1. Loading State */}
         {isPending ? (
           <SearchLoadingSkeleton cardsCount={6} />
@@ -610,7 +640,10 @@ export function UnifiedSearchView({
 
               {/* Results Content Area with Non-Blocking State Transitions */}
               <div className="lg:col-span-3 min-w-0">
-                <StateTransition stateKey={resultsStateKey} className="space-y-12">
+                <div
+                  key={resultsStateKey}
+                  className="space-y-12 animate-in fade-in duration-150 motion-reduce:animate-none"
+                >
                   {totalResultsCount === 0 ? (
                     /* No Results State with active filter clearing */
                     <SearchNoResultsState
@@ -666,22 +699,18 @@ export function UnifiedSearchView({
                                 )}
                               </div>
 
-                              <StaggerContainer
-                                staggerChildren={0.03}
-                                delayChildren={0.01}
-                                className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
-                              >
+                              <div className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3">
                                 {services
                                   .slice(0, ALL_SCOPE_SECTION_LIMIT)
                                   .map((item) => (
-                                    <StaggerItem key={item.service.id}>
+                                    <div key={item.service.id}>
                                       <ServiceCard
                                         service={item.service}
                                         locale={locale}
                                       />
-                                    </StaggerItem>
+                                    </div>
                                   ))}
-                              </StaggerContainer>
+                              </div>
                             </section>
                           )}
 
@@ -733,22 +762,18 @@ export function UnifiedSearchView({
                                 )}
                               </div>
 
-                              <StaggerContainer
-                                staggerChildren={0.03}
-                                delayChildren={0.01}
-                                className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
-                              >
+                              <div className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3">
                                 {providers
                                   .slice(0, ALL_SCOPE_SECTION_LIMIT)
                                   .map((provider) => (
-                                    <StaggerItem key={provider.id}>
+                                    <div key={provider.id}>
                                       <ProviderSearchCard
                                         provider={provider}
                                         locale={locale}
                                       />
-                                    </StaggerItem>
+                                    </div>
                                   ))}
-                              </StaggerContainer>
+                              </div>
                             </section>
                           )}
                         </div>
@@ -798,20 +823,16 @@ export function UnifiedSearchView({
                               </CardContent>
                             </Card>
                           ) : (
-                            <StaggerContainer
-                              staggerChildren={0.03}
-                              delayChildren={0.01}
-                              className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
-                            >
+                            <div className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3">
                               {services.map((item) => (
-                                <StaggerItem key={item.service.id}>
+                                <div key={item.service.id}>
                                   <ServiceCard
                                     service={item.service}
                                     locale={locale}
                                   />
-                                </StaggerItem>
+                                </div>
                               ))}
-                            </StaggerContainer>
+                            </div>
                           )}
                         </section>
                       )}
@@ -860,20 +881,16 @@ export function UnifiedSearchView({
                               </CardContent>
                             </Card>
                           ) : (
-                            <StaggerContainer
-                              staggerChildren={0.03}
-                              delayChildren={0.01}
-                              className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3"
-                            >
+                            <div className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3">
                               {providers.map((provider) => (
-                                <StaggerItem key={provider.id}>
+                                <div key={provider.id}>
                                   <ProviderSearchCard
                                     provider={provider}
                                     locale={locale}
                                   />
-                                </StaggerItem>
+                                </div>
                               ))}
-                            </StaggerContainer>
+                            </div>
                           )}
                         </section>
                       )}
@@ -893,12 +910,12 @@ export function UnifiedSearchView({
                       )}
                     </>
                   )}
-                </StateTransition>
+                </div>
               </div>
             </div>
           </div>
         )}
-      </StateTransition>
+      </div>
     </div>
   );
 }

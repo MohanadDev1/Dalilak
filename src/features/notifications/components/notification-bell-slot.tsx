@@ -4,24 +4,58 @@ import { Bell } from "lucide-react";
 import { getUnreadNotificationCountAction } from "../actions/notification-actions";
 import { NotificationBellLazy } from "./notification-bell-lazy";
 import type { Locale } from "@/types";
+import type {
+  NotificationItem,
+  NotificationsSummary,
+} from "@/types/notification";
 
 export interface NotificationBellSlotProps {
   locale: Locale;
+  /** Optional server-resolved initial notifications to avoid any client Server Action fetch. */
+  initialNotifications?: NotificationItem[];
+  /** Optional server-resolved unread count paired with `initialNotifications`. */
+  initialUnreadCount?: number;
+  /**
+   * Optional non-blocking server promise started in the parent route (e.g. homepage)
+   * and awaited strictly inside `<Suspense>` so the header streams immediately.
+   */
+  initialSummaryPromise?: Promise<NotificationsSummary | null>;
 }
 
 /**
  * Lightweight streamed Server Component slot for the header notification bell.
- * Fetches ONLY the unread count (`head: true`, zero row payload) inside a
- * `<Suspense>` boundary so layouts stream immediately without blocking on
- * notifications, and defers loading full notification items & dropdown JS until
- * the user interacts with the bell.
+ * When `initialSummaryPromise` or `initialNotifications` is passed, streams the
+ * initial items and unread count directly from the server inside `<Suspense>`
+ * (zero mount-time or first-open client Server Actions). Otherwise falls back to
+ * fetching ONLY the unread count (`head: true`, zero row payload).
  */
-async function NotificationBellSlotInner({ locale }: NotificationBellSlotProps) {
-  const unreadCount = await getUnreadNotificationCountAction();
+async function NotificationBellSlotInner({
+  locale,
+  initialNotifications,
+  initialUnreadCount,
+  initialSummaryPromise,
+}: NotificationBellSlotProps) {
+  let resolvedNotifications = initialNotifications;
+  let resolvedUnreadCount = initialUnreadCount;
+
+  if (initialSummaryPromise) {
+    const summary = await initialSummaryPromise;
+    if (summary) {
+      resolvedNotifications = summary.notifications;
+      resolvedUnreadCount = summary.unreadCount;
+    } else {
+      resolvedUnreadCount = resolvedUnreadCount ?? 0;
+    }
+  } else if (resolvedUnreadCount === undefined) {
+    resolvedUnreadCount = resolvedNotifications
+      ? resolvedNotifications.filter((n) => !n.is_read).length
+      : await getUnreadNotificationCountAction();
+  }
 
   return (
     <NotificationBellLazy
-      initialUnreadCount={unreadCount}
+      initialNotifications={resolvedNotifications}
+      initialUnreadCount={resolvedUnreadCount}
       locale={locale}
     />
   );
@@ -38,10 +72,20 @@ function NotificationBellFallback() {
   );
 }
 
-export function NotificationBellSlot({ locale }: NotificationBellSlotProps) {
+export function NotificationBellSlot({
+  locale,
+  initialNotifications,
+  initialUnreadCount,
+  initialSummaryPromise,
+}: NotificationBellSlotProps) {
   return (
     <React.Suspense fallback={<NotificationBellFallback />}>
-      <NotificationBellSlotInner locale={locale} />
+      <NotificationBellSlotInner
+        locale={locale}
+        initialNotifications={initialNotifications}
+        initialUnreadCount={initialUnreadCount}
+        initialSummaryPromise={initialSummaryPromise}
+      />
     </React.Suspense>
   );
 }

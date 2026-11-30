@@ -297,68 +297,68 @@ function revalidateCategoryAdminAndPublicPaths(
   );
 }
 
-async function fetchPagedServiceLinks(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  categoryId?: string,
-): Promise<Array<{ category_id: string; subcategory_id: string | null }>> {
-  const pageSize = 1000;
-  const allRows: Array<{ category_id: string; subcategory_id: string | null }> =
-    [];
-  let from = 0;
-
-  while (true) {
-    let query = supabase
-      .from("services")
-      .select("category_id, subcategory_id");
-    if (categoryId) {
-      query = query.eq("category_id", categoryId);
-    }
-
-    const { data, error } = await query
-      .range(from, from + pageSize - 1)
-      .returns<Array<{ category_id: string; subcategory_id: string | null }>>();
-
-    if (error || !data || data.length === 0) {
-      break;
-    }
-
-    allRows.push(...data);
-    if (data.length < pageSize) {
-      break;
-    }
-    from += pageSize;
-  }
-
-  return allRows;
+interface EmbeddedCountRow {
+  count?: number | string | null;
 }
 
-async function fetchPagedProviderCategories(
+interface CategoryWithAggregateCountsRow extends CategoryRow {
+  services?: EmbeddedCountRow[] | EmbeddedCountRow | null;
+  provider_profiles?: EmbeddedCountRow[] | EmbeddedCountRow | null;
+}
+
+interface SubcategoryWithAggregateCountsRow extends SubcategoryRow {
+  services?: EmbeddedCountRow[] | EmbeddedCountRow | null;
+}
+
+function extractEmbeddedAggregateCount(rel: unknown): number {
+  if (Array.isArray(rel) && rel.length > 0) {
+    const parsed = Number((rel[0] as EmbeddedCountRow | null)?.count ?? 0);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  }
+  if (rel && typeof rel === "object" && "count" in rel) {
+    const parsed = Number((rel as EmbeddedCountRow).count ?? 0);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  }
+  return 0;
+}
+
+/**
+ * Fallback exact-count helper using `{ count: "exact", head: true }` in bounded batches
+ * (zero row payloads transferred) if PostgREST embedded count syntax ever errors.
+ */
+async function countByColumnValuesExactHead(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-): Promise<Array<{ primary_category_id: string | null }>> {
-  const pageSize = 1000;
-  const allRows: Array<{ primary_category_id: string | null }> = [];
-  let from = 0;
+  target:
+    | { table: "services"; column: "category_id" | "subcategory_id" }
+    | { table: "provider_profiles"; column: "primary_category_id" },
+  ids: readonly string[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const batchSize = 12;
 
-  while (true) {
-    const { data, error } = await supabase
-      .from("provider_profiles")
-      .select("primary_category_id")
-      .not("primary_category_id", "is", null)
-      .range(from, from + pageSize - 1);
-
-    const rows = (data ?? []) as Array<{ primary_category_id: string | null }>;
-    if (error || rows.length === 0) {
-      break;
+  for (let i = 0; i < ids.length; i += batchSize) {
+    const batch = ids.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map(async (id) => {
+        const { count } =
+          target.table === "services"
+            ? await supabase
+                .from("services")
+                .select("id", { count: "exact", head: true })
+                .eq(target.column, id)
+            : await supabase
+                .from("provider_profiles")
+                .select("id", { count: "exact", head: true })
+                .eq(target.column, id);
+        return [id, count ?? 0] as const;
+      }),
+    );
+    for (const [id, count] of results) {
+      counts.set(id, count);
     }
-
-    allRows.push(...rows);
-    if (rows.length < pageSize) {
-      break;
-    }
-    from += pageSize;
   }
 
-  return allRows;
+  return counts;
 }
 
 async function getCategoryDependencyCounts(
@@ -395,43 +395,56 @@ async function hydrateAdminCategoryRecord(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   categoryRow: CategoryRow,
 ): Promise<AdminCategoryRecord> {
-  const [{ providersCount }, subsRes, serviceRows] = await Promise.all([
+  const [deps, subsRes] = await Promise.all([
     getCategoryDependencyCounts(supabase, categoryRow.id),
     supabase
+      .from("subcategories")
+      .select("*, services(count)")
+      .eq("category_id", categoryRow.id)
+      .order("sort_order", { ascending: true })
+      .order("name_en", { ascending: true })
+      .returns<SubcategoryWithAggregateCountsRow[]>(),
+  ]);
+
+  let mappedSubs: AdminSubcategoryRecord[];
+
+  if (!subsRes.error && subsRes.data) {
+    mappedSubs = subsRes.data.map((s) =>
+      mapSubcategoryRow(s, extractEmbeddedAggregateCount(s.services)),
+    );
+  } else {
+    const fallbackSubsRes = await supabase
       .from("subcategories")
       .select("*")
       .eq("category_id", categoryRow.id)
       .order("sort_order", { ascending: true })
       .order("name_en", { ascending: true })
-      .returns<SubcategoryRow[]>(),
-    fetchPagedServiceLinks(supabase, categoryRow.id),
-  ]);
+      .returns<SubcategoryRow[]>();
 
-  const subCountMap = new Map<string, number>();
-  for (const row of serviceRows) {
-    if (row.subcategory_id) {
-      subCountMap.set(
-        row.subcategory_id,
-        (subCountMap.get(row.subcategory_id) ?? 0) + 1,
-      );
-    }
+    const fallbackSubs = fallbackSubsRes.data ?? [];
+    const subCountMap = await countByColumnValuesExactHead(
+      supabase,
+      { table: "services", column: "subcategory_id" },
+      fallbackSubs.map((s) => s.id),
+    );
+    mappedSubs = fallbackSubs.map((s) =>
+      mapSubcategoryRow(s, subCountMap.get(s.id) ?? 0),
+    );
   }
-
-  const mappedSubs = (subsRes.data ?? []).map((s) =>
-    mapSubcategoryRow(s, subCountMap.get(s.id) ?? 0),
-  );
 
   return mapCategoryRow(
     categoryRow,
     mappedSubs,
-    serviceRows.length,
-    providersCount,
+    deps.servicesCount,
+    deps.providersCount,
   );
 }
 
 /**
  * Fetches all categories (active & inactive) with their nested subcategories
  * and live service/provider relationship counts for authorized administrators.
+ * Computes all counts directly in PostgreSQL via PostgREST embedded `count`
+ * aggregation (with `{ count: "exact", head: true }` fallback) — zero 1,000-row loops.
  */
 export async function getAdminCategoriesOverviewAction(
   localeInput?: Locale,
@@ -447,8 +460,59 @@ export async function getAdminCategoriesOverviewAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    const [categoriesRes, subcategoriesRes, serviceLinks, providerLinks] =
+    const [categoriesAggRes, subcategoriesAggRes, totalServicesRes] =
       await Promise.all([
+        supabase
+          .from("categories")
+          .select("*, services(count), provider_profiles(count)")
+          .order("sort_order", { ascending: true })
+          .order("name_en", { ascending: true })
+          .returns<CategoryWithAggregateCountsRow[]>(),
+        supabase
+          .from("subcategories")
+          .select("*, services(count)")
+          .order("sort_order", { ascending: true })
+          .order("name_en", { ascending: true })
+          .returns<SubcategoryWithAggregateCountsRow[]>(),
+        supabase
+          .from("services")
+          .select("id", { count: "exact", head: true }),
+      ]);
+
+    let categoryRows: CategoryRow[];
+    let subcategoryRows: SubcategoryRow[];
+    const serviceCountByCategory = new Map<string, number>();
+    const providerCountByCategory = new Map<string, number>();
+    const serviceCountBySubcategory = new Map<string, number>();
+
+    if (
+      !categoriesAggRes.error &&
+      !subcategoriesAggRes.error &&
+      categoriesAggRes.data &&
+      subcategoriesAggRes.data
+    ) {
+      categoryRows = categoriesAggRes.data;
+      subcategoryRows = subcategoriesAggRes.data;
+
+      for (const catRow of categoriesAggRes.data) {
+        serviceCountByCategory.set(
+          catRow.id,
+          extractEmbeddedAggregateCount(catRow.services),
+        );
+        providerCountByCategory.set(
+          catRow.id,
+          extractEmbeddedAggregateCount(catRow.provider_profiles),
+        );
+      }
+      for (const subRow of subcategoriesAggRes.data) {
+        serviceCountBySubcategory.set(
+          subRow.id,
+          extractEmbeddedAggregateCount(subRow.services),
+        );
+      }
+    } else {
+      // Fallback: plain metadata queries + exact head-only counts (zero row scans)
+      const [categoriesRes, subcategoriesRes] = await Promise.all([
         supabase
           .from("categories")
           .select("*")
@@ -461,45 +525,52 @@ export async function getAdminCategoriesOverviewAction(
           .order("sort_order", { ascending: true })
           .order("name_en", { ascending: true })
           .returns<SubcategoryRow[]>(),
-        fetchPagedServiceLinks(supabase),
-        fetchPagedProviderCategories(supabase),
       ]);
 
-    if (categoriesRes.error || subcategoriesRes.error) {
-      const mapped = mapCategoryDbError(
-        categoriesRes.error ?? subcategoriesRes.error,
-        "category",
-        t,
-      );
-      return { success: false, error: mapped };
-    }
-
-    const serviceCountByCategory = new Map<string, number>();
-    const serviceCountBySubcategory = new Map<string, number>();
-    for (const row of serviceLinks) {
-      serviceCountByCategory.set(
-        row.category_id,
-        (serviceCountByCategory.get(row.category_id) ?? 0) + 1,
-      );
-      if (row.subcategory_id) {
-        serviceCountBySubcategory.set(
-          row.subcategory_id,
-          (serviceCountBySubcategory.get(row.subcategory_id) ?? 0) + 1,
+      if (categoriesRes.error || subcategoriesRes.error) {
+        const mapped = mapCategoryDbError(
+          categoriesRes.error ?? subcategoriesRes.error,
+          "category",
+          t,
         );
+        return { success: false, error: mapped };
+      }
+
+      categoryRows = categoriesRes.data ?? [];
+      subcategoryRows = subcategoriesRes.data ?? [];
+
+      const categoryIds = categoryRows.map((c) => c.id);
+      const subcategoryIds = subcategoryRows.map((s) => s.id);
+
+      const [catSvcCounts, catProvCounts, subSvcCounts] = await Promise.all([
+        countByColumnValuesExactHead(
+          supabase,
+          { table: "services", column: "category_id" },
+          categoryIds,
+        ),
+        countByColumnValuesExactHead(
+          supabase,
+          { table: "provider_profiles", column: "primary_category_id" },
+          categoryIds,
+        ),
+        countByColumnValuesExactHead(
+          supabase,
+          { table: "services", column: "subcategory_id" },
+          subcategoryIds,
+        ),
+      ]);
+
+      for (const [id, count] of catSvcCounts) {
+        serviceCountByCategory.set(id, count);
+      }
+      for (const [id, count] of catProvCounts) {
+        providerCountByCategory.set(id, count);
+      }
+      for (const [id, count] of subSvcCounts) {
+        serviceCountBySubcategory.set(id, count);
       }
     }
 
-    const providerCountByCategory = new Map<string, number>();
-    for (const row of providerLinks) {
-      if (row.primary_category_id) {
-        providerCountByCategory.set(
-          row.primary_category_id,
-          (providerCountByCategory.get(row.primary_category_id) ?? 0) + 1,
-        );
-      }
-    }
-
-    const subcategoryRows = subcategoriesRes.data ?? [];
     const subcategoriesByCategoryId = new Map<
       string,
       AdminSubcategoryRecord[]
@@ -518,7 +589,6 @@ export async function getAdminCategoriesOverviewAction(
       }
     }
 
-    const categoryRows = categoriesRes.data ?? [];
     const categories: AdminCategoryRecord[] = categoryRows.map((catRow) => {
       const childSubs = (subcategoriesByCategoryId.get(catRow.id) ?? [])
         .slice()
@@ -535,13 +605,22 @@ export async function getAdminCategoriesOverviewAction(
       );
     });
 
+    const summedServices = categories.reduce(
+      (sum, c) => sum + c.servicesCount,
+      0,
+    );
+    const totalLinkedServices =
+      typeof totalServicesRes.count === "number"
+        ? totalServicesRes.count
+        : summedServices;
+
     const stats: AdminCategoryStats = {
       totalCategories: categories.length,
       activeCategories: categories.filter((c) => c.isActive).length,
       inactiveCategories: categories.filter((c) => !c.isActive).length,
       totalSubcategories: subcategoryRows.length,
       activeSubcategories: subcategoryRows.filter((s) => s.is_active).length,
-      totalLinkedServices: serviceLinks.length,
+      totalLinkedServices,
     };
 
     return {

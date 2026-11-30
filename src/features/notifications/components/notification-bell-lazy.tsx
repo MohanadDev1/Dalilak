@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import { logFrontendError } from "@/lib/errors";
 import type { Locale } from "@/types";
+import type { NotificationItem } from "@/types/notification";
 import { NotificationBell } from "./notification-bell";
 
 const loadNotificationDropdown = () =>
@@ -16,6 +17,7 @@ const LazyNotificationDropdown = dynamic(loadNotificationDropdown, {
 });
 
 export interface NotificationBellLazyProps {
+  initialNotifications?: NotificationItem[];
   initialUnreadCount: number;
   locale: Locale;
   className?: string;
@@ -28,6 +30,7 @@ export interface NotificationBellLazyProps {
  * layouts and pages that don't otherwise use Motion never ship it on initial load.
  */
 export function NotificationBellLazy({
+  initialNotifications,
   initialUnreadCount,
   locale,
   className,
@@ -50,6 +53,7 @@ export function NotificationBellLazy({
         variant="inline"
       >
         <LazyNotificationDropdown
+          initialNotifications={initialNotifications}
           initialUnreadCount={initialUnreadCount}
           deferInitialFetch
           initialOpen

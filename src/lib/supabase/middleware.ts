@@ -141,19 +141,40 @@ function copyCookies(source: NextResponse, target: NextResponse): void {
   });
 }
 
+export type MiddlewareAuthProfile = Pick<
+  ProfileRow,
+  "role" | "is_active" | "account_status"
+>;
+
+export interface MiddlewareSessionResult {
+  response: NextResponse;
+  user: User | null;
+  profile: MiddlewareAuthProfile | null;
+  supabase: ReturnType<typeof createServerClient<Database>> | null;
+  /** True when `supabase.auth.getUser()` and `profiles` were already verified in middleware. */
+  sessionChecked: boolean;
+}
+
 /**
  * Refreshes the user's Supabase Auth session via `@supabase/ssr`, handles expired sessions,
  * and enforces protected / guest-only route boundaries while preserving `next-intl` routing.
+ * Returns the verified session context (`user`, `profile`, `supabase`) so downstream middleware
+ * handlers (such as `handleAdminProxy`) reuse the same client and results without duplicating
+ * `getUser()` or `profiles` lookups.
  */
 export async function updateSessionAndEnforceAuth(
   request: NextRequest,
   i18nResponse: NextResponse,
-): Promise<NextResponse> {
+): Promise<MiddlewareSessionResult> {
   const { locale, pathnameWithoutLocale } = extractLocaleAndPath(
     request.nextUrl.pathname,
   );
 
   let authenticatedUser: User | null = null;
+  let verifiedProfile: MiddlewareAuthProfile | null = null;
+  let supabaseClient: ReturnType<typeof createServerClient<Database>> | null =
+    null;
+  let sessionChecked = false;
 
   if (isSupabaseConfigured()) {
     const { url, anonKey } = getSupabasePublicConfig();
@@ -178,6 +199,7 @@ export async function updateSessionAndEnforceAuth(
         },
       },
     });
+    supabaseClient = supabase;
 
     // Always use `getUser()` on the server to validate the JWT with Supabase Auth
     // and automatically refresh expired tokens.
@@ -185,17 +207,20 @@ export async function updateSessionAndEnforceAuth(
       data: { user },
       error,
     } = await supabase.auth.getUser();
+    sessionChecked = true;
 
     if (!error && user) {
       // Fail-Closed active account enforcement across ALL routes (public, protected,
       // guest-only auth, and password recovery): any missing profile, query error,
       // `is_active !== true`, or `account_status === "suspended"` immediately revokes
       // the session cookie and redirects to login with `?error=account_deactivated`.
+      // Selecting `role` here also allows `handleAdminProxy` to verify primary admins
+      // without a second `profiles` query.
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("is_active, account_status")
+        .select("role, is_active, account_status")
         .eq("id", user.id)
-        .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
+        .maybeSingle<MiddlewareAuthProfile>();
 
       const isAccountActive = Boolean(
         !profileError &&
@@ -207,6 +232,7 @@ export async function updateSessionAndEnforceAuth(
       if (!isAccountActive) {
         await supabase.auth.signOut();
         authenticatedUser = null;
+        verifiedProfile = null;
 
         const isAlreadyOnDeactivatedLogin =
           pathnameWithoutLocale === ROUTES.auth.login &&
@@ -220,10 +246,17 @@ export async function updateSessionAndEnforceAuth(
 
           const redirectResponse = NextResponse.redirect(loginUrl);
           copyCookies(i18nResponse, redirectResponse);
-          return redirectResponse;
+          return {
+            response: redirectResponse,
+            user: null,
+            profile: null,
+            supabase: supabaseClient,
+            sessionChecked,
+          };
         }
       } else {
         authenticatedUser = user;
+        verifiedProfile = profile;
       }
     }
   }
@@ -241,7 +274,13 @@ export async function updateSessionAndEnforceAuth(
 
     const redirectResponse = NextResponse.redirect(loginUrl);
     copyCookies(i18nResponse, redirectResponse);
-    return redirectResponse;
+    return {
+      response: redirectResponse,
+      user: null,
+      profile: null,
+      supabase: supabaseClient,
+      sessionChecked,
+    };
   }
 
   // 2. Redirect already-authenticated users away from guest-only auth screens
@@ -261,8 +300,20 @@ export async function updateSessionAndEnforceAuth(
 
     const redirectResponse = NextResponse.redirect(destinationUrl);
     copyCookies(i18nResponse, redirectResponse);
-    return redirectResponse;
+    return {
+      response: redirectResponse,
+      user: authenticatedUser,
+      profile: verifiedProfile,
+      supabase: supabaseClient,
+      sessionChecked,
+    };
   }
 
-  return i18nResponse;
+  return {
+    response: i18nResponse,
+    user: authenticatedUser,
+    profile: verifiedProfile,
+    supabase: supabaseClient,
+    sessionChecked,
+  };
 }

@@ -136,15 +136,19 @@ export async function middleware(request: NextRequest) {
     return applyCspHeaders(i18nResponse, nonce, cspHeader);
   }
 
-  const sessionResponse = await updateSessionAndEnforceAuth(
+  const sessionResult = await updateSessionAndEnforceAuth(
     request,
     i18nResponse,
   );
-  if (sessionResponse.headers.has("location")) {
-    return applyCspHeaders(sessionResponse, nonce, cspHeader);
+  if (sessionResult.response.headers.has("location")) {
+    return applyCspHeaders(sessionResult.response, nonce, cspHeader);
   }
 
-  const finalResponse = await handleAdminProxy(request, sessionResponse);
+  const finalResponse = await handleAdminProxy(
+    request,
+    sessionResult.response,
+    sessionResult,
+  );
   return applyCspHeaders(finalResponse, nonce, cspHeader);
 }
 

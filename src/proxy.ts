@@ -1,10 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
+import type { User } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { ROUTES } from "@/lib/constants";
 import { getSupabasePublicConfig, isSupabaseConfigured } from "@/lib/env";
-import { extractLocaleAndPath } from "@/lib/supabase/middleware";
-import type { Database, ProfileRow } from "@/types";
+import {
+  extractLocaleAndPath,
+  type MiddlewareAuthProfile,
+  type MiddlewareSessionResult,
+} from "@/lib/supabase/middleware";
+import type { Database } from "@/types";
 
 /**
  * Checks whether a normalized pathname without locale prefix targets an administrative route.
@@ -38,6 +43,10 @@ function copyCookies(source: NextResponse, target: NextResponse): void {
 export async function handleAdminProxy(
   request: NextRequest,
   i18nResponse: NextResponse,
+  sessionContext?: Pick<
+    MiddlewareSessionResult,
+    "user" | "profile" | "supabase" | "sessionChecked"
+  >,
 ): Promise<NextResponse> {
   // Never overwrite an earlier redirect (e.g. `?error=account_deactivated` or locale redirect)
   if (i18nResponse.headers.has("location")) {
@@ -66,36 +75,60 @@ export async function handleAdminProxy(
     return redirectResponse;
   }
 
-  const { url, anonKey } = getSupabasePublicConfig();
+  let supabase = sessionContext?.supabase ?? null;
+  let user: User | null = null;
+  let profile: MiddlewareAuthProfile | null = null;
+  let profileQueryFailed = false;
 
-  const supabase = createServerClient<Database>(url, anonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => {
-          request.cookies.set(name, value);
-        });
-        cookiesToSet.forEach(({ name, value, options }) => {
-          i18nResponse.cookies.set(name, value, {
-            ...options,
-            sameSite: options?.sameSite ?? "lax",
-            secure: options?.secure ?? process.env.NODE_ENV === "production",
-            path: options?.path ?? "/",
+  if (sessionContext?.sessionChecked && supabase) {
+    // Fast path: reuse the already-verified Supabase client, user, and active profile
+    // from `updateSessionAndEnforceAuth` (eliminates duplicate `getUser()` and `profiles` queries).
+    user = sessionContext.user;
+    profile = sessionContext.profile;
+  } else {
+    const { url, anonKey } = getSupabasePublicConfig();
+
+    supabase = createServerClient<Database>(url, anonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => {
+            request.cookies.set(name, value);
           });
-        });
+          cookiesToSet.forEach(({ name, value, options }) => {
+            i18nResponse.cookies.set(name, value, {
+              ...options,
+              sameSite: options?.sameSite ?? "lax",
+              secure: options?.secure ?? process.env.NODE_ENV === "production",
+              path: options?.path ?? "/",
+            });
+          });
+        },
       },
-    },
-  });
+    });
 
-  // 1. Verify user authentication with Supabase Auth
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+    const {
+      data: { user: fetchedUser },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-  if (authError || !user) {
+    if (!authError && fetchedUser) {
+      user = fetchedUser;
+      const profileResult = await supabase
+        .from("profiles")
+        .select("role, is_active, account_status")
+        .eq("id", fetchedUser.id)
+        .maybeSingle<MiddlewareAuthProfile>();
+
+      profileQueryFailed = Boolean(profileResult.error);
+      profile = profileResult.error ? null : profileResult.data;
+    }
+  }
+
+  // 1. Verify user authentication
+  if (!user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
     loginUrl.search = "";
@@ -107,28 +140,10 @@ export async function handleAdminProxy(
     return redirectResponse;
   }
 
-  // 2. Validate administrator role on the server
-  const [profileResult, adminRoleResult] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("role, is_active, account_status")
-      .eq("id", user.id)
-      .maybeSingle<Pick<ProfileRow, "role" | "is_active" | "account_status">>(),
-    supabase
-      .from("admin_roles")
-      .select("id, is_active")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .maybeSingle<{ id: string; is_active: boolean }>(),
-  ]);
-
-  const profile = profileResult.error ? null : profileResult.data;
-  const adminRole = adminRoleResult.error ? null : adminRoleResult.data;
-
-  // Fail-Closed: missing profile, query error, `is_active !== true`, or suspended status
-  // immediately signs out the session and redirects to login with `?error=account_deactivated`.
+  // 2. Fail-Closed active profile enforcement: missing profile, query error,
+  // `is_active !== true`, or suspended status immediately revokes the session.
   const isProfileActive = Boolean(
-    !profileResult.error &&
+    !profileQueryFailed &&
       profile &&
       profile.is_active === true &&
       profile.account_status !== "suspended",
@@ -146,8 +161,21 @@ export async function handleAdminProxy(
     return redirectResponse;
   }
 
+  // 3. Validate administrator role (skip `admin_roles` lookup when `profiles.role === "admin"`)
   const isProfileAdmin = profile?.role === "admin";
-  const isExplicitAdmin = Boolean(adminRole && adminRole.is_active === true);
+  let isExplicitAdmin = false;
+
+  if (!isProfileAdmin) {
+    const adminRoleResult = await supabase
+      .from("admin_roles")
+      .select("id, is_active")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle<{ id: string; is_active: boolean }>();
+
+    const adminRole = adminRoleResult.error ? null : adminRoleResult.data;
+    isExplicitAdmin = Boolean(adminRole && adminRole.is_active === true);
+  }
 
   if (!isProfileAdmin && !isExplicitAdmin) {
     // Active authenticated user is not an administrator: redirect to customer dashboard

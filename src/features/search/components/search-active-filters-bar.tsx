@@ -2,14 +2,12 @@
 
 import * as React from "react";
 import { RotateCcw, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
-import { MOTION_TRANSITION, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { NormalizedSearchCriteria } from "../types";
@@ -97,7 +95,6 @@ export function SearchActiveFiltersBar({
   className,
 }: SearchActiveFiltersBarProps) {
   const tSearch = useTranslations("Search");
-  const prefersReducedMotion = Boolean(useReducedMotion());
 
   const chips: {
     key: keyof NormalizedSearchCriteria;
@@ -235,47 +232,29 @@ export function SearchActiveFiltersBar({
       )}
       aria-label={tSearch("filters.activeFiltersAriaLabel")}
     >
-      <AnimatePresence mode="popLayout" initial={false}>
-        {chips.map((chip) => (
-          <motion.div
-            key={chip.key}
-            layout={prefersReducedMotion ? false : "position"}
-            initial={
-              prefersReducedMotion
-                ? { opacity: 1 }
-                : { opacity: 0, scale: 0.92 }
-            }
-            animate={{ opacity: 1, scale: 1 }}
-            exit={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.92 }
-            }
-            transition={
-              prefersReducedMotion
-                ? REDUCED_MOTION_TRANSITION
-                : MOTION_TRANSITION.fast
-            }
+      {chips.map((chip) => (
+        <div
+          key={chip.key}
+          className="animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none"
+        >
+          <Badge
+            variant="secondary"
+            className="text-xs font-normal ps-2.5 pe-1 py-1 gap-1 border border-brand/30 bg-brand-subtle/75 text-brand-text transition-colors duration-150 motion-reduce:transition-none"
           >
-            <Badge
-              variant="secondary"
-              className="text-xs font-normal ps-2.5 pe-1 py-1 gap-1 border border-brand/30 bg-brand-subtle/75 text-brand-text"
+            <span>{chip.label}</span>
+            <button
+              type="button"
+              onClick={() => onClearFilter(chip.key)}
+              aria-label={tSearch("filters.activeChips.removeFilter", {
+                name: chip.label,
+              })}
+              className="rounded-xs p-0.5 text-brand-text/80 transition-colors hover:bg-brand/20 hover:text-brand-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
             >
-              <span>{chip.label}</span>
-              <button
-                type="button"
-                onClick={() => onClearFilter(chip.key)}
-                aria-label={tSearch("filters.activeChips.removeFilter", {
-                  name: chip.label,
-                })}
-                className="rounded-xs p-0.5 text-brand-text/80 transition-colors hover:bg-brand/20 hover:text-brand-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
-              >
-                <X className="size-3" aria-hidden="true" />
-              </button>
-            </Badge>
-          </motion.div>
-        ))}
-      </AnimatePresence>
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          </Badge>
+        </div>
+      ))}
 
       {chips.length >= 2 && (
         <Button
