@@ -32,9 +32,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { AdminOverviewStats, AdminUserContext } from "@/types";
+import { ADMIN_NAV_SECTIONS } from "../constants";
+
+const PLANNED_MODULE_ICON_MAP: Record<
+  string,
+  React.ComponentType<{ className?: string }>
+> = {
+  ShieldCheck,
+  Briefcase,
+  FileText,
+  Star,
+};
 
 export interface AdminOverviewProps {
   stats: AdminOverviewStats;
@@ -46,9 +56,11 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
   const adminRoleLabel =
     admin.role === "super_admin"
       ? tAdmin("roles.super_admin")
-      : admin.role === "moderator"
-        ? tAdmin("roles.moderator")
-        : tAdmin("roles.admin");
+      : admin.role === "support_admin"
+        ? tAdmin("roles.support_admin")
+        : admin.role === "moderator"
+          ? tAdmin("roles.moderator")
+          : tAdmin("roles.admin");
 
   const statCards = [
     {
@@ -107,13 +119,12 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
     },
   ];
 
-  const platformModules: Array<{
+  const activeModules: Array<{
     id: string;
     titleKey: string;
     descKey: string;
     icon: typeof Users;
-    href?: string;
-    isLive: boolean;
+    href: string;
     count?: number;
   }> = [
     {
@@ -122,7 +133,6 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
       descKey: "modules.usersDesc",
       icon: Users,
       href: "/admin/users",
-      isLive: true,
       count: stats.totalUsers,
     },
     {
@@ -131,33 +141,6 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
       descKey: "modules.categoriesDesc",
       icon: Layers,
       href: "/admin/categories",
-      isLive: true,
-    },
-    {
-      id: "providers-module",
-      titleKey: "modules.providersTitle",
-      descKey: "modules.providersDesc",
-      icon: ShieldCheck,
-      href: "/admin/users?role=provider",
-      isLive: true,
-      count: stats.totalProviders,
-    },
-    {
-      id: "services-module",
-      titleKey: "modules.servicesTitle",
-      descKey: "modules.servicesDesc",
-      icon: Briefcase,
-      href: ROUTES.services,
-      isLive: true,
-      count: stats.totalServices,
-    },
-    {
-      id: "reviews-module",
-      titleKey: "modules.reviewsTitle",
-      descKey: "modules.reviewsDesc",
-      icon: Star,
-      isLive: false,
-      count: stats.totalReviews,
     },
     {
       id: "settings-module",
@@ -165,9 +148,20 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
       descKey: "modules.settingsDesc",
       icon: Settings,
       href: "/admin/settings",
-      isLive: true,
     },
   ];
+
+  const plannedModuleCounts: Record<string, number> = {
+    providers: stats.totalProviders,
+    services: stats.totalServices,
+    requests: stats.totalServiceRequests,
+    reviews: stats.totalReviews,
+  };
+
+  const plannedModules = React.useMemo(
+    () => ADMIN_NAV_SECTIONS.filter((item) => item.isComingSoon),
+    [],
+  );
 
   return (
     <div className="space-y-8">
@@ -203,12 +197,12 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl border border-border/80 bg-card/90 p-3 text-start shadow-xs backdrop-blur-xs">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="min-w-0 max-w-full rounded-xl border border-border/80 bg-card/90 p-3 text-start shadow-xs backdrop-blur-xs">
               <span className="block text-[11px] font-medium text-muted-foreground">
                 {tAdmin("currentSessionRole")}
               </span>
-              <span className="font-mono text-xs font-semibold text-foreground">
+              <span className="block truncate font-mono text-xs font-semibold text-foreground">
                 {admin.email}
               </span>
             </div>
@@ -230,28 +224,28 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
         <StaggerContainer
           staggerChildren={0.035}
           delayChildren={0.01}
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3"
         >
           {statCards.map((card) => {
             const Icon = card.icon;
             return (
               <StaggerItem key={card.id} distance={6}>
                 <Card className="relative h-full overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
-                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardHeader className="flex flex-row items-center justify-between gap-2 p-3.5 pb-1.5 sm:p-6 sm:pb-2">
                     <CardTitle className="text-xs font-medium text-muted-foreground">
                       {card.title}
                     </CardTitle>
                     <div
-                      className={`flex size-8 items-center justify-center rounded-lg ${card.bgColor} ${card.color}`}
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${card.bgColor} ${card.color}`}
                     >
                       <Icon className="size-4" />
                     </div>
                   </CardHeader>
-                  <CardContent>
-                    <div className="font-heading text-2xl font-bold tracking-tight text-foreground">
+                  <CardContent className="p-3.5 pt-0 sm:p-6 sm:pt-0">
+                    <div className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                       <AnimatedNumber value={card.value} />
                     </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
+                    <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
                       {card.description}
                     </p>
                   </CardContent>
@@ -345,7 +339,7 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
       {/* Operational Platform Modules */}
       <section className="space-y-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold text-foreground">
               {tAdmin("modulesCard.title")}
             </h3>
@@ -361,84 +355,114 @@ export function AdminOverview({ stats, admin }: AdminOverviewProps) {
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {platformModules.map((mod) => {
+        <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+          {activeModules.map((mod) => {
             const Icon = mod.icon;
-            const cardBody = (
-              <Card
-                className={
-                  mod.isLive
-                    ? "group h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/45"
-                    : "group h-full border-dashed border-border/80 bg-surface/50 transition-colors duration-150"
-                }
+            return (
+              <Link
+                key={mod.id}
+                href={mod.href}
+                className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
               >
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div
-                      className={
-                        mod.isLive
-                          ? "flex size-8 items-center justify-center rounded-md bg-brand-subtle text-brand-text"
-                          : "flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground"
-                      }
-                    >
-                      <Icon className="size-4" />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {typeof mod.count === "number" && (
+                <Card className="group h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/45">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex size-8 items-center justify-center rounded-md bg-brand-subtle text-brand-text">
+                        <Icon className="size-4" />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {typeof mod.count === "number" && (
+                          <Badge
+                            variant="outline"
+                            className="font-numeric text-[10px]"
+                          >
+                            {mod.count}
+                          </Badge>
+                        )}
                         <Badge
-                          variant="outline"
-                          className="font-numeric text-[10px]"
+                          variant="success"
+                          className="text-[10px] font-normal"
                         >
-                          {mod.count}
+                          {tAdmin("modules.activeBadge")}
                         </Badge>
-                      )}
-                      <Badge
-                        variant={mod.isLive ? "success" : "secondary"}
-                        className="text-[10px] font-normal"
-                      >
-                        {mod.isLive
-                          ? tAdmin("modules.activeBadge")
-                          : tAdmin("modules.foundationReady")}
-                      </Badge>
+                      </div>
                     </div>
-                  </div>
-                  <CardTitle className="flex items-center justify-between gap-2 pt-2 text-sm font-semibold">
-                    <span>{tAdmin(mod.titleKey as never)}</span>
-                    {mod.isLive && (
+                    <CardTitle className="flex items-center justify-between gap-2 pt-2 text-sm font-semibold">
+                      <span>{tAdmin(mod.titleKey as never)}</span>
                       <ArrowUpRight
                         className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-text rtl:group-hover:-translate-x-0.5"
                         aria-hidden="true"
                       />
-                    )}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription className="text-xs leading-relaxed">
-                    {tAdmin(mod.descKey as never)}
-                  </CardDescription>
-                </CardContent>
-              </Card>
-            );
-
-            if (mod.isLive && mod.href) {
-              return (
-                <Link
-                  key={mod.id}
-                  href={mod.href}
-                  className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
-                >
-                  {cardBody}
-                </Link>
-              );
-            }
-
-            return (
-              <div key={mod.id} className="h-full">
-                {cardBody}
-              </div>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <CardDescription className="text-xs leading-relaxed">
+                      {tAdmin(mod.descKey as never)}
+                    </CardDescription>
+                  </CardContent>
+                </Card>
+              </Link>
             );
           })}
         </div>
+
+        {/* Compact Secondary Strip for Planned / Coming Soon Modules */}
+        {plannedModules.length > 0 && (
+          <Card className="border border-dashed border-border/85 bg-surface/45 shadow-none">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <h4 className="text-xs font-semibold text-foreground">
+                    {tAdmin("modulesCard.plannedTitle")}
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    {tAdmin("modulesCard.plannedDescription")}
+                  </p>
+                </div>
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] font-normal text-muted-foreground"
+                >
+                  {tAdmin("modulesCard.comingSoon")}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {plannedModules.map((mod) => {
+                  const Icon = PLANNED_MODULE_ICON_MAP[mod.iconName] ?? Clock;
+                  const count = plannedModuleCounts[mod.id];
+                  return (
+                    <div
+                      key={mod.id}
+                      aria-disabled="true"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/65 px-3 py-2 text-xs text-muted-foreground"
+                      title={
+                        mod.descriptionKey
+                          ? tAdmin(mod.descriptionKey as never)
+                          : undefined
+                      }
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Icon className="size-3.5 shrink-0 opacity-75" />
+                        <span className="truncate font-medium text-foreground/80">
+                          {tAdmin(mod.titleKey as never)}
+                        </span>
+                      </div>
+                      {typeof count === "number" && (
+                        <Badge
+                          variant="outline"
+                          className="font-numeric shrink-0 px-1.5 py-0 text-[10px] text-muted-foreground"
+                        >
+                          {count}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </section>
     </div>
   );

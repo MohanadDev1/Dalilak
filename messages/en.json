@@ -1957,6 +1957,7 @@
     "securityOverviewSubtitle": "Strict multi-tier server-side enforcement.",
     "sections": {
       "core": "Platform Core",
+      "planned": "Planned Modules",
       "system": "System Navigation"
     },
     "nav": {
@@ -1996,10 +1997,12 @@
     },
     "modulesCard": {
       "title": "Platform Administration Modules",
-      "description": "Jump directly into active administration tools for users, categories, specialists, and live marketplace listings.",
+      "description": "Jump directly into active administration tools for users, categories, and platform settings.",
       "foundationBadge": "Architectural Foundation",
       "activeBadge": "Live Modules",
-      "comingSoon": "Upcoming"
+      "comingSoon": "Upcoming",
+      "plannedTitle": "Planned Upcoming Modules",
+      "plannedDescription": "Future administration workspaces grouped separately so active operational tools stay focused."
     },
     "modules": {
       "activeBadge": "Active",

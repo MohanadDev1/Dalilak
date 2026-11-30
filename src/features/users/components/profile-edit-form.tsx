@@ -30,6 +30,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -311,15 +318,28 @@ export function ProfileEditForm({
                 <Label htmlFor="profile-preferred-locale">
                   {tProfile("preferredLanguageLabel")}
                 </Label>
-                <select
-                  id="profile-preferred-locale"
-                  disabled={isSubmitting}
-                  className="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60"
-                  {...register("preferredLocale")}
-                >
-                  <option value="ar">{tCommon("locale.ar")}</option>
-                  <option value="en">{tCommon("locale.en")}</option>
-                </select>
+                <Controller
+                  name="preferredLocale"
+                  control={control}
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => field.onChange(value as Locale)}
+                      disabled={isSubmitting}
+                    >
+                      <SelectTrigger
+                        id="profile-preferred-locale"
+                        className="min-h-11 sm:min-h-10"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ar">{tCommon("locale.ar")}</SelectItem>
+                        <SelectItem value="en">{tCommon("locale.en")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
               </div>
             </div>
 

@@ -37,6 +37,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
@@ -449,21 +456,40 @@ export function ProviderProfileForm({
                   <Label htmlFor="provider-category">
                     {tProvider("form.primaryCategoryLabel")}
                   </Label>
-                  <select
-                    id="provider-category"
-                    disabled={isSubmitting}
-                    className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    {...register("primaryCategoryId")}
-                  >
-                    <option value="">
-                      {tProvider("form.primaryCategoryPlaceholder")}
-                    </option>
-                    {categories.map((cat) => (
-                      <option key={cat.slug} value={cat.id}>
-                        {locale === "ar" ? cat.nameAr : cat.nameEn}
-                      </option>
-                    ))}
-                  </select>
+                  <Controller
+                    name="primaryCategoryId"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value ? field.value : "__none__"}
+                        onValueChange={(value) =>
+                          field.onChange(value === "__none__" ? "" : value)
+                        }
+                        disabled={isSubmitting}
+                      >
+                        <SelectTrigger
+                          id="provider-category"
+                          className="min-h-11 sm:min-h-10"
+                        >
+                          <SelectValue
+                            placeholder={tProvider(
+                              "form.primaryCategoryPlaceholder",
+                            )}
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">
+                            {tProvider("form.primaryCategoryPlaceholder")}
+                          </SelectItem>
+                          {categories.map((cat) => (
+                            <SelectItem key={cat.slug} value={cat.id}>
+                              {locale === "ar" ? cat.nameAr : cat.nameEn}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
                 </div>
 
                 <div className="space-y-2">

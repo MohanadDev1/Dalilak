@@ -147,7 +147,7 @@ export function HoneycombCategoryGrid({
   const renderCell = (entry: HoneycombEntry, variant: "mobile" | "desktop") => {
     const sizeClass =
       variant === "mobile"
-        ? "w-[152px] h-[164px] min-[390px]:w-[164px] min-[390px]:h-[176px]"
+        ? "w-[148px] h-[162px] min-[390px]:w-[162px] min-[390px]:h-[176px]"
         : "w-[196px] h-[210px] lg:w-[224px] lg:h-[238px]";
 
     // Symmetrical center keystone cell: index 2 in mobile [2, 1, 2], index 1 in desktop [3, 2]
@@ -185,7 +185,7 @@ export function HoneycombCategoryGrid({
         className={sizeClass}
         contentClassName={
           variant === "mobile"
-            ? "gap-1.5 px-3 py-4"
+            ? "gap-1.5 px-2.5 py-4 min-[390px]:px-3"
             : "gap-2 px-4 lg:px-5 py-5"
         }
       >
@@ -203,7 +203,9 @@ export function HoneycombCategoryGrid({
         <span
           className={cn(
             "flex shrink-0 items-center justify-center rounded-full transition-transform duration-200 group-hover/hex:scale-105 motion-reduce:transform-none",
-            variant === "mobile" ? "size-10" : "size-11 lg:size-12",
+            variant === "mobile"
+              ? "size-9 min-[390px]:size-10"
+              : "size-11 lg:size-12",
             entry.isSelected
               ? "bg-white/18 text-primary-foreground ring-1 ring-white/30"
               : "bg-brand-subtle text-brand-text ring-1 ring-brand/25 group-hover/hex:bg-primary group-hover/hex:text-primary-foreground",
@@ -215,9 +217,9 @@ export function HoneycombCategoryGrid({
         {/* Category Title — sits in widest middle band of the pointy-top hexagon */}
         <span
           className={cn(
-            "font-bold leading-snug line-clamp-2 text-balance",
+            "font-bold leading-snug line-clamp-2 break-words text-balance",
             variant === "mobile"
-              ? "text-[12.5px] min-[390px]:text-[13px] max-w-[126px]"
+              ? "text-[12px] min-[390px]:text-[13px] max-w-[118px] min-[390px]:max-w-[130px]"
               : "text-sm lg:text-[15px] max-w-[164px] lg:max-w-[186px]",
             entry.isSelected ? "text-primary-foreground" : "text-foreground",
           )}
@@ -229,7 +231,7 @@ export function HoneycombCategoryGrid({
         {entry.countLabel && (
           <span
             className={cn(
-              "font-numeric inline-flex items-center rounded-full px-2 py-0.5 text-[10px] sm:text-[11px] font-medium leading-none",
+              "font-numeric inline-flex max-w-[104px] items-center truncate rounded-full px-2 py-0.5 text-[10px] sm:max-w-none sm:text-[11px] font-medium leading-none",
               entry.isSelected
                 ? "bg-white/18 text-primary-foreground"
                 : "border border-brand/20 bg-surface/90 text-muted-foreground group-hover/hex:border-brand/40 group-hover/hex:text-brand-text",
@@ -253,8 +255,8 @@ export function HoneycombCategoryGrid({
           <div
             key={`m-row-${rowIdx}`}
             className={cn(
-              "flex items-center justify-center gap-2.5 min-[390px]:gap-3",
-              rowIdx > 0 && "-mt-[28px] min-[390px]:-mt-[30px]",
+              "flex items-center justify-center gap-2 min-[390px]:gap-3",
+              rowIdx > 0 && "-mt-[26px] min-[390px]:-mt-[28px]",
             )}
           >
             {row.map((entry) => renderCell(entry, "mobile"))}

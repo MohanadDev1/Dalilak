@@ -300,7 +300,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
         <Button
           type="button"
           onClick={handleOpenCreateCategory}
-          className="gap-1.5 self-start sm:self-auto"
+          className="min-h-11 w-full gap-1.5 sm:min-h-10 sm:w-auto sm:self-auto"
         >
           <Plus className="size-4" />
           <span>{t("actions.createCategory")}</span>
@@ -328,7 +328,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
             variant="ghost"
             size="icon"
             onClick={() => setFeedback(null)}
-            className="size-7 shrink-0"
+            className="size-8 shrink-0"
             aria-label={t("actions.dismissFeedback")}
           >
             <X className="size-3.5" />
@@ -337,27 +337,32 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
       )}
 
       {/* Summary Stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 animate-in fade-in duration-200 motion-reduce:animate-none">
-        {statCards.map((stat) => {
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5 animate-in fade-in duration-200 motion-reduce:animate-none">
+        {statCards.map((stat, idx) => {
           const Icon = stat.icon;
+          const isOddLastCard =
+            statCards.length % 2 === 1 && idx === statCards.length - 1;
           return (
-            <div key={stat.id}>
+            <div
+              key={stat.id}
+              className={cn(isOddLastCard && "col-span-2 lg:col-span-1")}
+            >
               <Card className="h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 p-3.5 pb-1.5 sm:p-6 sm:pb-2">
                   <CardTitle className="text-xs font-medium text-muted-foreground">
                     {stat.label}
                   </CardTitle>
                   <div
                     className={cn(
-                      "flex size-8 items-center justify-center rounded-lg",
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg",
                       stat.tone,
                     )}
                   >
                     <Icon className="size-4" />
                   </div>
                 </CardHeader>
-                <CardContent>
-                  <div className="font-heading font-numeric text-2xl font-bold text-foreground">
+                <CardContent className="p-3.5 pt-0 sm:p-6 sm:pt-0">
+                  <div className="font-heading font-numeric text-xl font-bold text-foreground sm:text-2xl">
                     {stat.value.toLocaleString(numberLocale)}
                   </div>
                 </CardContent>
@@ -371,7 +376,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
       <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
         <CardContent className="space-y-4 p-4 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="search"
@@ -379,7 +384,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("filters.searchPlaceholder")}
                 aria-label={t("filters.searchLabel")}
-                className="ps-9"
+                className="min-h-11 ps-9 sm:min-h-10"
               />
             </div>
 
@@ -389,7 +394,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                 variant="outline"
                 size="sm"
                 onClick={handleExpandAll}
-                className="h-9 text-xs"
+                className="min-h-11 h-auto flex-1 py-2 text-xs sm:flex-none md:min-h-9 md:h-9 md:py-0"
               >
                 {t("filters.expandAll")}
               </Button>
@@ -398,7 +403,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                 variant="outline"
                 size="sm"
                 onClick={handleCollapseAll}
-                className="h-9 text-xs"
+                className="min-h-11 h-auto flex-1 py-2 text-xs sm:flex-none md:min-h-9 md:h-9 md:py-0"
               >
                 {t("filters.collapseAll")}
               </Button>
@@ -412,7 +417,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                     setSearchQuery("");
                     setStatusFilter("all");
                   }}
-                  className="h-9 gap-1.5 text-xs text-muted-foreground"
+                  className="min-h-11 h-auto gap-1.5 py-2 text-xs text-muted-foreground md:min-h-9 md:h-9 md:py-0"
                 >
                   <RotateCcw className="size-3.5" />
                   <span>{t("filters.resetButton")}</span>
@@ -436,7 +441,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                   size="sm"
                   onClick={() => setStatusFilter(tab.value)}
                   className={cn(
-                    "h-8 gap-1.5 text-xs transition-colors duration-150",
+                    "min-h-11 h-auto gap-1.5 py-2 text-xs transition-colors duration-150 md:min-h-8 md:h-8 md:py-0",
                     isSelected && "ring-1 ring-brand/35",
                   )}
                 >
@@ -511,7 +516,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
         ) : (
           <>
             {/* Desktop Table View */}
-            <Card className="hidden overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs lg:block">
+            <Card className="hidden overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs md:block">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-start text-sm">
                   <thead>
@@ -713,8 +718,8 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
 
                                 <Button
                                   type="button"
-                                  variant="ghost"
-                                  size="sm"
+                                  variant="outline"
+                                  size="icon-sm"
                                   onClick={() =>
                                     setDialogState({
                                       open: true,
@@ -723,7 +728,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                                     })
                                   }
                                   aria-label={`${t("actions.deleteCategory")} ${primaryName}`}
-                                  className="text-destructive hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                                  className="border-destructive/35 bg-destructive-subtle/60 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
                                 >
                                   <Trash2 className="size-4" />
                                 </Button>
@@ -751,8 +756,8 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
               </div>
             </Card>
 
-            {/* Mobile & Tablet Card View */}
-            <div className="space-y-4 lg:hidden">
+            {/* Mobile Card View */}
+            <div className="space-y-4 md:hidden">
               {filteredCategories.map((cat) => {
                 const primaryName = locale === "ar" ? cat.nameAr : cat.nameEn;
                 const secondaryName = locale === "ar" ? cat.nameEn : cat.nameAr;
@@ -767,22 +772,22 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                   <Card
                     key={cat.id}
                     className={cn(
-                      "border border-border/90 bg-emerald-card-gradient shadow-xs",
+                      "overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs",
                       !cat.isActive && "opacity-90",
                     )}
                   >
                     <CardContent className="space-y-4 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-3">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
                           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text">
                             <CategoryIcon
                               iconName={cat.iconName}
                               className="size-5"
                             />
                           </div>
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <h3 className="font-semibold text-foreground">
+                              <h3 className="break-words font-semibold text-foreground">
                                 {primaryName}
                               </h3>
                               <Badge
@@ -794,13 +799,13 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                             </div>
                             <p
                               dir={locale === "ar" ? "ltr" : "rtl"}
-                              className="text-start text-xs text-muted-foreground"
+                              className="truncate text-start text-xs text-muted-foreground"
                             >
                               {secondaryName}
                             </p>
                             <p
                               dir="ltr"
-                              className="text-start font-mono text-[11px] text-muted-foreground"
+                              className="truncate text-start font-mono text-[11px] text-muted-foreground"
                             >
                               /{cat.slug}
                             </p>
@@ -854,18 +859,18 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                           variant="outline"
                           size="sm"
                           onClick={() => toggleExpand(cat.id)}
-                          className="ms-auto h-7 gap-1 text-xs"
+                          className="ms-auto min-h-11 h-auto gap-1.5 py-2 text-xs"
                         >
-                          <Layers className="size-3" />
+                          <Layers className="size-3.5" />
                           <span>
                             {t("table.subcategoriesCount", {
                               count: cat.subcategories.length,
                             })}
                           </span>
                           {isExpanded ? (
-                            <ChevronUp className="size-3" />
+                            <ChevronUp className="size-3.5" />
                           ) : (
-                            <ChevronDown className="size-3" />
+                            <ChevronDown className="size-3.5" />
                           )}
                         </Button>
                       </div>
@@ -876,7 +881,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                           variant="outline"
                           size="sm"
                           onClick={() => handleOpenEditCategory(cat)}
-                          className="flex-1 gap-1.5"
+                          className="min-h-11 flex-1 gap-1.5"
                         >
                           <Edit3 className="size-3.5" />
                           <span>{t("actions.editCategory")}</span>
@@ -894,7 +899,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                                 category: cat,
                               })
                             }
-                            className="gap-1.5"
+                            className="min-h-11 gap-1.5"
                           >
                             <ArrowRightLeft className="size-3.5" />
                             <span>{t("actions.reassignShort")}</span>
@@ -903,7 +908,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
 
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           onClick={() =>
                             setDialogState({
@@ -913,7 +918,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                             })
                           }
                           aria-label={`${t("actions.deleteCategory")} ${primaryName}`}
-                          className="text-destructive hover:bg-destructive-subtle"
+                          className="min-h-11 min-w-11 shrink-0 border-destructive/35 bg-destructive-subtle/60 px-3 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
                         >
                           <Trash2 className="size-4" />
                         </Button>

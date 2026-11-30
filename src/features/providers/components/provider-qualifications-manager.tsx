@@ -35,6 +35,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Text } from "@/components/ui/typography";
 import { focusFirstInvalidField } from "@/lib/form-validation";
 import type { Locale, QualificationType } from "@/types";
@@ -638,22 +645,28 @@ export function ProviderQualificationsManager({
               <Label htmlFor="qual-type" required>
                 {tProvider("qualifications.typeLabel")}
               </Label>
-              <select
-                id="qual-type"
+              <Select
                 value={credentialType}
-                onChange={(e) =>
-                  setCredentialType(e.target.value as QualificationType)
+                onValueChange={(value) =>
+                  setCredentialType(value as QualificationType)
                 }
                 disabled={isAdding}
-                aria-required="true"
-                className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {QUALIFICATION_TYPES.map((typeOption) => (
-                  <option key={typeOption} value={typeOption}>
-                    {getTypeLabel(typeOption)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="qual-type"
+                  aria-required="true"
+                  className="min-h-11 sm:min-h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {QUALIFICATION_TYPES.map((typeOption) => (
+                    <SelectItem key={typeOption} value={typeOption}>
+                      {getTypeLabel(typeOption)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">

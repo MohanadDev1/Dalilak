@@ -851,13 +851,13 @@ export function SubcategoryManager({
                     </span>
                   </Badge>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
                       onClick={() => handleOpenEdit(sub)}
-                      className="h-7 gap-1 px-2 text-xs"
+                      className="min-h-11 h-auto gap-1 px-2.5 py-2 text-xs md:min-h-7 md:h-7 md:px-2 md:py-0"
                     >
                       <Edit3 className="size-3" />
                       <span>{t("actions.editSubcategory")}</span>
@@ -865,9 +865,9 @@ export function SubcategoryManager({
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       onClick={() => setDeletingSub(sub)}
-                      className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                      className="min-h-11 h-auto gap-1 border-destructive/35 bg-destructive-subtle/60 px-2.5 py-2 text-xs text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground md:min-h-7 md:h-7 md:px-2 md:py-0"
                     >
                       <Trash2 className="size-3" />
                       <span>{t("actions.deleteSubcategory")}</span>

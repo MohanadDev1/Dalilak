@@ -18,6 +18,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
 import type { Locale, UpdateUserStatusResult, UserAccountStatus } from "@/types";
 import { updateUserAccountStatusAction } from "../actions/user-management-actions";
 import { MAX_SUSPENSION_REASON_LENGTH } from "../lib/user-management-validation";
@@ -29,6 +30,7 @@ export interface UserStatusControlProps {
   currentAdminId: string;
   locale?: Locale;
   compact?: boolean;
+  className?: string;
   onStatusChanged?: (result: UpdateUserStatusResult) => void;
 }
 
@@ -39,6 +41,7 @@ export function UserStatusControl({
   currentAdminId,
   locale = "ar",
   compact = false,
+  className,
   onStatusChanged,
 }: UserStatusControlProps) {
   const t = useTranslations("AdminUsers");
@@ -103,7 +106,10 @@ export function UserStatusControl({
             type="button"
             variant="outline"
             size={compact ? "sm" : "default"}
-            className="gap-1.5 border-success/40 bg-success-subtle text-success-subtle-foreground hover:bg-success/20"
+            className={cn(
+              "gap-1.5 border-success/40 bg-success-subtle text-success-subtle-foreground hover:bg-success/20",
+              className,
+            )}
           >
             <CheckCircle2 className="size-4" />
             <span>{t("statusControl.reactivateButton")}</span>
@@ -119,7 +125,7 @@ export function UserStatusControl({
                 ? t("statusControl.selfSuspendDisabledHint")
                 : undefined
             }
-            className="gap-1.5"
+            className={cn("gap-1.5", className)}
           >
             <Ban className="size-4" />
             <span>{t("statusControl.suspendButton")}</span>
@@ -208,6 +214,7 @@ export function UserStatusControl({
               variant="outline"
               onClick={() => handleOpenChange(false)}
               disabled={isPending}
+              className="min-h-11 sm:min-h-10"
             >
               {t("statusControl.cancelButton")}
             </Button>
@@ -216,7 +223,7 @@ export function UserStatusControl({
               variant={isSuspended ? "default" : "destructive"}
               isLoading={isPending}
               disabled={isPending || isSelfSuspendBlocked}
-              className="gap-1.5"
+              className="min-h-11 gap-1.5 sm:min-h-10"
             >
               <span>
                 {isPending

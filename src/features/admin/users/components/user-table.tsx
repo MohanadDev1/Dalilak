@@ -239,28 +239,28 @@ export function UserTable({
       <StaggerContainer
         staggerChildren={0.035}
         delayChildren={0.01}
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
       >
         {statCards.map((stat) => {
           const Icon = stat.icon;
           return (
             <StaggerItem key={stat.id} distance={6}>
               <Card className="h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 p-3.5 pb-1.5 sm:p-6 sm:pb-2">
                   <CardTitle className="text-xs font-medium text-muted-foreground">
                     {stat.label}
                   </CardTitle>
                   <div
                     className={cn(
-                      "flex size-8 items-center justify-center rounded-lg",
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg",
                       stat.tone,
                     )}
                   >
                     <Icon className="size-4" />
                   </div>
                 </CardHeader>
-                <CardContent>
-                  <div className="font-heading text-2xl font-bold text-foreground">
+                <CardContent className="p-3.5 pt-0 sm:p-6 sm:pt-0">
+                  <div className="font-heading text-xl font-bold text-foreground sm:text-2xl">
                     <AnimatedNumber
                       value={stat.value}
                       formatLocale={locale === "ar" ? "ar-YE" : "en-US"}
@@ -280,9 +280,9 @@ export function UserTable({
             {/* Search by Name or Email */}
             <form
               onSubmit={handleSearchSubmit}
-              className="flex flex-1 items-center gap-2"
+              className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center"
             >
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="search"
@@ -290,18 +290,22 @@ export function UserTable({
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder={t("filters.searchPlaceholder")}
                   aria-label={t("filters.searchLabel")}
-                  className="ps-9"
+                  className="min-h-11 ps-9 sm:min-h-10"
                 />
               </div>
-              <Button type="submit" disabled={isNavigating}>
+              <Button
+                type="submit"
+                disabled={isNavigating}
+                className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+              >
                 {t("filters.searchButton")}
               </Button>
             </form>
 
             {/* Role Filter & Reset */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2">
-                <Filter className="size-4 text-muted-foreground" />
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+                <Filter className="size-4 shrink-0 text-muted-foreground" />
                 <Select
                   value={initialRole}
                   onValueChange={(value) =>
@@ -312,7 +316,7 @@ export function UserTable({
                   }
                 >
                   <SelectTrigger
-                    className="w-40"
+                    className="min-h-11 w-full sm:min-h-10 sm:w-44"
                     aria-label={t("filters.roleFilterLabel")}
                   >
                     <SelectValue placeholder={t("filters.roleAll")} />
@@ -334,7 +338,7 @@ export function UserTable({
                   variant="ghost"
                   size="sm"
                   onClick={handleResetFilters}
-                  className="gap-1.5 text-muted-foreground"
+                  className="min-h-11 gap-1.5 text-muted-foreground sm:min-h-9"
                 >
                   <RotateCcw className="size-3.5" />
                   <span>{t("filters.resetButton")}</span>
@@ -360,7 +364,7 @@ export function UserTable({
                     navigateWithFilters({ status: tab.value, page: 1 })
                   }
                   className={cn(
-                    "h-8 gap-1.5 text-xs transition-colors duration-150",
+                    "min-h-11 h-auto gap-1.5 py-2 text-xs transition-colors duration-150 md:min-h-8 md:h-8 md:py-0",
                     isSelected && "ring-1 ring-brand/35",
                   )}
                 >
@@ -609,12 +613,12 @@ export function UserTable({
               {data.items.map((user: AdminManagedUserListItem) => (
                 <Card
                   key={user.id}
-                  className="border border-border/90 bg-emerald-card-gradient shadow-xs"
+                  className="overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs"
                 >
                   <CardContent className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <Avatar className="size-10 border border-border">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <Avatar className="size-10 shrink-0 border border-border">
                           {user.avatarUrl ? (
                             <AvatarImage
                               src={user.avatarUrl}
@@ -625,7 +629,7 @@ export function UserTable({
                             {getInitials(user.fullName)}
                           </AvatarFallback>
                         </Avatar>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <Link
                             href={`/admin/users/${user.id}`}
                             className="block truncate font-semibold text-foreground hover:text-brand-text"
@@ -639,9 +643,11 @@ export function UserTable({
                       </div>
 
                       {user.accountStatus === "active" ? (
-                        <Badge variant="success">{t("status.active")}</Badge>
+                        <Badge variant="success" className="shrink-0">
+                          {t("status.active")}
+                        </Badge>
                       ) : (
-                        <Badge variant="destructive">
+                        <Badge variant="destructive" className="shrink-0">
                           {t("status.suspended")}
                         </Badge>
                       )}
@@ -652,9 +658,14 @@ export function UserTable({
                         {t(`roles.${user.role}`)}
                       </Badge>
                       {user.providerSummary ? (
-                        <Badge variant="outline" className="gap-1">
-                          <Briefcase className="size-3" />
-                          <span>{user.providerSummary.displayName}</span>
+                        <Badge
+                          variant="outline"
+                          className="max-w-full gap-1 overflow-hidden"
+                        >
+                          <Briefcase className="size-3 shrink-0" />
+                          <span className="truncate">
+                            {user.providerSummary.displayName}
+                          </span>
                         </Badge>
                       ) : null}
                       <span className="font-numeric ms-auto text-[11px] text-muted-foreground">
@@ -662,8 +673,13 @@ export function UserTable({
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 border-t border-border/60 pt-3">
-                      <Button asChild variant="outline" size="sm" className="flex-1 gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="min-h-11 flex-1 gap-1.5"
+                      >
                         <Link href={`/admin/users/${user.id}`}>
                           <Eye className="size-3.5" />
                           <span>{t("table.viewDetails")}</span>
@@ -676,6 +692,7 @@ export function UserTable({
                         currentAdminId={currentAdminId}
                         locale={locale}
                         compact
+                        className="min-h-11 flex-1"
                       />
                     </div>
                   </CardContent>

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Container } from "@/components/layout/container";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
+import { SkipToContentLink } from "@/components/shared/skip-to-content";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,26 +27,32 @@ export function AuthShell({ children }: AuthShellProps) {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <SkipToContentLink />
       <header className="border-b border-border bg-background/90 backdrop-blur-md">
-        <Container className="flex h-16 items-center justify-between gap-4">
+        <Container className="flex h-16 items-center justify-between gap-2 sm:gap-4">
           <Link
             href="/"
             aria-label={tCommon("appName")}
-            className="flex items-center rounded-lg py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex shrink-0 items-center rounded-lg py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <BrandLogo size="md" alt={tCommon("appName")} />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <Button
               asChild
               variant="ghost"
               size="sm"
-              className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              className="gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:px-3"
             >
-              <Link href={ROUTES.home}>
-                <Compass className="size-3.5 text-primary" aria-hidden="true" />
-                <span>{tAuth("guestBrowsing.backToBrowsing")}</span>
+              <Link
+                href={ROUTES.home}
+                aria-label={tAuth("guestBrowsing.backToBrowsing")}
+              >
+                <Compass className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="sr-only min-[400px]:not-sr-only">
+                  {tAuth("guestBrowsing.backToBrowsing")}
+                </span>
               </Link>
             </Button>
             <LanguageSwitcher />
@@ -56,7 +63,9 @@ export function AuthShell({ children }: AuthShellProps) {
 
       <Container
         as="main"
-        className="flex flex-1 flex-col items-center justify-center py-10 md:py-14"
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-1 flex-col items-center justify-center py-10 focus:outline-none md:py-14"
       >
         <div className="w-full max-w-md space-y-6">
           <div className="flex justify-center">

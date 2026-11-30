@@ -150,9 +150,20 @@ export function AdminSidebar({
   const roleLabel =
     admin.role === "super_admin"
       ? tAdmin("roles.super_admin")
-      : admin.role === "moderator"
-        ? tAdmin("roles.moderator")
-        : tAdmin("roles.admin");
+      : admin.role === "support_admin"
+        ? tAdmin("roles.support_admin")
+        : admin.role === "moderator"
+          ? tAdmin("roles.moderator")
+          : tAdmin("roles.admin");
+
+  const activeNavSections = React.useMemo(
+    () => ADMIN_NAV_SECTIONS.filter((item) => !item.isComingSoon),
+    [],
+  );
+  const plannedNavSections = React.useMemo(
+    () => ADMIN_NAV_SECTIONS.filter((item) => item.isComingSoon),
+    [],
+  );
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -253,7 +264,7 @@ export function AdminSidebar({
               size="icon-sm"
               onClick={onClose}
               aria-label={tNav("closeMobileMenu")}
-              className="size-8 rounded-lg md:hidden"
+              className="size-11 rounded-lg md:hidden"
             >
               <X className="size-4" aria-hidden="true" />
             </Button>
@@ -267,32 +278,9 @@ export function AdminSidebar({
           </div>
 
           <nav className="space-y-1">
-            {ADMIN_NAV_SECTIONS.map((item) => {
+            {activeNavSections.map((item) => {
               const Icon = ICON_MAP[item.iconName] ?? LayoutDashboard;
               const active = isActiveLink(item.href);
-
-              if (item.isComingSoon) {
-                return (
-                  <div
-                    key={item.id}
-                    className="group relative flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                    title={
-                      item.descriptionKey ? tAdmin(item.descriptionKey as never) : ""
-                    }
-                  >
-                    <div className="flex items-center gap-3">
-                      <Icon className="size-4 shrink-0 text-sidebar-foreground/50 group-hover:text-sidebar-foreground" />
-                      <span>{tAdmin(item.titleKey as never)}</span>
-                    </div>
-                    <Badge
-                      variant="secondary"
-                      className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground"
-                    >
-                      {tAdmin("modulesCard.comingSoon")}
-                    </Badge>
-                  </div>
-                );
-              }
 
               return (
                 <Link
@@ -300,7 +288,7 @@ export function AdminSidebar({
                   href={item.href}
                   onClick={onClose}
                   className={cn(
-                    "relative flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
+                    "relative flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 md:min-h-9",
                     active
                       ? "font-semibold text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
@@ -335,7 +323,46 @@ export function AdminSidebar({
             })}
           </nav>
 
-          <Separator className="my-5 bg-sidebar-border" />
+          {plannedNavSections.length > 0 && (
+            <>
+              <Separator className="my-4 bg-sidebar-border/80" />
+              <div className="mb-2 flex items-center justify-between px-3">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/55">
+                  {tAdmin("sections.planned")}
+                </span>
+                <Badge
+                  variant="secondary"
+                  className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground"
+                >
+                  {tAdmin("modulesCard.comingSoon")}
+                </Badge>
+              </div>
+              <div className="space-y-0.5">
+                {plannedNavSections.map((item) => {
+                  const Icon = ICON_MAP[item.iconName] ?? LayoutDashboard;
+                  return (
+                    <div
+                      key={item.id}
+                      aria-disabled="true"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[11px] font-medium text-sidebar-foreground/55"
+                      title={
+                        item.descriptionKey
+                          ? tAdmin(item.descriptionKey as never)
+                          : ""
+                      }
+                    >
+                      <Icon className="size-3.5 shrink-0 opacity-70" />
+                      <span className="truncate">
+                        {tAdmin(item.titleKey as never)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          <Separator className="my-4 bg-sidebar-border" />
 
           {/* Quick Platform Switchers */}
           <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
@@ -345,7 +372,7 @@ export function AdminSidebar({
             <Link
               href={ROUTES.customer.root}
               onClick={onClose}
-              className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+              className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:min-h-9"
             >
               <span>{tAdmin("backToCustomer")}</span>
               <ExternalLink className="size-3.5 opacity-60" />
@@ -353,7 +380,7 @@ export function AdminSidebar({
             <Link
               href={ROUTES.home}
               onClick={onClose}
-              className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+              className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:min-h-9"
             >
               <span>{tAdmin("backToMarketplace")}</span>
               <ExternalLink className="size-3.5 opacity-60" />

@@ -167,3 +167,42 @@ test.describe("Loading and error states", () => {
     expect([404, 307, 308]).toContain(response?.status() ?? 0);
   });
 });
+
+test.describe("AuthShell accessibility & 360px mobile layout", () => {
+  for (const locale of ["en", "ar"] as const) {
+    test(`/${locale}/login exposes SkipToContentLink targeting #main-content and fits 360px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      const response = await page.goto(`/${locale}/login`);
+      expect(response?.status()).toBe(200);
+      await page.waitForLoadState("networkidle");
+
+      const skipLink = page.locator('a[href="#main-content"]').first();
+      await expect(skipLink).toHaveCount(1);
+      await expect(page.locator("main#main-content")).toBeVisible();
+
+      await page.keyboard.press("Tab");
+      await expect(skipLink).toBeFocused();
+
+      await expectNoHorizontalOverflow(page);
+    });
+  }
+
+  test("honeycomb category grid fits 360px viewport in Arabic RTL without clipping or overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const response = await page.goto("/ar/categories");
+    expect(response?.status()).toBe(200);
+    await page.waitForLoadState("networkidle");
+    await expectNoHorizontalOverflow(page);
+
+    const grid = page.locator('[data-honeycomb-grid="true"]').first();
+    if ((await grid.count()) > 0) {
+      const box = await grid.boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(361);
+    }
+  });
+});

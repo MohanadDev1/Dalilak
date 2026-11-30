@@ -52,6 +52,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
@@ -1336,11 +1343,10 @@ export function ProviderOnboardingJourney({
                     <Label htmlFor="onb-category" required>
                       {tProvider("form.primaryCategoryLabel")}
                     </Label>
-                    <select
-                      id="onb-category"
-                      value={primaryCategoryId}
-                      onChange={(e) => {
-                        setPrimaryCategoryId(e.target.value);
+                    <Select
+                      value={primaryCategoryId || ""}
+                      onValueChange={(value) => {
+                        setPrimaryCategoryId(value);
                         if (stepErrors.primaryCategoryId) {
                           setStepErrors((p) => {
                             const c = { ...p };
@@ -1350,29 +1356,32 @@ export function ProviderOnboardingJourney({
                         }
                       }}
                       disabled={isSaving}
-                      aria-required="true"
-                      aria-invalid={Boolean(stepErrors.primaryCategoryId)}
-                      aria-describedby={
-                        stepErrors.primaryCategoryId
-                          ? "onb-category-error"
-                          : undefined
-                      }
-                      className={cn(
-                        "flex h-10 w-full scroll-mt-28 rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        stepErrors.primaryCategoryId
-                          ? "border-destructive focus-visible:ring-destructive"
-                          : "border-input",
-                      )}
                     >
-                      <option value="">
-                        {tProvider("form.primaryCategoryPlaceholder")}
-                      </option>
-                      {categories.map((cat) => (
-                        <option key={cat.slug} value={cat.id}>
-                          {locale === "ar" ? cat.nameAr : cat.nameEn}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="onb-category"
+                        aria-required="true"
+                        aria-invalid={Boolean(stepErrors.primaryCategoryId)}
+                        aria-describedby={
+                          stepErrors.primaryCategoryId
+                            ? "onb-category-error"
+                            : undefined
+                        }
+                        className="min-h-11 sm:min-h-10"
+                      >
+                        <SelectValue
+                          placeholder={tProvider(
+                            "form.primaryCategoryPlaceholder",
+                          )}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map((cat) => (
+                          <SelectItem key={cat.slug} value={cat.id}>
+                            {locale === "ar" ? cat.nameAr : cat.nameEn}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormFieldError
                       id="onb-category-error"
                       message={stepErrors.primaryCategoryId}
@@ -1874,11 +1883,10 @@ export function ProviderOnboardingJourney({
                         <Label htmlFor="onb-svc-category" required>
                           {tServices("form.categoryLabel")}
                         </Label>
-                        <select
-                          id="onb-svc-category"
-                          value={serviceCategoryId}
-                          onChange={(e) => {
-                            setServiceCategoryId(e.target.value);
+                        <Select
+                          value={serviceCategoryId || ""}
+                          onValueChange={(value) => {
+                            setServiceCategoryId(value);
                             setServiceSubcategoryId("none");
                             if (stepErrors.serviceCategoryId) {
                               setStepErrors((p) => {
@@ -1889,29 +1897,30 @@ export function ProviderOnboardingJourney({
                             }
                           }}
                           disabled={isSaving}
-                          aria-required="true"
-                          aria-invalid={Boolean(stepErrors.serviceCategoryId)}
-                          aria-describedby={
-                            stepErrors.serviceCategoryId
-                              ? "onb-svc-category-error"
-                              : undefined
-                          }
-                          className={cn(
-                            "flex h-10 w-full scroll-mt-28 rounded-md border bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            stepErrors.serviceCategoryId
-                              ? "border-destructive focus-visible:ring-destructive"
-                              : "border-input",
-                          )}
                         >
-                          <option value="">
-                            {tServices("form.categoryPlaceholder")}
-                          </option>
-                          {categories.map((cat) => (
-                            <option key={cat.slug} value={cat.id}>
-                              {locale === "ar" ? cat.nameAr : cat.nameEn}
-                            </option>
-                          ))}
-                        </select>
+                          <SelectTrigger
+                            id="onb-svc-category"
+                            aria-required="true"
+                            aria-invalid={Boolean(stepErrors.serviceCategoryId)}
+                            aria-describedby={
+                              stepErrors.serviceCategoryId
+                                ? "onb-svc-category-error"
+                                : undefined
+                            }
+                            className="min-h-11 sm:min-h-10"
+                          >
+                            <SelectValue
+                              placeholder={tServices("form.categoryPlaceholder")}
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {categories.map((cat) => (
+                              <SelectItem key={cat.slug} value={cat.id}>
+                                {locale === "ar" ? cat.nameAr : cat.nameEn}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         <FormFieldError
                           id="onb-svc-category-error"
                           message={stepErrors.serviceCategoryId}
@@ -1922,30 +1931,34 @@ export function ProviderOnboardingJourney({
                         <Label htmlFor="onb-svc-subcategory">
                           {tServices("form.subcategoryLabel")}
                         </Label>
-                        <select
-                          id="onb-svc-subcategory"
-                          value={serviceSubcategoryId}
-                          onChange={(e) =>
-                            setServiceSubcategoryId(e.target.value)
-                          }
+                        <Select
+                          value={serviceSubcategoryId || "none"}
+                          onValueChange={setServiceSubcategoryId}
                           disabled={
                             isSaving ||
                             !activeServiceCategory ||
                             activeServiceCategory.subcategories.length === 0
                           }
-                          className="flex h-10 w-full scroll-mt-28 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <option value="none">
-                            {tServices("form.subcategoryNoneOption")}
-                          </option>
-                          {(activeServiceCategory?.subcategories ?? []).map(
-                            (sub) => (
-                              <option key={sub.id} value={sub.id}>
-                                {locale === "ar" ? sub.nameAr : sub.nameEn}
-                              </option>
-                            ),
-                          )}
-                        </select>
+                          <SelectTrigger
+                            id="onb-svc-subcategory"
+                            className="min-h-11 sm:min-h-10"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">
+                              {tServices("form.subcategoryNoneOption")}
+                            </SelectItem>
+                            {(activeServiceCategory?.subcategories ?? []).map(
+                              (sub) => (
+                                <SelectItem key={sub.id} value={sub.id}>
+                                  {locale === "ar" ? sub.nameAr : sub.nameEn}
+                                </SelectItem>
+                              ),
+                            )}
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <div className="space-y-2 sm:col-span-2">
@@ -2066,21 +2079,29 @@ export function ProviderOnboardingJourney({
                                 : undefined
                             }
                           />
-                          <select
-                            aria-label={tServices("form.currencyLabel")}
+                          <Select
                             value={serviceCurrencyCode}
-                            onChange={(e) =>
-                              setServiceCurrencyCode(e.target.value)
-                            }
+                            onValueChange={setServiceCurrencyCode}
                             disabled={isSaving}
-                            className="h-10 rounded-md border border-input bg-card px-2.5 text-sm font-mono text-foreground"
                           >
-                            {SUPPORTED_SERVICE_CURRENCIES.map((cur) => (
-                              <option key={cur} value={cur}>
-                                {cur}
-                              </option>
-                            ))}
-                          </select>
+                            <SelectTrigger
+                              aria-label={tServices("form.currencyLabel")}
+                              className="min-h-11 w-24 shrink-0 font-mono sm:min-h-10"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {SUPPORTED_SERVICE_CURRENCIES.map((cur) => (
+                                <SelectItem
+                                  key={cur}
+                                  value={cur}
+                                  className="font-mono"
+                                >
+                                  {cur}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                         {servicePricingModel === "custom_quote" &&
                           !stepErrors.servicePriceAmount && (
