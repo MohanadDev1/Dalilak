@@ -35,6 +35,7 @@ import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { toggleProviderStatusAction } from "../actions";
+import type { ProviderOnboardingStageId } from "../onboarding";
 import type {
   ProviderCategoryOption,
   ProviderWorkspaceViewModel,
@@ -49,6 +50,7 @@ export interface ProviderWorkspaceDashboardProps {
   categoriesWithSubcategories?: readonly CategoryWithSubcategories[];
   citiesCatalog: readonly CityCatalogItem[];
   locale: Locale;
+  initialStage?: ProviderOnboardingStageId;
 }
 
 export function ProviderWorkspaceDashboard({
@@ -57,6 +59,7 @@ export function ProviderWorkspaceDashboard({
   categoriesWithSubcategories,
   citiesCatalog,
   locale,
+  initialStage,
 }: ProviderWorkspaceDashboardProps) {
   const tProvider = useTranslations("ProviderProfile");
   const tServices = useTranslations("Services");
@@ -64,11 +67,14 @@ export function ProviderWorkspaceDashboard({
   const [isPublished, setIsPublished] = React.useState(workspace.isPublished);
   const [isToggling, setIsToggling] = React.useState(false);
   const [toggleError, setToggleError] = React.useState<string | null>(null);
-  // Keep user inside the guided onboarding journey if they entered `/workspace`
-  // before activating a provider profile, so saving the first draft row in Step 1/2
-  // does not abruptly unmount the wizard when Server Component revalidation runs.
+  // Keep user inside the guided onboarding journey whenever they do not yet
+  // have a published provider profile (new activation or saved unpublished draft),
+  // or when an explicit onboarding stage was requested, so saving Step 1 or
+  // refreshing `/workspace` resumes seamlessly without unmounting the wizard.
   const [stayInOnboardingJourney, setStayInOnboardingJourney] = React.useState(
-    !workspace.hasProviderProfile,
+    !workspace.hasProviderProfile ||
+      !workspace.isPublished ||
+      Boolean(initialStage),
   );
 
   React.useEffect(() => {
@@ -95,9 +101,9 @@ export function ProviderWorkspaceDashboard({
       [categories, categoriesWithSubcategories],
     );
 
-  // If the authenticated user entered `/workspace` without an activated provider
-  // profile, keep them in the guided interactive Provider Onboarding Journey
-  // until they explicitly save-and-leave or navigate elsewhere.
+  // Keep the user in the guided interactive Provider Onboarding Journey while
+  // onboarding is unpublished (or an explicit stage is targeted) until they
+  // explicitly save-and-leave or navigate elsewhere.
   if (stayInOnboardingJourney) {
     return (
       <ProviderOnboardingJourney
@@ -105,6 +111,7 @@ export function ProviderWorkspaceDashboard({
         categories={normalizedCategories}
         citiesCatalog={citiesCatalog}
         locale={locale}
+        initialStage={initialStage}
         onLeaveJourney={() => setStayInOnboardingJourney(false)}
       />
     );

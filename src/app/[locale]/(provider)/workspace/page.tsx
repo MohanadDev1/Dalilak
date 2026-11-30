@@ -4,6 +4,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Container } from "@/components/layout/container";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { ProviderWorkspaceDashboard } from "@/features/providers/components/provider-workspace-dashboard";
+import {
+  PROVIDER_ONBOARDING_STAGES,
+  type ProviderOnboardingStageId,
+} from "@/features/providers/onboarding";
 import { requireProviderWorkspaceContext } from "@/features/providers/queries";
 import type { ProviderCategoryOption } from "@/features/providers/types";
 import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
@@ -13,11 +17,12 @@ import { isValidLocale, routing } from "@/lib/i18n/routing";
 
 interface ProviderWorkspacePageProps {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ step?: string }>;
 }
 
 export async function generateMetadata({
   params,
-}: ProviderWorkspacePageProps): Promise<Metadata> {
+}: Omit<ProviderWorkspacePageProps, "searchParams">): Promise<Metadata> {
   const { locale } = await params;
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
 
@@ -43,15 +48,21 @@ export async function generateMetadata({
  * Provider Workspace & "Become a Service Provider" Entry Page (`/[locale]/workspace`).
  *
  * Consolidation Rule:
- * - Established providers (`hasProviderProfile === true`) are redirected cleanly
- *   to `/[locale]/provider/dashboard` as their single unified workspace.
- * - Authenticated users without a provider profile stay in the interactive
- *   guided onboarding journey to activate their provider profile.
+ * - Published providers (`hasProviderProfile === true && isPublished === true`)
+ *   are redirected cleanly to `/[locale]/provider/dashboard` as their single
+ *   unified workspace unless an explicit onboarding `step` query param is given.
+ * - Authenticated users without a provider profile OR with an unpublished draft
+ *   (`isPublished === false`) stay in the interactive guided onboarding journey
+ *   with their saved draft data pre-loaded so they resume right where they left off.
  */
 export default async function ProviderWorkspacePage({
   params,
+  searchParams,
 }: ProviderWorkspacePageProps) {
-  const { locale } = await params;
+  const [{ locale }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
@@ -60,7 +71,14 @@ export default async function ProviderWorkspacePage({
     ROUTES.provider.workspace,
   );
 
-  if (workspace.hasProviderProfile) {
+  const rawStep = resolvedSearchParams.step;
+  const initialStage =
+    rawStep &&
+    (PROVIDER_ONBOARDING_STAGES as readonly string[]).includes(rawStep)
+      ? (rawStep as ProviderOnboardingStageId)
+      : undefined;
+
+  if (workspace.hasProviderProfile && workspace.isPublished && !initialStage) {
     return redirect({
       href: ROUTES.provider.dashboard,
       locale: resolvedLocale,
@@ -86,6 +104,7 @@ export default async function ProviderWorkspacePage({
         categoriesWithSubcategories={categoriesWithSubcategories}
         citiesCatalog={YEMEN_CITIES_CATALOG}
         locale={resolvedLocale}
+        initialStage={initialStage}
       />
     </Container>
   );

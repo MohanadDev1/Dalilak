@@ -5,6 +5,7 @@ import {
   expectRedirectedToLogin,
   loginAs,
   requireCredentials,
+  requireWriteAccess,
 } from "./helpers";
 
 test.describe("Provider dashboard — access control", () => {
@@ -68,5 +69,74 @@ test.describe("Provider dashboard — signed-in provider", () => {
     await page.goto("/ar/provider/dashboard");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator("h1").first()).toBeVisible();
+  });
+
+  test("published provider visiting /workspace is redirected to /provider/dashboard", async ({
+    page,
+  }) => {
+    await page.goto("/en/workspace");
+    await expect(page).toHaveURL(/\/en\/provider\/dashboard(\?|$)/);
+
+    await page.goto("/ar/workspace");
+    await expect(page).toHaveURL(/\/ar\/provider\/dashboard(\?|$)/);
+  });
+});
+
+test.describe("Provider workspace — unpublished draft onboarding resumption", () => {
+  test("unpublished draft stays in onboarding wizard after saving step 1 and reloading /workspace", async ({
+    page,
+  }) => {
+    requireCredentials("customer");
+    requireWriteAccess();
+
+    await loginAs(page, "customer", "ar");
+    await page.goto("/ar/workspace?step=basic");
+
+    await expect(page.locator('[data-provider-onboarding="true"]')).toBeVisible();
+
+    const displayNameInput = page.locator("#onb-display-name");
+    await expect(displayNameInput).toBeVisible();
+    const existingDisplayName = (await displayNameInput.inputValue()).trim();
+    const draftDisplayName =
+      existingDisplayName.length >= 2 ? existingDisplayName : "Dalilak Draft Provider";
+    await displayNameInput.fill(draftDisplayName);
+
+    const cityInput = page.locator("#onb-city");
+    if (await cityInput.isVisible()) {
+      if ((await cityInput.inputValue()).trim().length < 2) {
+        await cityInput.fill("صنعاء");
+      }
+    }
+
+    const areaInput = page.locator("#onb-area");
+    if (await areaInput.isVisible()) {
+      if ((await areaInput.inputValue()).trim().length < 2) {
+        await areaInput.fill("حدة");
+      }
+    }
+
+    await page.locator('[data-onboarding-next="basic"]').click();
+    await expect(page.locator('[data-onboarding-panel="expertise"]')).toBeVisible();
+
+    // Revisiting and reloading `/ar/workspace` must keep the unpublished draft
+    // inside the onboarding wizard instead of redirecting to `/provider/dashboard`.
+    await page.goto("/ar/workspace");
+    await expect(page).toHaveURL(/\/ar\/workspace(\?|$)/);
+    await expect(page.locator('[data-provider-onboarding="true"]')).toBeVisible();
+    await expect(page.locator('[data-onboarding-panel="expertise"]')).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/ar\/workspace(\?|$)/);
+    await expect(page.locator('[data-provider-onboarding="true"]')).toBeVisible();
+    await expect(page.locator('[data-onboarding-panel="expertise"]')).toBeVisible();
+
+    // Switching back to step 1 confirms previously saved draft data is preserved.
+    await page.locator('[data-onboarding-step-tab="basic"]').click();
+    await expect(page.locator("#onb-display-name")).toHaveValue(draftDisplayName);
+
+    // Same guarantee on `/en/workspace` (LTR).
+    await page.goto("/en/workspace");
+    await expect(page).toHaveURL(/\/en\/workspace(\?|$)/);
+    await expect(page.locator('[data-provider-onboarding="true"]')).toBeVisible();
   });
 });
