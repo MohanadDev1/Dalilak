@@ -1,5 +1,6 @@
 "use server";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
@@ -11,6 +12,7 @@ import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type {
   ActionResult,
+  Database,
   Locale,
   ProfileRow,
   ProviderProfileRow,
@@ -28,8 +30,7 @@ import {
   type ProviderServiceSummary,
 } from "../lib/dashboard-data";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPortfolioItemsTable(supabase: any) {
+function getPortfolioItemsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("portfolio_items");
 }
 

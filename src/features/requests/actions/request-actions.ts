@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import {
@@ -19,6 +20,7 @@ import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type {
   ActionResult,
+  Database,
   Locale,
   ProfileRow,
   ProviderProfileRow,
@@ -66,15 +68,11 @@ interface RawServiceRequestRow {
   updated_at: string;
 }
 
-// Helper to access `service_requests` table dynamically
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getServiceRequestsTable(supabase: any) {
+function getServiceRequestsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("service_requests");
 }
 
-// Helper to access `request_status_history` table dynamically
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getStatusHistoryTable(supabase: any) {
+function getStatusHistoryTable(supabase: SupabaseClient<Database>) {
   return supabase.from("request_status_history");
 }
 
@@ -146,8 +144,7 @@ interface RequestCounterpartProfileRpcRow {
  * service request using the tightly scoped `get_request_counterpart_profile` RPC.
  */
 async function fetchRequestCounterpartProfile(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
+  supabase: SupabaseClient<Database>,
   requestId: string,
 ): Promise<RequestCounterpartProfileRpcRow | null> {
   try {
@@ -177,8 +174,7 @@ async function fetchRequestCounterpartProfile(
  * `public.profiles` rows belonging to other users).
  */
 async function enrichServiceRequests(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
+  supabase: SupabaseClient<Database>,
   rows: RawServiceRequestRow[],
   options?: { includeCounterpartContact?: boolean },
 ): Promise<ServiceRequest[]> {
@@ -410,23 +406,26 @@ async function enrichServiceRequests(
  * Fetches and enriches the status history timeline for a given request.
  */
 async function fetchRequestHistory(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
+  supabase: SupabaseClient<Database>,
   requestId: string,
   customerId: string,
 ): Promise<RequestStatusHistoryItem[]> {
   try {
-    let { data: historyRows, error } = await getStatusHistoryTable(supabase)
+    const extendedRes = await getStatusHistoryTable(supabase)
       .select(STATUS_HISTORY_EXTENDED_COLUMNS)
       .eq("request_id", requestId)
       .order("created_at", { ascending: true });
+
+    let historyRows: RawStatusHistoryRow[] | null =
+      (extendedRes.data as RawStatusHistoryRow[] | null) ?? null;
+    let error = extendedRes.error;
 
     if (error && isUndefinedColumnError(error)) {
       const legacyRes = await getStatusHistoryTable(supabase)
         .select(STATUS_HISTORY_LEGACY_COLUMNS)
         .eq("request_id", requestId)
         .order("created_at", { ascending: true });
-      historyRows = legacyRes.data;
+      historyRows = (legacyRes.data as RawStatusHistoryRow[] | null) ?? null;
       error = legacyRes.error;
     }
 
@@ -434,7 +433,7 @@ async function fetchRequestHistory(
       return [];
     }
 
-    const typedRows = historyRows as RawStatusHistoryRow[];
+    const typedRows = historyRows;
     const actorIds = Array.from(
       new Set(
         typedRows
@@ -473,8 +472,7 @@ async function fetchRequestHistory(
  * Fetches the verified review linked to a completed service request, if submitted.
  */
 async function fetchRequestReview(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
+  supabase: SupabaseClient<Database>,
   requestId: string,
 ): Promise<Review | null> {
   try {
@@ -504,7 +502,7 @@ async function fetchRequestReview(
       is_visible: rawReview.is_visible,
       created_at: rawReview.created_at,
       updated_at: rawReview.updated_at,
-      customer: reviewerProfile
+      customer: reviewerProfile?.id
         ? {
             id: reviewerProfile.id,
             full_name: reviewerProfile.full_name,
@@ -794,7 +792,7 @@ export async function createServiceRequestAction(
     service_id: createdRow.service_id,
     description: createdRow.description,
     location: createdRow.location,
-    delivery_type: createdRow.delivery_type,
+    delivery_type: createdRow.delivery_type as ServiceRequestDeliveryType,
     status: normalizeRequestStatus(createdRow.status),
     created_at: createdRow.created_at,
     updated_at: createdRow.updated_at,

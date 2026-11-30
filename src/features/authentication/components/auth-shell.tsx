@@ -3,8 +3,8 @@ import { Compass, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Container } from "@/components/layout/container";
+import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { BrandLogo } from "@/components/shared/brand-logo";
-import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { SkipToContentLink } from "@/components/shared/skip-to-content";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge } from "@/components/ui/badge";

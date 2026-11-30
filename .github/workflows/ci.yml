@@ -1,0 +1,74 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Unit Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify i18n translation key parity (ar.json <-> en.json)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const flatten = (obj, prefix = "") =>
+              Object.keys(obj).reduce((acc, key) => {
+                const full = prefix ? `${prefix}.${key}` : key;
+                const val = obj[key];
+                if (val && typeof val === "object" && !Array.isArray(val)) {
+                  Object.assign(acc, flatten(val, full));
+                } else {
+                  acc[full] = true;
+                }
+                return acc;
+              }, {});
+            const ar = flatten(JSON.parse(fs.readFileSync("messages/ar.json", "utf8")));
+            const en = flatten(JSON.parse(fs.readFileSync("messages/en.json", "utf8")));
+            const arOnly = Object.keys(ar).filter((k) => !en[k]);
+            const enOnly = Object.keys(en).filter((k) => !ar[k]);
+            if (arOnly.length || enOnly.length) {
+              console.error("i18n parity mismatch:", { arOnly, enOnly });
+              process.exit(1);
+            }
+            console.log(`i18n key parity verified: ${Object.keys(ar).length} keys in ar.json and en.json.`);
+          '
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Production build check
+        env:
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-public-anon-key
+        run: npm run build

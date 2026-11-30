@@ -5,6 +5,7 @@ import {
   getSupabasePublicConfig,
   isSupabaseConfigured,
 } from "@/lib/env";
+import type { Database } from "@/types";
 
 /**
  * Checks whether both public Supabase config and the server-only
@@ -30,7 +31,7 @@ export function isSupabaseAdminConfigured(): boolean {
  * - Never imported in Client Components or exported from shared barrels.
  * - Disables session persistence and auto-refresh.
  */
-export function createSupabaseAdminClient(): SupabaseClient {
+export function createSupabaseAdminClient(): SupabaseClient<Database> {
   if (typeof window !== "undefined") {
     throw new Error(
       "Security Violation: createSupabaseAdminClient() cannot be invoked in client-side code.",
@@ -40,7 +41,7 @@ export function createSupabaseAdminClient(): SupabaseClient {
   const { url } = getSupabasePublicConfig();
   const serviceRoleKey = getServerServiceRoleKey();
 
-  return createClient(url, serviceRoleKey, {
+  return createClient<Database>(url, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

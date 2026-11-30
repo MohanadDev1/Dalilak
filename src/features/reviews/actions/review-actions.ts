@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
@@ -13,7 +14,13 @@ import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
-import type { ActionResult, Locale, ProfileRow, ProviderProfileRow } from "@/types";
+import type {
+  ActionResult,
+  Database,
+  Locale,
+  ProfileRow,
+  ProviderProfileRow,
+} from "@/types";
 import type {
   CreateReviewInput,
   Review,
@@ -29,9 +36,7 @@ import {
   REVIEW_ERROR_CODES,
 } from "../lib/review-validation";
 
-// Helper to access `reviews` table dynamically
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getReviewsTable(supabase: any) {
+function getReviewsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("reviews");
 }
 

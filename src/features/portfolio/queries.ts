@@ -1,10 +1,12 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { createSupabaseServerClient } from "@/lib/supabase";
+import type { Database } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPortfolioTable(supabase: any) {
+function getPortfolioTable(supabase: SupabaseClient<Database>) {
   return supabase.from("portfolio_items");
 }
 

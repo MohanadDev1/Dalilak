@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { ADMIN_PERMISSIONS } from "@/features/admin/constants";
@@ -12,7 +13,7 @@ import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isCronSecretConfigured, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { ActionResult, AdminUserContext, Locale } from "@/types";
+import type { ActionResult, AdminUserContext, Database, Locale } from "@/types";
 import {
   computeExpirationCutoffIso,
   createRequestAutoCancelSettingSchema,
@@ -44,13 +45,11 @@ interface RawPlatformSettingAuditRow {
   created_at: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPlatformSettingsTable(supabase: any) {
+function getPlatformSettingsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("platform_settings");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPlatformSettingAuditLogsTable(supabase: any) {
+function getPlatformSettingAuditLogsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("platform_setting_audit_logs");
 }
 

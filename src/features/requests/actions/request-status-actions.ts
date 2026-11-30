@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
@@ -8,7 +9,7 @@ import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
-import type { ActionResult, Locale } from "@/types";
+import type { ActionResult, Database, Locale } from "@/types";
 import {
   ALL_REQUEST_STATUSES,
   canTransitionRequestStatus,
@@ -47,13 +48,11 @@ interface RawServiceRequestRow {
   updated_at: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getServiceRequestsTable(supabase: any) {
+function getServiceRequestsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("service_requests");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getStatusHistoryTable(supabase: any) {
+function getStatusHistoryTable(supabase: SupabaseClient<Database>) {
   return supabase.from("request_status_history");
 }
 
@@ -412,17 +411,21 @@ export async function getRequestStatusHistoryAction(
     };
   }
 
-  let { data: historyRows, error } = await getStatusHistoryTable(supabase)
+  const extendedRes = await getStatusHistoryTable(supabase)
     .select(STATUS_HISTORY_EXTENDED_COLUMNS)
     .eq("request_id", requestId)
     .order("created_at", { ascending: true });
+
+  let historyRows: RawStatusHistoryRow[] | null =
+    (extendedRes.data as RawStatusHistoryRow[] | null) ?? null;
+  let error = extendedRes.error;
 
   if (error && isUndefinedColumnError(error)) {
     const legacyRes = await getStatusHistoryTable(supabase)
       .select(STATUS_HISTORY_LEGACY_COLUMNS)
       .eq("request_id", requestId)
       .order("created_at", { ascending: true });
-    historyRows = legacyRes.data;
+    historyRows = (legacyRes.data as RawStatusHistoryRow[] | null) ?? null;
     error = legacyRes.error;
   }
 
@@ -433,7 +436,7 @@ export async function getRequestStatusHistoryAction(
     };
   }
 
-  const typedHistory = historyRows as RawStatusHistoryRow[];
+  const typedHistory = historyRows;
   const actorIds = Array.from(
     new Set(
       typedHistory

@@ -515,6 +515,83 @@ export type Database = {
           },
         ];
       };
+      platform_setting_audit_logs: {
+        Row: {
+          changed_by: string | null;
+          created_at: string;
+          id: string;
+          new_value: Json;
+          previous_value: Json | null;
+          setting_key: string;
+        };
+        Insert: {
+          changed_by?: string | null;
+          created_at?: string;
+          id?: string;
+          new_value: Json;
+          previous_value?: Json | null;
+          setting_key: string;
+        };
+        Update: {
+          changed_by?: string | null;
+          created_at?: string;
+          id?: string;
+          new_value?: Json;
+          previous_value?: Json | null;
+          setting_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_platform_setting_audit_logs_changed_by";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_platform_setting_audit_logs_setting";
+            columns: ["setting_key"];
+            isOneToOne: false;
+            referencedRelation: "platform_settings";
+            referencedColumns: ["key"];
+          },
+        ];
+      };
+      platform_settings: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          key: string;
+          updated_at: string;
+          updated_by: string | null;
+          value: Json;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          key: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          value: Json;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          key?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          value?: Json;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_platform_settings_updated_by";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       portfolio_items: {
         Row: {
           created_at: string;
@@ -864,27 +941,39 @@ export type Database = {
       };
       request_status_history: {
         Row: {
-          changed_by: string;
+          actor_type: string;
+          changed_by: string | null;
           created_at: string;
           id: string;
+          metadata: Json | null;
           new_status: string;
           previous_status: string | null;
+          reason: string | null;
+          reason_code: string | null;
           request_id: string;
         };
         Insert: {
-          changed_by: string;
+          actor_type?: string;
+          changed_by?: string | null;
           created_at?: string;
           id?: string;
+          metadata?: Json | null;
           new_status: string;
           previous_status?: string | null;
+          reason?: string | null;
+          reason_code?: string | null;
           request_id: string;
         };
         Update: {
-          changed_by?: string;
+          actor_type?: string;
+          changed_by?: string | null;
           created_at?: string;
           id?: string;
+          metadata?: Json | null;
           new_status?: string;
           previous_status?: string | null;
+          reason?: string | null;
+          reason_code?: string | null;
           request_id?: string;
         };
         Relationships: [
@@ -1253,6 +1342,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      can_manage_platform_settings: {
+        Args: never;
+        Returns: boolean;
+      };
+      cancel_expired_pending_service_requests: {
+        Args: { p_batch_limit?: number };
+        Returns: Json;
+      };
       current_user_role: {
         Args: never;
         Returns: Database["public"]["Enums"]["platform_role"];
@@ -1274,6 +1371,10 @@ export type Database = {
           is_phone_visible: boolean;
           phone: string;
         }[];
+      };
+      get_request_auto_cancel_days: {
+        Args: never;
+        Returns: number;
       };
       get_request_counterpart_profile: {
         Args: { p_request_id: string };

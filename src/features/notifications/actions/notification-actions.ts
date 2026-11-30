@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
@@ -8,14 +9,13 @@ import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
-import type { ActionResult, Locale } from "@/types";
+import type { ActionResult, Database, Locale } from "@/types";
 import type {
   NotificationItem,
   NotificationsSummary,
 } from "@/types/notification";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getNotificationsTable(supabase: any) {
+function getNotificationsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("notifications");
 }
 

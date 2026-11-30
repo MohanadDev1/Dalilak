@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
@@ -17,7 +18,7 @@ import {
   createSupabaseServerClient,
   safeRemoveStoragePaths,
 } from "@/lib/supabase";
-import type { ActionResult, Locale, ProfileRow } from "@/types";
+import type { ActionResult, Database, Locale, ProfileRow } from "@/types";
 import { normalizeRequestStatus } from "@/types/request-status";
 import {
   PAYMENT_ERROR_CODES,
@@ -104,23 +105,19 @@ interface RawPaymentAuditRow {
   created_at: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getRequestsTable(supabase: any) {
+function getRequestsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("service_requests");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPaymentMethodsTable(supabase: any) {
+function getPaymentMethodsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("provider_payment_methods");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getReceiptsTable(supabase: any) {
+function getReceiptsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("payment_receipts");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getReceiptAuditTable(supabase: any) {
+function getReceiptAuditTable(supabase: SupabaseClient<Database>) {
   return supabase.from("payment_receipt_audit_logs");
 }
 
@@ -159,8 +156,7 @@ const ELIGIBLE_PAYMENT_REQUEST_STATUSES = new Set([
  * (customer, assigned provider, or staff) on the target request.
  */
 async function verifyRequestPaymentParticipant(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
+  supabase: SupabaseClient<Database>,
   requestId: string,
   userId: string,
 ): Promise<{

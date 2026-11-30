@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import {
@@ -11,7 +12,7 @@ import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
-import type { ActionResult, Locale, ProviderProfileRow } from "@/types";
+import type { ActionResult, Database, Locale, ProviderProfileRow } from "@/types";
 import {
   MAX_PROVIDER_PAYMENT_METHODS,
   PAYMENT_ERROR_CODES,
@@ -40,8 +41,7 @@ interface RawProviderPaymentMethodRow {
   updated_at: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPaymentMethodsTable(supabase: any) {
+function getPaymentMethodsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("provider_payment_methods");
 }
 

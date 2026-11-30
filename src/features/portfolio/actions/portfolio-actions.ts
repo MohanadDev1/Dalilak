@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
@@ -18,7 +19,7 @@ import {
   isValidProjectStoragePublicUrl,
   safeRemoveStoragePaths,
 } from "@/lib/supabase";
-import type { ActionResult, Locale, ProviderProfileRow } from "@/types";
+import type { ActionResult, Database, Locale, ProviderProfileRow } from "@/types";
 import type {
   PortfolioItem,
   PortfolioValidationMessages,
@@ -34,10 +35,7 @@ import {
   verifyPortfolioImageMagicBytes,
 } from "../lib/portfolio-validation";
 
-// Helper to access `portfolio_items` table with PortfolioItem typing
-// without conflicting with Database interface types.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getPortfolioTable(supabase: any) {
+function getPortfolioTable(supabase: SupabaseClient<Database>) {
   return supabase.from("portfolio_items");
 }
 
