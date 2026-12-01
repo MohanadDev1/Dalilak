@@ -24,6 +24,13 @@ files are git-ignored except `.env.example`.
 | `CRON_SECRET` | **Server only** | **Yes before enabling auto-cancellation cron** (`>= 16` chars) | Dedicated bearer secret authenticating server-side scheduled calls to [`/api/cron/cancel-expired-requests`](../src/app/api/cron/cancel-expired-requests/route.ts) (`Authorization: Bearer <CRON_SECRET>`). Verified in constant time via SHA-256 + `crypto.timingSafeEqual`. Fails closed (`503`) if unset. Generate with `openssl rand -hex 32`. **NEVER prefix with `NEXT_PUBLIC_`.** |
 | `SENTRY_DSN` | **Server only** | Optional | Optional server/edge override DSN for [`src/instrumentation.ts`](../src/instrumentation.ts). Falls back to `NEXT_PUBLIC_SENTRY_DSN` when omitted. |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | **Build / CI only** | Optional | Enables automatic Sentry source-map upload during `next build` (with source maps deleted after upload). **NEVER prefix `SENTRY_AUTH_TOKEN` with `NEXT_PUBLIC_`.** |
+| `AI_API_KEY` | **Server only** | Optional (required for live LLM responses) | Secret API key for an OpenAI Chat Completions-compatible provider (e.g., OpenRouter or OpenAI). Consumed strictly on the server via [`src/lib/ai/client.ts`](../src/lib/ai/client.ts). **NEVER prefix with `NEXT_PUBLIC_`.** |
+| `AI_BASE_URL` | **Server only** | Optional (defaults to `https://openrouter.ai/api/v1`) | Base URL of the OpenAI-compatible Chat Completions provider (no trailing slash). Allows switching providers (OpenRouter, OpenAI, etc.) without code changes. |
+| `AI_MODEL` | **Server only** | Optional (defaults to `openai/gpt-4o-mini`) | Model identifier passed to `/chat/completions` (e.g., `openai/gpt-4o-mini`, `google/gemini-2.5-flash`). |
+| `AI_TIMEOUT_MS` | **Server only** | Optional (defaults to `18000`) | Upstream LLM request timeout in milliseconds (clamped between `3000` and `45000`). |
+| `AI_MAX_RETRIES` | **Server only** | Optional (defaults to `1`) | Transient upstream retry count for HTTP 429/502/503/504 (clamped `0..2`). |
+| `AI_DAILY_BUDGET_USD` | **Server only** | Optional | Soft daily cost guardrail threshold in USD for monitoring estimated AI spend in `public.ai_usage_logs`. |
+| `AI_APP_TITLE`, `AI_APP_REFERER` | **Server only** | Optional | Optional provider attribution headers (`X-Title`, `HTTP-Referer`) for OpenRouter. |
 
 ### Email Delivery for 4-Digit OTP Codes (Server Only)
 

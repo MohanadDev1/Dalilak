@@ -98,6 +98,7 @@ test.describe("Secrets never reach the browser", () => {
     expect(scriptUrls.size, "expected to observe client bundles").toBeGreaterThan(0);
 
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const aiApiKey = process.env.AI_API_KEY?.trim();
     const corpus: Array<{ source: string; text: string }> = [
       { source: "document HTML", text: html },
     ];
@@ -112,7 +113,13 @@ test.describe("Secrets never reach the browser", () => {
           false,
         );
       }
+      if (aiApiKey) {
+        expect(text.includes(aiApiKey), `AI_API_KEY leaked in ${source}`).toBe(false);
+      }
       expect(text.includes("sb_secret_"), `sb_secret_ key in ${source}`).toBe(false);
+      expect(text.includes("sk-or-v1-"), `OpenRouter key leaked in ${source}`).toBe(
+        false,
+      );
 
       const jwts = text.match(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g);
       for (const jwt of jwts ?? []) {

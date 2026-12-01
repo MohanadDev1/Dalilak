@@ -77,6 +77,7 @@
   "Navigation": {
     "home": "Home",
     "search": "Search",
+    "aiAssistant": "AI Assistant",
     "designSystem": "Design System",
     "categories": "Categories",
     "services": "Services",
@@ -1832,6 +1833,8 @@
     "quickActions": {
       "title": "Quick Actions",
       "subtitle": "Navigate directly to key marketplace tools.",
+      "aiAssistantTitle": "AI Service Discovery Assistant",
+      "aiAssistantDesc": "Describe what you need naturally to get matched with top providers",
       "discoverProvidersTitle": "Discover Providers",
       "discoverProvidersDesc": "Browse verified specialists by skill and city",
       "browseServicesTitle": "Explore Services",
@@ -4563,6 +4566,174 @@
       "userNotFound": "The selected user could not be found.",
       "targetInactive": "The selected account is currently inactive or suspended.",
       "sendSuccess": "Announcement sent successfully to {count} recipients."
+    }
+  },
+  "Ai": {
+    "common": {
+      "aiBadge": "AI-Powered",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "undo": "Undo",
+      "retry": "Try Again",
+      "dismiss": "Dismiss",
+      "apply": "Apply",
+      "applied": "Applied"
+    },
+    "states": {
+      "analyzing": "Analyzing...",
+      "searching": "Searching Dalilak...",
+      "suggestionReady": "Suggestion Ready",
+      "errorTitle": "AI Request Unavailable",
+      "noResultsTitle": "No Matching Results Found",
+      "noResultsDesc": "We could not find services or providers matching your current criteria on Dalilak. Try relaxing a filter or browsing available categories."
+    },
+    "delivery": {
+      "in_person": "In-person",
+      "remote": "Remote",
+      "both": "In-person & Remote"
+    },
+    "provider": {
+      "serviceDraft": {
+        "title": "AI Service Creation Assistant",
+        "subtitle": "Write a brief description of what you offer, and we will suggest structured fields for you to review and edit before saving.",
+        "placeholder": "Example: I am a high school math teacher offering private tutoring in Taiz or online...",
+        "examplesLabel": "Quick examples:",
+        "example1": "I am a high school math teacher offering private tutoring.",
+        "example2": "I design logos and brand identities remotely for businesses.",
+        "example3": "I build modern websites and online stores using Next.js and React remotely.",
+        "reviewNotice": "You can review and edit every suggestion before saving. Nothing is overwritten without your approval.",
+        "generateButton": "Suggest Service Fields",
+        "applyButton": "Apply Suggestions to Form",
+        "suggestedTitleLabel": "Suggested Title",
+        "detectedDetailsLabel": "Extracted Details & Keywords",
+        "suggestedDescriptionLabel": "Structured Description",
+        "missingHintsLabel": "Helpful details to add before publishing:"
+      },
+      "categoryCheck": {
+        "helperText": "Smart check verifying your service content matches the selected real Dalilak category.",
+        "checkButton": "Check Category Fit",
+        "mismatchTitle": "Category Mismatch Detected",
+        "useSuggestedButton": "Use Suggested Category",
+        "keepMineButton": "Keep My Category",
+        "clarificationTitle": "Clarification Needed"
+      },
+      "refine": {
+        "toolbarLabel": "AI Description Tools:",
+        "beforeLabel": "Original Text",
+        "afterLabel": "Suggested Text",
+        "highlightsLabel": "Highlights Extracted from Your Text",
+        "suggestedTitlesLabel": "Suggested Titles (click to use)",
+        "applyChangesButton": "Apply Refinement",
+        "appendHighlightsButton": "Append Highlights",
+        "actions": {
+          "improve": "Improve",
+          "rewrite_professional": "Professional Rewrite",
+          "fix_spelling": "Fix Spelling",
+          "shorten": "Shorten",
+          "expand": "Expand",
+          "clarify": "Make Clearer",
+          "extract_highlights": "Extract Highlights",
+          "suggest_title": "Suggest Title"
+        }
+      },
+      "profileImprove": {
+        "title": "AI Profile Improvement Assistant",
+        "subtitle": "Reviews your entered details to polish your headline, bio, and skills and detect missing fields without fabricating credentials.",
+        "analyzeButton": "Analyze & Improve Profile",
+        "applyAllButton": "Apply All Improvements",
+        "headlineLabel": "Suggested Professional Headline",
+        "bioLabel": "Suggested Professional Bio",
+        "skillsLabel": "Organized Skills",
+        "missingFieldsLabel": "Missing Fields to Complete",
+        "clarityTipsLabel": "Clarity Tips for Clients"
+      },
+      "replyAssistant": {
+        "title": "AI Customer Reply Assistant",
+        "subtitle": "Drafts a professional response grounded strictly in your real Dalilak service details.",
+        "serviceLabel": "Related Service",
+        "toneLabel": "Reply Tone",
+        "tones": {
+          "professional": "Professional",
+          "friendly": "Friendly",
+          "concise": "Concise"
+        },
+        "inquiryLabel": "Customer Message or Inquiry",
+        "inquiryPlaceholder": "Example: Do you offer remote lessons? And what is your hourly rate?",
+        "manualSendNotice": "Drafts are prepared for you to edit and copy manually — replies are never sent automatically.",
+        "generateButton": "Draft Reply",
+        "draftLabel": "Suggested Reply (Editable)",
+        "copyButton": "Copy Reply",
+        "copiedButton": "Copied",
+        "usedFactsLabel": "Grounded in real service data"
+      }
+    },
+    "customer": {
+      "badge": "Dalilak AI Assistant",
+      "pageMetaTitle": "AI Service Discovery Assistant",
+      "title": "Find the Right Specialist Through Smart Chat",
+      "subtitle": "Describe what you need in natural language. Our assistant asks short, smart questions and searches real Dalilak providers for you.",
+      "smartEntryLabel": "Natural-language AI smart search",
+      "smartEntryPlaceholder": "Describe what you need... e.g., high school math tutor or logo designer",
+      "smartEntryButton": "Ask AI",
+      "tryAskingLabel": "Try asking:",
+      "examples": {
+        "mathTutor": "I need a high school math tutor",
+        "logoDesigner": "I need a logo designer",
+        "architect": "I need an architect to design a house plan",
+        "webDeveloper": "I need a developer to build a website",
+        "electrician": "I need an electrician near me",
+        "englishCoach": "I am looking for an English coach for beginners"
+      },
+      "historyButton": "Past Chats",
+      "stepBackButton": "Previous Step",
+      "newSearchButton": "New Search",
+      "savedConversationsTitle": "Your Saved Conversations",
+      "untitledConversation": "Smart Search Conversation",
+      "deleteConversationAria": "Delete conversation",
+      "criteriaLabel": "Active Search Criteria:",
+      "removeCriterionAria": "Remove criterion and update search",
+      "budgetChip": "Up to {amount} {currency}",
+      "welcomeHeading": "How can I help you today?",
+      "welcomeDescription": "Describe the service you need naturally — no need to know category names. I will gather only missing details and search real Dalilak listings.",
+      "inputPlaceholder": "Type your request or answer here...",
+      "sendButton": "Send",
+      "openTraditionalSearch": "Classic Search",
+      "browseCategoriesButton": "Browse Categories"
+    },
+    "recommendations": {
+      "resultsTitle": "Top Matching Recommendations on Dalilak",
+      "nearResultsTitle": "Closest Available Options on Dalilak",
+      "highDemandBadge": "High Demand",
+      "reviewsCount": "{count} reviews",
+      "nearMatchLabel": "Close match — differs in:",
+      "viewProfile": "View Profile",
+      "viewService": "View Service",
+      "requestService": "Request",
+      "reasons": {
+        "service_match": "Direct service match",
+        "specialty_match": "Matching specialty & skills",
+        "location_match": "Available in your city",
+        "delivery_match": "Matches delivery preference",
+        "strong_rating": "Strong verified reviews",
+        "verified_provider": "Verified provider",
+        "complete_profile": "Complete profile",
+        "high_demand": "Strong real demand",
+        "within_budget": "Within your budget",
+        "available_now": "Currently available"
+      },
+      "differences": {
+        "different_city": "Different city",
+        "different_delivery_mode": "Different delivery mode",
+        "above_budget": "Above stated budget",
+        "broader_category": "Broader category"
+      }
+    },
+    "widget": {
+      "openLabel": "Open Dalilak AI Chatbot",
+      "closeLabel": "Close AI chatbot window",
+      "expandLabel": "Open assistant in full page",
+      "buttonTooltip": "AI Chatbot",
+      "verifiedLabel": "Verified"
     }
   }
 }

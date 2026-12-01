@@ -20,6 +20,7 @@ export const AUTH_ROUTE_NAMESPACES = [
 
 export const CUSTOMER_ROUTE_NAMESPACES = [
   ...BASE_CLIENT_NAMESPACES,
+  "Ai",
   "Authentication",
   "Notifications",
   "CustomerDashboard",
@@ -37,6 +38,7 @@ export const CUSTOMER_ROUTE_NAMESPACES = [
 
 export const PROVIDER_ROUTE_NAMESPACES = [
   ...BASE_CLIENT_NAMESPACES,
+  "Ai",
   "Authentication",
   "Notifications",
   "ProviderDashboard",

@@ -123,7 +123,7 @@ export default async function SearchPage({
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
-      namespaces={["Search", "Services", "ProviderProfile", "Categories"]}
+      namespaces={["Ai", "Search", "Services", "ProviderProfile", "Categories"]}
     >
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
         <RefreshableSectionBoundary

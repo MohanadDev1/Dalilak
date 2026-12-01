@@ -14,6 +14,7 @@ import {
   LogOut,
   Search,
   ShieldCheck,
+  Sparkles,
   User,
   UserCheck,
   UserPen,
@@ -199,6 +200,7 @@ export function MobileNavigationDrawer({
             { href: ROUTES.providers, label: tNav("providers"), icon: Briefcase },
             { href: ROUTES.categories, label: tNav("categories"), icon: Layers },
             { href: ROUTES.search, label: tNav("search"), icon: Search },
+            { href: ROUTES.assistant, label: tNav("aiAssistant"), icon: Sparkles },
           ].map((item) => {
             const Icon = item.icon;
             const isActive =

@@ -14,6 +14,7 @@ import {
   Layers,
   LogOut,
   ShieldCheck,
+  Sparkles,
   User,
   UserCheck,
   UserPen,
@@ -339,6 +340,13 @@ export function DashboardSidebar({
           >
             <Briefcase className="size-3.5 shrink-0" />
             <span>{tNav("providers")}</span>
+          </Link>
+          <Link
+            href={ROUTES.assistant}
+            className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-medium text-brand-text transition-colors duration-150 hover:bg-brand-subtle/60"
+          >
+            <Sparkles className="size-3.5 shrink-0" />
+            <span>{tNav("aiAssistant")}</span>
           </Link>
         </div>
       </nav>

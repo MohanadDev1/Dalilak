@@ -47,6 +47,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
+import { ProfileImproveAssistant } from "@/features/ai/provider/components/profile-improve-assistant";
+import type { ProfileImproveResult } from "@/features/ai/provider/schemas";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
@@ -102,6 +104,14 @@ export function ProviderProfileForm({
   );
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSavedSuccess, setIsSavedSuccess] = React.useState(false);
+  const [profileAiUndoSnapshot, setProfileAiUndoSnapshot] = React.useState<{
+    headlineAr: string;
+    headlineEn: string;
+    bioAr: string;
+    bioEn: string;
+    experienceSummary: string;
+    skills: string[];
+  } | null>(null);
 
   const schema = React.useMemo(
     () =>
@@ -348,6 +358,82 @@ export function ProviderProfileForm({
       {/* Live Completion Progress */}
       <FadeIn delay={0.04}>
         <ProviderCompletionCard completion={liveCompletion} />
+      </FadeIn>
+
+      {/* AI Provider Profile Improvement Assistant */}
+      <FadeIn delay={0.06}>
+        <ProfileImproveAssistant
+          locale={locale}
+          profileSnapshot={{
+            displayName: watchedValues.displayName ?? "",
+            primaryCategoryName:
+              categories.find((c) => c.id === watchedValues.primaryCategoryId)
+                ?.nameAr ?? "",
+            primarySpecialization: watchedValues.primarySpecialization ?? "",
+            headlineAr: watchedValues.headlineAr ?? "",
+            headlineEn: watchedValues.headlineEn ?? "",
+            bioAr: watchedValues.bioAr ?? "",
+            bioEn: watchedValues.bioEn ?? "",
+            experienceSummary: watchedValues.experienceSummary ?? "",
+            yearsOfExperience: Number(watchedValues.yearsOfExperience) || 0,
+            skills: [...(watchedValues.skills ?? [])],
+            city: watchedValues.city ?? "",
+            area: watchedValues.area ?? "",
+            qualificationsCount: qualifications.length,
+          }}
+          onApplyProfileSuggestion={(suggestion: Partial<ProfileImproveResult>) => {
+            setProfileAiUndoSnapshot({
+              headlineAr: watchedValues.headlineAr ?? "",
+              headlineEn: watchedValues.headlineEn ?? "",
+              bioAr: watchedValues.bioAr ?? "",
+              bioEn: watchedValues.bioEn ?? "",
+              experienceSummary: watchedValues.experienceSummary ?? "",
+              skills: [...(watchedValues.skills ?? [])],
+            });
+            const opts = { shouldValidate: true, shouldDirty: true };
+            if (suggestion.headlineAr) {
+              setValue("headlineAr", suggestion.headlineAr, opts);
+            }
+            if (suggestion.headlineEn) {
+              setValue("headlineEn", suggestion.headlineEn, opts);
+            }
+            if (suggestion.bioAr) {
+              setValue("bioAr", suggestion.bioAr, opts);
+            }
+            if (suggestion.bioEn) {
+              setValue("bioEn", suggestion.bioEn, opts);
+            }
+            if (suggestion.experienceSummary) {
+              setValue("experienceSummary", suggestion.experienceSummary, opts);
+            }
+            if (
+              suggestion.organizedSkills &&
+              suggestion.organizedSkills.length > 0
+            ) {
+              setValue(
+                "skills",
+                suggestion.organizedSkills.slice(0, MAX_SKILLS_COUNT),
+                opts,
+              );
+            }
+          }}
+          onUndo={() => {
+            if (!profileAiUndoSnapshot) return;
+            const opts = { shouldValidate: true, shouldDirty: true };
+            setValue("headlineAr", profileAiUndoSnapshot.headlineAr, opts);
+            setValue("headlineEn", profileAiUndoSnapshot.headlineEn, opts);
+            setValue("bioAr", profileAiUndoSnapshot.bioAr, opts);
+            setValue("bioEn", profileAiUndoSnapshot.bioEn, opts);
+            setValue(
+              "experienceSummary",
+              profileAiUndoSnapshot.experienceSummary,
+              opts,
+            );
+            setValue("skills", profileAiUndoSnapshot.skills, opts);
+            setProfileAiUndoSnapshot(null);
+          }}
+          canUndo={Boolean(profileAiUndoSnapshot)}
+        />
       </FadeIn>
 
       {serverError && (

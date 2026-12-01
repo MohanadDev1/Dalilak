@@ -26,6 +26,7 @@ export function MainNavigation({
     { href: ROUTES.services, label: tNav("services") },
     { href: ROUTES.providers, label: tNav("providers") },
     { href: ROUTES.categories, label: tNav("categories") },
+    { href: ROUTES.assistant, label: tNav("aiAssistant") },
   ] as const;
 
   return (

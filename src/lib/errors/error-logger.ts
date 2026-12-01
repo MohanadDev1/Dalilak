@@ -34,9 +34,9 @@ const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
     pattern: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
     replacement: "[REDACTED_EMAIL]",
   },
-  // Long Supabase / API keys (`sb_...`, `sbp_...`, `sk_...`)
+  // Long Supabase / OpenAI / OpenRouter API keys (`sb_...`, `sbp_...`, `sk_...`, `sk-...`, `sk-or-v1-...`)
   {
-    pattern: /\b(sb[a-z]?|sk|pk)_[A-Za-z0-9_-]{16,}\b/g,
+    pattern: /\b(sb[a-z]?|sk|pk)[_-][A-Za-z0-9_-]{16,}\b/g,
     replacement: "[REDACTED_KEY]",
   },
   // Query parameter values containing token/code/key

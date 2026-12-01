@@ -1,4 +1,4 @@
-import type { Locale, PlatformRole } from "./index";
+﻿import type { Locale, PlatformRole } from "./index";
 import type { UserAccountStatus } from "./admin-user";
 
 /**
@@ -185,6 +185,68 @@ export type Database = {
             foreignKeyName: "fk_admin_roles_user";
             columns: ["user_id"];
             isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_usage_logs: {
+        Row: {
+          actor_scope: string;
+          completion_tokens: number;
+          created_at: string;
+          estimated_cost_usd: number;
+          feature: string;
+          id: string;
+          latency_ms: number;
+          locale: string;
+          metadata: Json;
+          model: string;
+          prompt_tokens: number;
+          provider_name: string;
+          status: string;
+          total_tokens: number;
+          user_id: string | null;
+        };
+        Insert: {
+          actor_scope?: string;
+          completion_tokens?: number;
+          created_at?: string;
+          estimated_cost_usd?: number;
+          feature: string;
+          id?: string;
+          latency_ms?: number;
+          locale?: string;
+          metadata?: Json;
+          model: string;
+          prompt_tokens?: number;
+          provider_name?: string;
+          status: string;
+          total_tokens?: number;
+          user_id?: string | null;
+        };
+        Update: {
+          actor_scope?: string;
+          completion_tokens?: number;
+          created_at?: string;
+          estimated_cost_usd?: number;
+          feature?: string;
+          id?: string;
+          latency_ms?: number;
+          locale?: string;
+          metadata?: Json;
+          model?: string;
+          prompt_tokens?: number;
+          provider_name?: string;
+          status?: string;
+          total_tokens?: number;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_ai_usage_logs_user";
+            columns: ["user_id"];
+            isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -1842,6 +1904,13 @@ export type Database = {
           phone: string;
         }[];
       };
+      get_recommendation_signals: {
+        Args: {
+          p_provider_ids?: string[];
+          p_service_ids?: string[];
+        };
+        Returns: Json;
+      };
       get_request_auto_cancel_days: {
         Args: never;
         Returns: number;
@@ -2177,3 +2246,4 @@ export type ProviderPaymentMethodRow = Tables<"provider_payment_methods">;
 export type PaymentReceiptRow = Tables<"payment_receipts">;
 export type PaymentReceiptAuditLogRow = Tables<"payment_receipt_audit_logs">;
 export type EmailOtpChallengeRow = Tables<"email_otp_challenges">;
+export type AiUsageLogRow = Tables<"ai_usage_logs">;

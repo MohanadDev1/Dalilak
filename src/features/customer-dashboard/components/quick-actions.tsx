@@ -7,6 +7,7 @@ import {
   Compass,
   Inbox,
   Search,
+  Sparkles,
   UserPen,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -48,6 +49,13 @@ export function QuickActions({
   const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
 
   const actions = [
+    {
+      key: "aiAssistant",
+      href: ROUTES.assistant,
+      title: tDash("quickActions.aiAssistantTitle"),
+      description: tDash("quickActions.aiAssistantDesc"),
+      icon: Sparkles,
+    },
     {
       key: "discoverProviders",
       href: ROUTES.providers,

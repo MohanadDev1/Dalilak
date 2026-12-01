@@ -99,6 +99,7 @@ export type {
   PaymentReceiptRow,
   PaymentReceiptAuditLogRow,
   EmailOtpChallengeRow,
+  AiUsageLogRow,
   Database,
 } from "./database";
 

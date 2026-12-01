@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Heading } from "@/components/ui/typography";
+import { CustomerReplyAssistant } from "@/features/ai/provider/components/customer-reply-assistant";
 import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
 import { RequestPaymentPanel } from "@/features/payments/components/request-payment-panel";
 import type { OverallRequestPaymentStatus } from "@/features/payments/types";
@@ -326,6 +327,22 @@ export function RequestDetails({
               locale={locale}
             />
           </div>
+
+          {/* AI Provider Customer Reply Assistant (provider-only, grounded in real service data) */}
+          {role === "provider" && (
+            <RefreshableSectionBoundary
+              componentName="CustomerReplyAssistant"
+              sectionKey="dashboard"
+              variant="card"
+            >
+              <CustomerReplyAssistant
+                locale={locale}
+                requestId={request.id}
+                serviceId={request.service_id}
+                initialCustomerMessage={request.description}
+              />
+            </RefreshableSectionBoundary>
+          )}
 
           {/* Local Bank & Remittance Payment Coordination & Receipt Verification (T-050) */}
           <RefreshableSectionBoundary

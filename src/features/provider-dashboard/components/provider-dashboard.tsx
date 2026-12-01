@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Heading, Text } from "@/components/ui/typography";
+import { CustomerReplyAssistant } from "@/features/ai/provider/components/customer-reply-assistant";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
@@ -524,6 +525,21 @@ export function ProviderDashboard({
               totalCount={data.stats.totalServicesCount}
               locale={locale}
               isLoading={isRefreshing}
+            />
+          </RefreshableSectionBoundary>
+
+          <RefreshableSectionBoundary
+            componentName="ProviderCustomerReplyAssistant"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <CustomerReplyAssistant
+              locale={locale}
+              services={data.services.map((s) => ({
+                id: s.id,
+                titleAr: s.title_ar,
+                titleEn: s.title_en,
+              }))}
             />
           </RefreshableSectionBoundary>
         </div>

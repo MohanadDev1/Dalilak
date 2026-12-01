@@ -18,8 +18,17 @@ const PLACEHOLDER_VALUES = new Set([
   "your-sentry-auth-token-here",
   "your-upstash-redis-rest-url-here",
   "your-upstash-redis-rest-token-here",
+  "your-ai-api-key-here",
+  "your-openrouter-api-key-here",
+  "your-openai-api-key-here",
   "changeme",
 ]);
+
+if (process.env.NEXT_PUBLIC_AI_API_KEY) {
+  throw new Error(
+    "Security Violation: AI_API_KEY must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
 
 if (process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(
@@ -257,4 +266,126 @@ export function getUpstashRedisConfig(): { url: string; token: string } | null {
   } catch {
     return null;
   }
+}
+
+const DEFAULT_AI_BASE_URL = "https://openrouter.ai/api/v1";
+const DEFAULT_AI_MODEL = "openai/gpt-4o-mini";
+const DEFAULT_AI_TIMEOUT_MS = 18_000;
+const MIN_AI_TIMEOUT_MS = 3_000;
+const MAX_AI_TIMEOUT_MS = 45_000;
+const DEFAULT_AI_MAX_RETRIES = 1;
+const MAX_AI_MAX_RETRIES = 2;
+
+export interface AiRuntimeEnvConfig {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  providerName: string;
+  timeoutMs: number;
+  maxRetries: number;
+  dailyBudgetUsd: number | null;
+  appReferer: string;
+  appTitle: string;
+}
+
+function inferAiProviderName(baseUrl: string): string {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    if (host.includes("openrouter")) return "openrouter";
+    if (host.includes("openai")) return "openai";
+    if (host.includes("groq")) return "groq";
+    if (host.includes("together")) return "together";
+    return host.slice(0, 48) || "openai-compatible";
+  } catch {
+    return "openai-compatible";
+  }
+}
+
+/**
+ * Checks whether a valid server-only `AI_API_KEY` is configured.
+ * Always returns `false` in browser contexts. Never exposes the secret value.
+ */
+export function isAiEnvConfigured(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+
+  const key = (process.env.AI_API_KEY ?? "").trim();
+  if (!key || key.length < 8 || PLACEHOLDER_VALUES.has(key.toLowerCase())) {
+    return false;
+  }
+
+  const baseUrl = normalizeUrl(process.env.AI_BASE_URL, DEFAULT_AI_BASE_URL);
+  try {
+    const parsed = new URL(baseUrl);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Server-only helper returning validated OpenAI-compatible AI provider settings
+ * (`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, timeout, retry, and soft budget caps).
+ *
+ * SECURITY:
+ * - Throws immediately if invoked in browser/client code.
+ * - Returns `null` when `AI_API_KEY` is missing or placeholder so callers can
+ *   degrade gracefully without breaking core platform functionality.
+ */
+export function getAiRuntimeEnv(): AiRuntimeEnvConfig | null {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getAiRuntimeEnv() cannot be called in client-side code.",
+    );
+  }
+
+  const apiKey = (process.env.AI_API_KEY ?? "").trim();
+  if (!apiKey || apiKey.length < 8 || PLACEHOLDER_VALUES.has(apiKey.toLowerCase())) {
+    return null;
+  }
+
+  const baseUrl = normalizeUrl(process.env.AI_BASE_URL, DEFAULT_AI_BASE_URL);
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  const model = (process.env.AI_MODEL ?? "").trim() || DEFAULT_AI_MODEL;
+
+  const rawTimeout = Number(process.env.AI_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(rawTimeout)
+    ? Math.min(MAX_AI_TIMEOUT_MS, Math.max(MIN_AI_TIMEOUT_MS, Math.trunc(rawTimeout)))
+    : DEFAULT_AI_TIMEOUT_MS;
+
+  const rawRetries = Number(process.env.AI_MAX_RETRIES);
+  const maxRetries = Number.isFinite(rawRetries)
+    ? Math.min(MAX_AI_MAX_RETRIES, Math.max(0, Math.trunc(rawRetries)))
+    : DEFAULT_AI_MAX_RETRIES;
+
+  const rawBudget = Number(process.env.AI_DAILY_BUDGET_USD);
+  const dailyBudgetUsd =
+    Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : null;
+
+  const appReferer = normalizeUrl(
+    process.env.AI_APP_REFERER ?? process.env.NEXT_PUBLIC_SITE_URL,
+    DEFAULT_SITE_URL,
+  );
+  const appTitle = (process.env.AI_APP_TITLE ?? "").trim() || "Dalilak";
+
+  return {
+    apiKey,
+    baseUrl,
+    model,
+    providerName: inferAiProviderName(baseUrl),
+    timeoutMs,
+    maxRetries,
+    dailyBudgetUsd,
+    appReferer,
+    appTitle,
+  };
 }

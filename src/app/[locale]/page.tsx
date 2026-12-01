@@ -9,6 +9,7 @@ import { PlatformOperationsGuard } from "@/features/admin/settings/components/pl
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FloatingAiChatbotWidget } from "@/features/ai/customer/components/floating-ai-chatbot-widget";
 import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
 import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
 import { CallToAction } from "@/features/home/components/call-to-action";
@@ -145,8 +146,8 @@ export default async function HomePage({ params }: HomePageProps) {
   const isAuthenticated = Boolean(authContext);
   const hasProviderProfile = Boolean(authContext?.hasProviderProfile);
   const homeClientNamespaces = isAuthenticated
-    ? ["Search", "Home", "Authentication", "Notifications"]
-    : ["Search", "Home"];
+    ? ["Ai", "Search", "Home", "Authentication", "Notifications"]
+    : ["Ai", "Search", "Home"];
 
   // Start authenticated notifications fetch without awaiting so homepage streaming
   // stays non-blocking; `NotificationBellSlot` awaits it inside `<Suspense>` while
@@ -213,6 +214,7 @@ export default async function HomePage({ params }: HomePageProps) {
               />
             </HomepageScrollExperience>
           </PublicLayout>
+          <FloatingAiChatbotWidget locale={resolvedLocale} />
         </SmoothScrollProvider>
       </PlatformOperationsGuard>
     </ScopedIntlProvider>

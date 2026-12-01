@@ -77,6 +77,7 @@
   "Navigation": {
     "home": "الرئيسية",
     "search": "بحث",
+    "aiAssistant": "المساعد الذكي",
     "designSystem": "نظام التصميم",
     "categories": "التصنيفات",
     "services": "الخدمات",
@@ -1832,6 +1833,8 @@
     "quickActions": {
       "title": "إجراءات سريعة",
       "subtitle": "انتقل مباشرة إلى الأقسام والأدوات الرئيسية.",
+      "aiAssistantTitle": "المساعد الذكي لاكتشاف الخدمات",
+      "aiAssistantDesc": "اكتب احتياجك بلغة طبيعية وسنرشح لك أفضل مقدم خدمة",
       "discoverProvidersTitle": "استكشاف مقدمي الخدمات",
       "discoverProvidersDesc": "تصفح الأخصائيين الموثوقين حسب التخصص والمدينة",
       "browseServicesTitle": "تصفح الخدمات",
@@ -4563,6 +4566,174 @@
       "userNotFound": "المستخدم المحدد غير موجود.",
       "targetInactive": "الحساب المحدد غير نشط أو موقوف حالياً.",
       "sendSuccess": "تم إرسال الإعلان بنجاح إلى {count} مستلم."
+    }
+  },
+  "Ai": {
+    "common": {
+      "aiBadge": "مدعوم بالذكاء الاصطناعي",
+      "collapse": "طي",
+      "expand": "توسيع",
+      "undo": "تراجع",
+      "retry": "إعادة المحاولة",
+      "dismiss": "تجاهل",
+      "apply": "تطبيق",
+      "applied": "تم التطبيق"
+    },
+    "states": {
+      "analyzing": "جاري التحليل...",
+      "searching": "جاري البحث في دليلك...",
+      "suggestionReady": "تم العثور على اقتراح",
+      "errorTitle": "تعذر إتمام الطلب الذكي",
+      "noResultsTitle": "لا توجد نتائج مطابقة حالياً",
+      "noResultsDesc": "لم نجد خدمات أو مقدمي خدمات مطابقين لمعاييرك الحالية في منصة دليلك. جرّب تعديل أحد الشروط أو تصفح التصنيفات المتاحة."
+    },
+    "delivery": {
+      "in_person": "حضوري",
+      "remote": "عن بُعد",
+      "both": "حضوري وعن بُعد"
+    },
+    "provider": {
+      "serviceDraft": {
+        "title": "مساعد إنشاء الخدمة الذكي",
+        "subtitle": "اكتب وصفاً بسيطاً لما تقدمه، وسنقترح عليك صياغة احترافية وتعبئة الحقول المناسبة لتراجعها قبل الحفظ.",
+        "placeholder": "مثال: أنا مدرس رياضيات للمرحلة الثانوية وأعطي دروس خصوصية حضورياً في تعز أو عن بُعد...",
+        "examplesLabel": "أمثلة سريعة:",
+        "example1": "أنا مدرس رياضيات للمرحلة الثانوية وأعطي دروس خصوصية.",
+        "example2": "أقدم خدمة تصميم شعارات وهويات بصرية للشركات عن بُعد.",
+        "example3": "أطور مواقع إلكترونية ومتاجر باستخدام Next.js وReact عن بُعد.",
+        "reviewNotice": "يمكنك مراجعة وتعديل أي اقتراح قبل حفظ الخدمة، ولن يتم استبدال بياناتك إلا بموافقتك.",
+        "generateButton": "اقتراح تعبئة الحقول",
+        "applyButton": "تطبيق الاقتراحات على النموذج",
+        "suggestedTitleLabel": "العنوان المقترح",
+        "detectedDetailsLabel": "التفاصيل والكلمات المفتاحية المستخرجة",
+        "suggestedDescriptionLabel": "الوصف المنظم المقترح",
+        "missingHintsLabel": "معلومات يُنصح بإضافتها لإكمال خدمتك:"
+      },
+      "categoryCheck": {
+        "helperText": "فحص ذكي لتوافق محتوى خدمتك مع التصنيف المختار من تصنيفات دليلك الفعلية.",
+        "checkButton": "فحص توافق التصنيف",
+        "mismatchTitle": "اكتشاف تعارض في التصنيف",
+        "useSuggestedButton": "استخدام التصنيف المقترح",
+        "keepMineButton": "الإبقاء على تصنيفي",
+        "clarificationTitle": "توضيح إضافي مطلوب"
+      },
+      "refine": {
+        "toolbarLabel": "أدوات تحسين الوصف:",
+        "beforeLabel": "النص الأصلي",
+        "afterLabel": "النص المقترح",
+        "highlightsLabel": "المميزات المستخرجة من نصك",
+        "suggestedTitlesLabel": "عناوين مقترحة (انقر للاعتماد)",
+        "applyChangesButton": "اعتماد التعديل",
+        "appendHighlightsButton": "إضافة المميزات للوصف",
+        "actions": {
+          "improve": "تحسين الوصف",
+          "rewrite_professional": "صياغة احترافية",
+          "fix_spelling": "تصحيح إملائي",
+          "shorten": "اختصار",
+          "expand": "توسيع",
+          "clarify": "توضيح للعملاء",
+          "extract_highlights": "استخراج المميزات",
+          "suggest_title": "اقتراح عنوان"
+        }
+      },
+      "profileImprove": {
+        "title": "مساعد تحسين الملف الشخصي",
+        "subtitle": "يحلل ملفك الحالي لاقتراح نبذة احترافية وتنظيم المهارات واكتشاف الحقول الناقصة دون اختلاق أي مؤهلات.",
+        "analyzeButton": "تحليل وتحسين الملف",
+        "applyAllButton": "تطبيق جميع التحسينات",
+        "headlineLabel": "العنوان المهني المقترح",
+        "bioLabel": "النبذة التعريفية المقترحة",
+        "skillsLabel": "تنظيم المهارات المقترح",
+        "missingFieldsLabel": "حقول ناقصة يُنصح بإكمالها",
+        "clarityTipsLabel": "نصائح لزيادة وضوح ملفك للعملاء"
+      },
+      "replyAssistant": {
+        "title": "مساعد الردود على العملاء",
+        "subtitle": "يقترح رداً احترافياً مستنداً حصرياً إلى بيانات خدمتك الحقيقية في دليلك.",
+        "serviceLabel": "الخدمة المرتبطة",
+        "toneLabel": "أسلوب الرد",
+        "tones": {
+          "professional": "احترافي ورسمي",
+          "friendly": "ودود ومرحب",
+          "concise": "مختصر ومباشر"
+        },
+        "inquiryLabel": "رسالة أو استفسار العميل",
+        "inquiryPlaceholder": "مثال: هل تقدم دروساً عن بُعد؟ وكم سعر الساعة؟",
+        "manualSendNotice": "يتم تجهيز الرد كمسودة لتعديله ونسخه يدوياً، ولا يُرسل تلقائياً أبداً.",
+        "generateButton": "اقتراح رد احترافي",
+        "draftLabel": "الرد المقترح (قابل للتعديل)",
+        "copyButton": "نسخ الرد",
+        "copiedButton": "تم النسخ",
+        "usedFactsLabel": "مستند إلى بيانات حقيقية"
+      }
+    },
+    "customer": {
+      "badge": "مساعد دليلك الذكي",
+      "pageMetaTitle": "المساعد الذكي للبحث عن الخدمات",
+      "title": "ابحث عن الخدمة المناسبة بمحادثة ذكية",
+      "subtitle": "اكتب ما تحتاجه بكلماتك العادية، وسيسألك المساعد خطوة بخطوة ليصلك بأفضل مقدمي الخدمات الحقيقيين في منصة دليلك.",
+      "smartEntryLabel": "البحث الذكي باللغة الطبيعية",
+      "smartEntryPlaceholder": "اكتب احتياجك بحرية... مثلاً: أريد مدرس رياضيات للثانوية أو مصمم شعارات",
+      "smartEntryButton": "اسأل المساعد",
+      "tryAskingLabel": "جرّب أن تسأل:",
+      "examples": {
+        "mathTutor": "أريد مدرس رياضيات للثانوية",
+        "logoDesigner": "أحتاج مصمم شعارات",
+        "architect": "أريد مهندساً معمارياً لتصميم منزل",
+        "webDeveloper": "أحتاج مبرمجاً لتطوير موقع إلكتروني",
+        "electrician": "أريد كهربائياً قريباً مني",
+        "englishCoach": "أبحث عن مدرب لغة إنجليزية للمبتدئين"
+      },
+      "historyButton": "محادثاتي السابقة",
+      "stepBackButton": "الخطوة السابقة",
+      "newSearchButton": "بحث جديد",
+      "savedConversationsTitle": "محادثاتك المحفوظة",
+      "untitledConversation": "محادثة بحث ذكي",
+      "deleteConversationAria": "حذف المحادثة",
+      "criteriaLabel": "معايير البحث الحالية:",
+      "removeCriterionAria": "إزالة هذا المعيار وتحديث البحث",
+      "budgetChip": "حتى {amount} {currency}",
+      "welcomeHeading": "كيف يمكنني مساعدتك اليوم؟",
+      "welcomeDescription": "صف الخدمة التي تحتاجها بلغة طبيعية، ولن تحتاج لمعرفة اسم التصنيف — سأفهم طلبك وأبحث لك في قاعدة بيانات دليلك.",
+      "inputPlaceholder": "اكتب طلبك أو إجابتك هنا...",
+      "sendButton": "إرسال",
+      "openTraditionalSearch": "البحث التقليدي",
+      "browseCategoriesButton": "تصفح التصنيفات"
+    },
+    "recommendations": {
+      "resultsTitle": "أفضل التوصيات المطابقة من دليلك",
+      "nearResultsTitle": "أقرب الخيارات المتاحة في دليلك",
+      "highDemandBadge": "الأكثر طلباً",
+      "reviewsCount": "{count} تقييم",
+      "nearMatchLabel": "خيار قريب مع اختلاف في:",
+      "viewProfile": "الملف الشخصي",
+      "viewService": "مشاهدة الخدمة",
+      "requestService": "طلب الخدمة",
+      "reasons": {
+        "service_match": "تطابق مباشر مع الخدمة",
+        "specialty_match": "تطابق التخصص والمهارات",
+        "location_match": "متوفر في محافظتك",
+        "delivery_match": "يناسب طريقة التقديم",
+        "strong_rating": "تقييمات حقيقية مرتفعة",
+        "verified_provider": "مقدم خدمة موثق",
+        "complete_profile": "ملف احترافي مكتمل",
+        "high_demand": "طلب فعلي مرتفع",
+        "within_budget": "مناسب لميزانيتك",
+        "available_now": "متاح حالياً"
+      },
+      "differences": {
+        "different_city": "محافظة مختلفة",
+        "different_delivery_mode": "طريقة تقديم مختلفة",
+        "above_budget": "أعلى من الميزانية المحددة",
+        "broader_category": "تصنيف أوسع"
+      }
+    },
+    "widget": {
+      "openLabel": "افتح مساعد دليلك الذكي",
+      "closeLabel": "إغلاق نافذة المساعد الذكي",
+      "expandLabel": "فتح المساعد في صفحة كاملة",
+      "buttonTooltip": "المساعد الذكي",
+      "verifiedLabel": "موثق"
     }
   }
 }

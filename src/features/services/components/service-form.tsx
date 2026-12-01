@@ -36,6 +36,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
+import { CategoryMismatchAlert } from "@/features/ai/provider/components/category-mismatch-alert";
+import { DescriptionRefineToolbar } from "@/features/ai/provider/components/description-refine-toolbar";
+import { ServiceDraftAssistantPanel } from "@/features/ai/provider/components/service-draft-assistant-panel";
+import type { ServiceDraftSuggestion } from "@/features/ai/provider/schemas";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
@@ -125,6 +129,12 @@ export function ServiceForm({
     );
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSuccess, setIsSuccess] = React.useState(false);
+  const [draftUndoSnapshot, setDraftUndoSnapshot] =
+    React.useState<Partial<ServiceFormValues> | null>(null);
+  const [categoryUndoSnapshot, setCategoryUndoSnapshot] = React.useState<{
+    categoryId: string;
+    subcategoryId: string;
+  } | null>(null);
 
   const validationMessages = React.useMemo(
     () => ({
@@ -160,6 +170,7 @@ export function ServiceForm({
     register,
     handleSubmit,
     watch,
+    getValues,
     setValue,
     clearErrors,
     setError,
@@ -200,6 +211,10 @@ export function ServiceForm({
   const selectedStatus = watch("status");
   const selectedCurrency = watch("currencyCode");
   const watchedCity = watch("city");
+  const watchedTitleAr = watch("titleAr");
+  const watchedTitleEn = watch("titleEn");
+  const watchedDescriptionAr = watch("descriptionAr");
+  const watchedDescriptionEn = watch("descriptionEn");
   const isCustomQuote = selectedPricingModel === "custom_quote";
 
   const activeCategoryObj = React.useMemo(
@@ -417,6 +432,76 @@ export function ServiceForm({
     router.refresh();
   };
 
+  const handleApplyAiDraft = (draft: ServiceDraftSuggestion) => {
+    const current = getValues();
+    setDraftUndoSnapshot({
+      titleAr: current.titleAr,
+      titleEn: current.titleEn,
+      descriptionAr: current.descriptionAr,
+      descriptionEn: current.descriptionEn,
+      categoryId: current.categoryId,
+      subcategoryId: current.subcategoryId,
+      pricingModel: current.pricingModel,
+      priceAmount: current.priceAmount,
+      currencyCode: current.currencyCode,
+      pricingUnit: current.pricingUnit,
+      deliveryType: current.deliveryType,
+      city: current.city,
+      area: current.area,
+    });
+
+    const opts = { shouldValidate: true, shouldDirty: true };
+    if (draft.titleAr) setValue("titleAr", draft.titleAr, opts);
+    if (draft.titleEn) setValue("titleEn", draft.titleEn, opts);
+    if (draft.descriptionAr) setValue("descriptionAr", draft.descriptionAr, opts);
+    if (draft.descriptionEn) setValue("descriptionEn", draft.descriptionEn, opts);
+    if (draft.categoryId) {
+      setValue("categoryId", draft.categoryId, opts);
+      setValue("subcategoryId", draft.subcategoryId ?? "none", opts);
+    }
+    if (draft.pricingModel) setValue("pricingModel", draft.pricingModel, opts);
+    if (draft.priceAmount !== null) {
+      setValue("priceAmount", String(draft.priceAmount), opts);
+    }
+    if (draft.currencyCode) setValue("currencyCode", draft.currencyCode, opts);
+    if (draft.pricingUnit) setValue("pricingUnit", draft.pricingUnit, opts);
+    if (draft.deliveryType) setValue("deliveryType", draft.deliveryType, opts);
+    if (draft.city) setValue("city", draft.city, opts);
+    if (draft.area) setValue("area", draft.area, opts);
+  };
+
+  const handleUndoAiDraft = () => {
+    if (!draftUndoSnapshot) return;
+    const opts = { shouldValidate: true, shouldDirty: true };
+    for (const [key, val] of Object.entries(draftUndoSnapshot)) {
+      if (val !== undefined) {
+        setValue(key as keyof ServiceFormValues, val as never, opts);
+      }
+    }
+    setDraftUndoSnapshot(null);
+  };
+
+  const handleApplySuggestedCategory = (
+    nextCategoryId: string,
+    nextSubcategoryId: string | null,
+  ) => {
+    setCategoryUndoSnapshot({
+      categoryId: getValues("categoryId"),
+      subcategoryId: getValues("subcategoryId"),
+    });
+    const opts = { shouldValidate: true, shouldDirty: true };
+    setValue("categoryId", nextCategoryId, opts);
+    setValue("subcategoryId", nextSubcategoryId ?? "none", opts);
+  };
+
+  const handleUndoCategoryChange = () => {
+    if (!categoryUndoSnapshot) return;
+    const opts = { shouldValidate: true, shouldDirty: true };
+    setValue("categoryId", categoryUndoSnapshot.categoryId, opts);
+    setValue("subcategoryId", categoryUndoSnapshot.subcategoryId, opts);
+    setCategoryUndoSnapshot(null);
+  };
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -466,6 +551,18 @@ export function ServiceForm({
           </AlertDescription>
         </Alert>
       )}
+
+      {/* AI Provider Service Creation Assistant (non-blocking, review-before-apply) */}
+      <ServiceDraftAssistantPanel
+        locale={locale}
+        currentCategoryId={selectedCategoryId}
+        providerCity={workspace.providerCity}
+        providerArea={workspace.providerArea}
+        providerDeliveryPreference={workspace.providerDeliveryPreference}
+        onApplyDraft={handleApplyAiDraft}
+        onUndoDraft={handleUndoAiDraft}
+        canUndo={Boolean(draftUndoSnapshot)}
+      />
 
       <form
         ref={formRef}
@@ -547,6 +644,31 @@ export function ServiceForm({
                     }
                     {...register("descriptionAr")}
                   />
+                  <DescriptionRefineToolbar
+                    targetLanguage="ar"
+                    locale={locale}
+                    currentTitle={watchedTitleAr ?? ""}
+                    currentDescription={watchedDescriptionAr ?? ""}
+                    categoryName={
+                      activeCategoryObj
+                        ? locale === "ar"
+                          ? activeCategoryObj.nameAr
+                          : activeCategoryObj.nameEn
+                        : undefined
+                    }
+                    onApplyDescription={(next) =>
+                      setValue("descriptionAr", next, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
+                    onApplySuggestedTitle={(nextTitle) =>
+                      setValue("titleAr", nextTitle, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
+                  />
                   <FormFieldError
                     id="descriptionAr-error"
                     message={errors.descriptionAr?.message}
@@ -567,6 +689,31 @@ export function ServiceForm({
                       errors.descriptionEn ? "descriptionEn-error" : undefined
                     }
                     {...register("descriptionEn")}
+                  />
+                  <DescriptionRefineToolbar
+                    targetLanguage="en"
+                    locale={locale}
+                    currentTitle={watchedTitleEn ?? ""}
+                    currentDescription={watchedDescriptionEn ?? ""}
+                    categoryName={
+                      activeCategoryObj
+                        ? locale === "ar"
+                          ? activeCategoryObj.nameAr
+                          : activeCategoryObj.nameEn
+                        : undefined
+                    }
+                    onApplyDescription={(next) =>
+                      setValue("descriptionEn", next, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
+                    onApplySuggestedTitle={(nextTitle) =>
+                      setValue("titleEn", nextTitle, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
                   />
                   <FormFieldError
                     id="descriptionEn-error"
@@ -673,6 +820,19 @@ export function ServiceForm({
                   message={errors.subcategoryId?.message}
                 />
               </div>
+
+              <CategoryMismatchAlert
+                titleAr={watchedTitleAr ?? ""}
+                titleEn={watchedTitleEn ?? ""}
+                descriptionAr={watchedDescriptionAr ?? ""}
+                descriptionEn={watchedDescriptionEn ?? ""}
+                selectedCategoryId={selectedCategoryId}
+                selectedSubcategoryId={selectedSubcategoryId}
+                locale={locale}
+                onApplySuggestedCategory={handleApplySuggestedCategory}
+                onUndoCategoryChange={handleUndoCategoryChange}
+                canUndoCategory={Boolean(categoryUndoSnapshot)}
+              />
             </CardContent>
           </Card>
         </FadeIn>

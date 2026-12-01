@@ -25,6 +25,7 @@ export const MAX_PAGE_SIZE = 50;
 export const ROUTES = {
   home: "/",
   search: "/search",
+  assistant: "/assistant",
   categories: "/categories",
   providers: "/providers",
   services: "/services",
