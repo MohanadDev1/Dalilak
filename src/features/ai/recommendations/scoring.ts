@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 import { calculateProviderProfileCompletion } from "@/features/providers/utils";
 import {
   getTokenMatchVariants,
@@ -161,6 +163,199 @@ export function resolveEffectiveWeights(
   };
 }
 
+/**
+ * Computes a deterministic canonical fingerprint of ALL affecting search criteria.
+ * Guarantees two searches with different criteria/intents never collide.
+ */
+export function buildRecommendationCriteriaFingerprint(
+  criteria: RecommendationQueryCriteria,
+): string {
+  const canonical = {
+    queryText: criteria.queryText.trim().toLowerCase(),
+    categorySlug: criteria.categorySlug ?? null,
+    subcategorySlug: criteria.subcategorySlug ?? null,
+    keywords: [...(criteria.keywords ?? [])]
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean)
+      .sort(),
+    deliveryType: criteria.deliveryType ?? null,
+    city: criteria.deliveryType === "remote" ? null : (criteria.city ?? null),
+    area: criteria.deliveryType === "remote" ? null : (criteria.area ?? null),
+    maxBudget: criteria.maxBudget ?? null,
+    currencyCode: criteria.currencyCode ?? null,
+    limit: criteria.limit ?? 8,
+  };
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(canonical))
+    .digest("hex")
+    .slice(0, 24);
+}
+
+/**
+ * Bilingual conversational stopwords stripped before scoring AI search relevance
+ * so filler words ("عندي", "مشكلة", "أريد", "في", "help", "problem") never match
+ * unrelated service descriptions.
+ */
+export const AI_SEARCH_STOPWORDS: ReadonlySet<string> = new Set([
+  // Arabic conversational filler & prepositions
+  "اريد",
+  "احتاج",
+  "ابحث",
+  "ابغي",
+  "ابغى",
+  "مطلوب",
+  "عندي",
+  "لدي",
+  "مشكله",
+  "مشاكل",
+  "خطا",
+  "في",
+  "من",
+  "علي",
+  "الي",
+  "عن",
+  "مع",
+  "او",
+  "ام",
+  "ثم",
+  "هل",
+  "كيف",
+  "ما",
+  "ماذا",
+  "لماذا",
+  "اين",
+  "شخص",
+  "شخصا",
+  "احد",
+  "واحد",
+  "يساعدني",
+  "تساعدني",
+  "ساعدني",
+  "مساعده",
+  "خدمه",
+  "خدمات",
+  "مقدم",
+  "مقدمي",
+  "ممكن",
+  "لو",
+  "سمحت",
+  "منصه",
+  "دليلك",
+  "لي",
+  "لك",
+  "له",
+  "لها",
+  "هذا",
+  "هذه",
+  "ذلك",
+  "التي",
+  "الذي",
+  "باستخدام",
+  "استخدم",
+  "ارغب",
+  "افضل",
+  "قريب",
+  "قريبا",
+  "مني",
+  "جدا",
+  "فقط",
+  "بشكل",
+  "تقديم",
+  "تفضل",
+  "لا",
+  "يهم",
+  "اي",
+  "شي",
+  // English conversational filler
+  "i",
+  "me",
+  "my",
+  "we",
+  "you",
+  "want",
+  "need",
+  "looking",
+  "for",
+  "find",
+  "help",
+  "with",
+  "a",
+  "an",
+  "the",
+  "to",
+  "in",
+  "on",
+  "of",
+  "at",
+  "by",
+  "or",
+  "and",
+  "is",
+  "are",
+  "am",
+  "have",
+  "has",
+  "problem",
+  "issue",
+  "error",
+  "bug",
+  "using",
+  "use",
+  "someone",
+  "best",
+  "good",
+  "service",
+  "services",
+  "provider",
+  "providers",
+  "please",
+  "near",
+]);
+
+const SHORT_TECHNICAL_TOKENS = new Set([
+  "ai",
+  "ui",
+  "ux",
+  "js",
+  "ts",
+  "db",
+  "cs",
+  "pc",
+  "cv",
+  "ios",
+  "api",
+  "sql",
+  "rls",
+  "php",
+  "css",
+  "web",
+  "app",
+  "seo",
+]);
+
+/**
+ * Extracts normalized, stopword-free domain/content tokens suitable for semantic
+ * relevance scoring and strict anti-noise filtering.
+ */
+export function extractMeaningfulSearchTokens(text: string): string[] {
+  const raw = tokenizeSearchQuery(text);
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  for (const tok of raw) {
+    if (seen.has(tok)) continue;
+    if (AI_SEARCH_STOPWORDS.has(tok)) continue;
+    if (tok.length < 2) continue;
+    if (tok.length === 2 && !SHORT_TECHNICAL_TOKENS.has(tok) && !/[\u0600-\u06FF]/.test(tok)) {
+      continue;
+    }
+    seen.add(tok);
+    out.push(tok);
+  }
+  return out;
+}
+
 function tokenMatchRatio(tokens: readonly string[], targetText: string): number {
   if (tokens.length === 0) return 0;
   const normalizedTarget = normalizeSearchText(targetText);
@@ -174,6 +369,121 @@ function tokenMatchRatio(tokens: readonly string[], targetText: string): number 
     }
   }
   return matchedCount / tokens.length;
+}
+
+/**
+ * Domain sanity guard to prevent cross-discipline noise (for instance, a graphic
+ * logo designer saved under `technical-services` showing up for a Next.js/Supabase
+ * programmer search, or a mis-categorized web developer saved under
+ * `educational-services` showing up for a math tutor search).
+ */
+function passesDomainSanityCheck(
+  queryTokens: readonly string[],
+  criteria: RecommendationQueryCriteria,
+  candidate: RecommendationCandidate,
+): boolean {
+  if (queryTokens.length === 0) return true;
+
+  const queryJoined = queryTokens.join(" ");
+  // Check service-level text strictly so a multi-service provider's unrelated course
+  // (e.g. English course owned by a Math+English tutor) never leaks into a Math search!
+  const serviceOwnText = normalizeSearchText(
+    [
+      candidate.titleAr,
+      candidate.titleEn,
+      candidate.descriptionAr,
+      candidate.descriptionEn,
+      candidate.subcategoryNameAr,
+      candidate.subcategoryNameEn,
+      candidate.subcategorySlug,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+  const isProgrammingQuery =
+    /(مبرمج|برمج|next|nextjs|react|supabase|تطبيقات|تطوير\s*مواقع|developer|programmer|coding|flutter|android|ios|backend|frontend|database|قواعد\s*البيانات)/i.test(
+      queryJoined,
+    ) && !/(شعار|لوجو|هويه\s*بصريه|جرافيك|ui|ux|واجهات|logo|graphic)/i.test(queryJoined);
+
+  if (isProgrammingQuery) {
+    // Reject pure UI/UX or logo/graphic services when user asked specifically for a programmer
+    if (
+      candidate.subcategorySlug === "ui-ux-design" ||
+      candidate.subcategorySlug === "graphic-design" ||
+      candidate.subcategorySlug === "photography" ||
+      candidate.subcategorySlug === "video-editing"
+    ) {
+      return false;
+    }
+    const hasDevSignal =
+      /(تطوير|مبرمج|برمج|react|next|supabase|تطبيقات|قواعد\s*البيانات|website-development|mobile-application-development|developer|programmer|software|web\s*development|mobile\s*app|android|ios|flutter)/i.test(
+        serviceOwnText,
+      );
+    if (!hasDevSignal) {
+      return false;
+    }
+  }
+
+  const isTutoringQuery =
+    criteria.subcategorySlug === "private-tutoring" ||
+    /(مدرس|معلم|استاذ|دروس|تدريس|رياضيات|فيزياء|كيمياء|احياء|tutor|math|physics|chemistry)/i.test(
+      queryJoined,
+    );
+
+  if (isTutoringQuery) {
+    const hasEducationSignal =
+      /(دروس|مدرس|معلم|تدريس|رياضيات|فيزياء|كيمياء|احياء|انجليزي|انجليزيه|دوره|private-tutoring|educational-courses|tutor|math|physics|chemistry|english|course)/i.test(
+        serviceOwnText,
+      );
+    if (!hasEducationSignal) {
+      return false;
+    }
+    // Check specific subject against the SERVICE'S OWN title/description so a provider's
+    // unrelated course (e.g. English course by a Math+English tutor) never leaks into a Math search!
+    if (/(رياضيات|جبر|تفاضل|math|mathematics|algebra|calculus)/i.test(queryJoined)) {
+      if (!/(رياضيات|جبر|تفاضل|تكامل|math|mathematics|algebra|calculus)/i.test(serviceOwnText)) {
+        return false;
+      }
+    }
+    if (/(فيزياء|physics)/i.test(queryJoined) && !/(رياضيات|math)/i.test(queryJoined)) {
+      if (!/(فيزياء|physics)/i.test(serviceOwnText)) {
+        return false;
+      }
+    }
+    if (/(كيمياء|chemistry)/i.test(queryJoined)) {
+      if (!/(كيمياء|chemistry)/i.test(serviceOwnText)) {
+        return false;
+      }
+    }
+  }
+
+  const isElectricianQuery = /(كهربايي|كهربائي|كهرباء|تمديدات\s*كهرباييه|تمديدات\s*كهربائيه|electrician|electrical)/i.test(
+    queryJoined,
+  );
+  if (isElectricianQuery) {
+    if (!/(كهربايي|كهربائي|كهرباء|كهرباييه|كهربائيه|electrician|electrical)/i.test(serviceOwnText)) {
+      return false;
+    }
+  }
+
+  const isPlumberQuery = /(سباك|سباكه|تسريب\s*مياه|plumber|plumbing)/i.test(queryJoined);
+  if (isPlumberQuery) {
+    if (!/(سباك|سباكه|مياه|plumber|plumbing)/i.test(serviceOwnText)) {
+      return false;
+    }
+  }
+
+  const isArchitectQuery = /(معماري|مخطط\s*بيت|مخطط\s*منزل|مخطط\s*معماري|architect|blueprint|floor\s*plan)/i.test(
+    queryJoined,
+  );
+  if (isArchitectQuery) {
+    if (!/(معماري|مخطط|هندسه\s*معماريه|architect|blueprint|floor\s*plan|cad|autocad|revit)/i.test(serviceOwnText)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function isDeliveryCompatible(
@@ -231,22 +541,25 @@ export function rankRecommendationCandidates(params: {
   const combinedQuery = [criteria.queryText, ...(criteria.keywords ?? [])]
     .filter(Boolean)
     .join(" ");
-  const queryTokens = tokenizeSearchQuery(combinedQuery);
+  const queryTokens = extractMeaningfulSearchTokens(combinedQuery);
 
   const rankedItems: RankedRecommendationItem[] = [];
 
   for (const candidate of candidates) {
+    if (!passesDomainSanityCheck(queryTokens, criteria, candidate)) {
+      continue;
+    }
+
     const differences: RecommendationDifferenceCode[] = [];
     const matchReasons: RecommendationReasonCode[] = [];
 
-    // 1. Service Relevance (title, description, category, subcategory)
-    const serviceDoc = [
+    // 1. Service Relevance (content doc intentionally excludes broad parent category name
+    // so unrelated services in the same parent category never pass on category text alone!)
+    const contentDoc = [
       candidate.titleAr,
       candidate.titleEn,
       candidate.descriptionAr,
       candidate.descriptionEn,
-      candidate.categoryNameAr,
-      candidate.categoryNameEn,
       candidate.subcategoryNameAr,
       candidate.subcategoryNameEn,
     ]
@@ -258,7 +571,7 @@ export function rankRecommendationCandidates(params: {
       .join(" ");
 
     const titleRatio = tokenMatchRatio(queryTokens, titleDoc);
-    const serviceDocRatio = tokenMatchRatio(queryTokens, serviceDoc);
+    const serviceDocRatio = tokenMatchRatio(queryTokens, contentDoc);
     const categoryExact =
       Boolean(criteria.categorySlug) &&
       candidate.categorySlug === criteria.categorySlug;
@@ -272,7 +585,7 @@ export function rankRecommendationCandidates(params: {
         1,
         titleRatio * 0.55 +
           serviceDocRatio * 0.35 +
-          (categoryExact ? 0.2 : 0) +
+          (categoryExact && (titleRatio > 0 || serviceDocRatio > 0) ? 0.15 : 0) +
           (subcategoryExact ? 0.2 : 0),
       );
     } else if (subcategoryExact) {
@@ -286,12 +599,14 @@ export function rankRecommendationCandidates(params: {
     if (
       criteria.categorySlug &&
       candidate.categorySlug &&
-      candidate.categorySlug !== criteria.categorySlug
+      candidate.categorySlug !== criteria.categorySlug &&
+      titleRatio < 0.2 &&
+      serviceDocRatio < 0.2
     ) {
       differences.push("broader_category");
     }
 
-    if (serviceRelevance >= 0.45) {
+    if (serviceRelevance >= 0.35) {
       matchReasons.push("service_match");
     }
 
@@ -462,12 +777,14 @@ export function rankRecommendationCandidates(params: {
         .toFixed(2),
     );
 
-    // Filter out completely unrelated noise when text query was supplied and no category matched
+    // Strict relevance gate: when meaningful search tokens were supplied,
+    // broad parent `categoryExact` alone is NEVER allowed to pass an unrelated service!
     const hasRelevantSignal =
       queryTokens.length === 0 ||
-      serviceRelevance >= 0.12 ||
-      skillsRatio >= 0.2 ||
-      categoryExact;
+      titleRatio > 0 ||
+      skillsRatio >= 0.14 ||
+      serviceDocRatio >= 0.16 ||
+      (subcategoryExact && (serviceDocRatio > 0 || skillsRatio > 0));
 
     if (!hasRelevantSignal) {
       continue;

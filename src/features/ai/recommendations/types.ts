@@ -172,6 +172,8 @@ export interface RankedRecommendationItem {
 }
 
 export interface RecommendationEngineResult {
+  searchId?: string;
+  criteriaFingerprint?: string;
   matchStatus: "exact" | "near" | "no_results";
   items: RankedRecommendationItem[];
   exactCount: number;

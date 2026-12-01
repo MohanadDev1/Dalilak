@@ -38,8 +38,12 @@ module.registerHooks({
       };
     }
 
-    // Next.js public subpath imports (e.g. `next/server`, `next/headers`) require `.js` under strict Node ESM
-    if (specifier === "next/server" || specifier === "next/headers") {
+    // Next.js public subpath imports (e.g. `next/server`, `next/headers`, `next/cache`) require `.js` under strict Node ESM
+    if (
+      specifier === "next/server" ||
+      specifier === "next/headers" ||
+      specifier === "next/cache"
+    ) {
       return nextResolve(`${specifier}.js`, context);
     }
 

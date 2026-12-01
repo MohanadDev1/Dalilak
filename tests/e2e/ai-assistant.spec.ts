@@ -1,12 +1,38 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * End-to-End tests for the Dalilak AI Ecosystem:
- * - Public AI Customer Assistant UI (`/ar/assistant` RTL & `/en/assistant` LTR)
- * - Progressive conversational slot-filling (in-person vs remote location skipping)
- * - Security enforcement on protected Provider Assistant & Conversation History APIs
- * - Prompt injection rejection over HTTP
+ * End-to-End tests for the Rebuilt Dalilak Multi-Domain AI Assistant:
+ * - API Security & Rate Limit Headers
+ * - All 6 Mandatory Conversational Intelligence & Anti-Stale Search Scenarios
+ *   against the REAL running server & REAL Supabase Dalilak database!
+ * - Floating Chatbot Popup & Full-Page `/ar/assistant` (RTL) + `/en/assistant` (LTR) UI
  */
+
+interface ChatApiEnvelope {
+  success: boolean;
+  data?: {
+    sessionId: string;
+    intent: string;
+    topicChanged: boolean;
+    reply: string;
+    slots: Record<string, unknown>;
+    context: Record<string, unknown>;
+    nextQuestionSlot: string | null;
+    readyToSearch: boolean;
+    searchId: string | null;
+    clearPreviousResults: boolean;
+    recommendations: {
+      searchId?: string;
+      matchStatus: "exact" | "near" | "no_results";
+      items: Array<{
+        serviceId: string;
+        titleAr: string;
+        provider: { displayName: string };
+      }>;
+    } | null;
+  };
+  error?: { code?: string };
+}
 
 test.describe("AI Ecosystem — API Security & Rate Limit Headers", () => {
   test("provider AI endpoints strictly reject unauthenticated callers with 401", async ({
@@ -58,16 +84,142 @@ test.describe("AI Ecosystem — API Security & Rate Limit Headers", () => {
     expect(injectionRes.status()).toBe(400);
     expect(injectionRes.headers()["x-ratelimit-limit"]).toBeTruthy();
 
-    const body = (await injectionRes.json()) as {
-      success: boolean;
-      error?: { code?: string };
-    };
+    const body = (await injectionRes.json()) as ChatApiEnvelope;
     expect(body.success).toBe(false);
     expect(body.error?.code).toBe("AI_PROMPT_INJECTION_BLOCKED");
   });
 });
 
-test.describe("AI Customer Assistant — RTL/LTR & Progressive Conversation", () => {
+test.describe("AI Assistant Rebuild — Live Multi-Domain & Anti-Stale Scenarios (Real DB)", () => {
+  test("Scenarios 1, 2, 4, 5 & 6 pass end-to-end against real Supabase data with zero cross-domain leakage", async ({
+    request,
+  }) => {
+    // Scenario 1 — Turn 1: Coding problem -> PROBLEM_SOLVING, ZERO provider cards
+    const s1t1Res = await request.post("/api/ai/customer/chat", {
+      data: { locale: "ar", message: "عندي مشكلة في البرمجة" },
+    });
+    expect(s1t1Res.status()).toBe(200);
+    const s1t1 = (await s1t1Res.json()) as ChatApiEnvelope;
+    expect(s1t1.data?.intent).toBe("PROBLEM_SOLVING");
+    expect(s1t1.data?.recommendations).toBeNull();
+    expect(s1t1.data?.searchId).toBeNull();
+
+    // Scenario 1 — Turn 2: Login issue -> PROBLEM_SOLVING, ZERO provider cards, different troubleshooting reply
+    const s1t2Res = await request.post("/api/ai/customer/chat", {
+      data: {
+        locale: "ar",
+        sessionId: s1t1.data?.sessionId,
+        context: s1t1.data?.context,
+        message: "مشكلة في تسجيل الدخول باستخدام Supabase",
+        history: [
+          { role: "user", content: "عندي مشكلة في البرمجة" },
+          { role: "assistant", content: s1t1.data?.reply ?? "" },
+        ],
+      },
+    });
+    expect(s1t2Res.status()).toBe(200);
+    const s1t2 = (await s1t2Res.json()) as ChatApiEnvelope;
+    expect(s1t2.data?.intent).toBe("PROBLEM_SOLVING");
+    expect(s1t2.data?.recommendations).toBeNull();
+    expect(s1t2.data?.reply).toContain("Supabase");
+
+    // Scenario 1 — Turn 3: Switch to math tutor -> fresh SERVICE_DISCOVERY, NO programmers!
+    const s1t3Res = await request.post("/api/ai/customer/chat", {
+      data: {
+        locale: "ar",
+        sessionId: s1t2.data?.sessionId,
+        context: s1t2.data?.context,
+        message: "أريد مدرس رياضيات عن بُعد",
+      },
+    });
+    expect(s1t3Res.status()).toBe(200);
+    const s1t3 = (await s1t3Res.json()) as ChatApiEnvelope;
+    expect(s1t3.data?.intent).toBe("SERVICE_DISCOVERY");
+    expect(s1t3.data?.topicChanged).toBe(true);
+    expect(s1t3.data?.searchId).toBeTruthy();
+    expect(s1t3.data?.recommendations?.items.length).toBeGreaterThan(0);
+    for (const item of s1t3.data?.recommendations?.items ?? []) {
+      expect(item.titleAr).toContain("الرياضيات");
+    }
+
+    // Scenario 2: General math/physics question -> GENERAL_QUESTION, ZERO provider cards
+    const s2Res = await request.post("/api/ai/customer/chat", {
+      data: {
+        locale: "ar",
+        sessionId: s1t3.data?.sessionId,
+        context: s1t3.data?.context,
+        message: "اشرح لي قانون نيوتن الثاني",
+      },
+    });
+    expect(s2Res.status()).toBe(200);
+    const s2 = (await s2Res.json()) as ChatApiEnvelope;
+    expect(s2.data?.intent).toBe("GENERAL_QUESTION");
+    expect(s2.data?.clearPreviousResults).toBe(true);
+    expect(s2.data?.recommendations).toBeNull();
+    expect(s2.data?.searchId).toBeNull();
+    expect(s2.data?.reply).toContain("F = m × a");
+
+    // Scenario 4: Follow-up ("أريد مبرمجاً" -> "أستخدم Next.js") -> ONLY real developers, NO logo designer, NO tutor!
+    const s4t1Res = await request.post("/api/ai/customer/chat", {
+      data: { locale: "ar", message: "أريد مبرمجاً" },
+    });
+    const s4t1 = (await s4t1Res.json()) as ChatApiEnvelope;
+    expect(s4t1.data?.intent).toBe("SERVICE_DISCOVERY");
+    expect(s4t1.data?.nextQuestionSlot).toBe("subjectOrSpecialty");
+
+    const s4t2Res = await request.post("/api/ai/customer/chat", {
+      data: {
+        locale: "ar",
+        sessionId: s4t1.data?.sessionId,
+        context: s4t1.data?.context,
+        message: "أستخدم Next.js",
+      },
+    });
+    const s4t2 = (await s4t2Res.json()) as ChatApiEnvelope;
+    expect(s4t2.data?.intent).toBe("FOLLOW_UP");
+    expect(s4t2.data?.searchId).toBeTruthy();
+    const devItems = s4t2.data?.recommendations?.items ?? [];
+    expect(devItems.length).toBeGreaterThan(0);
+    expect(devItems.some((i) => i.titleAr.includes("Logo"))).toBe(false);
+    expect(devItems.some((i) => i.titleAr.includes("الرياضيات"))).toBe(false);
+
+    // Scenario 5: Switch from Next.js developers -> math tutors -> independent searchId & zero overlap!
+    const s5TutorRes = await request.post("/api/ai/customer/chat", {
+      data: {
+        locale: "ar",
+        sessionId: s4t2.data?.sessionId,
+        context: s4t2.data?.context,
+        message: "أريد مدرس رياضيات عن بُعد",
+      },
+    });
+    const s5Tutor = (await s5TutorRes.json()) as ChatApiEnvelope;
+    expect(s5Tutor.data?.searchId).toBeTruthy();
+    expect(s5Tutor.data?.searchId).not.toBe(s4t2.data?.searchId);
+    const tutorIds = new Set(
+      (s5Tutor.data?.recommendations?.items ?? []).map((i) => i.serviceId),
+    );
+    const devIds = new Set(devItems.map((i) => i.serviceId));
+    for (const id of tutorIds) {
+      expect(devIds.has(id)).toBe(false);
+    }
+
+    // Scenario 6: Unavailable service ("أحتاج كهربائياً في تعز") -> honest no_results, ZERO unrelated providers!
+    const s6Res = await request.post("/api/ai/customer/chat", {
+      data: {
+        locale: "ar",
+        sessionId: s5Tutor.data?.sessionId,
+        context: s5Tutor.data?.context,
+        message: "أحتاج كهربائياً في تعز",
+      },
+    });
+    const s6 = (await s6Res.json()) as ChatApiEnvelope;
+    expect(s6.data?.intent).toBe("SERVICE_DISCOVERY");
+    expect(s6.data?.recommendations?.matchStatus).toBe("no_results");
+    expect(s6.data?.recommendations?.items.length).toBe(0);
+  });
+});
+
+test.describe("AI Customer Assistant — RTL/LTR & Interactive UI Verification", () => {
   test("renders /ar/assistant in RTL and guides remote tutoring without asking for governorate", async ({
     page,
   }) => {
@@ -78,16 +230,13 @@ test.describe("AI Customer Assistant — RTL/LTR & Progressive Conversation", ()
     const input = page.getByPlaceholder("اكتب طلبك أو إجابتك هنا...");
     await expect(input).toBeVisible();
 
-    // Step 1: Ask for a private tutor
     await input.fill("أريد مدرس خصوصي");
     await input.press("Enter");
 
-    // Assistant asks delivery mode (remote vs in-person)
     const remoteChip = page.getByRole("button", { name: "عن بُعد", exact: true });
     await expect(remoteChip).toBeVisible();
     await remoteChip.click();
 
-    // Assistant skips governorate and asks for subject/grade directly
     await expect(
       page.getByRole("button", { name: "رياضيات للثانوية" }),
     ).toBeVisible();
@@ -106,7 +255,7 @@ test.describe("AI Customer Assistant — RTL/LTR & Progressive Conversation", ()
     ).toBeVisible();
   });
 
-  test("opens the floating chatbot popup window from the chatbot icon on homepage", async ({
+  test("floating chatbot answers general/problem questions without cards, then switches cleanly to math tutor results", async ({
     page,
   }) => {
     await page.goto("/ar");
@@ -119,11 +268,25 @@ test.describe("AI Customer Assistant — RTL/LTR & Progressive Conversation", ()
 
     const chatInput = dialog.getByPlaceholder("اكتب طلبك أو إجابتك هنا...");
     await expect(chatInput).toBeVisible();
-    await chatInput.fill("أريد مدرس خصوصي");
-    await chatInput.press("Enter");
 
-    await expect(
-      dialog.getByRole("button", { name: "عن بُعد", exact: true }),
-    ).toBeVisible();
+    // 1. General/problem question -> NO service cards!
+    await chatInput.fill("عندي مشكلة في البرمجة");
+    await chatInput.press("Enter");
+    await expect(dialog.getByText(/اللغة أو إطار العمل/)).toBeVisible();
+    await expect(dialog.locator('[data-ai-result-card="true"]')).toHaveCount(0);
+
+    // 2. Switch to math tutor -> renders ONLY math tutor card!
+    await chatInput.fill("أريد مدرس رياضيات عن بُعد");
+    await chatInput.press("Enter");
+    await expect(dialog.locator('[data-ai-result-card="true"]').first()).toBeVisible();
+    await expect(dialog.locator('[data-ai-result-card="true"]').first()).toContainText(
+      "الرياضيات",
+    );
+
+    // 3. Switch to general physics question -> clears old math tutor cards cleanly!
+    await chatInput.fill("اشرح لي قانون نيوتن الثاني");
+    await chatInput.press("Enter");
+    await expect(dialog.getByText(/F = m × a/)).toBeVisible();
+    await expect(dialog.locator('[data-ai-result-card="true"]')).toHaveCount(0);
   });
 });

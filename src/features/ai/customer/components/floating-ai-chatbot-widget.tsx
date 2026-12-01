@@ -30,7 +30,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   EMPTY_CUSTOMER_SLOTS,
+  type ConversationContextState,
   type CustomerChatResponse,
+  type CustomerIntentType,
   type CustomerQuickOption,
   type CustomerSearchSlots,
 } from "@/features/ai/customer/schemas";
@@ -50,6 +52,8 @@ interface WidgetMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  intent?: CustomerIntentType;
+  searchId?: string | null;
   quickOptions?: CustomerQuickOption[];
   recommendations?: RecommendationEngineResult | null;
 }
@@ -57,10 +61,19 @@ interface WidgetMessage {
 interface WidgetSnapshot {
   messages: WidgetMessage[];
   slots: CustomerSearchSlots;
+  context: ConversationContextState | null;
+  activeSearchId: string | null;
 }
 
 export interface FloatingAiChatbotWidgetProps {
   locale: Locale;
+}
+
+function createClientSessionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function CompactChatResultCard({
@@ -85,7 +98,11 @@ function CompactChatResultCard({
   const initials = getProfileInitials(item.provider.displayName);
 
   return (
-    <div className="rounded-xl border border-border/90 bg-card p-3 space-y-2.5 shadow-2xs transition-colors hover:border-brand/45">
+    <div
+      data-ai-result-card="true"
+      data-service-id={item.serviceId}
+      className="rounded-xl border border-border/90 bg-card p-3 space-y-2.5 shadow-2xs transition-colors hover:border-brand/45"
+    >
       <div className="flex items-start gap-2.5">
         <Avatar size="sm" className="size-9 shrink-0 ring-1 ring-border">
           {item.provider.avatarUrl ? (
@@ -202,12 +219,13 @@ function CompactChatResultCard({
 }
 
 /**
- * Floating Dalilak AI Chatbot Icon & Popup Window.
+ * Floating Dalilak AI Chatbot Icon & Multi-Domain Popup Window.
  *
- * Appears as an unobtrusive Petrol-themed chatbot launcher button in the bottom
- * corner (`end-5 bottom-5`). Clicking opens an interactive conversational popup
- * window where the user can type their request in natural language and browse
- * real ranked Dalilak results directly.
+ * Guarantees:
+ * - Supports general, technical, educational, career, and troubleshooting chats
+ *   without dumping unrelated provider cards.
+ * - Tracks structured `ConversationContextState` & independent `activeSearchId`
+ *   so old provider cards are immediately replaced/removed on topic switch or new search.
  */
 export function FloatingAiChatbotWidget({
   locale,
@@ -216,7 +234,12 @@ export function FloatingAiChatbotWidget({
   const tAi = useTranslations("Ai");
 
   const [isOpen, setIsOpen] = React.useState(false);
-  const [conversationId, setConversationId] = React.useState<string | null>(
+  const [sessionId, setSessionId] = React.useState<string>(() =>
+    createClientSessionId(),
+  );
+  const [context, setContext] =
+    React.useState<ConversationContextState | null>(null);
+  const [activeSearchId, setActiveSearchId] = React.useState<string | null>(
     null,
   );
   const [messages, setMessages] = React.useState<WidgetMessage[]>([]);
@@ -225,7 +248,7 @@ export function FloatingAiChatbotWidget({
   });
   const [snapshots, setSnapshots] = React.useState<WidgetSnapshot[]>([]);
   const [inputValue, setInputValue] = React.useState("");
-  const [phase, setPhase] = React.useState<"idle" | "analyzing" | "searching">(
+  const [phase, setPhase] = React.useState<"idle" | "thinking" | "searching">(
     "idle",
   );
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -236,9 +259,9 @@ export function FloatingAiChatbotWidget({
   const starterExamples = React.useMemo(
     () => [
       tAi("customer.examples.mathTutor"),
-      tAi("customer.examples.logoDesigner"),
       tAi("customer.examples.webDeveloper"),
-      tAi("customer.examples.electrician"),
+      tAi("customer.examples.generalTech"),
+      tAi("customer.examples.generalPhysics"),
     ],
     [tAi],
   );
@@ -287,7 +310,14 @@ export function FloatingAiChatbotWidget({
     if (phase !== "idle") return;
 
     setErrorMessage(null);
-    setSnapshots((prev) => [...prev.slice(-6), { messages, slots }]);
+    setSnapshots((prev) => [
+      ...prev.slice(-6),
+      { messages, slots, context, activeSearchId },
+    ]);
+
+    // Immediately hide stale search cards while loading the next turn so old results
+    // never appear to belong to the incoming request!
+    setActiveSearchId(null);
 
     const nextMessages: WidgetMessage[] =
       !options?.skipUserBubble && trimmed
@@ -304,20 +334,23 @@ export function FloatingAiChatbotWidget({
     setMessages(nextMessages);
     setInputValue("");
     setPhase(
-      action === "update_slots" || Boolean(slots.needSummary)
+      action === "update_slots" ||
+        context?.activeMode === "service_discovery" ||
+        context?.activeMode === "service_comparison"
         ? "searching"
-        : "analyzing",
+        : "thinking",
     );
     scrollToBottom();
 
     const res = await postAiEndpoint<CustomerChatResponse>(
       "/api/ai/customer/chat",
       {
-        ...(conversationId ? { conversationId } : {}),
+        sessionId,
         locale,
         message: trimmed,
         action,
         currentSlots: options?.overrideSlots ?? slots,
+        ...(context ? { context } : {}),
         history: nextMessages.slice(-8).map((m) => ({
           role: m.role,
           content: m.content,
@@ -335,20 +368,34 @@ export function FloatingAiChatbotWidget({
     }
 
     const data = res.data;
-    if (data.conversationId) {
-      setConversationId(data.conversationId);
-    }
+    setSessionId(data.sessionId);
+    setContext(data.context);
     setSlots(data.slots);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `a-${Date.now()}`,
-        role: "assistant",
-        content: data.reply,
-        quickOptions: data.quickOptions,
-        recommendations: data.recommendations,
-      },
-    ]);
+    setActiveSearchId(data.searchId ?? null);
+
+    setMessages((prev) => {
+      // Strip old cards whenever the server signals topic change or new search results
+      const cleanedPrev = data.clearPreviousResults
+        ? prev.map((m) =>
+            m.recommendations
+              ? { ...m, recommendations: null, searchId: null }
+              : m,
+          )
+        : prev;
+
+      return [
+        ...cleanedPrev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: data.reply,
+          intent: data.intent,
+          searchId: data.searchId,
+          quickOptions: data.quickOptions,
+          recommendations: data.recommendations,
+        },
+      ];
+    });
     scrollToBottom();
   };
 
@@ -376,11 +423,15 @@ export function FloatingAiChatbotWidget({
     setSnapshots((prev) => prev.slice(0, -1));
     setMessages(prevSnap.messages);
     setSlots(prevSnap.slots);
+    setContext(prevSnap.context);
+    setActiveSearchId(prevSnap.activeSearchId);
     setErrorMessage(null);
   };
 
-  const handleReset = () => {
-    setConversationId(null);
+  const handleNewTopic = () => {
+    setSessionId(createClientSessionId());
+    setContext(null);
+    setActiveSearchId(null);
     setMessages([]);
     setSlots({ ...EMPTY_CUSTOMER_SLOTS });
     setSnapshots([]);
@@ -389,13 +440,19 @@ export function FloatingAiChatbotWidget({
     inputRef.current?.focus();
   };
 
-  const hasCollectedSlots = Boolean(
-    slots.needSummary ||
-      slots.subjectOrSpecialty ||
-      slots.deliveryType ||
-      slots.city ||
-      slots.maxBudget,
-  );
+  const isServiceMode =
+    context?.activeMode === "service_discovery" ||
+    context?.activeMode === "service_comparison";
+
+  const hasCollectedSlots =
+    isServiceMode &&
+    Boolean(
+      slots.needSummary ||
+        slots.subjectOrSpecialty ||
+        slots.deliveryType ||
+        slots.city ||
+        slots.maxBudget,
+    );
 
   const lastAssistantMessage = [...messages]
     .reverse()
@@ -410,7 +467,7 @@ export function FloatingAiChatbotWidget({
           aria-modal="false"
           aria-label={tAi("customer.badge")}
           data-ai-chatbot-dialog="true"
-          className="flex flex-col overflow-hidden rounded-2xl border border-brand/35 bg-card shadow-2xl ring-1 ring-brand/15 w-[calc(100vw-2rem)] sm:w-[410px] h-[min(590px,calc(100dvh-6.5rem))] animate-in fade-in slide-in-from-bottom-3 duration-200 motion-reduce:animate-none"
+          className="flex flex-col overflow-hidden rounded-2xl border border-brand/35 bg-card shadow-2xl ring-1 ring-brand/15 w-[calc(100vw-2rem)] sm:w-[420px] h-[min(600px,calc(100dvh-6.5rem))] animate-in fade-in slide-in-from-bottom-3 duration-200 motion-reduce:animate-none"
         >
           {/* Popup Header */}
           <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-surface/90 px-4 py-3 backdrop-blur-md">
@@ -453,10 +510,10 @@ export function FloatingAiChatbotWidget({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  onClick={handleReset}
+                  onClick={handleNewTopic}
                   disabled={phase !== "idle"}
-                  aria-label={tAi("customer.newSearchButton")}
-                  title={tAi("customer.newSearchButton")}
+                  aria-label={tAi("customer.newTopicButton")}
+                  title={tAi("customer.newTopicButton")}
                   className="size-8 text-muted-foreground hover:text-foreground"
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -489,7 +546,7 @@ export function FloatingAiChatbotWidget({
             </div>
           </div>
 
-          {/* Active Editable Criteria Strip */}
+          {/* Active Editable Criteria Strip — strictly ONLY during active service search */}
           {hasCollectedSlots && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface/55 px-3 py-2 text-[11px]">
               {slots.needSummary && (
@@ -570,56 +627,71 @@ export function FloatingAiChatbotWidget({
                 </div>
               </div>
             ) : (
-              messages.map((msg) => (
-                <div key={msg.id} className="space-y-2.5">
-                  <div
-                    className={cn(
-                      "flex items-start gap-2",
-                      msg.role === "user" ? "flex-row-reverse" : "flex-row",
+              messages.map((msg) => {
+                const showActiveCards =
+                  Boolean(activeSearchId) &&
+                  msg.searchId === activeSearchId &&
+                  Boolean(msg.recommendations) &&
+                  (msg.recommendations?.items.length ?? 0) > 0;
+
+                return (
+                  <div key={msg.id} className="space-y-2.5">
+                    <div
+                      className={cn(
+                        "flex items-start gap-2",
+                        msg.role === "user" ? "flex-row-reverse" : "flex-row",
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "flex size-7 shrink-0 items-center justify-center rounded-full border",
+                          msg.role === "user"
+                            ? "border-primary/30 bg-primary text-primary-foreground"
+                            : "border-brand/30 bg-brand-subtle text-brand-text",
+                        )}
+                      >
+                        {msg.role === "user" ? (
+                          <User className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <Bot className="size-3.5" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div
+                        className={cn(
+                          "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed break-words",
+                          msg.role === "user"
+                            ? "bg-primary text-primary-foreground rounded-te-xs"
+                            : "border border-border/80 bg-surface text-foreground rounded-ts-xs",
+                        )}
+                      >
+                        <p className="whitespace-pre-line">{msg.content}</p>
+                      </div>
+                    </div>
+
+                    {/* Separated Real Database Results — ONLY for the current active searchId */}
+                    {showActiveCards && msg.recommendations && (
+                      <div
+                        data-ai-search-results="true"
+                        data-search-id={msg.searchId ?? ""}
+                        className="space-y-2 ps-9 pt-0.5"
+                      >
+                        <p className="text-[11px] font-semibold text-muted-foreground">
+                          {tAi("customer.matchingResultsLabel")}
+                        </p>
+                        {msg.recommendations.items.slice(0, 4).map((item) => (
+                          <CompactChatResultCard
+                            key={`${msg.searchId}-${item.serviceId}`}
+                            item={item}
+                            locale={locale}
+                            onNavigate={() => setIsOpen(false)}
+                          />
+                        ))}
+                      </div>
                     )}
-                  >
-                    <div
-                      className={cn(
-                        "flex size-7 shrink-0 items-center justify-center rounded-full border",
-                        msg.role === "user"
-                          ? "border-primary/30 bg-primary text-primary-foreground"
-                          : "border-brand/30 bg-brand-subtle text-brand-text",
-                      )}
-                    >
-                      {msg.role === "user" ? (
-                        <User className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <Bot className="size-3.5" aria-hidden="true" />
-                      )}
-                    </div>
-
-                    <div
-                      className={cn(
-                        "max-w-[82%] rounded-2xl px-3 py-2 text-xs sm:text-[13px] leading-relaxed",
-                        msg.role === "user"
-                          ? "bg-primary text-primary-foreground rounded-te-xs"
-                          : "border border-border/80 bg-surface text-foreground rounded-ts-xs",
-                      )}
-                    >
-                      <p className="whitespace-pre-line">{msg.content}</p>
-                    </div>
                   </div>
-
-                  {/* Real Database Recommendations rendered directly inside the popup */}
-                  {msg.recommendations && msg.recommendations.items.length > 0 && (
-                    <div className="space-y-2 ps-9">
-                      {msg.recommendations.items.slice(0, 4).map((item) => (
-                        <CompactChatResultCard
-                          key={item.serviceId}
-                          item={item}
-                          locale={locale}
-                          onNavigate={() => setIsOpen(false)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))
+                );
+              })
             )}
 
             {/* Quick Reply Chips for Current Step */}
@@ -651,7 +723,7 @@ export function FloatingAiChatbotWidget({
                 <span>
                   {phase === "searching"
                     ? tAi("states.searching")
-                    : tAi("states.analyzing")}
+                    : tAi("states.thinking")}
                 </span>
               </div>
             )}

@@ -1,5 +1,7 @@
 import "server-only";
 
+import crypto from "node:crypto";
+
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { executeMarketplaceSearch } from "@/features/search/queries";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -12,7 +14,13 @@ import type {
   ServicePricingModel,
   ServiceRow,
 } from "@/types";
-import { rankRecommendationCandidates } from "./scoring";
+import {
+  buildRecommendationCriteriaFingerprint,
+  extractMeaningfulSearchTokens,
+  rankRecommendationCandidates,
+} from "./scoring";
+
+export { buildRecommendationCriteriaFingerprint };
 import type {
   RecommendationCandidate,
   RecommendationDemandSignal,
@@ -321,28 +329,35 @@ async function hydrateCandidatesFromServiceIds(
 
 /**
  * Queries real published Dalilak services & providers from Supabase using a
- * 2-stage strategy:
- *   Stage 1: Strict search honoring query/keywords + category + delivery + city (if in-person) + budget
- *   Stage 2: If Stage 1 returns 0 exact matches, runs a controlled relaxed search
- *            (relaxing city / delivery / budget) so the ranking engine can surface
- *            honest near-matches with explicit difference labels.
+ * strict domain-faithful 2-stage strategy:
+ *   Stage 1: Strict search honoring clean query/keywords + category/subcategory +
+ *            delivery + city (if in-person) + budget, plus cross-category semantic
+ *            keyword lookup so relevant specialists are found even if mis-categorized.
+ *   Stage 2: If Stage 1 returns 0 items AND location/delivery/budget filters were set,
+ *            relaxes ONLY location/delivery/budget while PRESERVING semantic keywords
+ *            so near-matches stay strictly inside the requested discipline.
  *
- * Strictly NEVER fabricates providers, services, ratings, or demand counts.
+ * Strictly NEVER caches across different intents, NEVER dumps unrelated category
+ * siblings, and NEVER fabricates providers, services, ratings, or demand counts.
  */
 export async function executeAiRecommendations(params: {
   criteria: RecommendationQueryCriteria;
   locale: Locale;
   weightsOverride?: Partial<RecommendationWeights>;
+  searchId?: string;
 }): Promise<RecommendationEngineResult> {
   const { criteria, locale, weightsOverride } = params;
+  const searchId = params.searchId?.trim() || crypto.randomUUID();
+  const criteriaFingerprint = buildRecommendationCriteriaFingerprint(criteria);
 
   if (!isSupabaseConfigured()) {
-    return rankRecommendationCandidates({
+    const empty = rankRecommendationCandidates({
       candidates: [],
       criteria,
       locale,
       weightsOverride,
     });
+    return { ...empty, searchId, criteriaFingerprint };
   }
 
   const effectiveCity =
@@ -350,9 +365,18 @@ export async function executeAiRecommendations(params: {
   const effectiveArea =
     criteria.deliveryType === "remote" ? undefined : (criteria.area ?? undefined);
 
+  const cleanKeywords = Array.from(
+    new Set(
+      (criteria.keywords ?? [])
+        .map((k) => k.trim())
+        .filter((k) => extractMeaningfulSearchTokens(k).length > 0),
+    ),
+  );
+
+  const meaningfulPrimary = extractMeaningfulSearchTokens(criteria.queryText).join(" ");
   const primarySearchQuery =
-    criteria.queryText.trim() ||
-    (criteria.keywords ?? []).slice(0, 4).join(" ");
+    meaningfulPrimary || cleanKeywords.slice(0, 3).join(" ");
+  const hasSpecificTextNeed = Boolean(primarySearchQuery || cleanKeywords.length > 0);
 
   const ratingByProviderId = new Map<
     string,
@@ -360,9 +384,25 @@ export async function executeAiRecommendations(params: {
   >();
   const collectedServiceIds = new Set<string>();
 
-  // Stage 1: Strict search matching all provided criteria
-  const strictResult = await executeMarketplaceSearch(
-    {
+  const collectFromResult = (
+    res: Awaited<ReturnType<typeof executeMarketplaceSearch>>,
+  ) => {
+    for (const item of res.services) {
+      collectedServiceIds.add(item.service.id);
+      ratingByProviderId.set(item.service.providerId, {
+        avg: item.averageRating ?? null,
+        count: item.reviewCount ?? 0,
+      });
+    }
+  };
+
+  // Stage 1a: Strict search matching query + explicit filters
+  const stage1Queries: Array<
+    NonNullable<Parameters<typeof executeMarketplaceSearch>[0]>
+  > = [];
+
+  if (primarySearchQuery || criteria.categorySlug || criteria.subcategorySlug) {
+    stage1Queries.push({
       query: primarySearchQuery,
       scope: "services",
       categorySlug: criteria.categorySlug ?? undefined,
@@ -376,67 +416,60 @@ export async function executeAiRecommendations(params: {
           : undefined,
       page: 1,
       pageSize: 24,
-    },
-    { allowEmptyCriteria: Boolean(criteria.categorySlug || criteria.subcategorySlug) },
-  );
-
-  for (const item of strictResult.services) {
-    collectedServiceIds.add(item.service.id);
-    ratingByProviderId.set(item.service.providerId, {
-      avg: item.averageRating ?? null,
-      count: item.reviewCount ?? 0,
     });
   }
 
-  // Stage 1b: If natural query text returned 0 strict items (e.g. compound phrasing)
-  // but we identified a real category/subcategory or expanded keywords, query those too
-  if (
-    collectedServiceIds.size === 0 &&
-    (criteria.categorySlug || (criteria.keywords && criteria.keywords.length > 0))
-  ) {
-    const expandedSearch = await executeMarketplaceSearch(
-      {
-        query: "",
+  // Stage 1b: Cross-category semantic keyword queries honoring delivery/city/budget
+  // (catches relevant providers across categories AND handles compound natural phrases)
+  if (cleanKeywords.length > 0) {
+    for (const kw of cleanKeywords.slice(0, 6)) {
+      stage1Queries.push({
+        query: kw,
         scope: "services",
-        categorySlug: criteria.categorySlug ?? undefined,
-        subcategorySlug: criteria.subcategorySlug ?? undefined,
         city: effectiveCity,
+        area: effectiveArea,
         deliveryType: criteria.deliveryType ?? undefined,
         maxPrice:
           criteria.maxBudget && criteria.maxBudget > 0
             ? criteria.maxBudget
             : undefined,
         page: 1,
-        pageSize: 24,
-      },
-      { allowEmptyCriteria: Boolean(criteria.categorySlug) },
-    );
-
-    for (const item of expandedSearch.services) {
-      collectedServiceIds.add(item.service.id);
-      ratingByProviderId.set(item.service.providerId, {
-        avg: item.averageRating ?? null,
-        count: item.reviewCount ?? 0,
+        pageSize: 16,
       });
     }
+  } else if (primarySearchQuery && criteria.categorySlug) {
+    stage1Queries.push({
+      query: primarySearchQuery,
+      scope: "services",
+      city: effectiveCity,
+      area: effectiveArea,
+      deliveryType: criteria.deliveryType ?? undefined,
+      maxPrice:
+        criteria.maxBudget && criteria.maxBudget > 0
+          ? criteria.maxBudget
+          : undefined,
+      page: 1,
+      pageSize: 16,
+    });
   }
 
-  // Stage 2: Controlled relaxed near-match search when strict search finds 0 matches
-  // (e.g. right subject/category exists remotely or in another governorate or slightly above budget)
+  const stage1Results = await Promise.all(
+    stage1Queries.map((q) =>
+      executeMarketplaceSearch(q, {
+        allowEmptyCriteria: Boolean(!hasSpecificTextNeed && (q.categorySlug || q.subcategorySlug)),
+      }),
+    ),
+  );
+  for (const res of stage1Results) {
+    collectFromResult(res);
+  }
+
+  // Stage 2: Controlled near-match relaxation when Stage 1 yields 0 items
+  // Relaxes ONLY city / delivery / budget while strictly preserving text/keyword relevance!
   if (collectedServiceIds.size === 0) {
     const relaxedQueries: Array<
       NonNullable<Parameters<typeof executeMarketplaceSearch>[0]>
     > = [];
-
-    if (criteria.categorySlug) {
-      relaxedQueries.push({
-        query: "",
-        scope: "services",
-        categorySlug: criteria.categorySlug,
-        page: 1,
-        pageSize: 24,
-      });
-    }
 
     if (primarySearchQuery) {
       relaxedQueries.push({
@@ -447,33 +480,36 @@ export async function executeAiRecommendations(params: {
       });
     }
 
-    for (const kw of (criteria.keywords ?? []).slice(0, 3)) {
-      if (kw.trim().length >= 2) {
-        relaxedQueries.push({
-          query: kw.trim(),
-          scope: "services",
-          page: 1,
-          pageSize: 12,
-        });
-      }
+    for (const kw of cleanKeywords.slice(0, 6)) {
+      relaxedQueries.push({
+        query: kw,
+        scope: "services",
+        page: 1,
+        pageSize: 16,
+      });
+    }
+
+    // Only allow pure category browse when the user gave NO specific subject/keyword text
+    if (!hasSpecificTextNeed && (criteria.subcategorySlug || criteria.categorySlug)) {
+      relaxedQueries.push({
+        query: "",
+        scope: "services",
+        categorySlug: criteria.categorySlug ?? undefined,
+        subcategorySlug: criteria.subcategorySlug ?? undefined,
+        page: 1,
+        pageSize: 24,
+      });
     }
 
     const relaxedResults = await Promise.all(
       relaxedQueries.map((q) =>
         executeMarketplaceSearch(q, {
-          allowEmptyCriteria: Boolean(q.categorySlug),
+          allowEmptyCriteria: Boolean(!hasSpecificTextNeed && (q.categorySlug || q.subcategorySlug)),
         }),
       ),
     );
-
     for (const res of relaxedResults) {
-      for (const item of res.services) {
-        collectedServiceIds.add(item.service.id);
-        ratingByProviderId.set(item.service.providerId, {
-          avg: item.averageRating ?? null,
-          count: item.reviewCount ?? 0,
-        });
-      }
+      collectFromResult(res);
     }
   }
 
@@ -482,10 +518,16 @@ export async function executeAiRecommendations(params: {
     ratingByProviderId,
   );
 
-  return rankRecommendationCandidates({
+  const ranked = rankRecommendationCandidates({
     candidates,
     criteria,
     locale,
     weightsOverride,
   });
+
+  return {
+    ...ranked,
+    searchId,
+    criteriaFingerprint,
+  };
 }

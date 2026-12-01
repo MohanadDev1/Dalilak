@@ -5,7 +5,8 @@ import {
   scoreTaxonomyMatches,
   verifyTaxonomyAgainstCatalog,
 } from "@/features/ai/provider/taxonomy-matcher";
-import { normalizeSearchText, tokenizeSearchQuery } from "@/features/search/utils";
+import { extractMeaningfulSearchTokens } from "@/features/ai/recommendations/scoring";
+import { normalizeSearchText } from "@/features/search/utils";
 import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
 import type { Locale, ProviderDeliveryPreference } from "@/types";
 import {
@@ -29,9 +30,8 @@ interface CompoundIntentRule {
 }
 
 /**
- * Compound & colloquial Arabic/English intent patterns so natural requests like
- * "أريد شخصاً يرسم لي مخطط بيت" or "أريد أحد يصلح لي مشكلة الكهرباء في المنزل"
- * map cleanly to structured keywords, categories, and location/delivery requirements.
+ * Compound & natural Arabic/English service discovery patterns mapping to verified
+ * Dalilak taxonomy and clean semantic search keywords.
  */
 const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
   {
@@ -56,7 +56,7 @@ const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
   {
     id: "home-electrical-repair",
     patterns: [
-      /(كهربائي|كهرباء\s*في\s*المنزل|مشكله\s*الكهرباء|تصليح\s*كهرباء|صيانه\s*كهربائيه|تمديدات\s*كهربائيه|electrician|electrical\s*repair|home\s*wiring)/i,
+      /(كهربايي|كهربائي|كهرباء\s*في\s*المنزل|مشكله\s*الكهرباء|تصليح\s*كهرباء|صيانه\s*كهرباييه|صيانه\s*كهربائيه|تمديدات\s*كهرباييه|تمديدات\s*كهربائيه|electrician|electrical\s*repair|home\s*wiring)/i,
     ],
     needSummaryAr: "كهربائي وصيانة كهربائية منزلية",
     needSummaryEn: "Electrician and home electrical maintenance",
@@ -86,7 +86,7 @@ const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
   {
     id: "private-tutoring",
     patterns: [
-      /(مدرس\s*خصوصي|معلم\s*خصوصي|استاذ\s*خصوصي|دروس\s*خصوصيه|مدرس\s*رياضيات|مدرس\s*فيزياء|مدرس\s*انجليزي|مدرس\s*كيمياء|private\s*tutor|tutoring|math\s*tutor)/i,
+      /(مدرس\s*خصوصي|معلم\s*خصوصي|استاذ\s*خصوصي|دروس\s*خصوصيه|مدرس\s*رياضيات|معلم\s*رياضيات|استاذ\s*رياضيات|مدرس\s*فيزياء|معلم\s*فيزياء|مدرس\s*انجليزي|مدرس\s*كيمياء|مدرس\s*احياء|اريد\s*مدرس|احتاج\s*مدرس|ابحث\s*عن\s*مدرس|private\s*tutor|tutoring|math\s*tutor|physics\s*tutor)/i,
     ],
     needSummaryAr: "دروس خصوصية",
     needSummaryEn: "Private tutoring",
@@ -99,7 +99,7 @@ const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
   {
     id: "english-coach",
     patterns: [
-      /(مدرب\s*لغه\s*انجليزيه|تعلم\s*الانجليزيه|دوره\s*انجليزي|كورس\s*انجليزي|english\s*coach|english\s*course|english\s*tutor)/i,
+      /(مدرب\s*لغه\s*انجليزيه|دوره\s*انجليزي|كورس\s*انجليزي|english\s*coach|english\s*course|english\s*tutor)/i,
     ],
     needSummaryAr: "تدريب لغة إنجليزية",
     needSummaryEn: "English language coaching",
@@ -109,9 +109,54 @@ const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
     requiresPhysicalLocation: false,
   },
   {
+    id: "mobile-developer",
+    patterns: [
+      /(تطبيق\s*جوال|برمجه\s*تطبيق|تطوير\s*تطبيق|تطبيق\s*اندرويد|تطبيق\s*ايفون|مبرمج\s*تطبيقات|مطور\s*تطبيقات|mobile\s*app|flutter|android|ios)/i,
+    ],
+    needSummaryAr: "تطوير تطبيقات الجوال",
+    needSummaryEn: "Mobile application development",
+    categorySlug: "technical-services",
+    subcategorySlug: "mobile-application-development",
+    keywords: ["تطوير تطبيقات", "تطبيقات جوال", "مبرمج", "أندرويد", "آيفون", "mobile app"],
+    requiresPhysicalLocation: false,
+  },
+  {
+    id: "web-developer",
+    patterns: [
+      /(مبرمج.*موقع|تطوير\s*موقع|تصميم\s*موقع|انشاء\s*موقع|موقع\s*الكتروني|متجر\s*الكتروني|مطور\s*مواقع|مطور\s*ويب|next[\s.]?js|nextjs|react|supabase|web\s*developer|website\s*development|build\s*a?\s*website)/i,
+    ],
+    needSummaryAr: "تطوير مواقع وتطبيقات ويب",
+    needSummaryEn: "Web and full-stack development",
+    categorySlug: "technical-services",
+    subcategorySlug: "website-development",
+    keywords: ["تطوير مواقع", "موقع إلكتروني", "مبرمج", "React", "Next.js", "ويب", "web development"],
+    requiresPhysicalLocation: false,
+  },
+  {
+    id: "general-programmer",
+    patterns: [/(مبرمج|مبرمجا|مطور\s*برمجيات|programmer|software\s*developer|coder)/i],
+    needSummaryAr: "برمجة وتطوير برمجيات",
+    needSummaryEn: "Software programming and development",
+    categorySlug: "technical-services",
+    subcategorySlug: "website-development",
+    keywords: ["مبرمج", "تطوير مواقع", "تطوير تطبيقات", "برمجة", "developer"],
+    requiresPhysicalLocation: false,
+    needsSubjectDetail: true,
+  },
+  {
+    id: "ui-ux-designer",
+    patterns: [/(مصمم\s*واجهات|تصميم\s*واجهات|تجربه\s*المستخدم|ui\s*\/?\s*ux)/i],
+    needSummaryAr: "تصميم واجهات وتجربة المستخدم UI/UX",
+    needSummaryEn: "UI/UX Interface Design",
+    categorySlug: "technical-services",
+    subcategorySlug: "ui-ux-design",
+    keywords: ["UI/UX", "تصميم واجهات", "تجربة المستخدم", "interface design"],
+    requiresPhysicalLocation: false,
+  },
+  {
     id: "logo-graphic-design",
     patterns: [
-      /(مصمم\s*شعار|تصميم\s*شعار|شعارات|لوجو|هويه\s*بصريه|مصمم\s*جرافيك|logo\s*design|graphic\s*design)/i,
+      /(مصمم\s*شعار|تصميم\s*شعار|شعارات|لوجو|هويه\s*بصريه|مصمم\s*جرافيك|مصمم|مصمما|logo\s*design|graphic\s*design|brand\s*identity|designer)/i,
     ],
     needSummaryAr: "تصميم شعارات وهوية بصرية",
     needSummaryEn: "Logo and graphic design",
@@ -121,27 +166,44 @@ const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
     requiresPhysicalLocation: false,
   },
   {
-    id: "web-developer",
-    patterns: [
-      /(مبرمج.*موقع|تطوير\s*موقع|تصميم\s*موقع|انشاء\s*موقع|موقع\s*الكتروني|متجر\s*الكتروني|web\s*developer|website\s*development|build\s*a?\s*website)/i,
-    ],
-    needSummaryAr: "تطوير موقع إلكتروني",
-    needSummaryEn: "Website development",
-    categorySlug: "technical-services",
-    subcategorySlug: "website-development",
-    keywords: ["تطوير مواقع", "موقع إلكتروني", "مبرمج", "ويب", "website", "web development"],
+    id: "photography",
+    patterns: [/(مصور|تصوير\s*فوتوغرافي|تصوير\s*منتجات|photographer|photography)/i],
+    needSummaryAr: "تصوير فوتوغرافي ومنتجات",
+    needSummaryEn: "Commercial photography",
+    categorySlug: "creative-services",
+    subcategorySlug: "photography",
+    keywords: ["تصوير", "مصور", "تصوير منتجات", "photography"],
+    requiresPhysicalLocation: true,
+    inferredDeliveryType: "in_person",
+  },
+  {
+    id: "video-editing",
+    patterns: [/(مونتاج|تحرير\s*فيديو|فيديوهات\s*ترويجيه|video\s*edit)/i],
+    needSummaryAr: "مونتاج وتحرير فيديو",
+    needSummaryEn: "Video editing",
+    categorySlug: "creative-services",
+    subcategorySlug: "video-editing",
+    keywords: ["مونتاج", "تحرير فيديو", "فيديو", "video editing"],
     requiresPhysicalLocation: false,
   },
   {
-    id: "mobile-developer",
-    patterns: [
-      /(تطبيق\s*جوال|برمجه\s*تطبيق|تطوير\s*تطبيق|تطبيق\s*اندرويد|تطبيق\s*ايفون|mobile\s*app|flutter|android|ios)/i,
-    ],
-    needSummaryAr: "تطوير تطبيقات الجوال",
-    needSummaryEn: "Mobile application development",
-    categorySlug: "technical-services",
-    subcategorySlug: "mobile-application-development",
-    keywords: ["تطبيقات جوال", "تطوير تطبيقات", "أندرويد", "آيفون", "mobile app"],
+    id: "translation",
+    patterns: [/(مترجم|ترجمه|translator|translation)/i],
+    needSummaryAr: "ترجمة احترافية",
+    needSummaryEn: "Professional translation",
+    categorySlug: "professional-services",
+    subcategorySlug: "translation",
+    keywords: ["ترجمة", "مترجم", "translation"],
+    requiresPhysicalLocation: false,
+  },
+  {
+    id: "accounting",
+    patterns: [/(محاسب|محاسبه|قوايم\s*ماليه|قوائم\s*ماليه|تنظيم\s*الحسابات|accountant|accounting|bookkeeping)/i],
+    needSummaryAr: "محاسبة وقوائم مالية",
+    needSummaryEn: "Accounting and financial statements",
+    categorySlug: "professional-services",
+    subcategorySlug: "accounting",
+    keywords: ["محاسبة", "محاسب", "قوائم مالية", "accounting"],
     requiresPhysicalLocation: false,
   },
   {
@@ -158,28 +220,91 @@ const COMPOUND_INTENT_RULES: readonly CompoundIntentRule[] = [
   },
 ];
 
-const SPECIFIC_SUBJECT_PATTERNS: readonly { pattern: RegExp; labelAr: string; labelEn: string }[] = [
-  { pattern: /(رياضيات|جبر|تفاضل|تكامل|هندسه\s*تحليليه|math|mathematics|calculus|algebra)/i, labelAr: "رياضيات", labelEn: "Mathematics" },
-  { pattern: /(فيزياء|physics)/i, labelAr: "فيزياء", labelEn: "Physics" },
-  { pattern: /(كيمياء|chemistry)/i, labelAr: "كيمياء", labelEn: "Chemistry" },
-  { pattern: /(احياء|biology)/i, labelAr: "أحياء", labelEn: "Biology" },
-  { pattern: /(انجليزي|انجليزيه|english)/i, labelAr: "لغة إنجليزية", labelEn: "English" },
-  { pattern: /(عربي|نحو|لغه\s*عربيه|arabic)/i, labelAr: "لغة عربية", labelEn: "Arabic" },
-  { pattern: /(حاسوب|برمجه|computer|programming)/i, labelAr: "برمجة وحاسوب", labelEn: "Programming & CS" },
-  { pattern: /(محاسبه|احصاء|accounting|statistics)/i, labelAr: "محاسبة وإحصاء", labelEn: "Accounting & Statistics" },
+const SPECIFIC_SUBJECT_PATTERNS: readonly {
+  pattern: RegExp;
+  labelAr: string;
+  labelEn: string;
+  extraKeywords: readonly string[];
+}[] = [
+  {
+    pattern: /(رياضيات|جبر|تفاضل|تكامل|هندسه\s*تحليليه|math|mathematics|calculus|algebra)/i,
+    labelAr: "رياضيات",
+    labelEn: "Mathematics",
+    extraKeywords: ["رياضيات", "Mathematics"],
+  },
+  {
+    pattern: /(فيزياء|physics)/i,
+    labelAr: "فيزياء",
+    labelEn: "Physics",
+    extraKeywords: ["فيزياء", "Physics"],
+  },
+  {
+    pattern: /(كيمياء|chemistry)/i,
+    labelAr: "كيمياء",
+    labelEn: "Chemistry",
+    extraKeywords: ["كيمياء", "Chemistry"],
+  },
+  {
+    pattern: /(احياء|biology)/i,
+    labelAr: "أحياء",
+    labelEn: "Biology",
+    extraKeywords: ["أحياء", "Biology"],
+  },
+  {
+    pattern: /(انجليزي|انجليزيه|english)/i,
+    labelAr: "لغة إنجليزية",
+    labelEn: "English",
+    extraKeywords: ["لغة إنجليزية", "English"],
+  },
+  {
+    pattern: /(عربي|نحو|لغه\s*عربيه|arabic)/i,
+    labelAr: "لغة عربية",
+    labelEn: "Arabic",
+    extraKeywords: ["لغة عربية", "Arabic"],
+  },
+  {
+    pattern: /(next[\s.]?js|nextjs)/i,
+    labelAr: "Next.js",
+    labelEn: "Next.js",
+    extraKeywords: ["Next.js", "React", "تطوير المواقع", "مبرمج"],
+  },
+  {
+    pattern: /(supabase|تسجيل\s*الدخول|مصادقه|auth|oauth)/i,
+    labelAr: "Supabase والمصادقة وتطوير الويب",
+    labelEn: "Supabase, Auth & Web Development",
+    extraKeywords: ["Supabase", "تطوير المواقع", "قواعد البيانات", "React", "Next.js", "مبرمج"],
+  },
+  {
+    pattern: /(react(?!\s*native))/i,
+    labelAr: "React",
+    labelEn: "React",
+    extraKeywords: ["React", "Next.js", "تطوير المواقع", "مبرمج"],
+  },
+  {
+    pattern: /(flutter|react\s*native|اندرويد|ايفون|android|ios)/i,
+    labelAr: "تطبيقات الجوال",
+    labelEn: "Mobile Apps",
+    extraKeywords: ["تطبيقات جوال", "تطوير تطبيقات", "أندرويد", "iOS"],
+  },
+  {
+    pattern: /(قواعد\s*البيانات|قاعده\s*بيانات|sql|postgres|database)/i,
+    labelAr: "قواعد البيانات",
+    labelEn: "Databases",
+    extraKeywords: ["قواعد البيانات", "تطوير المواقع", "مبرمج"],
+  },
 ];
 
 const STAGE_PATTERNS: readonly { pattern: RegExp; labelAr: string; labelEn: string }[] = [
   { pattern: /(ثانوي|ثانويه|توجيهي|high\s*school)/i, labelAr: "للمرحلة الثانوية", labelEn: "High School" },
   { pattern: /(اعدادي|متوسط|middle\s*school)/i, labelAr: "للمرحلة الإعدادية", labelEn: "Middle School" },
-  { pattern: /(ابتدائي|تاسيس|elementary|primary)/i, labelAr: "للمرحلة الابتدائية", labelEn: "Elementary" },
+  { pattern: /(ابتدايي|ابتدائي|تاسيس|elementary|primary)/i, labelAr: "للمرحلة الابتدائية", labelEn: "Elementary" },
   { pattern: /(جامعي|جامعه|بكالوريوس|university|college)/i, labelAr: "للمرحلة الجامعية", labelEn: "University" },
-  { pattern: /(مبتدئ|مبتدئين|beginner)/i, labelAr: "للمبتدئين", labelEn: "Beginners" },
+  { pattern: /(مبتدي|مبتديين|مبتدئ|مبتدئين|beginner)/i, labelAr: "للمبتدئين", labelEn: "Beginners" },
   { pattern: /(متقدم|advanced)/i, labelAr: "للمستوى المتقدم", labelEn: "Advanced" },
 ];
 
 const GREETING_ONLY_PATTERN =
-  /^(?:(?:السلام\s*عليكم|مرحبا|اهلا|هلا|صباح\s*الخير|مساء\s*الخير|hi|hello|hey)\s*)*(?:(?:احتاج|اريد|ابغى|ممكن|لو\s*سمحت)?\s*(?:مساعده|تساعدني|ساعدني|استفسار|خدمه)|help|i\s*need\s*help|can\s*you\s*help)?[!.\s؟?,،]*$/i;
+  /^(?:(?:السلام\s*عليكم|مرحبا|اهلا|هلا|صباح\s*الخير|مساء\s*الخير|hi|hello|hey)\s*)*(?:(?:احتاج|اريد|ابغى|ابغي|ممكن|لو\s*سمحت)?\s*(?:مساعده|تساعدني|ساعدني|استفسار|خدمه)|help|i\s*need\s*help|can\s*you\s*help)?[!.\s؟?,،]*$/i;
 
 function extractBudgetFromMessage(text: string): {
   maxBudget: number | null;
@@ -187,7 +312,7 @@ function extractBudgetFromMessage(text: string): {
 } {
   const norm = normalizeSearchText(text);
   const budgetRegex =
-    /(?:ميزانيه|ميزانيتي|حد\s*اقصى|بحدود|لا\s*يتجاوز|اقل\s*من|budget|under|max|up\s*to)\s*[:\-]?\s*(\d{1,7})|(\d{2,7})\s*(?:ريال|دولار|سعودي|يمني|yer|usd|sar|\$)/i;
+    /(?:ميزانيه|ميزانيتي|حد\s*اقصي|بحدود|لا\s*يتجاوز|اقل\s*من|budget|under|max|up\s*to)\s*[:\-]?\s*(\d{1,7})|(\d{2,7})\s*(?:ريال|دولار|سعودي|يمني|yer|usd|sar|\$)/i;
   const match = norm.match(budgetRegex);
   const rawNum = match?.[1] ?? match?.[2];
   if (!rawNum) return { maxBudget: null, currencyCode: null };
@@ -214,8 +339,11 @@ function extractSubjectAndStage(
 
   for (const s of SPECIFIC_SUBJECT_PATTERNS) {
     if (s.pattern.test(norm)) {
-      subjects.push(locale === "ar" ? s.labelAr : s.labelEn);
-      extraKeywords.push(s.labelAr, s.labelEn);
+      const label = locale === "ar" ? s.labelAr : s.labelEn;
+      if (!subjects.includes(label)) {
+        subjects.push(label);
+      }
+      extraKeywords.push(...s.extraKeywords);
     }
   }
 
@@ -240,8 +368,12 @@ function extractSubjectAndStage(
 }
 
 /**
- * Extracts structured search slots from a customer turn deterministically
- * and merges them cleanly with existing conversation slots (never forgetting prior turns!).
+ * Extracts structured search slots for `SERVICE_DISCOVERY` turns.
+ *
+ * CRITICAL ANTI-STALE RULE:
+ * When `resetOnTopicChange` is `true` (or when a brand-new compound service intent
+ * differs from `previousSlots.categorySlug`), starts from `EMPTY_CUSTOMER_SLOTS`
+ * so ZERO old keywords, categories, cities, or specialties leak across requests!
  */
 export function extractAndMergeCustomerSlots(params: {
   message: string;
@@ -250,6 +382,7 @@ export function extractAndMergeCustomerSlots(params: {
   locale: Locale;
   lastAskedSlot?: CustomerSlotQuestionKey | null;
   aiPatch?: Partial<CustomerSearchSlots> | null;
+  resetOnTopicChange?: boolean;
 }): CustomerSearchSlots {
   const {
     message,
@@ -258,16 +391,44 @@ export function extractAndMergeCustomerSlots(params: {
     locale,
     lastAskedSlot,
     aiPatch,
+    resetOnTopicChange = false,
   } = params;
 
   const trimmed = message.trim();
   const norm = normalizeSearchText(trimmed);
 
-  const next: CustomerSearchSlots = {
-    ...EMPTY_CUSTOMER_SLOTS,
-    ...previousSlots,
-    keywords: [...(previousSlots.keywords ?? [])],
-  };
+  // Detect compound service rule early so we can also auto-reset if user explicitly
+  // switched to a different service category mid-chat
+  let matchedCompound: CompoundIntentRule | null = null;
+  for (const rule of COMPOUND_INTENT_RULES) {
+    if (rule.patterns.some((p) => p.test(norm))) {
+      matchedCompound = rule;
+      break;
+    }
+  }
+
+  const switchedCategory = Boolean(
+    matchedCompound?.categorySlug &&
+      previousSlots.categorySlug &&
+      matchedCompound.categorySlug !== previousSlots.categorySlug,
+  );
+  const switchedSubcategory = Boolean(
+    matchedCompound?.subcategorySlug &&
+      previousSlots.subcategorySlug &&
+      matchedCompound.subcategorySlug !== previousSlots.subcategorySlug &&
+      lastAskedSlot !== "subjectOrSpecialty",
+  );
+
+  const shouldStartFresh =
+    resetOnTopicChange || switchedCategory || switchedSubcategory;
+
+  const next: CustomerSearchSlots = shouldStartFresh
+    ? { ...EMPTY_CUSTOMER_SLOTS, keywords: [] }
+    : {
+        ...EMPTY_CUSTOMER_SLOTS,
+        ...previousSlots,
+        keywords: [...(previousSlots.keywords ?? [])],
+      };
 
   if (!trimmed || GREETING_ONLY_PATTERN.test(norm)) {
     return next;
@@ -278,7 +439,6 @@ export function extractAndMergeCustomerSlots(params: {
   const resolvedDelivery = detDelivery ?? aiPatch?.deliveryType ?? null;
   if (resolvedDelivery) {
     next.deliveryType = resolvedDelivery;
-    // If customer explicitly switched to remote, clear unnecessary city filter
     if (resolvedDelivery === "remote" && !extractCityAndAreaFromText(trimmed).city) {
       next.city = null;
       next.area = null;
@@ -300,7 +460,6 @@ export function extractAndMergeCustomerSlots(params: {
     next.city = aiLoc.city ?? aiPatch.city;
     if (aiPatch.area) next.area = aiPatch.area;
   } else if (lastAskedSlot === "city" && trimmed.length >= 2 && trimmed.length <= 50) {
-    // Customer directly answered a city question with a locality name
     next.city = trimmed;
   }
 
@@ -314,15 +473,7 @@ export function extractAndMergeCustomerSlots(params: {
     if (aiPatch.currencyCode) next.currencyCode = aiPatch.currencyCode;
   }
 
-  // 4. Compound intent rules (architect house plan, electrician, tutor, logo designer, web dev)
-  let matchedCompound: CompoundIntentRule | null = null;
-  for (const rule of COMPOUND_INTENT_RULES) {
-    if (rule.patterns.some((p) => p.test(norm))) {
-      matchedCompound = rule;
-      break;
-    }
-  }
-
+  // 4. Apply compound intent rule
   if (matchedCompound) {
     next.needSummary =
       locale === "ar"
@@ -350,7 +501,7 @@ export function extractAndMergeCustomerSlots(params: {
     ).slice(0, 12);
   }
 
-  // 5. Subject & educational stage extraction
+  // 5. Subject, educational stage, or technical stack extraction
   const subjectInfo = extractSubjectAndStage(trimmed, locale);
   if (subjectInfo.subjectOrSpecialty) {
     next.subjectOrSpecialty = subjectInfo.subjectOrSpecialty;
@@ -364,14 +515,15 @@ export function extractAndMergeCustomerSlots(params: {
     !detLoc.city
   ) {
     next.subjectOrSpecialty = trimmed.slice(0, 140);
+    const cleanTokens = extractMeaningfulSearchTokens(trimmed);
     next.keywords = Array.from(
-      new Set([...next.keywords, ...tokenizeSearchQuery(trimmed)]),
+      new Set([...next.keywords, ...cleanTokens]),
     ).slice(0, 12);
   }
 
-  // 6. Merge AI-provided structured extraction (strictly verified against real DB taxonomy!)
+  // 6. Merge AI-provided structured extraction (strictly verified against real DB taxonomy)
   if (aiPatch) {
-    if (aiPatch.needSummary && !matchedCompound) {
+    if (aiPatch.needSummary && !matchedCompound && (!next.needSummary || shouldStartFresh)) {
       next.needSummary = aiPatch.needSummary;
     }
     if (aiPatch.subjectOrSpecialty && !next.subjectOrSpecialty) {
@@ -392,17 +544,20 @@ export function extractAndMergeCustomerSlots(params: {
         categorySlug: aiPatch.categorySlug,
         subcategorySlug: aiPatch.subcategorySlug,
       });
-      if (verifiedAiTax.category && !next.categorySlug) {
+      if (verifiedAiTax.category && (!next.categorySlug || shouldStartFresh)) {
         next.categorySlug = verifiedAiTax.category.slug;
       }
-      if (verifiedAiTax.subcategory && !next.subcategorySlug) {
+      if (verifiedAiTax.subcategory && (!next.subcategorySlug || shouldStartFresh)) {
         next.subcategorySlug = verifiedAiTax.subcategory.slug;
       }
     }
 
     if (Array.isArray(aiPatch.keywords) && aiPatch.keywords.length > 0) {
+      const cleanedAiKws = aiPatch.keywords.filter(
+        (kw) => extractMeaningfulSearchTokens(kw).length > 0,
+      );
       next.keywords = Array.from(
-        new Set([...next.keywords, ...aiPatch.keywords]),
+        new Set([...next.keywords, ...cleanedAiKws]),
       ).slice(0, 12);
     }
   }
@@ -411,7 +566,7 @@ export function extractAndMergeCustomerSlots(params: {
   if (!next.categorySlug) {
     const scored = scoreTaxonomyMatches(trimmed, categories);
     const best = scored[0];
-    if (best && best.score >= 10) {
+    if (best && best.score >= 12) {
       next.categorySlug = best.category.slug;
       if (best.subcategory) {
         next.subcategorySlug = best.subcategory.slug;
@@ -425,7 +580,7 @@ export function extractAndMergeCustomerSlots(params: {
     }
   }
 
-  // 8. If customer answered a non-greeting substantive need without matching a preset rule
+  // 8. If customer provided a substantive service need without matching a preset rule
   if (
     !next.needSummary &&
     !detDelivery &&
@@ -433,13 +588,12 @@ export function extractAndMergeCustomerSlots(params: {
     lastAskedSlot !== "deliveryType" &&
     lastAskedSlot !== "city"
   ) {
-    const tokens = tokenizeSearchQuery(trimmed).filter((t) => t.length >= 2);
-    if (tokens.length > 0) {
+    const meaningfulTokens = extractMeaningfulSearchTokens(trimmed);
+    if (meaningfulTokens.length > 0) {
       next.needSummary = trimmed.slice(0, 180);
-      next.keywords = Array.from(new Set([...next.keywords, ...tokens])).slice(
-        0,
-        12,
-      );
+      next.keywords = Array.from(
+        new Set([...next.keywords, ...meaningfulTokens]),
+      ).slice(0, 12);
     }
   }
 
@@ -454,11 +608,11 @@ export interface NextDialogStepDecision {
 }
 
 /**
- * Pure progressive conversation controller:
+ * Pure progressive conversation controller for `SERVICE_DISCOVERY`:
  * - Asks strictly ONE question per turn.
  * - Never asks for already supplied information.
  * - NEVER asks for governorate/city when deliveryType is `remote`.
- * - Triggers real DB search immediately once required slots are complete.
+ * - Triggers fresh real-DB search immediately once required slots are complete.
  */
 export function decideNextCustomerDialogStep(params: {
   slots: CustomerSearchSlots;
@@ -481,32 +635,31 @@ export function decideNextCustomerDialogStep(params: {
       nextQuestionSlot: "need",
       questionText:
         locale === "ar"
-          ? "أهلاً بك في مساعد دليلك الذكي! أخبرني باختصار ما الخدمة التي تبحث عنها (مثلاً: مدرس رياضيات، مصمم شعارات، مطور موقع، أو كهربائي)؟"
-          : "Welcome to Dalilak AI Assistant! Tell me briefly what service you are looking for (e.g., math tutor, logo designer, web developer, or electrician).",
+          ? "أهلاً بك في مساعد دليلك الذكي! يمكنك سؤالي عن أي موضوع عام أو تقني أو تعليمي، أو إخباري بالخدمة التي تبحث عنها (مثل: مدرس رياضيات، مبرمج، مصمم شعارات، أو كهربائي)."
+          : "Welcome to Dalilak AI Assistant! Ask me any general, technical, or educational question, or tell me what service you are looking for (e.g., math tutor, developer, logo designer, or electrician).",
       quickOptions:
         locale === "ar"
           ? [
               { label: "مدرس خصوصي", value: "أريد مدرس خصوصي" },
+              { label: "مبرمج مواقع أو تطبيقات", value: "أريد مبرمجاً" },
               { label: "مصمم شعارات", value: "أحتاج مصمم شعارات" },
-              { label: "تطوير موقع إلكتروني", value: "أحتاج مبرمج لتطوير موقع إلكتروني" },
-              { label: "مدرب لغة إنجليزية", value: "أبحث عن مدرب لغة إنجليزية للمبتدئين" },
+              { label: "ما الفرق بين React وNext.js؟", value: "ما الفرق بين React وNext.js؟" },
             ]
           : [
               { label: "Private Tutor", value: "I need a private tutor" },
+              { label: "Web / App Developer", value: "I need a programmer" },
               { label: "Logo Designer", value: "I need a logo designer" },
-              { label: "Website Developer", value: "I need a web developer" },
-              { label: "English Coach", value: "I need an English language coach" },
+              { label: "React vs Next.js", value: "What is the difference between React and Next.js?" },
             ],
     };
   }
 
-  // Step 2: Ask delivery preference if missing and not already inferred as physical-only
+  // Step 2: Ask delivery preference for services where in-person vs remote meaningfully changes results
   const shouldAskDelivery =
     !slots.deliveryType &&
     !slots.requiresPhysicalLocation &&
     (slots.categorySlug === "educational-services" ||
       slots.categorySlug === "academic-services" ||
-      slots.categorySlug === "professional-services" ||
       slots.subcategorySlug === "private-tutoring" ||
       slots.subcategorySlug === "educational-courses" ||
       slots.subcategorySlug === "technical-consulting");
@@ -567,12 +720,43 @@ export function decideNextCustomerDialogStep(params: {
     };
   }
 
-  // Step 4: If tutoring was requested broadly without specifying subject/stage, ask ONE concise question
-  const needsSubject =
-    (slots.needsSubjectDetail || slots.subcategorySlug === "private-tutoring") &&
+  // Step 4: Ask ONE clarifying specialty/stack question when tutoring OR generic programmer was asked broadly
+  const isGenericProgrammer =
+    slots.categorySlug === "technical-services" &&
+    slots.needsSubjectDetail &&
     !slots.subjectOrSpecialty;
 
-  if (needsSubject) {
+  if (isGenericProgrammer) {
+    return {
+      readyToSearch: false,
+      nextQuestionSlot: "subjectOrSpecialty",
+      questionText:
+        locale === "ar"
+          ? "ما نوع المشروع أو المشكلة البرمجية والتقنية التي تستخدمها (مثلاً: موقع Next.js، تطبيق جوال، أو مشكلة تسجيل دخول Supabase)؟"
+          : "What type of project, tech stack, or programming issue do you need help with (e.g., Next.js website, mobile app, or Supabase auth)?",
+      quickOptions:
+        locale === "ar"
+          ? [
+              { label: "Next.js / React", value: "أستخدم Next.js" },
+              { label: "مشكلة تسجيل دخول Supabase", value: "مشكلة في تسجيل الدخول باستخدام Supabase" },
+              { label: "تطبيق جوال", value: "تطبيق جوال أندرويد وآيفون" },
+              { label: "متجر أو موقع إلكتروني", value: "تطوير موقع إلكتروني" },
+            ]
+          : [
+              { label: "Next.js / React", value: "I use Next.js" },
+              { label: "Supabase Login / Auth", value: "Login issue with Supabase" },
+              { label: "Mobile App", value: "Android & iOS mobile app" },
+              { label: "Business Website", value: "Website development" },
+            ],
+    };
+  }
+
+  const needsTutoringSubject =
+    (slots.needsSubjectDetail || slots.subcategorySlug === "private-tutoring") &&
+    slots.categorySlug === "educational-services" &&
+    !slots.subjectOrSpecialty;
+
+  if (needsTutoringSubject) {
     return {
       readyToSearch: false,
       nextQuestionSlot: "subjectOrSpecialty",
@@ -597,7 +781,7 @@ export function decideNextCustomerDialogStep(params: {
     };
   }
 
-  // All required slots collected -> execute real DB search immediately!
+  // All required slots collected -> ready for fresh isolated DB search!
   return {
     readyToSearch: true,
     nextQuestionSlot: null,

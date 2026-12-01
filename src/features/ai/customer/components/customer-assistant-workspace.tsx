@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   AlertCircle,
   Bot,
-  History,
   Loader2,
   MapPin,
   RotateCcw,
@@ -12,7 +11,6 @@ import {
   Send,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
   Undo2,
   User,
   X,
@@ -22,13 +20,15 @@ import { useTranslations } from "next-intl";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Heading, Text } from "@/components/ui/typography";
 import {
   EMPTY_CUSTOMER_SLOTS,
+  type ConversationContextState,
   type CustomerChatResponse,
   type CustomerConversationSummary,
+  type CustomerIntentType,
   type CustomerQuickOption,
   type CustomerSearchSlots,
 } from "@/features/ai/customer/schemas";
@@ -44,13 +44,16 @@ interface ChatMessageItem {
   id: string;
   role: "user" | "assistant";
   content: string;
+  intent?: CustomerIntentType;
+  searchId?: string | null;
   quickOptions?: CustomerQuickOption[];
-  recommendations?: RecommendationEngineResult | null;
 }
 
 interface ConversationSnapshot {
   messages: ChatMessageItem[];
   slots: CustomerSearchSlots;
+  context: ConversationContextState | null;
+  activeSearchId: string | null;
   recommendations: RecommendationEngineResult | null;
 }
 
@@ -61,28 +64,36 @@ export interface CustomerAssistantWorkspaceProps {
   initialConversations?: readonly CustomerConversationSummary[];
 }
 
+function createWorkspaceSessionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `ws-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
- * Mobile-First Conversational AI Customer Assistant Workspace (`/[locale]/assistant`).
+ * Full-Page Multi-Domain Conversational AI Assistant Workspace (`/[locale]/assistant`).
  *
  * Capabilities:
- * - Natural-language input with live typing suggestions
- * - Progressive 1-question-at-a-time guided discovery
- * - Editable criteria bar + Step Back + New Search
- * - Real Dalilak DB results via AI Recommendation Engine (exact & near matches)
- * - Saved conversation history for authenticated users (strict RLS owner isolation)
+ * - Multi-domain general, technical, educational, career, and troubleshooting chat
+ * - Progressive 1-question-at-a-time service discovery when user requests a service
+ * - Strict anti-stale search isolation (`activeSearchId` + immediate clearing on new search or topic shift)
+ * - Separated text conversation thread & real Dalilak DB results section
  */
 export function CustomerAssistantWorkspace({
   locale,
   initialQuery = "",
-  isAuthenticated,
-  initialConversations = [],
 }: CustomerAssistantWorkspaceProps) {
   const tAi = useTranslations("Ai");
 
-  const [conversationId, setConversationId] = React.useState<string | null>(null);
-  const [conversations, setConversations] = React.useState<
-    CustomerConversationSummary[]
-  >(() => [...initialConversations]);
+  const [sessionId, setSessionId] = React.useState<string>(() =>
+    createWorkspaceSessionId(),
+  );
+  const [context, setContext] =
+    React.useState<ConversationContextState | null>(null);
+  const [activeSearchId, setActiveSearchId] = React.useState<string | null>(
+    null,
+  );
   const [messages, setMessages] = React.useState<ChatMessageItem[]>([]);
   const [slots, setSlots] = React.useState<CustomerSearchSlots>({
     ...EMPTY_CUSTOMER_SLOTS,
@@ -91,11 +102,10 @@ export function CustomerAssistantWorkspace({
     React.useState<RecommendationEngineResult | null>(null);
   const [inputValue, setInputValue] = React.useState("");
   const [phase, setPhase] = React.useState<
-    "idle" | "analyzing" | "searching"
+    "idle" | "thinking" | "searching"
   >("idle");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [snapshots, setSnapshots] = React.useState<ConversationSnapshot[]>([]);
-  const [showHistory, setShowHistory] = React.useState(false);
 
   const chatEndRef = React.useRef<HTMLDivElement | null>(null);
   const autoSubmittedInitialRef = React.useRef(false);
@@ -103,11 +113,11 @@ export function CustomerAssistantWorkspace({
   const starterExamples = React.useMemo(
     () => [
       tAi("customer.examples.mathTutor"),
-      tAi("customer.examples.logoDesigner"),
-      tAi("customer.examples.architect"),
       tAi("customer.examples.webDeveloper"),
+      tAi("customer.examples.logoDesigner"),
+      tAi("customer.examples.generalTech"),
+      tAi("customer.examples.generalPhysics"),
       tAi("customer.examples.electrician"),
-      tAi("customer.examples.englishCoach"),
     ],
     [tAi],
   );
@@ -130,25 +140,6 @@ export function CustomerAssistantWorkspace({
     });
   }, []);
 
-  const refreshSavedConversations = React.useCallback(async () => {
-    if (!isAuthenticated) return;
-    try {
-      const res = await fetch("/api/ai/customer/conversations", {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const body = (await res.json()) as {
-        success?: boolean;
-        data?: { conversations?: CustomerConversationSummary[] };
-      };
-      if (body.success && Array.isArray(body.data?.conversations)) {
-        setConversations(body.data.conversations);
-      }
-    } catch {
-      // Ignore sidebar refresh errors
-    }
-  }, [isAuthenticated]);
-
   const sendMessage = React.useCallback(
     async (
       rawText: string,
@@ -166,8 +157,12 @@ export function CustomerAssistantWorkspace({
       setErrorMessage(null);
       setSnapshots((prev) => [
         ...prev.slice(-6),
-        { messages, slots, recommendations },
+        { messages, slots, context, activeSearchId, recommendations },
       ]);
+
+      // Clear stale results immediately while the new turn is processing!
+      setRecommendations(null);
+      setActiveSearchId(null);
 
       const nextMessages: ChatMessageItem[] =
         !options?.skipUserBubble && trimmed
@@ -184,20 +179,23 @@ export function CustomerAssistantWorkspace({
       setMessages(nextMessages);
       setInputValue("");
       setPhase(
-        action === "update_slots" || Boolean(slots.needSummary)
+        action === "update_slots" ||
+          context?.activeMode === "service_discovery" ||
+          context?.activeMode === "service_comparison"
           ? "searching"
-          : "analyzing",
+          : "thinking",
       );
       scrollToLatest();
 
       const res = await postAiEndpoint<CustomerChatResponse>(
         "/api/ai/customer/chat",
         {
-          ...(conversationId ? { conversationId } : {}),
+          sessionId,
           locale,
           message: trimmed,
           action,
           currentSlots: options?.overrideSlots ?? slots,
+          ...(context ? { context } : {}),
           history: nextMessages.slice(-8).map((m) => ({
             role: m.role,
             content: m.content,
@@ -214,15 +212,15 @@ export function CustomerAssistantWorkspace({
       }
 
       const data = res.data;
-      if (data.conversationId) {
-        setConversationId(data.conversationId);
-        void refreshSavedConversations();
-      }
-
+      setSessionId(data.sessionId);
+      setContext(data.context);
       setSlots(data.slots);
-      if (data.recommendations !== null) {
+      setActiveSearchId(data.searchId ?? null);
+
+      // Strictly bind results ONLY to the current search execution
+      if (data.recommendations && data.searchId) {
         setRecommendations(data.recommendations);
-      } else if (!data.readyToSearch) {
+      } else {
         setRecommendations(null);
       }
 
@@ -232,25 +230,27 @@ export function CustomerAssistantWorkspace({
           id: `assistant-${Date.now()}`,
           role: "assistant",
           content: data.reply,
+          intent: data.intent,
+          searchId: data.searchId,
           quickOptions: data.quickOptions,
-          recommendations: data.recommendations,
         },
       ]);
       scrollToLatest();
     },
     [
-      conversationId,
+      activeSearchId,
+      context,
       locale,
       messages,
       phase,
       recommendations,
-      refreshSavedConversations,
       scrollToLatest,
+      sessionId,
       slots,
     ],
   );
 
-  // Auto-submit `?q=` query from Homepage Hero or `/search` on first mount
+  // Auto-submit `?q=` query on first mount if provided
   React.useEffect(() => {
     const trimmed = initialQuery.trim();
     if (trimmed && !autoSubmittedInitialRef.current) {
@@ -283,12 +283,16 @@ export function CustomerAssistantWorkspace({
     setSnapshots((prev) => prev.slice(0, -1));
     setMessages(last.messages);
     setSlots(last.slots);
+    setContext(last.context);
+    setActiveSearchId(last.activeSearchId);
     setRecommendations(last.recommendations);
     setErrorMessage(null);
   };
 
   const handleResetConversation = () => {
-    setConversationId(null);
+    setSessionId(createWorkspaceSessionId());
+    setContext(null);
+    setActiveSearchId(null);
     setMessages([]);
     setSlots({ ...EMPTY_CUSTOMER_SLOTS });
     setRecommendations(null);
@@ -297,56 +301,19 @@ export function CustomerAssistantWorkspace({
     setInputValue("");
   };
 
-  const handleLoadConversation = async (id: string) => {
-    setErrorMessage(null);
-    setPhase("searching");
-    try {
-      const res = await fetch(`/api/ai/customer/conversations/${id}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        setPhase("idle");
-        return;
-      }
-      const body = (await res.json()) as {
-        success?: boolean;
-        data?: {
-          conversation: CustomerConversationSummary;
-          messages: Array<{ id: string; role: "user" | "assistant"; content: string }>;
-        };
-      };
-      if (body.success && body.data) {
-        setConversationId(body.data.conversation.id);
-        setSlots(body.data.conversation.extractedCriteria);
-        setMessages(body.data.messages);
-        setRecommendations(null);
-        setSnapshots([]);
-        setShowHistory(false);
-      }
-    } finally {
-      setPhase("idle");
-    }
-  };
+  const isServiceMode =
+    context?.activeMode === "service_discovery" ||
+    context?.activeMode === "service_comparison";
 
-  const handleDeleteConversation = async (id: string) => {
-    try {
-      await fetch(`/api/ai/customer/conversations/${id}`, { method: "DELETE" });
-      setConversations((prev) => prev.filter((c) => c.id !== id));
-      if (conversationId === id) {
-        handleResetConversation();
-      }
-    } catch {
-      // Ignore delete error
-    }
-  };
-
-  const hasAnyCollectedSlot = Boolean(
-    slots.needSummary ||
-      slots.subjectOrSpecialty ||
-      slots.deliveryType ||
-      slots.city ||
-      slots.maxBudget,
-  );
+  const hasAnyCollectedSlot =
+    isServiceMode &&
+    Boolean(
+      slots.needSummary ||
+        slots.subjectOrSpecialty ||
+        slots.deliveryType ||
+        slots.city ||
+        slots.maxBudget,
+    );
 
   const lastAssistantMessage = [...messages]
     .reverse()
@@ -373,22 +340,6 @@ export function CustomerAssistantWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isAuthenticated && conversations.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setShowHistory((prev) => !prev)}
-              className="gap-1.5 text-xs"
-            >
-              <History className="size-3.5" aria-hidden="true" />
-              <span>{tAi("customer.historyButton")}</span>
-              <Badge variant="secondary" className="text-[10px] font-numeric">
-                {conversations.length}
-              </Badge>
-            </Button>
-          )}
-
           {snapshots.length > 0 && (
             <Button
               type="button"
@@ -406,60 +357,20 @@ export function CustomerAssistantWorkspace({
           {messages.length > 0 && (
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={handleResetConversation}
               disabled={phase !== "idle"}
               className="gap-1.5 text-xs"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
-              <span>{tAi("customer.newSearchButton")}</span>
+              <span>{tAi("customer.newTopicButton")}</span>
             </Button>
           )}
         </div>
       </div>
 
-      {/* Optional Saved Conversations Strip (Authenticated users only) */}
-      {showHistory && isAuthenticated && conversations.length > 0 && (
-        <Card className="border-border/80 bg-surface/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold">
-              {tAi("customer.savedConversationsTitle")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {conversations.map((conv) => (
-              <div
-                key={conv.id}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs",
-                  conv.id === conversationId
-                    ? "border-brand bg-brand-subtle text-brand-text"
-                    : "border-border bg-card text-foreground",
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => void handleLoadConversation(conv.id)}
-                  className="max-w-[200px] truncate font-medium hover:underline cursor-pointer"
-                >
-                  {conv.title || tAi("customer.untitledConversation")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteConversation(conv.id)}
-                  aria-label={tAi("customer.deleteConversationAria")}
-                  className="rounded p-0.5 text-muted-foreground hover:text-destructive cursor-pointer"
-                >
-                  <Trash2 className="size-3" aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Editable Collected Criteria Bar */}
+      {/* Editable Collected Criteria Bar — strictly ONLY during active service search */}
       {hasAnyCollectedSlot && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/25 bg-surface/75 px-3.5 py-2.5 text-xs">
           <span className="inline-flex items-center gap-1 font-semibold text-muted-foreground me-1">
@@ -537,10 +448,9 @@ export function CustomerAssistantWorkspace({
         </div>
       )}
 
-      {/* Main Chat Container */}
+      {/* Main Chat Container (Text conversation strictly separated from service result cards) */}
       <Card className="border-border/90 bg-card shadow-xs">
         <CardContent className="p-4 sm:p-6 space-y-5">
-          {/* Empty Welcome State */}
           {messages.length === 0 ? (
             <div className="py-6 sm:py-8 text-center space-y-5">
               <div className="mx-auto flex size-13 items-center justify-center rounded-2xl border border-brand/25 bg-brand-subtle text-brand-text">
@@ -569,8 +479,7 @@ export function CustomerAssistantWorkspace({
               </div>
             </div>
           ) : (
-            /* Active Conversation Thread */
-            <div className="space-y-4 max-h-[420px] overflow-y-auto pe-1">
+            <div className="space-y-4 max-h-[460px] overflow-y-auto pe-1">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -596,7 +505,7 @@ export function CustomerAssistantWorkspace({
 
                   <div
                     className={cn(
-                      "max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
+                      "max-w-[88%] sm:max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed break-words",
                       msg.role === "user"
                         ? "bg-primary text-primary-foreground rounded-te-xs"
                         : "border border-border/80 bg-surface text-foreground rounded-ts-xs",
@@ -633,7 +542,7 @@ export function CustomerAssistantWorkspace({
                   <span>
                     {phase === "searching"
                       ? tAi("states.searching")
-                      : tAi("states.analyzing")}
+                      : tAi("states.thinking")}
                   </span>
                 </div>
               )}
@@ -704,9 +613,13 @@ export function CustomerAssistantWorkspace({
         </CardContent>
       </Card>
 
-      {/* Real Database Results Section */}
-      {recommendations && (
-        <section className="space-y-4">
+      {/* Separated Real Database Results Section — ONLY shown for active, matching service searches */}
+      {recommendations && activeSearchId && (
+        <section
+          data-ai-search-results="true"
+          data-search-id={activeSearchId}
+          className="space-y-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Heading variant="section" as="h2" className="text-lg sm:text-xl">
@@ -745,7 +658,7 @@ export function CustomerAssistantWorkspace({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {recommendations.items.map((item) => (
                 <AiRecommendationCard
-                  key={item.serviceId}
+                  key={`${activeSearchId}-${item.serviceId}`}
                   item={item}
                   locale={locale}
                 />
@@ -767,7 +680,7 @@ export function CustomerAssistantWorkspace({
                     size="sm"
                     onClick={handleResetConversation}
                   >
-                    {tAi("customer.newSearchButton")}
+                    {tAi("customer.newTopicButton")}
                   </Button>
                   <Button asChild variant="brand" size="sm">
                     <Link href={ROUTES.categories}>
