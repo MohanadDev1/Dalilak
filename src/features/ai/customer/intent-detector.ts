@@ -27,24 +27,37 @@ import {
 } from "./schemas";
 
 /**
- * Explicit service-hiring verbs / marketplace discovery intents (AR & EN).
- * Example: "أريد مدرس رياضيات", "أحتاج مبرمجاً يساعدني في مشكلة برمجية", "I need a math tutor".
+ * Explicit service-hiring verbs / marketplace discovery intents (AR including Yemeni/Gulf dialects & EN).
+ * Supports optional adverbs between verb and specialist ("أريد الآن مهندساً معمارياً", "أحتاج حالياً مبرمجاً").
  */
 const EXPLICIT_SERVICE_HIRING_PATTERN =
-  /(?:اريد|احتاج|ابحث\s+عن|ابغي|ابغى|مطلوب|دلني\s+علي|رشح\s+لي|اقترح\s+لي|ابغالي|ودي|هل\s+يوجد|في\s+عندكم|عندكم|ممكن\s+توفر|looking\s+for|i\s+need|i\s+want|need\s+a|want\s+a|hire|find\s+me|find\s+a|recommend\s+a|search\s+for)\s+(?:لي\s+|الي\s+)?(?:شخص|احد|واحد|مقدم\s*خدمه|خبير|مختص|متخصص|استاذ|مدرس|معلم|مدرب|مبرمج|مطور|مصمم|مهندس|معماري|كهربايي|كهربائي|سباك|مترجم|محاسب|مصور|فني|محرر|دروس|دوره|كورس|خدمه|tutor|teacher|coach|developer|programmer|engineer|designer|architect|electrician|plumber|translator|accountant|photographer|editor|specialist|freelancer|provider|service)/i;
+  /(?:اريد|احتاج|ابحث\s+عن|ابغي|ابغى|اشتي|باغي|مطلوب|دلني\s+علي|رشح\s+لي|اقترح\s+لي|ابغالي|ودي|هل\s+يوجد|في\s+عندكم|عندكم|ممكن\s+توفر|looking\s+for|i\s+need|i\s+want|need\s+a|want\s+a|hire|find\s+me|find\s+a|recommend\s+a|search\s+for)\s+(?:(?:الان|حاليا|فقط|فعلا|ممكن|لي|الي|من\s+فضلك|لو\s+سمحت|now|currently|just)\s+)*(?:شخص|شخصا|احد|واحد|مقدم\s*خدمه|خبير|مختص|متخصص|متخصصا|استاذ|مدرس|معلم|مدرب|مبرمج|مبرمجا|مطور|مصمم|مصمما|مهندس|مهندسا|معماري|معماريا|كهربايي|كهرباييا|كهربائي|كهربائيا|سباك|سباكا|مترجم|مترجما|محاسب|محاسبا|مصور|فني|محرر|مسوق|دروس|دوره|كورس|خدمه|tutor|teacher|coach|developer|programmer|engineer|designer|architect|electrician|plumber|translator|accountant|photographer|editor|marketer|specialist|freelancer|provider|service)/i;
 
 /**
  * Direct standalone service/specialist request patterns (even without a leading verb),
  * e.g. "مدرس رياضيات", "كهربائي في تعز", "مصمم هوية بصرية", "تطوير موقع إلكتروني".
  */
 const STANDALONE_SERVICE_REQUEST_PATTERN =
-  /^(?:(?:اريد|احتاج|ابحث\s+عن|ابغي|ابغى|مطلوب|need|want|find)\s+)?(?:مدرس|معلم|استاذ|دروس\s*خصوصيه|مدرب\s*لغه|مبرمج|مطور\s*(?:مواقع|تطبيقات|ويب|اندرويد|ايفون)|مصمم\s*(?:شعار|شعارات|جرافيك|هويه|واجهات|مواقع)|تصميم\s*(?:شعار|هويه\s*بصريه|واجهات|موقع|مخطط)|تطوير\s*(?:موقع|تطبيق|متجر)|مهندس\s*معماري|كهربايي|كهربائي|سباك|مترجم|محاسب|مصور|مونتاج|مشروع\s*تخرج|private\s*tutor|math\s*tutor|web\s*developer|mobile\s*developer|logo\s*designer|graphic\s*designer|architect|electrician|plumber|translator|accountant)\b/i;
+  /^(?:(?:اريد|احتاج|ابحث\s+عن|ابغي|ابغى|اشتي|مطلوب|need|want|find)\s+)?(?:(?:الان|حاليا|فقط)\s+)?(?:مدرس|معلم|استاذ|دروس\s*خصوصيه|مدرب\s*لغه|مبرمج|مطور\s*(?:مواقع|تطبيقات|ويب|اندرويد|ايفون)|مصمم\s*(?:شعار|شعارات|جرافيك|هويه|واجهات|مواقع)|تصميم\s*(?:شعار|هويه\s*بصريه|واجهات|موقع|مخطط)|تطوير\s*(?:موقع|تطبيق|متجر)|مهندس\s*معماري|كهربايي|كهربائي|سباك|مترجم|محاسب|مصور|مونتاج|مشروع\s*تخرج|اداره\s*حملات|تسويق\s*رقمي|private\s*tutor|math\s*tutor|web\s*developer|mobile\s*developer|logo\s*designer|graphic\s*designer|architect|electrician|plumber|translator|accountant)\b/i;
 
 /**
- * Compound natural-language service requests that describe hiring someone to do a task.
+ * Compound natural-language service requests that describe hiring someone to do a concrete task.
  */
 const COMPOUND_SERVICE_REQUEST_PATTERN =
-  /(?:شخص(?:ا)?\s+يرسم\s+لي|احد\s+يرسم\s+لي|شخص\s+يصمم\s+لي|احد\s+يصلح\s+لي|شخص\s+يصلح\s+لي|شخص\s+يبرمج\s+لي|احد\s+يطور\s+لي|شخص\s+يدرسني|احد\s+يشرح\s+لي\s+دروس\s+خصوصيه|someone\s+to\s+(?:build|design|draw|fix|teach|tutor|develop|translate))/i;
+  /(?:شخص(?:ا)?\s+(?:يرسم|يصمم|يصلح|يبرمج|يطور|يدرسني|يشرح\s+لي\s+(?:الرياضيات|الفيزياء|الكيمياء|الانجليزي|دروس))|احد\s+(?:يرسم|يصلح|يطور|يشرح\s+لي\s+(?:الرياضيات|الفيزياء|الكيمياء|الانجليزي))|(?:يساعدني|تساعدني)\s+في\s+تصميم\s*(?:بيت|منزل|شعار|هويه|موقع|تطبيق)|someone\s+to\s+(?:build|design|draw|fix|teach|tutor|develop|translate))/i;
+
+/**
+ * Ambiguous / underspecified colloquial requests that MUST ask ONE clarifying question
+ * rather than dumping random providers or falling into a generic knowledge reply.
+ */
+const AMBIGUOUS_CLARIFICATION_PATTERN =
+  /(?:(?:اشتي|اريد|احتاج|ابغي|ابغى)\s+واحد\s+يفهم\s+في\s+(?:الكمبيوتر|التقنيه|الحاسوب)|عندي\s+مشروع\s+واحتاج\s+احد\s+يصممه\s+لي|من\s+افضل\s+(?:واحد|شخص|مقدم)\s+عندكم|احتاج\s+مساعده\s+في\s+شيء?\s+تقني|(?:اريد|احتاج)\s+خدمه\s+مناسبه\s+لميزانيتي|who\s+is\s+(?:your|the)\s+best|need\s+help\s+with\s+something\s+technical|service\s+(?:for|within)\s+my\s+budget)/i;
+
+/**
+ * UI/UX design advice / self-improvement queries (NOT service hiring and NOT login errors!).
+ */
+const DESIGN_ADVICE_QUESTION_PATTERN =
+  /(?:اريد\s+تحسين\s+تصميم|كيف\s+احسن\s+تصميم|نصايح\s+لتصميم|تحسين\s+واجهه|improve\s+(?:the\s+)?design\s+of|how\s+to\s+improve\s+.*design)/i;
 
 /**
  * Comparison requests explicitly comparing platform providers/services.
@@ -56,13 +69,13 @@ const SERVICE_COMPARISON_PATTERN =
  * Clear knowledge / educational / conceptual / career / everyday question patterns.
  */
 const GENERAL_QUESTION_PATTERN =
-  /(?:^(?:ما\s+هو|ما\s+هي|ما\s+معني|ما\s+الفرق\s+بين|ما\s+افضل\s+طريقه|ما\s+فوائد|ما\s+انواع|اشرح\s+لي|اشرح|وضح\s+لي|عرفني\s+علي|كيف\s+احسب|كيف\s+اكتب|كيف\s+ابدا|كيف\s+اتعلم|كيف\s+احسن|كيف\s+استعد|كيف\s+انظم|كيف\s+اختار|لماذا|متي|what\s+is|what\s+are|what'?s\s+the\s+difference|difference\s+between|explain|how\s+do\s+i|how\s+to|how\s+can\s+i|why\s+does|benefits\s+of|best\s+way\s+to)\b|(?:قانون\s+نيوتن|مساحه\s+المثلث|سيره\s+ذاتيه|العمل\s+الحر|مقابله\s+عمل|تنظيم\s+الوقت|فوائد\s+القراءه|انواع\s+الطابعات|جهاز\s+كمبيوتر|مفهوم\s+api|تصميم\s+قاعده\s+بيانات|الفرق\s+بين\s+الجبر\s+والهندسه|الفرق\s+بين\s+react|تعلم\s+اللغه\s+الانجليزيه|ساعدني\s+في\s+فهم\s+درس|newton'?s?\s+second\s+law|area\s+of\s+a?\s*triangle|write\s+a\s+(?:cv|resume)|start\s+freelancing|job\s+interview|time\s+management|benefits\s+of\s+reading|choose\s+a?\s*(?:laptop|computer|pc)|types\s+of\s+printers|algebra\s+and\s+geometry|learn\s+english|database\s+design))/i;
+  /(?:^(?:ما\s+هو|ما\s+هي|ما\s+معني|ما\s+قانون|ما\s+الفرق\s+بين|ما\s+افضل\s+طريقه|ما\s+فوائد|ما\s+انواع|اشرح\s+لي|اشرح|وضح\s+لي|عرفني\s+علي|كيف\s+احسب|كيف\s+اكتب|كيف\s+ابدا|كيف\s+اتعلم|كيف\s+احسن|كيف\s+استعد|كيف\s+انظم|كيف\s+اختار|لماذا|متي|what\s+is|what\s+are|what'?s\s+the\s+difference|difference\s+between|explain|how\s+do\s+i|how\s+to|how\s+can\s+i|why\s+does|benefits\s+of|best\s+way\s+to)\b|(?:قانون\s+نيوتن|مساحه\s+المثلث|سيره\s+ذاتيه|العمل\s+الحر|مقابله\s+عمل|تنظيم\s+الوقت|فوائد\s+القراءه|انواع\s+الطابعات|جهاز\s+كمبيوتر|مفهوم\s+api|تصميم\s+قاعده\s+بيانات|الفرق\s+بين\s+الجبر\s+والهندسه|الفرق\s+بين\s+react|الفرق\s+بين\s+البرمجه\s+وتطوير|الفرق\s+بين\s+المهندس\s+المعماري|الذكاء\s+الاصطناعي|تعلم\s+اللغه\s+الانجليزيه|ساعدني\s+في\s+فهم\s+درس|newton'?s?\s+second\s+law|area\s+of\s+a?\s*triangle|write\s+a\s+(?:cv|resume)|start\s+freelancing|job\s+interview|time\s+management|benefits\s+of\s+reading|choose\s+a?\s*(?:laptop|computer|pc)|types\s+of\s+printers|algebra\s+and\s+geometry|learn\s+english|database\s+design|artificial\s+intelligence))/i;
 
 /**
  * Problem-solving / debugging / troubleshooting patterns (when NOT asking to hire a provider).
  */
 const PROBLEM_SOLVING_PATTERN =
-  /(?:عندي\s+مشكله|اواجه\s+مشكله|لدي\s+مشكله|مشكله\s+في|يظهر\s+لي\s+خطا|خطا\s+في|كيف\s+اصلح|كيف\s+احل|لا\s+يعمل|ما\s+يشتغل|توقف\s+عن\s+العمل|عطل\s+في|فشل\s+تسجيل\s+الدخول|مشكله\s+تسجيل\s+الدخول|خطا\s+تسجيل\s+الدخول|مشكله\s+برمجيه|i\s+have\s+a\s+(?:problem|bug|error|issue)|facing\s+an?\s+(?:issue|error|bug)|how\s+(?:do\s+i|to)\s+(?:fix|solve|debug)|doesn'?t\s+work|not\s+working|login\s+(?:error|issue|problem|bug)|auth\s+(?:error|issue|problem)|error\s+in|bug\s+in)/i;
+  /(?:عندي\s+مشكله|اواجه\s+مشكله|لدي\s+مشكله|لدي\s+خطا|عندي\s+خطا|تظهر\s+لي\s+مشكله|يظهر\s+لي\s+خطا|مشكله\s+في|مشكله\s+عند|خطا\s+في|كيف\s+اصلح|كيف\s+استطيع\s+اصلاح|كيف\s+احل|لا\s+استطيع\s+تسجيل\s+الدخول|لا\s+استطيع\s+الدخول|ما\s+اقدر\s+اسجل|لا\s+يعمل|ما\s+يشتغل|توقف\s+عن\s+العمل|اصبح\s+بطيي?ا|بطيء\s+جدا|عطل\s+في|فشل\s+تسجيل\s+الدخول|مشكله\s+تسجيل\s+الدخول|خطا\s+تسجيل\s+الدخول|مشكله\s+برمجيه|ماذا\s+افعل|i\s+have\s+a\s+(?:problem|bug|error|issue)|facing\s+an?\s+(?:issue|error|bug)|can'?t\s+log\s*in|cannot\s+sign\s*in|how\s+(?:do\s+i|can\s+i|to)\s+(?:fix|solve|debug)|doesn'?t\s+work|not\s+working|became\s+very\s+slow|login\s+(?:error|issue|problem|bug)|auth\s+(?:error|issue|problem)|error\s+in|bug\s+in)/i;
 
 /**
  * Pure greetings or vague help messages requiring clarification.
@@ -234,10 +247,14 @@ function isDirectSlotAnswer(
   }
 
   // Technical stack follow-up inside an active programming service discovery
+  // ONLY when NOT expressing a standalone problem pivot (e.g. "في الحقيقة عندي مشكلة في...")!
   if (
     previousContext.activeDomain === "programming" &&
     PROGRAMMING_DETAIL_PATTERN.test(norm) &&
-    !GENERAL_QUESTION_PATTERN.test(norm)
+    !GENERAL_QUESTION_PATTERN.test(norm) &&
+    !/(?:في\s+الحقيقه|عندي\s+مشكله|اواجه\s+مشكله|لدي\s+مشكله|كيف\s+(?:اصلح|استطيع\s+اصلاح|احل))/i.test(
+      norm,
+    )
   ) {
     return true;
   }
@@ -264,19 +281,39 @@ export function classifyCustomerIntentDeterministic(params: {
   const prevFamily = getDomainFamily(prevDomain);
   const { domain: msgDomain, family: msgFamily } = detectMessageDomain(trimmed);
 
-  // 1. Empty, pure greeting, or vague help
-  if (!trimmed || GREETING_OR_VAGUE_PATTERN.test(norm)) {
+  // 1. Empty, pure greeting, or vague/ambiguous colloquial request needing clarification
+  if (
+    !trimmed ||
+    GREETING_OR_VAGUE_PATTERN.test(norm) ||
+    AMBIGUOUS_CLARIFICATION_PATTERN.test(norm)
+  ) {
     return intentAnalysisAiOutputSchema.parse({
       intent: "CLARIFICATION",
-      confidence: 0.95,
-      topic: null,
-      domain: null,
+      confidence: 0.94,
+      topic: trimmed ? trimmed.slice(0, 140) : null,
+      domain: msgDomain,
       helpType: "clarify",
-      isTopicChange: false,
+      isTopicChange: prevMode === "service_discovery",
       continuesPreviousTopic: false,
       needsClarification: true,
       wantsServiceSearch: false,
-      reasoning: "Greeting or vague request requiring brief clarification.",
+      reasoning: "Greeting or underspecified request requiring a crisp clarifying question.",
+    });
+  }
+
+  // 1b. Self-improvement UI/UX design advice (e.g. "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي")
+  if (DESIGN_ADVICE_QUESTION_PATTERN.test(norm)) {
+    return intentAnalysisAiOutputSchema.parse({
+      intent: "PROBLEM_SOLVING",
+      confidence: 0.92,
+      topic: trimmed.slice(0, 160),
+      domain: "design",
+      helpType: "troubleshooting",
+      isTopicChange: prevMode === "service_discovery",
+      continuesPreviousTopic: false,
+      needsClarification: false,
+      wantsServiceSearch: false,
+      reasoning: "User wants practical UI/UX design guidance rather than hiring a provider.",
     });
   }
 
@@ -412,7 +449,41 @@ export function classifyCustomerIntentDeterministic(params: {
     }
   }
 
-  // 6. General knowledge / educational / conceptual / career / everyday questions
+  // 6. Problem solving / debugging / troubleshooting (check BEFORE general questions
+  // so "كيف أصلح..." / "كيف أحل المشكلة؟" / "لا أستطيع تسجيل الدخول، ماذا أفعل؟"
+  // are accurately classified as PROBLEM_SOLVING!)
+  if (hasProblemSolvingCue) {
+    const isTopicChange =
+      prevMode === "service_discovery" ||
+      prevMode === "service_comparison" ||
+      Boolean(prevFamily && msgFamily && prevFamily !== msgFamily);
+
+    // If user refers back to "هذه المشكلة" inside an active problem_solving thread, keep the active topic!
+    const isBackReference =
+      prevMode === "problem_solving" &&
+      /(?:هذه\s+المشكله|نفس\s+المشكله|المشكله\s+هذه|المشكله\b|this\s+(?:problem|issue|error))/i.test(
+        norm,
+      );
+
+    return intentAnalysisAiOutputSchema.parse({
+      intent: isBackReference ? "FOLLOW_UP" : "PROBLEM_SOLVING",
+      confidence: 0.92,
+      topic: isBackReference
+        ? (previousContext.activeTopic ?? trimmed.slice(0, 160))
+        : trimmed.slice(0, 160),
+      domain: msgDomain ?? prevDomain ?? "general",
+      helpType: "troubleshooting",
+      isTopicChange,
+      continuesPreviousTopic:
+        !isTopicChange && prevMode === "problem_solving",
+      needsClarification: false,
+      wantsServiceSearch: false,
+      reasoning:
+        "User is asking for help troubleshooting a problem — provide practical guidance without random provider cards.",
+    });
+  }
+
+  // 7. General knowledge / educational / conceptual / career / everyday questions
   // NEVER triggers service search!
   if (hasGeneralQuestionCue || isSelfLearningEnglish) {
     const isTopicChange =
@@ -434,31 +505,6 @@ export function classifyCustomerIntentDeterministic(params: {
       wantsServiceSearch: false,
       reasoning:
         "General knowledge, educational, career, or conceptual question — answer directly without service cards.",
-    });
-  }
-
-  // 7. Problem solving / debugging / troubleshooting (WITHOUT explicit request to hire a provider)
-  // Example: "عندي مشكلة في البرمجة", "مشكلة في تسجيل الدخول", "كيف أصلح خطأ تسجيل الدخول؟"
-  // NEVER triggers service search!
-  if (hasProblemSolvingCue) {
-    const isTopicChange =
-      prevMode === "service_discovery" ||
-      prevMode === "service_comparison" ||
-      Boolean(prevFamily && msgFamily && prevFamily !== msgFamily);
-
-    return intentAnalysisAiOutputSchema.parse({
-      intent: "PROBLEM_SOLVING",
-      confidence: 0.91,
-      topic: trimmed.slice(0, 160),
-      domain: msgDomain ?? prevDomain ?? "general",
-      helpType: "troubleshooting",
-      isTopicChange,
-      continuesPreviousTopic:
-        !isTopicChange && prevMode === "problem_solving",
-      needsClarification: false,
-      wantsServiceSearch: false,
-      reasoning:
-        "User is asking for help troubleshooting a problem — provide practical guidance without random provider cards.",
     });
   }
 

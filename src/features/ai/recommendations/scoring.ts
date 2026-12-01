@@ -267,6 +267,37 @@ export const AI_SEARCH_STOPWORDS: ReadonlySet<string> = new Set([
   "يهم",
   "اي",
   "شي",
+  "شيء",
+  "متخصص",
+  "متخصصا",
+  "مختص",
+  "مختصا",
+  "محافظه",
+  "مدينه",
+  "غير",
+  "مدعومه",
+  "مدعوم",
+  "الان",
+  "حاليا",
+  "مناسب",
+  "مناسبه",
+  "لميزانيتي",
+  "ميزانيتي",
+  "مشروع",
+  "لمشروعي",
+  "مشاريع",
+  "اصلاح",
+  "تصليح",
+  "يصلح",
+  "يفهم",
+  "حقيقه",
+  "الحقيقه",
+  "عندكم",
+  "تظهر",
+  "المنزل",
+  "منزل",
+  "البيت",
+  "بيت",
   // English conversational filler
   "i",
   "me",
@@ -356,7 +387,10 @@ export function extractMeaningfulSearchTokens(text: string): string[] {
   return out;
 }
 
-function tokenMatchRatio(tokens: readonly string[], targetText: string): number {
+function countMatchedTokens(
+  tokens: readonly string[],
+  targetText: string,
+): number {
   if (tokens.length === 0) return 0;
   const normalizedTarget = normalizeSearchText(targetText);
   if (!normalizedTarget) return 0;
@@ -368,7 +402,12 @@ function tokenMatchRatio(tokens: readonly string[], targetText: string): number 
       matchedCount += 1;
     }
   }
-  return matchedCount / tokens.length;
+  return matchedCount;
+}
+
+function tokenMatchRatio(tokens: readonly string[], targetText: string): number {
+  if (tokens.length === 0) return 0;
+  return countMatchedTokens(tokens, targetText) / tokens.length;
 }
 
 /**
@@ -407,7 +446,7 @@ function passesDomainSanityCheck(
     ) && !/(شعار|لوجو|هويه\s*بصريه|جرافيك|ui|ux|واجهات|logo|graphic)/i.test(queryJoined);
 
   if (isProgrammingQuery) {
-    // Reject pure UI/UX or logo/graphic services when user asked specifically for a programmer
+    // Reject pure UI/UX or logo/graphic/media services when user asked specifically for a programmer
     if (
       candidate.subcategorySlug === "ui-ux-design" ||
       candidate.subcategorySlug === "graphic-design" ||
@@ -423,6 +462,64 @@ function passesDomainSanityCheck(
     if (!hasDevSignal) {
       return false;
     }
+
+    // Distinguish Web-only requests from Mobile-only requests!
+    const asksSpecificallyWeb =
+      /(موقع|مواقع|ويب|متجر\s*الكتروني|next|nextjs|react|website|web\s*development)/i.test(
+        queryJoined,
+      ) && !/(تطبيق\s*جوال|تطبيقات\s*جوال|flutter|اندرويد|ايفون|android|ios|mobile)/i.test(queryJoined);
+
+    if (asksSpecificallyWeb) {
+      if (candidate.subcategorySlug === "mobile-application-development") {
+        return false;
+      }
+      const hasWebSignal =
+        /(موقع|مواقع|ويب|متجر|react|next|supabase|website|web)/i.test(serviceOwnText);
+      if (!hasWebSignal) {
+        return false;
+      }
+    }
+
+    const asksSpecificallyMobile =
+      /(تطبيق\s*جوال|تطبيقات\s*جوال|flutter|اندرويد|ايفون|android|ios|mobile\s*app)/i.test(
+        queryJoined,
+      ) && !/(موقع\s*الكتروني|تطوير\s*مواقع|website)/i.test(queryJoined);
+
+    if (asksSpecificallyMobile) {
+      if (candidate.subcategorySlug === "website-development") {
+        return false;
+      }
+      const hasMobileSignal =
+        /(جوال|موبايل|تطبيقات\s*(?:الجوال|جوال|الهاتف|هاتف|الموبايل|موبايل)|flutter|react\s*native|اندرويد|ايفون|android|ios|swift|kotlin|mobile)/i.test(
+          serviceOwnText,
+        );
+      if (!hasMobileSignal) {
+        return false;
+      }
+    }
+  }
+
+  // Logo / Brand Identity / Graphic Design guard: NEVER leak Photography, Video Editing, or Architecture!
+  const isLogoOrGraphicQuery =
+    criteria.subcategorySlug === "graphic-design" ||
+    /(شعار|شعارات|لوجو|هويه\s*بصريه|جرافيك|logo|brand\s*identity|graphic\s*design)/i.test(
+      queryJoined,
+    );
+
+  if (isLogoOrGraphicQuery) {
+    if (
+      candidate.subcategorySlug === "photography" ||
+      candidate.subcategorySlug === "video-editing"
+    ) {
+      return false;
+    }
+    const hasLogoOrBrandSignal =
+      /(شعار|شعارات|لوجو|هويه\s*بصريه|جرافيك|graphic-design|logo|brand|identity)/i.test(
+        serviceOwnText,
+      );
+    if (!hasLogoOrBrandSignal) {
+      return false;
+    }
   }
 
   const isTutoringQuery =
@@ -433,16 +530,22 @@ function passesDomainSanityCheck(
 
   if (isTutoringQuery) {
     const hasEducationSignal =
-      /(دروس|مدرس|معلم|تدريس|رياضيات|فيزياء|كيمياء|احياء|انجليزي|انجليزيه|دوره|private-tutoring|educational-courses|tutor|math|physics|chemistry|english|course)/i.test(
+      /(دروس|مدرس|معلم|استاذ|تدريس|تعليم|دوره|دورات|كورس|منهج|طلاب|private-tutoring|educational-courses|tutor|teaching|course|lesson)/i.test(
         serviceOwnText,
       );
     if (!hasEducationSignal) {
       return false;
     }
     // Check specific subject against the SERVICE'S OWN title/description so a provider's
-    // unrelated course (e.g. English course by a Math+English tutor) never leaks into a Math search!
+    // unrelated course (e.g. English course by a Math+English tutor, or Math course during an English search)
+    // never leaks across subjects!
     if (/(رياضيات|جبر|تفاضل|math|mathematics|algebra|calculus)/i.test(queryJoined)) {
       if (!/(رياضيات|جبر|تفاضل|تكامل|math|mathematics|algebra|calculus)/i.test(serviceOwnText)) {
+        return false;
+      }
+    }
+    if (/(انجليزي|انجليزيه|english)/i.test(queryJoined)) {
+      if (!/(انجليزي|انجليزيه|english)/i.test(serviceOwnText)) {
         return false;
       }
     }
@@ -570,8 +673,12 @@ export function rankRecommendationCandidates(params: {
       .filter(Boolean)
       .join(" ");
 
-    const titleRatio = tokenMatchRatio(queryTokens, titleDoc);
-    const serviceDocRatio = tokenMatchRatio(queryTokens, contentDoc);
+    const matchedTitleTokens = countMatchedTokens(queryTokens, titleDoc);
+    const matchedContentTokens = countMatchedTokens(queryTokens, contentDoc);
+    const titleRatio =
+      queryTokens.length > 0 ? matchedTitleTokens / queryTokens.length : 0;
+    const serviceDocRatio =
+      queryTokens.length > 0 ? matchedContentTokens / queryTokens.length : 0;
     const categoryExact =
       Boolean(criteria.categorySlug) &&
       candidate.categorySlug === criteria.categorySlug;
@@ -777,14 +884,24 @@ export function rankRecommendationCandidates(params: {
         .toFixed(2),
     );
 
-    // Strict relevance gate: when meaningful search tokens were supplied,
-    // broad parent `categoryExact` alone is NEVER allowed to pass an unrelated service!
+    // Strict service-level relevance gate:
+    // 1. Broad parent `categoryExact` alone is NEVER allowed to pass an unrelated service.
+    // 2. Shared provider profile skills NEVER pass a service whose own title/description/subcategory
+    //    has ZERO token overlap (prevents a multi-service provider's unrelated services from leaking!).
+    // 3. Compound unrecognized queries (e.g. "محركات الطائرات" with no matched category/subcategory)
+    //    and description-only matches with 0 title hits MUST match >= 2 meaningful tokens so a single
+    //    homonym word buried in a description (e.g. "محركات البحث" SEO) NEVER triggers a false match!
+    const isUncategorizedMultiToken =
+      !criteria.categorySlug && !criteria.subcategorySlug && queryTokens.length >= 2;
+    const hasServiceContentHit = isUncategorizedMultiToken
+      ? matchedContentTokens >= 2 && (titleRatio > 0 || serviceDocRatio >= 0.5)
+      : queryTokens.length >= 2 && matchedTitleTokens === 0 && !subcategoryExact
+        ? matchedContentTokens >= 2 && serviceDocRatio >= 0.18
+        : titleRatio > 0 || serviceDocRatio >= 0.18;
     const hasRelevantSignal =
       queryTokens.length === 0 ||
-      titleRatio > 0 ||
-      skillsRatio >= 0.14 ||
-      serviceDocRatio >= 0.16 ||
-      (subcategoryExact && (serviceDocRatio > 0 || skillsRatio > 0));
+      hasServiceContentHit ||
+      (subcategoryExact && (serviceDocRatio > 0 || skillsRatio >= 0.2));
 
     if (!hasRelevantSignal) {
       continue;

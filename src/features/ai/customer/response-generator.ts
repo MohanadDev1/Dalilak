@@ -39,12 +39,120 @@ export function buildDeterministicGeneralOrProblemReply(params: {
   context: ConversationContextState;
   locale: Locale;
 }): { reply: string; quickOptions: CustomerQuickOption[] } {
-  const { message, analysis, locale } = params;
-  const norm = normalizeSearchText(message);
+  const { message, analysis, context, locale } = params;
+  const rawNorm = normalizeSearchText(message);
+  // If user follows up referring to "هذه المشكلة" / "it" inside an active topic, include activeTopic!
+  const isContextualFollowUp =
+    analysis.intent === "FOLLOW_UP" ||
+    /(?:هذه\s+المشكله|نفس\s+المشكله|المشكله\s+هذه|this\s+(?:problem|issue|error))/i.test(
+      rawNorm,
+    );
+  const norm =
+    isContextualFollowUp && context.activeTopic
+      ? normalizeSearchText(`${message} ${context.activeTopic}`)
+      : rawNorm;
   const isAr = locale === "ar";
 
-  // 1. Clarification / Greeting
+  // 1. Tailored Clarifications for Greeting & Ambiguous / Colloquial Requests
   if (analysis.intent === "CLARIFICATION") {
+    if (/(?:واحد\s+يفهم\s+في\s+(?:الكمبيوتر|الحاسوب|التقنيه))/i.test(rawNorm)) {
+      return {
+        reply: isAr
+          ? "أكيد، سأساعدك بالوصول للشخص أو الحل المناسب! هل تحتاج:\n• صيانة وإصلاح جهاز كمبيوتر،\n• أم مبرمجاً لتطوير موقع أو تطبيق،\n• أم مساعدة تقنية سريعة لحل مشكلة حالياً؟"
+          : "Sure! To point you to the right help, do you need:\n• Computer hardware/software repair,\n• A web/app developer, or\n• Quick live troubleshooting right now?",
+        quickOptions: isAr
+          ? [
+              { label: "مبرمج مواقع / تطبيقات", value: "أريد مبرمجاً لتطوير موقع إلكتروني" },
+              { label: "مشكلة تقنية أريد حلها الآن", value: "عندي مشكلة في البرمجة" },
+              { label: "كيف أختار كمبيوتر مناسب؟", value: "كيف أختار جهاز كمبيوتر مناسباً؟" },
+            ]
+          : [
+              { label: "Web / App Developer", value: "I need a web developer" },
+              { label: "Troubleshoot a tech issue", value: "I have a coding bug" },
+              { label: "Choose a laptop/PC", value: "How do I choose a good laptop?" },
+            ],
+      };
+    }
+
+    if (/(?:عندي\s+مشروع\s+واحتاج\s+احد\s+يصممه\s+لي)/i.test(rawNorm)) {
+      return {
+        reply: isAr
+          ? "بالتأكيد! حتى أرشّح لك المختص الأنسب لمشروعك، ما نوع التصميم الذي تحتاجه تحديداً؟"
+          : "Gladly! To find the exact specialist for your project, what type of design do you need?",
+        quickOptions: isAr
+          ? [
+              { label: "شعار وهوية بصرية", value: "أحتاج مصمماً لتصميم شعار لمشروعي" },
+              { label: "تصميم موقع أو تطبيق (UI/UX)", value: "أحتاج مصمم واجهات UI/UX" },
+              { label: "تطوير موقع إلكتروني", value: "أريد مبرمجاً لتطوير موقع إلكتروني" },
+              { label: "تصميم مخطط منزل معماري", value: "أحتاج مهندساً معمارياً لتصميم منزل" },
+            ]
+          : [
+              { label: "Logo & Brand Identity", value: "I need a logo designer" },
+              { label: "UI/UX App/Web Design", value: "I need a UI/UX designer" },
+              { label: "Website Development", value: "I need a web developer" },
+              { label: "Architectural House Plan", value: "I need an architect to design a house plan" },
+            ],
+      };
+    }
+
+    if (/(?:من\s+افضل\s+(?:واحد|شخص|مقدم)\s+عندكم|who\s+is\s+(?:your|the)\s+best)/i.test(rawNorm)) {
+      return {
+        reply: isAr
+          ? "يعتمد اختيار الأفضل في دليلك على التخصص الذي تحتاجه (التقييمات الحقيقية والتوثيق والتخصص)! في أي مجال تبحث عن مقدم خدمة؟"
+          : "The best specialist on Dalilak depends on the discipline you need (based on real ratings, verification, and specialty match). Which field are you looking for?",
+        quickOptions: isAr
+          ? [
+              { label: "مدرس رياضيات", value: "أريد مدرس رياضيات" },
+              { label: "مبرمج مواقع", value: "أريد مبرمجاً لتطوير موقع إلكتروني" },
+              { label: "مصمم شعارات", value: "أحتاج مصمماً لتصميم شعار لمشروعي" },
+              { label: "مهندس معماري", value: "أحتاج مهندساً معمارياً لتصميم منزل" },
+            ]
+          : [
+              { label: "Math Tutor", value: "I need a math tutor" },
+              { label: "Web Developer", value: "I need a web developer" },
+              { label: "Logo Designer", value: "I need a logo designer" },
+              { label: "Architect", value: "I need an architect" },
+            ],
+      };
+    }
+
+    if (/(?:مساعده\s+في\s+شيء?\s+تقني|help\s+with\s+something\s+technical)/i.test(rawNorm)) {
+      return {
+        reply: isAr
+          ? "تفضّل، أخبرني أكثر! هل تواجه مشكلة تقنية أو برمجية تريد أن نصلحها معاً الآن، أم تبحث عن مختص تقني في منصة دليلك؟"
+          : "I'd be glad to help! Are you troubleshooting a technical/coding issue we can solve together right now, or looking to hire a tech specialist on Dalilak?",
+        quickOptions: isAr
+          ? [
+              { label: "لدي مشكلة برمجية أريد حلها", value: "عندي مشكلة في البرمجة" },
+              { label: "أريد مبرمج مواقع", value: "أريد مبرمجاً لتطوير موقع إلكتروني" },
+              { label: "أريد مبرمج تطبيقات جوال", value: "أريد مبرمج تطبيقات جوال" },
+            ]
+          : [
+              { label: "Solve a coding issue now", value: "I have a coding bug" },
+              { label: "Hire a Web Developer", value: "I need a web developer" },
+              { label: "Hire a Mobile Developer", value: "I need a mobile app developer" },
+            ],
+      };
+    }
+
+    if (/(?:خدمه\s+مناسبه\s+لميزانيتي|service\s+(?:for|within)\s+my\s+budget)/i.test(rawNorm)) {
+      return {
+        reply: isAr
+          ? "بالتأكيد! لأجد لك أفضل الخيارات المناسبة لميزانيتك من قاعدة بيانات دليلك، أخبرني بنقطتين:\n1. **ما نوع الخدمة التي تحتاجها؟** (تدريس، برمجة، تصميم، ترجمة، محاسبة...)\n2. **ما ميزانيتك التقريبية؟** (مثلاً: 10,000 ريال يمني أو 50 دولار)."
+          : "Sure! To match you with real Dalilak options inside your budget, tell me:\n1. **Which service do you need?** (tutoring, development, design, translation, accounting...)\n2. **What is your approximate budget?**",
+        quickOptions: isAr
+          ? [
+              { label: "مدرس رياضيات بميزانية 8000 ريال", value: "أريد مدرس رياضيات عن بُعد بميزانية 8000 ريال" },
+              { label: "مصمم شعار بميزانية 20000 ريال", value: "أحتاج مصمم شعارات بميزانية 20000 ريال" },
+              { label: "مطور موقع بميزانية 60000 ريال", value: "أريد مبرمجاً لتطوير موقع إلكتروني بميزانية 60000 ريال" },
+            ]
+          : [
+              { label: "Math tutor under 8,000 YER", value: "I need a remote math tutor under 8000 YER" },
+              { label: "Logo designer under 20,000 YER", value: "I need a logo designer under 20000 YER" },
+            ],
+      };
+    }
+
     return {
       reply: isAr
         ? "أهلاً بك في مساعد دليلك الذكي! يمكنني الإجابة عن أسئلتك التقنية والتعليمية والمهنية والعامة، ومساعدتك في حل المشكلات خطوة بخطوة، أو البحث لك عن أفضل مقدمي الخدمات الحقيقيين في منصة دليلك. بماذا أساعدك اليوم؟"
@@ -67,7 +175,7 @@ export function buildDeterministicGeneralOrProblemReply(params: {
 
   // 2. Politeness / Meta questions
   if (analysis.intent === "OTHER") {
-    if (/(من\s+انت|قدراتك|تستطيع|who\s+are\s+you|what\s+can\s+you\s+do)/i.test(norm)) {
+    if (/(من\s+انت|قدراتك|تستطيع|who\s+are\s+you|what\s+can\s+you\s+do)/i.test(rawNorm)) {
       return {
         reply: isAr
           ? "أنا مساعد دليلك الذكي — مساعد محادثة متعدد المجالات. أستطيع:\n• الإجابة عن الأسئلة العامة، التقنية، البرمجية، التعليمية، والمهنية.\n• مساعدتك في تحليل المشكلات وخطوات حلها عملياً.\n• البحث عن مقدمي الخدمات الحقيقيين في منصة دليلك ومقارنة خياراتهم عندما تطلب خدمة.\n\nاكتب سؤالك أو الموضوع الذي تريده مباشرة!"
@@ -84,10 +192,73 @@ export function buildDeterministicGeneralOrProblemReply(params: {
     };
   }
 
-  // 3. Technical & Programming Topics
-  // 3a. Login / Auth / Supabase authentication troubleshooting
-  if (/(تسجيل\s*الدخول|مصادقه|login|sign\s*in|auth|supabase.*(?:login|auth|دخول)|كلمه\s*المرور)/i.test(norm)) {
+  // 3. UI/UX Design Improvement Advice (check BEFORE login troubleshooting so
+  // "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي" gets real UI/UX design advice!)
+  if (/(تحسين\s+تصميم|تصميم\s+صفحه\s+تسجيل\s+الدخول|improve\s+(?:the\s+)?design\s+of)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**أفضل خطوات عملية لتحسين تصميم صفحة تسجيل الدخول (UI/UX):**\n\n1. **تقليل الحقول والوضوح البصري:** اكتفِ بحقلين أساسيين فقط (البريد/الهاتف + كلمة المرور) داخل بطاقة نظيفة بمساحات بيضاء مريحة وعنوان واضح.\n2. **تسميات واضحة (Labels) فوق الحقول:** لا تعتمد على `placeholder` وحده لأنه يختفي عند الكتابة، وأضف أيقونة إظهار/إخفاء كلمة المرور.\n3. **رسائل خطأ فورية ومهذّبة:** اعرض الخطأ تحت الحقل مباشرة بلون وتباين واضحين دون مسح البريد الذي كتبه المستخدم.\n4. **تدرج واضح للأزرار:** زر «تسجيل الدخول» الأساسي بلون الهوية المميز وعرض كامل على الهاتف، ورابط «نسيت كلمة المرور؟» مباشرة أسفل حقل كلمة المرور.\n5. **تجاوب الهاتف ودعم RTL:** اجعل ارتفاع الحقول والأزرار لا يقل عن `44px` لمساً، وفعّل `autoComplete=\"email\"` و`current-password` لتسهيل الدخول.\n\nهل تستخدم CSS عادي أم Tailwind CSS أم إطار عمل معيّن لأقترح لك بنية مكونات مناسبة؟"
+        : "**Practical UI/UX improvements for a login page:**\n\n1. **Minimal visual clutter:** Keep only essential fields (email/phone + password) inside a clean, well-spaced card.\n2. **Persistent visible labels + password toggle:** Never rely on placeholders alone; add a show/hide password eye toggle.\n3. **Inline, accessible validation:** Show clear field-level errors without clearing the user's entered email.\n4. **Clear CTA hierarchy:** Full-width high-contrast primary Login button, subtle Forgot Password link right below the password input.\n5. **Mobile & accessibility polish:** Minimum `44px` touch targets, proper `autoComplete` attributes, keyboard focus states, and full RTL/LTR support.\n\nWhich styling stack are you using (Tailwind, CSS, MUI)?",
+      quickOptions: [],
+    };
+  }
+
+  // 4. Technical, Programming & Practical Problem-Solving Topics
+  // 4a. React State update error
+  if (/(react.*(?:state|setstate|تحديث\s+state)|(?:state|تحديث\s+state).*react)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**أشهر أسباب أخطاء تحديث الـ State في React وكيفية إصلاحها:**\n\n1. **تعديل الـ State مباشرة (Direct Mutation):** لا تعدّل المصفوفة أو الكائن مباشرة (`items.push(...)` أو `user.name = ...`)؛ أنشئ نسخة جديدة دائماً: `setItems(prev => [...prev, newItem])` أو `setUser(prev => ({ ...prev, name }))`.\n2. **استدعاء `setState` أثناء التصيير (Render) مباشرة:** يسبب خطأ `Too many re-renders`. انقل التحديث داخل `useEffect` أو داخل دالة حدث مثل `onClick`.\n3. **الاعتماد على القيمة القديمة في تحديثات متتالية (Stale Closure):** استخدم الصيغة الدالية `setCount(prev => prev + 1)` بدلاً من `setCount(count + 1)`.\n4. **تحديث State بعد إزالة المكون أو داخل `useEffect` بدون مصفوفة تبعيات صحيحة:** تأكد من تمرير التبعيات الصحيحة `[dep]` وعدم تغيير التبعية بلا شرط داخل نفس الـ Effect.\n5. **توقّع تغيّر القيمة فوراً في السطر التالي:** تحديث State في React غير متزامن (Batched)، لذا القيمة الجديدة تظهر في التصيير التالي.\n\nشاركني نص رسالة الخطأ أو سطر `setState` الذي يسبب المشكلة لأعطيك الحل المباشر للكود!"
+        : "**Most common causes of React state update errors & how to fix them:**\n\n1. **Mutating state directly:** Never mutate arrays/objects in place (`arr.push(...)`). Always return a new copy: `setItems(prev => [...prev, item])`.\n2. **Calling `setState` during render:** Triggers `Too many re-renders`. Move it into an event handler or a guarded `useEffect`.\n3. **Stale closures on consecutive updates:** Use functional updates: `setCount(prev => prev + 1)`.\n4. **Missing or infinite `useEffect` dependencies:** Check your dependency array so an effect doesn't unconditionally trigger itself.\n5. **Reading updated state immediately on the next line:** State updates are asynchronous/batched and apply on the next render.\n\nPaste the exact error message or your `useState`/`setState` snippet and I'll pinpoint the exact fix!",
+      quickOptions: [],
+    };
+  }
+
+  // 4b. Supabase Database Connection Error (distinct from Supabase Auth login!)
+  if (
+    /supabase/i.test(norm) &&
+    /(اتصال|الاتصال|قاعده\s*بيانات|database|connect|connection|pooler)/i.test(norm) &&
+    !/(تسجيل\s*الدخول|login|sign\s*in)/i.test(norm)
+  ) {
+    return {
+      reply: isAr
+        ? "**لحل مشكلة الاتصال بقاعدة بيانات Supabase، راجع هذه الخطوات بالترتيب:**\n\n1. **حالة المشروع (مهم جداً في الخطة المجانية):** افتح لوحة Supabase وتأكد أن المشروع في حالة `Active` وليس **Paused** (تتوقف مشاريع الخطة المجانية بعد 7 أيام دون نشاط).\n2. **متغيرات البيئة والمفاتيح:** تأكد من صحة `NEXT_PUBLIC_SUPABASE_URL` و`NEXT_PUBLIC_SUPABASE_ANON_KEY` (و`DATABASE_URL` إن كنت تتصل عبر Postgres/Prisma مباشرة) دون مسافات زائدة، ثم أعد تشغيل الخادم.\n3. **منفذ الاتصال (Connection Pooler vs Direct):** في بيئات Serverless مثل Vercel أو الشبكات التي لا تدعم IPv6، استخدم رابط **Transaction / Session Pooler** (المنفذ `6543`) بدلاً من الاتصال المباشر (`5432`) مع تفعيل `sslmode=require`.\n4. **سياسات RLS والصلاحيات:** إذا كان الاتصال يعمل لكن الاستعلام يُرجع `[]` أو `permission denied`، راجع سياسات Row Level Security على الجدول المطلوب.\n5. **الجدار الناري أو DNS:** جرّب `curl` أو فتح رابط المشروع في المتصفح للتأكد من عدم حجب الشبكة المحلية.\n\nما رسالة الخطأ الدقيقة التي تظهر لك (مثلاً `ENOTFOUND`، `ECONNREFUSED`، أم `401/403`)؟"
+        : "**To fix a Supabase database connection issue, check these in order:**\n\n1. **Project status (Free Plan):** Check the Supabase Dashboard to confirm the project is `Active` and not **Paused** due to inactivity.\n2. **Env vars & credentials:** Verify `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, or `DATABASE_URL` (URL-encode special characters in the DB password) and restart your server.\n3. **Pooler vs Direct connection:** On IPv4-only networks or Serverless hosts (Vercel), use the **Supavisor Pooler** URI (port `6543`, `sslmode=require`) instead of direct port `5432`.\n4. **RLS policies:** If connection succeeds but queries return empty or `permission denied`, verify table grants and RLS policies.\n\nWhat exact error code/message are you seeing (`ENOTFOUND`, `ETIMEDOUT`, `28P01`, or `401`)?",
+      quickOptions: [],
+    };
+  }
+
+  // 4c. Login / Auth troubleshooting (distinguishes end-user account login vs Supabase/developer auth!)
+  if (/(تسجيل\s*الدخول|لا\s*استطيع.*الدخول|مصادقه|login|sign\s*in|auth|كلمه\s*المرور)/i.test(norm)) {
     const mentionsSupabase = /supabase/i.test(norm);
+    const isEndUserAccountHelp =
+      !mentionsSupabase &&
+      /(حسابي|لا\s*استطيع\s+تسجيل\s+الدخول|ما\s*اقدر\s+اسجل|my\s+account|can'?t\s+log\s*in\s+to\s+my\s+account)/i.test(
+        norm,
+      );
+
+    if (isEndUserAccountHelp) {
+      return {
+        reply: isAr
+          ? "لحل مشكلة **تسجيل الدخول إلى حسابك**، جرّب هذه الخطوات السريعة:\n\n1. **التحقق من البريد وكلمة المرور:** تأكد من عدم وجود مسافات إضافية أو أحرف كبيرة بالخطأ (تحقق من زر `Caps Lock` ولغة لوحة المفاتيح).\n2. **إعادة تعيين كلمة المرور:** استخدم خيار **«نسيت كلمة المرور؟»** لإرسال رابط أو رمز استعادة إلى بريدك الإلكتروني (وتفقد مجلد الرسائل غير المرغوب فيها **Spam**).\n3. **تأكيد تفعيل الحساب:** إذا كان الحساب جديداً، تأكد من فتح رسالة التفعيل التي وصلت إلى بريدك.\n4. **الكوكيز والمتصفح:** جرّب تسجيل الدخول في نافذة التصفح الخفي (Incognito) أو امسح ملفات الكوكيز للموقع.\n\nما الرسالة التي تظهر لك عند محاولة الدخول؟"
+          : "To resolve trouble **signing in to your account**, try these steps:\n\n1. **Double-check email & password:** Watch for extra spaces, wrong keyboard layout, or `Caps Lock`.\n2. **Reset your password:** Click **Forgot Password** and check both your Inbox and **Spam** folder for the reset code/link.\n3. **Verify email confirmation:** For new accounts, make sure you confirmed your email address first.\n4. **Clear cookies / try Incognito:** Stale session cookies can block login redirects.\n\nWhat exact message appears when you try to sign in?",
+        quickOptions: [],
+      };
+    }
+
+    if (isContextualFollowUp) {
+      return {
+        reply: isAr
+          ? mentionsSupabase
+            ? "لتطبيق الإصلاح عملياً لمشكلة تسجيل الدخول في **Supabase** الآن، اتبع هذه الخطوات التنفيذية مباشرة:\n\n1. **اطبع الخطأ الحرفي من استدعاء الدخول:**\n   ```ts\n   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });\n   if (error) console.error(error.code, error.status, error.message);\n   ```\n2. **طبّق الإصلاح المناسب حسب الكود الظاهر:**\n   - **`email_not_confirmed`**: فعّل البريد من **Supabase Dashboard → Authentication → Users** (أو عطّل *Confirm email* مؤقتاً للتطوير).\n   - **`invalid_credentials`**: تأكد من صحة كلمة المرور وتطابق `NEXT_PUBLIC_SUPABASE_URL` في `.env.local` ثم أعد تشغيل الخادم.\n   - **الدخول ينجح (`200`) ثم تختفي الجلسة بعد التحديث**: تأكد من استدعاء `await supabase.auth.getUser()` داخل `middleware.ts` باستخدام `@supabase/ssr` مع تمرير `cookies.setAll` إلى الاستجابة.\n3. **تحقق من تبويب Network:** افحص طلب `POST /auth/v1/token` — إذا كان `200` وفشلت الصفحة التالية، راجع سياسات **RLS** على جدول `profiles`.\n\nما كود الخطأ أو رقم الحالة (`400` / `401` / `200`) الذي ظهر لك لنكتب الإصلاح المحدد؟"
+            : "لتطبيق الإصلاح عملياً لمشكلة تسجيل الدخول الآن:\n\n1. **اعزل سبب الفشل في تبويب Network:** انسخ كود الاستجابة (`400`/`401`/`403`/`500`) ونص الـ JSON العائد من طلب تسجيل الدخول.\n2. **اختبر الجلسة والكوكيز:** تحقق في تبويب **Application → Cookies** هل يُحفظ كوكي الجلسة بعد نجاح الطلب؛ إذا اختفى فاضبط `SameSite=Lax` و`Path=/` وتجنّب `Secure` على `http://` المحلي.\n3. **افحص مسار ما بعد الدخول (Redirect / Middleware):** تأكد أن دالة التحقق من الجلسة تقرأ نفس اسم الكوكي ولا تُعيد توجيه المستخدم إلى `/login` في حلقة مفرغة.\n\nما كود الحالة أو رسالة الخطأ التي ظهرت في Network لنصلحها مباشرة؟"
+          : mentionsSupabase
+            ? "To apply the fix for your **Supabase** login issue right away:\n\n1. **Log the exact auth error code:**\n   ```ts\n   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });\n   if (error) console.error(error.code, error.status, error.message);\n   ```\n2. **Apply the targeted fix by error code:**\n   - **`email_not_confirmed`**: Confirm the user in **Authentication → Users** (or disable email confirmation locally).\n   - **`invalid_credentials`**: Verify password & `.env.local` project keys, then restart the dev server.\n   - **Login returns `200` then session drops on reload**: Call `await supabase.auth.getUser()` inside `middleware.ts` via `@supabase/ssr` and forward `cookies.setAll` onto the `NextResponse`.\n3. **Check `POST /auth/v1/token` in DevTools Network**: If auth returns `200` but the page fails, inspect `profiles` `SELECT` RLS policies.\n\nWhich status code or `error.code` are you getting so we can write the exact patch?"
+            : "To apply a concrete fix for the login issue now:\n\n1. **Inspect the Network response payload & status code** (`400`/`401`/`403`/`500`).\n2. **Verify cookie persistence under DevTools → Application → Cookies** (`Path=/`, `SameSite=Lax`, no `Secure` on plain `http://`).\n3. **Check post-login redirect/middleware** to ensure the session token is read with the same cookie/header name.\n\nShare the exact status code or error JSON and we'll patch it directly!",
+        quickOptions: [],
+      };
+    }
+
     return {
       reply: isAr
         ? mentionsSupabase
@@ -100,12 +271,62 @@ export function buildDeterministicGeneralOrProblemReply(params: {
     };
   }
 
-  // 3b. React vs Next.js
+  // 4d. Slow smartphone troubleshooting
+  if (/(هاتفي.*بطي|موبايلي.*بطي|جوالي.*بطي|الهاتف.*بطي|phone.*slow|slow\s+phone)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**خطوات عملية وسريعة لحل مشكلة بطء الهاتف:**\n\n1. **تفريغ مساحة التخزين (أهم سبب للبطء):** حافظ على **15%–20% على الأقل** مساحة فارغة؛ احذف الفيديوهات المكررة والملفات الكبيرة ومجلد التنزيلات.\n2. **إعادة تشغيل الهاتف:** تُفرّغ الذاكرة المؤقتة (RAM) وتوقف العمليات العالقة في الخلفية.\n3. **مسح ذاكرة التخزين المؤقت (Cache) للتطبيقات الثقيلة:** مثل المتصفح وتطبيقات التواصل (دون حذف بياناتك).\n4. **حذف أو تعطيل التطبيقات غير المستخدمة:** خاصة تطبيقات «تنظيف الذاكرة» الوهمية التي تستهلك البطارية والمعالج في الخلفية.\n5. **تحديث النظام والتطبيقات وفحص البطارية:** تأكد من تحديث النظام، وافحص صحة البطارية لأن البطارية الضعيفة تجعل النظام يخفض سرعة المعالج.\n\nهل هاتفك Android أم iPhone وكم المساحة المتبقية لديك حالياً؟"
+        : "**Practical steps to speed up a slow phone:**\n\n1. **Free up storage (most common cause):** Keep at least **15–20% free space** by removing large duplicate videos and downloads.\n2. **Restart the phone:** Clears stale background processes and frees RAM.\n3. **Clear cache on heavy apps** (browser, social media) and uninstall unused background-heavy apps.\n4. **Update OS & apps** to get performance patches.\n5. **Check battery health & heat:** Degraded batteries can trigger CPU throttling.\n\nIs your phone Android or iOS, and how much free storage is left?",
+      quickOptions: [],
+    };
+  }
+
+  // 4e. Programming vs Software Development
+  if (/(الفرق\s+بين\s+البرمجه\s+وتطوير\s+البرمجيات|programming\s+(?:and|vs)\s+software\s+development)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**الفرق بين البرمجة (Programming) وتطوير البرمجيات (Software Development):**\n\n• **البرمجة (Programming / Coding):** هي الجزء التنفيذي المتمثل في **كتابة الكود البرمجي** بلغة مثل JavaScript أو Python لحل مشكلة محددة أو تنفيذ ميزة.\n• **تطوير البرمجيات (Software Development):** هو المظلة الأوسع التي تشمل **دورة حياة المنتج البرمجي بالكامل**:\n  1. تحليل متطلبات المستخدمين والمشكلة.\n  2. تصميم البنية المعمارية وقاعدة البيانات والواجهات.\n  3. **البرمجة** (كتابة الكود).\n  4. الاختبار وضمان الجودة (QA Testing) والأمان.\n  5. النشر (Deployment) والمراقبة والصيانة والتطوير المستمر.\n\n**باختصار:** كل مطوّر برمجيات يكتب كوداً، لكن تطوير البرمجيات يجمع بين البرمجة + التصميم الهندسي + الاختبار + تشغيل المنتج للمستخدمين."
+        : "**Difference between Programming and Software Development:**\n\n• **Programming** is the focused act of **writing code** in a language (e.g., TypeScript, Python) to implement logic or solve a task.\n• **Software Development** covers the **entire end-to-end lifecycle** of building a reliable product: requirements analysis, system/database architecture, coding, automated QA testing, security, deployment, and ongoing maintenance.\n\nIn short: programming is one essential stage inside the broader discipline of software development.",
+      quickOptions: [],
+    };
+  }
+
+  // 4f. Artificial Intelligence explained simply
+  if (/(الذكاء\s+الاصطناعي|artificial\s+intelligence|what\s+is\s+ai\b)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**ما هو الذكاء الاصطناعي (AI) ببساطة؟**\n\nالذكاء الاصطناعي هو قدرة برامج الكمبيوتر على أداء مهام كانت تحتاج سابقاً إلى ذكاء بشري — مثل **فهم اللغة، التعرّف على الصور، التنبؤ، واتخاذ القرارات** — عبر التعلّم من كميات كبيرة من الأمثلة والبيانات بدلاً من برمجة كل قاعدة يدوياً.\n\n**أمثلة يومية تستخدمها بالفعل:**\n• الترجمة الفورية وفهم المحادثات (مثل النماذج اللغوية).\n• اقتراح الفيديوهات أو الخدمات المناسبة لاهتماماتك.\n• التعرّف على الصوت والوجه والتدقيق الإملائي الذكي.\n\n**كيف يتعلّم؟** يُعرَض على النموذج ملايين الأمثلة فيكتشف الأنماط (تعلّم الآلة — Machine Learning)، ثم يستخدم هذه الأنماط للإجابة عن حالات جديدة لم يرها من قبل."
+        : "**What is Artificial Intelligence (AI) simply?**\n\nAI is software designed to perform tasks that traditionally required human intelligence — such as **understanding language, recognizing images, making predictions, and solving problems** — by learning patterns from large datasets instead of following rigid hand-coded rules.\n\n**Everyday examples:** Smart assistants, instant translation, personalized recommendations, speech-to-text, and medical/image analysis.",
+      quickOptions: [],
+    };
+  }
+
+  // 4g. Architect vs Civil Engineer
+  if (/(المهندس\s+المعماري.*المهندس\s+المدني|المهندس\s+المدني.*المهندس\s+المعماري|architect\s+(?:and|vs)\s+civil\s+engineer)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**الفرق بين المهندس المعماري والمهندس المدني:**\n\n• **المهندس المعماري (Architect):** يركز على **تصميم المبنى من الناحية الوظيفية والجمالية والإنسانية**:\n  - توزيع الغرف والمساحات الداخلية (المخطط المعماري).\n  - الواجهات، الإضاءة الطبيعية، التهوية، وتجربة السكان.\n\n• **المهندس المدني / الإنشائي (Civil / Structural Engineer):** يركز على **السلامة الإنشائية والتنفيذ على أرض الواقع**:\n  - حساب الأحمال والأعمدة والأساسات والخرسانة والحديد ليبقى المبنى آمناً وثابتاً.\n  - الإشراف على البناء، التربة، البنية التحتية، والتكاليف الهندسية.\n\n**باختصار:** المعماري يرسم *كيف سيبدو المبنى وكيف ستعيش فيه*، والمدني يضمن *كيف سيُبنى بقوة وأمان* — وكلاهما يتكاملان في أي مشروع بناء."
+        : "**Difference between an Architect and a Civil Engineer:**\n\n• **Architect:** Focuses on **design, spatial layout, aesthetics, lighting, ventilation, and livability** — how the building looks and feels to use.\n• **Civil / Structural Engineer:** Focuses on **structural integrity, load calculations, foundations, steel/concrete specs, materials, and safe construction execution**.\n\nIn short: the architect designs the form and experience; the civil engineer ensures it stands safely and is built to code.",
+      quickOptions: [],
+    };
+  }
+
+  // 4h. React vs Next.js
   if (/(react.*next|next.*react|الفرق\s+بين\s+react)/i.test(norm)) {
     return {
       reply: isAr
         ? "**الفرق الأساسي بين React وNext.js:**\n\n• **React** هي **مكتبة واجهات مستخدم (UI Library)** لبناء المكونات وإدارة الحالة في المتصفح (Client-Side). لا تفرض عليك طريقة توجيه الصفحات (Routing) أو التعامل مع الخادم.\n• **Next.js** هو **إطار عمل كامل (Full-Stack Framework)** مبني فوق React ويضيف لك جاهزاً:\n  1. التوجيه المبني على الملفات (`App Router`).\n  2. تصيير الخادم (`SSR` / `RSC`) والتوليد الثابت (`SSG`) لتحسين السرعة و**SEO**.\n  3. مسارات الخادم (`API Routes` و`Server Actions`) لحماية المفاتيح والتعامل مع قواعد البيانات.\n  4. تحسين الصور والخطوط وتقسيم الحزم تلقائياً.\n\n**متى تختار كل واحد؟**\n- اختر **Next.js** لمعظم تطبيقات الويب والمواقع التجارية والمنصات التي تحتاج SEO وسرعة وأمان خادمي.\n- اختر **React** (مع Vite) إذا كنت تبني لوحة تحكم داخلية خالصة (SPA) لا تحتاج SEO أو خادماً مدمجاً."
         : "**Key difference between React and Next.js:**\n\n• **React** is a **UI library** for building interactive components and state in the browser. You choose routing, data fetching, and bundling yourself.\n• **Next.js** is a **full-stack framework built on top of React** that includes:\n  1. File-based routing (`App Router`).\n  2. Server Components (`RSC`), `SSR`, and `SSG` for strong SEO and fast initial loads.\n  3. Built-in server endpoints (`Route Handlers` & `Server Actions`) for secrets and database access.\n  4. Automatic image, font, and bundle optimization.\n\nUse **Next.js** for production web apps/marketplaces needing SEO and server logic; use **React + Vite** for pure client-side SPAs.",
+      quickOptions: [],
+    };
+  }
+
+  // 4i. What is React? (standalone)
+  if (/(?:ما\s+هو\s+react|اشرح.*react|what\s+is\s+react)/i.test(norm)) {
+    return {
+      reply: isAr
+        ? "**ما هو React؟**\n\n**React** هي مكتبة JavaScript مفتوحة المصدر (طورتها Meta) لبناء **واجهات المستخدم التفاعلية** لتطبيقات الويب.\n\n**أهم مميزاتها:**\n1. **البناء بالمكونات (Components):** تقسّم الواجهة إلى قطع صغيرة قابلة لإعادة الاستخدام (زر، بطاقة، قائمة).\n2. **إدارة الحالة التفاعلية (State):** عند تغيّر البيانات، يُحدّث React الجزء المتأثر من الصفحة تلقائياً وبسرعة عبر الـ Virtual DOM.\n3. **نظام بيئي ضخم:** يعمل بسلاسة مع TypeScript وTailwind CSS وإطارات كاملة مثل **Next.js**.\n\nهل ترغب بمعرفة كيفية البدء بتعلم React أو مثال بسيط لمكوّن؟"
+        : "**What is React?**\n\n**React** is an open-source JavaScript library (created by Meta) for building **interactive user interfaces**.\n\n**Core concepts:**\n1. **Reusable Components:** Split UI into independent, composable building blocks.\n2. **Declarative State:** When state changes, React efficiently updates only the affected parts of the UI.\n3. **Rich Ecosystem:** Pairs seamlessly with TypeScript, Tailwind CSS, and full-stack frameworks like **Next.js**.\n\nWould you like a simple React component example or a learning roadmap?",
       quickOptions: [],
     };
   }

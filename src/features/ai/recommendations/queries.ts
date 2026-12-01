@@ -419,10 +419,16 @@ export async function executeAiRecommendations(params: {
     });
   }
 
-  // Stage 1b: Cross-category semantic keyword queries honoring delivery/city/budget
-  // (catches relevant providers across categories AND handles compound natural phrases)
+  // Stage 1b: Cross-category semantic keyword queries (deduplicated & capped at 3 for low latency)
+  const seenQueryStrings = new Set<string>(
+    primarySearchQuery ? [primarySearchQuery.toLowerCase()] : [],
+  );
   if (cleanKeywords.length > 0) {
-    for (const kw of cleanKeywords.slice(0, 6)) {
+    let added = 0;
+    for (const kw of cleanKeywords) {
+      const key = kw.toLowerCase();
+      if (seenQueryStrings.has(key)) continue;
+      seenQueryStrings.add(key);
       stage1Queries.push({
         query: kw,
         scope: "services",
@@ -436,6 +442,8 @@ export async function executeAiRecommendations(params: {
         page: 1,
         pageSize: 16,
       });
+      added += 1;
+      if (added >= 3) break;
     }
   } else if (primarySearchQuery && criteria.categorySlug) {
     stage1Queries.push({
@@ -480,7 +488,7 @@ export async function executeAiRecommendations(params: {
       });
     }
 
-    for (const kw of cleanKeywords.slice(0, 6)) {
+    for (const kw of cleanKeywords.slice(0, 3)) {
       relaxedQueries.push({
         query: kw,
         scope: "services",

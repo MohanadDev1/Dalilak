@@ -854,4 +854,326 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
     assert.equal(ranked.items.length, 0);
     assert.ok(ranked.notice);
   });
+
+  it("QA Regression Guard: prevents aircraft-mechanic -> accounting leak, logo -> photography/architecture leak, and web -> mobile-only leak", () => {
+    const extendedCatalog: RecommendationCandidate[] = [
+      ...MIXED_CATALOG_CANDIDATES,
+      {
+        ...MIXED_CATALOG_CANDIDATES[1]!,
+        serviceId: "svc-flutter-only",
+        serviceSlug: "flutter-only",
+        titleAr: "تطوير تطبيقات Flutter للأندرويد والآيفون",
+        descriptionAr: "تطوير تطبيقات جوال باستخدام Flutter وDart.",
+        subcategoryId: "sub-mobile",
+        subcategorySlug: "mobile-application-development",
+        subcategoryNameAr: "تطوير تطبيقات الجوال",
+      },
+      {
+        ...MIXED_CATALOG_CANDIDATES[2]!,
+        serviceId: "svc-reem-logo",
+        serviceSlug: "reem-logo",
+        titleAr: "تصميم هوية بصرية وشعار احترافي للعلامات التجارية",
+        descriptionAr: "تصميم شعارات وهوية بصرية متكاملة.",
+        categorySlug: "creative-services",
+        subcategorySlug: "graphic-design",
+      },
+      {
+        ...MIXED_CATALOG_CANDIDATES[2]!,
+        serviceId: "svc-reem-photo",
+        serviceSlug: "reem-photo",
+        titleAr: "تصوير فوتوغرافي احترافي للمنتجات والفعاليات",
+        descriptionAr: "تصوير منتجات احترافي.",
+        categorySlug: "creative-services",
+        subcategorySlug: "photography",
+        provider: {
+          ...MIXED_CATALOG_CANDIDATES[2]!.provider,
+          skills: ["الهوية البصرية", "التصميم الجرافيكي", "تصوير المنتجات"],
+        },
+      },
+      {
+        ...MIXED_CATALOG_CANDIDATES[2]!,
+        serviceId: "svc-ali-arch",
+        serviceSlug: "ali-arch",
+        titleAr: "التصميم المعماري ورسم مخططات المنازل",
+        descriptionAr: "مهندس معماري لتصميم مخطط بيت.",
+        categorySlug: "creative-services",
+        subcategorySlug: null,
+      },
+    ];
+
+    // 1. Aircraft engine repair -> 0 results (never returns accountants!)
+    const ctx0 = createInitialConversationContext("qa-reg-1");
+    const planeIntent = classifyCustomerIntentDeterministic({
+      message: "أريد متخصصاً في إصلاح محركات الطائرات في محافظة غير مدعومة.",
+      previousContext: ctx0,
+      locale: "ar",
+    });
+    const planeRec = reconcileConversationContext({
+      previousContext: ctx0,
+      analysis: planeIntent,
+      message: "أريد متخصصاً في إصلاح محركات الطائرات في محافظة غير مدعومة.",
+      categories: REAL_CATEGORIES,
+      locale: "ar",
+      action: "message",
+    });
+    const planeRanked = rankRecommendationCandidates({
+      candidates: extendedCatalog,
+      criteria: buildServiceSearchCriteria(planeRec.nextContext.activeSlots),
+      locale: "ar",
+    });
+    assert.equal(planeRanked.matchStatus, "no_results");
+    assert.equal(planeRanked.items.length, 0);
+
+    // 2. Logo designer -> excludes photography and architecture!
+    const logoIntent = classifyCustomerIntentDeterministic({
+      message: "أحتاج مصمماً لتصميم شعار لمشروعي.",
+      previousContext: ctx0,
+      locale: "ar",
+    });
+    const logoRec = reconcileConversationContext({
+      previousContext: ctx0,
+      analysis: logoIntent,
+      message: "أحتاج مصمماً لتصميم شعار لمشروعي.",
+      categories: REAL_CATEGORIES,
+      locale: "ar",
+      action: "message",
+    });
+    const logoRanked = rankRecommendationCandidates({
+      candidates: extendedCatalog,
+      criteria: buildServiceSearchCriteria(logoRec.nextContext.activeSlots),
+      locale: "ar",
+    });
+    assert.ok(logoRanked.items.some((i) => i.serviceId === "svc-reem-logo"));
+    assert.equal(logoRanked.items.some((i) => i.serviceId === "svc-reem-photo"), false);
+    assert.equal(logoRanked.items.some((i) => i.serviceId === "svc-ali-arch"), false);
+
+    // 3. Web developer -> excludes Flutter-only mobile app service!
+    const webIntent = classifyCustomerIntentDeterministic({
+      message: "أريد مبرمجاً لتطوير موقع إلكتروني.",
+      previousContext: ctx0,
+      locale: "ar",
+    });
+    const webRec = reconcileConversationContext({
+      previousContext: ctx0,
+      analysis: webIntent,
+      message: "أريد مبرمجاً لتطوير موقع إلكتروني.",
+      categories: REAL_CATEGORIES,
+      locale: "ar",
+      action: "message",
+    });
+    const webRanked = rankRecommendationCandidates({
+      candidates: extendedCatalog,
+      criteria: buildServiceSearchCriteria(webRec.nextContext.activeSlots),
+      locale: "ar",
+    });
+    assert.ok(webRanked.items.some((i) => i.serviceId === "svc-nextjs-dev"));
+    assert.equal(webRanked.items.some((i) => i.serviceId === "svc-flutter-only"), false);
+  });
+
+  it("QA Regression Guard: handles Phase 6 7-turn topic switching and Phase 7 colloquial clarifications accurately", () => {
+    // Phase 6 full 7-turn context switching
+    let ctx = createInitialConversationContext("qa-reg-p6");
+    const runTurn = (msg: string) => {
+      const intent = classifyCustomerIntentDeterministic({
+        message: msg,
+        previousContext: ctx,
+        locale: "ar",
+      });
+      const rec = reconcileConversationContext({
+        previousContext: ctx,
+        analysis: intent,
+        message: msg,
+        categories: REAL_CATEGORIES,
+        locale: "ar",
+        action: "message",
+      });
+      ctx = rec.nextContext;
+      return { intent, rec };
+    };
+
+    const t1 = runTurn("أريد مبرمجاً يساعدني في تطوير موقع.");
+    assert.equal(t1.intent.intent, "SERVICE_DISCOVERY");
+    ctx = { ...ctx, activeSearchId: "s-web-1" };
+
+    const t2 = runTurn("في الحقيقة عندي مشكلة في تسجيل الدخول باستخدام Supabase.");
+    assert.equal(t2.intent.intent, "PROBLEM_SOLVING");
+    assert.equal(t2.rec.shouldRouteToServiceSearch, false);
+    const t2Reply = buildDeterministicGeneralOrProblemReply({
+      message: "في الحقيقة عندي مشكلة في تسجيل الدخول باستخدام Supabase.",
+      analysis: t2.intent,
+      context: ctx,
+      locale: "ar",
+    });
+    assert.ok(t2Reply.reply.includes("Supabase"));
+
+    const t3 = runTurn("كيف أستطيع إصلاح هذه المشكلة؟");
+    assert.equal(t3.rec.shouldRouteToServiceSearch, false);
+    const t3Reply = buildDeterministicGeneralOrProblemReply({
+      message: "كيف أستطيع إصلاح هذه المشكلة؟",
+      analysis: t3.intent,
+      context: ctx,
+      locale: "ar",
+    });
+    assert.ok(t3Reply.reply.includes("Supabase"));
+    assert.notEqual(
+      t3Reply.reply,
+      t2Reply.reply,
+      "Phase 6 Turn 3 follow-up must advance troubleshooting instead of repeating Turn 2 verbatim",
+    );
+    assert.ok(t3Reply.reply.includes("email_not_confirmed"));
+
+    const t4 = runTurn("اترك هذا الموضوع، أريد مدرس رياضيات للثانوية.");
+    assert.equal(t4.intent.intent, "SERVICE_DISCOVERY");
+    assert.equal(t4.rec.topicChanged, true);
+
+    const t5 = runTurn("أفضّل أن يكون حضورياً في تعز.");
+    assert.equal(t5.intent.intent, "FOLLOW_UP");
+    assert.equal(ctx.activeSlots.deliveryType, "in_person");
+    assert.equal(ctx.activeSlots.city, "تعز");
+
+    const t6 = runTurn("ما قانون نيوتن الثاني؟");
+    assert.equal(t6.intent.intent, "GENERAL_QUESTION");
+    assert.equal(t6.rec.shouldRouteToServiceSearch, false);
+
+    const t7 = runTurn("أريد الآن مهندساً معمارياً.");
+    assert.equal(t7.intent.intent, "SERVICE_DISCOVERY");
+    assert.equal(t7.rec.shouldRouteToServiceSearch, true);
+    assert.ok(ctx.activeSlots.keywords.some((k) => k.includes("معماري")));
+
+    // Phase 7 ambiguous & Yemeni colloquial clarifications
+    const emptyCtx = createInitialConversationContext("qa-reg-p7");
+    for (const amb of [
+      "اشتي واحد يفهم في الكمبيوتر.",
+      "عندي مشروع وأحتاج أحد يصممه لي.",
+      "من أفضل واحد عندكم؟",
+      "أحتاج مساعدة في شيء تقني.",
+      "أريد خدمة مناسبة لميزانيتي.",
+    ]) {
+      const aIntent = classifyCustomerIntentDeterministic({
+        message: amb,
+        previousContext: emptyCtx,
+        locale: "ar",
+      });
+      assert.equal(
+        aIntent.intent,
+        "CLARIFICATION",
+        `Expected CLARIFICATION for "${amb}", got ${aIntent.intent}`,
+      );
+      assert.equal(aIntent.wantsServiceSearch, false);
+    }
+
+    // Phase 4 UI/UX design improvement is NOT hijacked by login troubleshooting
+    const uiIntent = classifyCustomerIntentDeterministic({
+      message: "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي.",
+      previousContext: emptyCtx,
+      locale: "ar",
+    });
+    assert.equal(uiIntent.intent, "PROBLEM_SOLVING");
+    const uiReply = buildDeterministicGeneralOrProblemReply({
+      message: "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي.",
+      analysis: uiIntent,
+      context: emptyCtx,
+      locale: "ar",
+    });
+    assert.ok(uiReply.reply.includes("UI/UX"));
+  });
+
+  it("QA Regression Guard (AI-TEST-036): rejects single-token homonym matches like 'محركات البحث' (SEO) when searching 'محركات الطائرات'", () => {
+    const seoWebCandidate: RecommendationCandidate = {
+      ...MIXED_CATALOG_CANDIDATES[2]!,
+      serviceId: "svc-web-with-seo-word",
+      descriptionAr:
+        "تصميم وتطوير مواقع احترافية مع تحسين محركات البحث SEO وتجربة مستخدم سريعة.",
+    };
+    const autoEngineCandidate: RecommendationCandidate = {
+      ...MIXED_CATALOG_CANDIDATES[5]!,
+      serviceId: "svc-car-engine",
+      titleAr: "صيانة محركات السيارات",
+      descriptionAr: "فحص وصيانة محركات السيارات الحديثة.",
+      subcategorySlug: null,
+      subcategoryNameAr: null,
+    };
+
+    const emptyCtx = createInitialConversationContext("qa-reg-036");
+    const msg = "أريد متخصصاً في إصلاح محركات الطائرات في محافظة غير مدعومة.";
+    const intent = classifyCustomerIntentDeterministic({
+      message: msg,
+      previousContext: emptyCtx,
+      locale: "ar",
+    });
+    const rec = reconcileConversationContext({
+      previousContext: emptyCtx,
+      analysis: intent,
+      message: msg,
+      categories: REAL_CATEGORIES,
+      locale: "ar",
+      action: "message",
+    });
+    const ranked = rankRecommendationCandidates({
+      candidates: [...MIXED_CATALOG_CANDIDATES, seoWebCandidate, autoEngineCandidate],
+      criteria: buildServiceSearchCriteria(rec.nextContext.activeSlots),
+      locale: "ar",
+    });
+
+    assert.equal(ranked.matchStatus, "no_results");
+    assert.equal(ranked.items.length, 0);
+  });
+
+  it("QA Regression Guard (AI-TEST-055 & 056): keeps English tutoring strictly English-only and Flutter/Mobile free of generic Web-apps", () => {
+    const bilingualWebCandidate: RecommendationCandidate = {
+      ...MIXED_CATALOG_CANDIDATES[2]!,
+      serviceId: "svc-bilingual-web",
+      descriptionAr: "تطوير مواقع إلكترونية سريعة باللغتين العربية والإنجليزية.",
+    };
+    const catalog = [...MIXED_CATALOG_CANDIDATES, bilingualWebCandidate];
+    const emptyCtx = createInitialConversationContext("qa-reg-055-056");
+
+    // 1. English tutor -> MUST return ONLY the English course (NO Math tutoring, NO bilingual Website Dev!)
+    const engIntent = classifyCustomerIntentDeterministic({
+      message: "أريد مدرس لغة إنجليزية عن بُعد.",
+      previousContext: emptyCtx,
+      locale: "ar",
+    });
+    const engRec = reconcileConversationContext({
+      previousContext: emptyCtx,
+      analysis: engIntent,
+      message: "أريد مدرس لغة إنجليزية عن بُعد.",
+      categories: REAL_CATEGORIES,
+      locale: "ar",
+      action: "message",
+    });
+    const engRanked = rankRecommendationCandidates({
+      candidates: catalog,
+      criteria: buildServiceSearchCriteria(engRec.nextContext.activeSlots),
+      locale: "ar",
+    });
+    assert.deepEqual(
+      engRanked.items.map((i) => i.serviceId),
+      ["svc-english-course-same-provider"],
+    );
+
+    // 2. Flutter / Mobile developer -> MUST NOT match generic "تطوير تطبيقات ومواقع الويب"!
+    const mobIntent = classifyCustomerIntentDeterministic({
+      message: "أريد مطور تطبيقات Flutter.",
+      previousContext: emptyCtx,
+      locale: "ar",
+    });
+    const mobRec = reconcileConversationContext({
+      previousContext: emptyCtx,
+      analysis: mobIntent,
+      message: "أريد مطور تطبيقات Flutter.",
+      categories: REAL_CATEGORIES,
+      locale: "ar",
+      action: "message",
+    });
+    const mobRanked = rankRecommendationCandidates({
+      candidates: catalog,
+      criteria: buildServiceSearchCriteria(mobRec.nextContext.activeSlots),
+      locale: "ar",
+    });
+    assert.equal(
+      mobRanked.items.some((i) => i.serviceId === "svc-miscategorized-webdev-in-edu"),
+      false,
+    );
+  });
 });

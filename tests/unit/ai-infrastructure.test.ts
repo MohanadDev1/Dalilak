@@ -257,6 +257,43 @@ describe("AI-01 — Prompt Injection, Sanitization, JSON Parsing & Cost Estimati
           ),
         (err: unknown) => err instanceof AiServiceError && err.code === "AI_TIMEOUT",
       );
+
+      // 4. Network disconnect failure
+      t.mock.method(globalThis, "fetch", async () => {
+        throw new TypeError("fetch failed: ECONNRESET");
+      });
+
+      await assert.rejects(
+        () =>
+          callStructuredAi(
+            {
+              feature: "service_draft",
+              messages: [{ role: "user", content: "hi" }],
+            },
+            testSchema,
+          ),
+        (err: unknown) => err instanceof AiServiceError && err.code === "AI_NETWORK_ERROR",
+      );
+
+      // 5. Upstream 503 provider outage
+      t.mock.method(globalThis, "fetch", async () =>
+        new Response(JSON.stringify({ error: { message: "Provider overloaded" } }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+      await assert.rejects(
+        () =>
+          callStructuredAi(
+            {
+              feature: "service_draft",
+              messages: [{ role: "user", content: "hi" }],
+            },
+            testSchema,
+          ),
+        (err: unknown) => err instanceof AiServiceError && err.code === "AI_UPSTREAM_ERROR",
+      );
     } finally {
       if (prevKey === undefined) delete process.env.AI_API_KEY;
       else process.env.AI_API_KEY = prevKey;
