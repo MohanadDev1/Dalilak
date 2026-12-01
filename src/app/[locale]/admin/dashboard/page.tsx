@@ -3,9 +3,11 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { getAdminOverviewStatsAction } from "@/features/admin/actions/admin-actions";
 import { AdminOverview } from "@/features/admin/components/admin-overview";
+import { AdminStatsErrorState } from "@/features/admin/components/admin-stats-error-state";
 import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
+import { getRecentAdminAuditActivity } from "@/features/admin/lib/admin-shell-queries";
 import { isValidLocale } from "@/lib/i18n/routing";
-import type { AdminOverviewStats, Locale } from "@/types";
+import type { Locale } from "@/types";
 
 interface AdminDashboardPageProps {
   params: Promise<{ locale: string }>;
@@ -35,19 +37,22 @@ export default async function AdminDashboardPage({
   setRequestLocale(resolvedLocale);
 
   const admin = await requireAdminUser(resolvedLocale, "/admin/dashboard");
-  const statsResult = await getAdminOverviewStatsAction();
+  const [statsResult, recentAudit] = await Promise.all([
+    getAdminOverviewStatsAction(),
+    getRecentAdminAuditActivity(admin, 8),
+  ]);
 
-  const fallbackStats: AdminOverviewStats = {
-    totalUsers: 0,
-    totalProviders: 0,
-    verifiedProviders: 0,
-    pendingProviders: 0,
-    totalServices: 0,
-    totalServiceRequests: 0,
-    totalReviews: 0,
-  };
+  if (!statsResult.success) {
+    return <AdminStatsErrorState admin={admin} />;
+  }
 
-  const stats = statsResult.success ? statsResult.data : fallbackStats;
-
-  return <AdminOverview stats={stats} admin={admin} />;
+  return (
+    <AdminOverview
+      stats={statsResult.data}
+      admin={admin}
+      recentAudit={recentAudit.items}
+      canReadAudit={recentAudit.authorized}
+      locale={resolvedLocale}
+    />
+  );
 }

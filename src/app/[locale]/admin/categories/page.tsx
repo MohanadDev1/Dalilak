@@ -5,12 +5,17 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getAdminCategoriesOverviewAction } from "@/features/admin/categories/actions/category-actions";
 import { CategoryTable } from "@/features/admin/categories/components/category-table";
-import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
+import {
+  ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  requireAdminUser,
+} from "@/features/admin/lib/admin-permissions";
 import { isValidLocale } from "@/lib/i18n/routing";
-import type { Locale } from "@/types";
+import type { CategoryStatusFilter, Locale } from "@/types";
 
 interface AdminCategoriesPageProps {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ q?: string; status?: string }>;
 }
 
 export async function generateMetadata({
@@ -33,14 +38,24 @@ export async function generateMetadata({
 
 export default async function AdminCategoriesPage({
   params,
+  searchParams,
 }: AdminCategoriesPageProps) {
-  const { locale } = await params;
+  const [{ locale }, sp] = await Promise.all([params, searchParams]);
   const resolvedLocale: Locale = isValidLocale(locale)
     ? (locale as Locale)
     : "ar";
   setRequestLocale(resolvedLocale);
 
-  await requireAdminUser(resolvedLocale, "/admin/categories");
+  const initialSearch =
+    typeof sp.q === "string" ? sp.q.trim().slice(0, 120) : "";
+  const initialStatus: CategoryStatusFilter =
+    sp.status === "active" || sp.status === "inactive" ? sp.status : "all";
+
+  const admin = await requireAdminUser(resolvedLocale, "/admin/categories");
+  const canManageCategories = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
 
   const [t, overviewResult] = await Promise.all([
     getTranslations({
@@ -61,6 +76,12 @@ export default async function AdminCategoriesPage({
   }
 
   return (
-    <CategoryTable initialData={overviewResult.data} locale={resolvedLocale} />
+    <CategoryTable
+      initialData={overviewResult.data}
+      canManageCategories={canManageCategories}
+      initialSearch={initialSearch}
+      initialStatus={initialStatus}
+      locale={resolvedLocale}
+    />
   );
 }

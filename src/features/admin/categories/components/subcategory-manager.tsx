@@ -70,6 +70,7 @@ import {
 export interface SubcategoryManagerProps {
   category: AdminCategoryRecord;
   allCategories: readonly AdminCategoryRecord[];
+  canManageCategories?: boolean;
   locale: Locale;
   onFeedback?: (feedback: { type: "success" | "error"; message: string }) => void;
 }
@@ -652,6 +653,7 @@ function SubcategoryDeleteDialog({
 export function SubcategoryManager({
   category,
   allCategories,
+  canManageCategories = true,
   locale,
   onFeedback,
 }: SubcategoryManagerProps) {
@@ -730,16 +732,18 @@ export function SubcategoryManager({
           )}
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={handleOpenCreate}
-          className="h-8 gap-1.5 self-start text-xs sm:self-auto"
-        >
-          <FolderPlus className="size-3.5" />
-          <span>{t("actions.addSubcategory")}</span>
-        </Button>
+        {canManageCategories && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleOpenCreate}
+            className="h-8 gap-1.5 self-start text-xs sm:self-auto"
+          >
+            <FolderPlus className="size-3.5" />
+            <span>{t("actions.addSubcategory")}</span>
+          </Button>
+        )}
       </div>
 
       {/* Subcategories List or Empty State */}
@@ -825,7 +829,7 @@ export function SubcategoryManager({
                       onCheckedChange={(checked) =>
                         handleToggleStatus(sub, checked)
                       }
-                      disabled={Boolean(togglingId)}
+                      disabled={!canManageCategories || Boolean(togglingId)}
                       aria-label={`${primaryName} — ${t("table.status")}`}
                     />
                     {isToggling && (
@@ -851,28 +855,30 @@ export function SubcategoryManager({
                     </span>
                   </Badge>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleOpenEdit(sub)}
-                      className="min-h-11 h-auto gap-1 px-2.5 py-2 text-xs md:min-h-7 md:h-7 md:px-2 md:py-0"
-                    >
-                      <Edit3 className="size-3" />
-                      <span>{t("actions.editSubcategory")}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setDeletingSub(sub)}
-                      className="min-h-11 h-auto gap-1 border-destructive/35 bg-destructive-subtle/60 px-2.5 py-2 text-xs text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground md:min-h-7 md:h-7 md:px-2 md:py-0"
-                    >
-                      <Trash2 className="size-3" />
-                      <span>{t("actions.deleteSubcategory")}</span>
-                    </Button>
-                  </div>
+                  {canManageCategories && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleOpenEdit(sub)}
+                        className="min-h-11 h-auto gap-1 px-2.5 py-2 text-xs md:min-h-7 md:h-7 md:px-2 md:py-0"
+                      >
+                        <Edit3 className="size-3" />
+                        <span>{t("actions.editSubcategory")}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDeletingSub(sub)}
+                        className="min-h-11 h-auto gap-1 border-destructive/35 bg-destructive-subtle/60 px-2.5 py-2 text-xs text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground md:min-h-7 md:h-7 md:px-2 md:py-0"
+                      >
+                        <Trash2 className="size-3" />
+                        <span>{t("actions.deleteSubcategory")}</span>
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             );

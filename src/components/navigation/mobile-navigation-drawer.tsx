@@ -41,6 +41,7 @@ export interface MobileNavigationDrawerProps {
   onClose: () => void;
   closeButtonRef: React.RefObject<HTMLButtonElement | null>;
   user?: UserMenuProfile | null;
+  isAdmin?: boolean;
   providerProfile?: UserMenuProviderProfile | null;
   locale?: Locale;
 }
@@ -101,6 +102,7 @@ export function MobileNavigationDrawer({
   onClose,
   closeButtonRef,
   user,
+  isAdmin,
   providerProfile,
   locale = "ar",
 }: MobileNavigationDrawerProps) {
@@ -116,6 +118,7 @@ export function MobileNavigationDrawer({
     tCommon("defaultUserName");
   const initials = getInitials(displayName);
   const hasProvider = Boolean(providerProfile);
+  const showAdminConsole = Boolean(isAdmin ?? user?.isAdmin);
 
   return (
     <DrawerPresence
@@ -412,7 +415,7 @@ export function MobileNavigationDrawer({
               )}
             </div>
 
-            {user?.role === "admin" && (
+            {showAdminConsole && (
               <>
                 <Separator />
                 <div className="space-y-1">

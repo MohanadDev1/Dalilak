@@ -58,6 +58,7 @@ export function ProviderLayout({
         <DashboardSidebar
           role="provider"
           user={effectiveUser}
+          isAdmin={effectiveUser.isAdmin}
           providerProfile={providerProfile}
           locale={locale}
         />

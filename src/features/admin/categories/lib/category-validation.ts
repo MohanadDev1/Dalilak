@@ -56,6 +56,7 @@ export const CATEGORY_MANAGEMENT_ERROR_CODES: Record<
   NAME_AR_CONFLICT: "NAME_AR_CONFLICT",
   NAME_EN_CONFLICT: "NAME_EN_CONFLICT",
   CATEGORY_HAS_SERVICES: "CATEGORY_HAS_SERVICES",
+  CATEGORY_HAS_PROVIDERS: "CATEGORY_HAS_PROVIDERS",
   CATEGORY_HAS_SUBCATEGORIES: "CATEGORY_HAS_SUBCATEGORIES",
   SUBCATEGORY_HAS_SERVICES: "SUBCATEGORY_HAS_SERVICES",
   INVALID_REASSIGN_TARGET: "INVALID_REASSIGN_TARGET",
@@ -302,4 +303,19 @@ export function createDeleteSubcategorySchema(
         message: msg.sameReassignTarget,
       },
     );
+}
+
+export function createSwapCategoryOrderSchema(
+  messages?: Partial<CategoryValidationMessages>,
+) {
+  const msg = resolveMessages(messages);
+  return z
+    .object({
+      firstCategoryId: z.string().trim().uuid({ message: msg.invalidId }),
+      secondCategoryId: z.string().trim().uuid({ message: msg.invalidId }),
+    })
+    .refine((data) => data.firstCategoryId !== data.secondCategoryId, {
+      path: ["secondCategoryId"],
+      message: msg.sameReassignTarget,
+    });
 }

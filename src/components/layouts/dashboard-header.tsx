@@ -82,6 +82,7 @@ export function DashboardHeader({
         <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
           <MobileNavigation
             user={effectiveUser}
+            isAdmin={effectiveUser.isAdmin}
             providerProfile={providerProfile}
             locale={locale}
             className="shrink-0"
@@ -232,6 +233,7 @@ export function DashboardHeader({
 
           <UserMenu
             user={effectiveUser}
+            isAdmin={effectiveUser.isAdmin}
             providerProfile={providerProfile}
             locale={locale}
           />

@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { AdminLayout } from "@/features/admin/components/admin-layout";
 import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
+import { getAdminShellServerData } from "@/features/admin/lib/admin-shell-queries";
 import { ADMIN_ROUTE_NAMESPACES } from "@/lib/i18n/messages";
 import { isValidLocale } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
@@ -47,13 +48,16 @@ export default async function AdminRootLayout({
   // - Rejects unauthenticated visits -> redirects to login
   // - Rejects non-admin visits -> redirects to customer workspace
   const adminContext = await requireAdminUser(resolvedLocale, "/admin/dashboard");
+  const shellData = await getAdminShellServerData(adminContext);
 
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
       namespaces={ADMIN_ROUTE_NAMESPACES}
     >
-      <AdminLayout admin={adminContext}>{children}</AdminLayout>
+      <AdminLayout admin={adminContext} taskCounters={shellData.counters}>
+        {children}
+      </AdminLayout>
     </ScopedIntlProvider>
   );
 }

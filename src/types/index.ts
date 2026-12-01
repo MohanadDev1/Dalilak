@@ -106,9 +106,15 @@ export { Constants } from "./database";
 
 export type {
   AdminRole,
+  AdminRoleTranslationKey,
+  AdminNavTitleKey,
+  AdminModuleDescKey,
+  AdminModuleTitleKey,
   AdminRoleRow,
   AdminUserContext,
   AdminOverviewStats,
+  AdminShellTaskCounters,
+  AdminRecentAuditItem,
   AdminNavItem,
 } from "./admin";
 
@@ -116,16 +122,28 @@ export type {
   UserAccountStatus,
   AccountStatusFilter,
   AdminUserRoleFilter,
+  AdminUserAccountTypeFilter,
+  AdminUserVerificationFilter,
+  AdminUserAdminRoleFilter,
+  AdminUserSortOption,
+  AdminUserPageSize,
   AdminAuditActionType,
   AdminAuditLogRow,
   AdminUserProviderBrief,
   AdminManagedUserListItem,
+  AdminUserQualificationBrief,
+  AdminUserRecentRequestItem,
+  AdminUserRecentReviewItem,
   AdminManagedProviderDetail,
   AdminAuditLogEntry,
   AdminUserActivitySummary,
+  AdminUserAdminAssignment,
+  AdminUserAuditLogsMeta,
   AdminManagedUserDetail,
   AdminUserListFilters,
   AdminUserListResult,
+  ExportAdminUsersCsvResult,
+  LoadMoreUserAuditLogsResult,
   UpdateUserStatusInput,
   UpdateUserStatusResult,
 } from "./admin-user";
@@ -149,6 +167,8 @@ export type {
   DeleteAdminCategoryResult,
   DeleteAdminSubcategoryInput,
   DeleteAdminSubcategoryResult,
+  SwapAdminCategoryOrderInput,
+  SwapAdminCategoryOrderResult,
   CategoryValidationMessages,
 } from "./category";
 

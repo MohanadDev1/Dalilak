@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Container } from "@/components/layout/container";
 import { PublicLayout } from "@/components/layouts/public-layout";
 import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
+import { PlatformOperationsGuard } from "@/features/admin/settings/components/platform-operations-guard";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -127,6 +128,7 @@ export default async function HomePage({ params }: HomePageProps) {
         fullName: authContext.profile?.full_name,
         avatarUrl: authContext.profile?.avatar_url,
         role: authContext.effectiveRole,
+        isAdmin: authContext.isAdmin,
       }
     : null;
 
@@ -160,53 +162,59 @@ export default async function HomePage({ params }: HomePageProps) {
       locale={resolvedLocale}
       namespaces={homeClientNamespaces}
     >
-      <SmoothScrollProvider>
-        <PublicLayout
-          user={user}
-          providerProfile={providerProfile}
-          notificationsSlot={
-            user ? (
-              <NotificationBellSlot
+      <PlatformOperationsGuard
+        locale={resolvedLocale}
+        isActiveAdmin={Boolean(user?.isAdmin)}
+        pathnameWithoutLocale="/"
+      >
+        <SmoothScrollProvider>
+          <PublicLayout
+            user={user}
+            providerProfile={providerProfile}
+            notificationsSlot={
+              user ? (
+                <NotificationBellSlot
+                  locale={resolvedLocale}
+                  initialSummaryPromise={initialNotificationsPromise}
+                />
+              ) : undefined
+            }
+            locale={resolvedLocale}
+          >
+            <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
+              <HeroSection
                 locale={resolvedLocale}
-                initialSummaryPromise={initialNotificationsPromise}
+                isAuthenticated={isAuthenticated}
+                hasProviderProfile={hasProviderProfile}
               />
-            ) : undefined
-          }
-          locale={resolvedLocale}
-        >
-          <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
-            <HeroSection
-              locale={resolvedLocale}
-              isAuthenticated={isAuthenticated}
-              hasProviderProfile={hasProviderProfile}
-            />
 
-            <RefreshableSectionBoundary
-              componentName="HomeDynamicSections"
-              sectionKey="homeDynamic"
-              className="mx-4"
-            >
-              <React.Suspense fallback={<HomeDynamicSectionsFallback />}>
-                <HomeDynamicSections locale={resolvedLocale} />
-              </React.Suspense>
-            </RefreshableSectionBoundary>
+              <RefreshableSectionBoundary
+                componentName="HomeDynamicSections"
+                sectionKey="homeDynamic"
+                className="mx-4"
+              >
+                <React.Suspense fallback={<HomeDynamicSectionsFallback />}>
+                  <HomeDynamicSections locale={resolvedLocale} />
+                </React.Suspense>
+              </RefreshableSectionBoundary>
 
-            <RefreshableSectionBoundary
-              componentName="HowItWorks"
-              sectionKey="homeHowItWorks"
-              className="mx-4"
-            >
-              <HowItWorks locale={resolvedLocale} />
-            </RefreshableSectionBoundary>
+              <RefreshableSectionBoundary
+                componentName="HowItWorks"
+                sectionKey="homeHowItWorks"
+                className="mx-4"
+              >
+                <HowItWorks locale={resolvedLocale} />
+              </RefreshableSectionBoundary>
 
-            <CallToAction
-              locale={resolvedLocale}
-              isAuthenticated={isAuthenticated}
-              hasProviderProfile={hasProviderProfile}
-            />
-          </HomepageScrollExperience>
-        </PublicLayout>
-      </SmoothScrollProvider>
+              <CallToAction
+                locale={resolvedLocale}
+                isAuthenticated={isAuthenticated}
+                hasProviderProfile={hasProviderProfile}
+              />
+            </HomepageScrollExperience>
+          </PublicLayout>
+        </SmoothScrollProvider>
+      </PlatformOperationsGuard>
     </ScopedIntlProvider>
   );
 }

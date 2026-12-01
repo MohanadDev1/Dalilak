@@ -16,6 +16,7 @@ export type CategoryManagementErrorCode =
   | "NAME_AR_CONFLICT"
   | "NAME_EN_CONFLICT"
   | "CATEGORY_HAS_SERVICES"
+  | "CATEGORY_HAS_PROVIDERS"
   | "CATEGORY_HAS_SUBCATEGORIES"
   | "SUBCATEGORY_HAS_SERVICES"
   | "INVALID_REASSIGN_TARGET"
@@ -148,6 +149,18 @@ export interface DeleteAdminSubcategoryInput {
 export interface DeleteAdminSubcategoryResult {
   deletedSubcategoryId: string;
   reassignedServicesCount: number;
+}
+
+export interface SwapAdminCategoryOrderInput {
+  firstCategoryId: string;
+  secondCategoryId: string;
+}
+
+export interface SwapAdminCategoryOrderResult {
+  firstCategoryId: string;
+  firstSortOrder: number;
+  secondCategoryId: string;
+  secondSortOrder: number;
 }
 
 export interface CategoryValidationMessages {

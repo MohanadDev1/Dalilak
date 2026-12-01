@@ -1,0 +1,659 @@
+import { z } from "zod";
+
+import type {
+  OverallRequestPaymentStatus,
+  PaymentReceiptStatus,
+  PaymentTimingOption,
+} from "@/features/payments/types";
+import type {
+  ProviderDeliveryPreference,
+  ProviderVerificationStatus,
+  ServicePricingModel,
+  ServicePublicationStatus,
+} from "@/types";
+import type {
+  AdminRequestAuditEntry,
+  AdminRequestDetail,
+  AdminRequestExpiryState,
+  AdminRequestHistoryActorType,
+  AdminRequestHistoryEntry,
+  AdminRequestListItem,
+  AdminRequestListResult,
+  AdminRequestPaymentReceipt,
+  AdminRequestStatus,
+} from "../types";
+
+export const ADMIN_REQUESTS_DEFAULT_PAGE_SIZE = 20;
+export const ADMIN_REQUESTS_MAX_PAGE_SIZE = 100;
+export const MIN_ADMIN_FORCE_CANCEL_REASON_LENGTH = 5;
+export const MAX_ADMIN_FORCE_CANCEL_REASON_LENGTH = 500;
+
+export const ADMIN_REQUESTS_ERROR_CODES = {
+  UNAUTHORIZED: "UNAUTHORIZED",
+  FORBIDDEN: "FORBIDDEN",
+  VALIDATION_ERROR: "VALIDATION_ERROR",
+  REASON_REQUIRED: "REASON_REQUIRED",
+  NOT_FOUND: "NOT_FOUND",
+  ALREADY_CANCELLED: "ALREADY_CANCELLED",
+  TERMINAL_STATUS_FORBIDDEN: "TERMINAL_STATUS_FORBIDDEN",
+  CONCURRENT_STATE_CHANGE: "CONCURRENT_STATE_CHANGE",
+  MIGRATION_REQUIRED: "MIGRATION_REQUIRED",
+  SUPABASE_NOT_CONFIGURED: "SUPABASE_NOT_CONFIGURED",
+  QUERY_FAILED: "QUERY_FAILED",
+  ACTION_FAILED: "ACTION_FAILED",
+} as const;
+
+export type AdminRequestErrorCode =
+  (typeof ADMIN_REQUESTS_ERROR_CODES)[keyof typeof ADMIN_REQUESTS_ERROR_CODES];
+
+export const adminRequestUuidSchema = z.string().trim().uuid();
+
+const optionalUuidSchema = z.preprocess(
+  (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+  z.string().trim().uuid().optional(),
+);
+
+const optionalIsoDateSchema = z.preprocess(
+  (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+  z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+);
+
+export const adminRequestListFilterSchema = z.object({
+  search: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  status: z
+    .enum([
+      "all",
+      "pending",
+      "accepted",
+      "in_progress",
+      "completed",
+      "rejected",
+      "cancelled",
+    ])
+    .optional()
+    .default("all"),
+  expiryState: z
+    .enum(["all", "overdue", "expiring_soon"])
+    .optional()
+    .default("all"),
+  customerId: optionalUuidSchema,
+  providerId: optionalUuidSchema,
+  dateFrom: optionalIsoDateSchema,
+  dateTo: optionalIsoDateSchema,
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(ADMIN_REQUESTS_MAX_PAGE_SIZE)
+    .optional()
+    .default(ADMIN_REQUESTS_DEFAULT_PAGE_SIZE),
+});
+
+export interface AdminRequestValidationMessages {
+  invalidId: string;
+  reasonRequired: string;
+  reasonMinLength: string;
+  reasonMaxLength: string;
+}
+
+export function createAdminForceCancelSchema(
+  messages: AdminRequestValidationMessages,
+) {
+  return z.object({
+    requestId: z.string().trim().uuid(messages.invalidId),
+    reason: z
+      .string()
+      .trim()
+      .min(1, messages.reasonRequired)
+      .min(MIN_ADMIN_FORCE_CANCEL_REASON_LENGTH, messages.reasonMinLength)
+      .max(MAX_ADMIN_FORCE_CANCEL_REASON_LENGTH, messages.reasonMaxLength),
+  });
+}
+
+/**
+ * Normalizes any DB request status (including legacy `'declined'`) into the
+ * canonical 6-value lifecycle union.
+ */
+export function normalizeAdminRequestStatus(
+  status: string | null | undefined,
+): AdminRequestStatus {
+  const s = String(status ?? "")
+    .trim()
+    .toLowerCase();
+  if (s === "accepted") return "accepted";
+  if (s === "in_progress") return "in_progress";
+  if (s === "completed") return "completed";
+  if (s === "rejected" || s === "declined") return "rejected";
+  if (s === "cancelled") return "cancelled";
+  return "pending";
+}
+
+/**
+ * Pure domain guard defining which request statuses permit Admin Force Cancel.
+ * Terminal statuses (`completed`, `rejected`, `cancelled`) are strictly forbidden.
+ */
+export function canAdminForceCancelStatus(
+  status: string | null | undefined,
+): boolean {
+  const normalized = normalizeAdminRequestStatus(status);
+  return (
+    normalized === "pending" ||
+    normalized === "accepted" ||
+    normalized === "in_progress"
+  );
+}
+
+/**
+ * Computes warning threshold (hours) and expiry classification for a pending
+ * request relative to the configured `request_auto_cancel_days` policy.
+ * Matches SQL `admin_list_service_requests` and `admin_get_request_detail`.
+ */
+export function computeWarningHoursForPolicy(autoCancelDays: number): number {
+  const safeDays = Math.max(1, Math.min(365, Math.floor(autoCancelDays || 30)));
+  return Math.min(72, Math.max(24, Math.floor((safeDays * 24) / 4)));
+}
+
+export function computePendingExpiryState(input: {
+  status: string;
+  createdAt: string;
+  autoCancelDays: number;
+  nowMs?: number;
+}): {
+  expiryState: AdminRequestExpiryState;
+  autoCancelAt: string | null;
+  warningHours: number;
+} {
+  const warningHours = computeWarningHoursForPolicy(input.autoCancelDays);
+  if (normalizeAdminRequestStatus(input.status) !== "pending") {
+    return { expiryState: "none", autoCancelAt: null, warningHours };
+  }
+
+  const createdMs = new Date(input.createdAt).getTime();
+  if (!Number.isFinite(createdMs)) {
+    return { expiryState: "within_window", autoCancelAt: null, warningHours };
+  }
+
+  const safeDays = Math.max(1, Math.min(365, Math.floor(input.autoCancelDays || 30)));
+  const expiresMs = createdMs + safeDays * 24 * 60 * 60 * 1000;
+  const nowMs = input.nowMs ?? Date.now();
+  const autoCancelAt = new Date(expiresMs).toISOString();
+
+  if (expiresMs <= nowMs) {
+    return { expiryState: "overdue", autoCancelAt, warningHours };
+  }
+  if (expiresMs <= nowMs + warningHours * 60 * 60 * 1000) {
+    return { expiryState: "expiring_soon", autoCancelAt, warningHours };
+  }
+  return { expiryState: "within_window", autoCancelAt, warningHours };
+}
+
+export interface ParsedAdminRequestRpcError {
+  code: AdminRequestErrorCode;
+  statusName?: string;
+}
+
+/**
+ * Maps deterministic PostgreSQL RPC errors into safe domain error codes
+ * without exposing raw SQL statements or internal schema details.
+ */
+export function parseAdminRequestRpcError(
+  rawMessage: string | null | undefined,
+): ParsedAdminRequestRpcError {
+  const msg = String(rawMessage ?? "");
+
+  const terminalMatch = msg.match(/TERMINAL_STATUS_FORBIDDEN:([a-z_]+)/i);
+  if (terminalMatch) {
+    return {
+      code: ADMIN_REQUESTS_ERROR_CODES.TERMINAL_STATUS_FORBIDDEN,
+      statusName: terminalMatch[1],
+    };
+  }
+
+  if (msg.includes("ALREADY_CANCELLED:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.ALREADY_CANCELLED };
+  }
+  if (msg.includes("CONCURRENT_STATE_CHANGE:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.CONCURRENT_STATE_CHANGE };
+  }
+  if (msg.includes("FORBIDDEN:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.FORBIDDEN };
+  }
+  if (msg.includes("NOT_FOUND:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.NOT_FOUND };
+  }
+  if (msg.includes("REASON_REQUIRED:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.REASON_REQUIRED };
+  }
+  if (msg.includes("VALIDATION_ERROR:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR };
+  }
+  if (msg.includes("Cannot transition request out of terminal status")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.TERMINAL_STATUS_FORBIDDEN };
+  }
+
+  return { code: ADMIN_REQUESTS_ERROR_CODES.ACTION_FAILED };
+}
+
+// ============================================================================
+// Safe RPC Payload Mappers
+// ============================================================================
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+function asNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function asBoolean(value: unknown, fallback = false): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function parseDeliveryType(value: unknown): ProviderDeliveryPreference {
+  if (value === "in_person" || value === "remote" || value === "both") {
+    return value;
+  }
+  return "in_person";
+}
+
+function parseVerificationStatus(value: unknown): ProviderVerificationStatus {
+  if (
+    value === "unverified" ||
+    value === "pending" ||
+    value === "verified" ||
+    value === "rejected"
+  ) {
+    return value;
+  }
+  return "unverified";
+}
+
+function parsePaymentTiming(value: unknown): PaymentTimingOption {
+  if (
+    value === "agreed_with_provider" ||
+    value === "upfront_full" ||
+    value === "partial_deposit" ||
+    value === "upon_completion" ||
+    value === "not_required_yet"
+  ) {
+    return value;
+  }
+  return "agreed_with_provider";
+}
+
+function parseOverallPaymentStatus(
+  value: unknown,
+): OverallRequestPaymentStatus {
+  if (
+    value === "not_uploaded" ||
+    value === "pending_review" ||
+    value === "confirmed" ||
+    value === "rejected"
+  ) {
+    return value;
+  }
+  return "not_uploaded";
+}
+
+function parseReceiptStatus(value: unknown): PaymentReceiptStatus {
+  if (value === "confirmed" || value === "rejected") {
+    return value;
+  }
+  return "pending_review";
+}
+
+function parseExpiryState(value: unknown): AdminRequestExpiryState {
+  if (
+    value === "none" ||
+    value === "within_window" ||
+    value === "expiring_soon" ||
+    value === "overdue"
+  ) {
+    return value;
+  }
+  return "none";
+}
+
+function parseActorType(value: unknown): AdminRequestHistoryActorType {
+  if (
+    value === "customer" ||
+    value === "provider" ||
+    value === "admin" ||
+    value === "system"
+  ) {
+    return value;
+  }
+  return "customer";
+}
+
+function parsePricingModel(value: unknown): ServicePricingModel | undefined {
+  if (
+    value === "fixed" ||
+    value === "starting_at" ||
+    value === "hourly" ||
+    value === "custom_quote"
+  ) {
+    return value;
+  }
+  return undefined;
+}
+
+function parseServiceStatus(
+  value: unknown,
+): ServicePublicationStatus | undefined {
+  if (value === "published" || value === "draft" || value === "inactive") {
+    return value;
+  }
+  return undefined;
+}
+
+function mapListItem(raw: unknown): AdminRequestListItem | null {
+  const rec = asRecord(raw);
+  if (!rec || typeof rec.id !== "string") return null;
+
+  const customerRec = asRecord(rec.customer);
+  const providerRec = asRecord(rec.provider);
+  const serviceRec = asRecord(rec.service);
+  const status = normalizeAdminRequestStatus(asString(rec.status));
+
+  return {
+    id: rec.id,
+    status,
+    deliveryType: parseDeliveryType(rec.delivery_type),
+    location: asNullableString(rec.location),
+    description: asString(rec.description),
+    agreedAmount: asNullableNumber(rec.agreed_amount),
+    agreedCurrency: asString(rec.agreed_currency, "YER"),
+    paymentTiming: parsePaymentTiming(rec.payment_timing),
+    paymentStatus: parseOverallPaymentStatus(rec.payment_status),
+    receiptsCount: asNumber(rec.receipts_count, 0),
+    pendingReceiptsCount: asNumber(rec.pending_receipts_count, 0),
+    createdAt: asString(rec.created_at),
+    updatedAt: asString(rec.updated_at),
+    autoCancelAt: asNullableString(rec.auto_cancel_at),
+    expiryState: parseExpiryState(rec.expiry_state),
+    canForceCancel: asBoolean(
+      rec.can_force_cancel,
+      canAdminForceCancelStatus(status),
+    ),
+    customer: {
+      id: asString(customerRec?.id),
+      fullName: asString(customerRec?.full_name),
+      email: asNullableString(customerRec?.email),
+      avatarUrl: asNullableString(customerRec?.avatar_url),
+      accountStatus:
+        customerRec?.account_status === "suspended" ? "suspended" : "active",
+    },
+    provider: {
+      id: asString(providerRec?.id),
+      userId: asString(providerRec?.user_id),
+      displayName: asString(providerRec?.display_name),
+      slug: asString(providerRec?.slug),
+      verificationStatus: parseVerificationStatus(
+        providerRec?.verification_status,
+      ),
+      avatarUrl: asNullableString(providerRec?.avatar_url),
+    },
+    service: {
+      id: asString(serviceRec?.id),
+      slug: asString(serviceRec?.slug),
+      titleAr: asString(serviceRec?.title_ar),
+      titleEn: asNullableString(serviceRec?.title_en),
+    },
+  };
+}
+
+export function parseAdminRequestListRpcPayload(
+  payload: unknown,
+  page: number,
+  pageSize: number,
+): AdminRequestListResult | null {
+  const root = asRecord(payload);
+  if (!root || !Array.isArray(root.items)) return null;
+
+  const items = root.items
+    .map(mapListItem)
+    .filter((item): item is AdminRequestListItem => item !== null);
+
+  const totalCount = Math.max(0, asNumber(root.total_count, items.length));
+  const safePageSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalCount / safePageSize));
+  const statsRec = asRecord(root.stats);
+  const optionsRec = asRecord(root.filter_options);
+
+  const customers = Array.isArray(optionsRec?.customers)
+    ? optionsRec.customers
+        .map(asRecord)
+        .filter((r): r is Record<string, unknown> => r !== null && typeof r.id === "string")
+        .map((r) => ({
+          id: asString(r.id),
+          fullName: asString(r.full_name),
+          email: asNullableString(r.email),
+        }))
+    : [];
+
+  const providers = Array.isArray(optionsRec?.providers)
+    ? optionsRec.providers
+        .map(asRecord)
+        .filter((r): r is Record<string, unknown> => r !== null && typeof r.id === "string")
+        .map((r) => ({
+          id: asString(r.id),
+          displayName: asString(r.display_name),
+        }))
+    : [];
+
+  const autoCancelDays = asNumber(root.auto_cancel_days, 30);
+  const warningHours = asNumber(
+    root.warning_hours,
+    computeWarningHoursForPolicy(autoCancelDays),
+  );
+
+  return {
+    items,
+    totalCount,
+    page,
+    pageSize: safePageSize,
+    totalPages,
+    autoCancelDays,
+    warningHours,
+    stats: {
+      total: asNumber(statsRec?.total, totalCount),
+      pending: asNumber(statsRec?.pending, 0),
+      accepted: asNumber(statsRec?.accepted, 0),
+      inProgress: asNumber(statsRec?.in_progress, 0),
+      completed: asNumber(statsRec?.completed, 0),
+      rejected: asNumber(statsRec?.rejected, 0),
+      cancelled: asNumber(statsRec?.cancelled, 0),
+      overduePending: asNumber(statsRec?.overdue_pending, 0),
+      expiringSoonPending: asNumber(statsRec?.expiring_soon_pending, 0),
+    },
+    filterOptions: {
+      customers,
+      providers,
+    },
+  };
+}
+
+export function parseAdminRequestDetailRpcPayload(
+  payload: unknown,
+): AdminRequestDetail | null {
+  const rec = asRecord(payload);
+  if (!rec || typeof rec.id !== "string") return null;
+
+  const customerRec = asRecord(rec.customer);
+  const providerRec = asRecord(rec.provider);
+  const serviceRec = asRecord(rec.service);
+  const paymentRec = asRecord(rec.payment);
+  const status = normalizeAdminRequestStatus(asString(rec.status));
+
+  const receipts: AdminRequestPaymentReceipt[] = Array.isArray(
+    paymentRec?.receipts,
+  )
+    ? paymentRec.receipts
+        .map(asRecord)
+        .filter((r): r is Record<string, unknown> => r !== null && typeof r.id === "string")
+        .map((r) => ({
+          id: asString(r.id),
+          senderName: asString(r.sender_name),
+          transferChannelName: asString(r.transfer_channel_name),
+          transferredAmount: asNumber(r.transferred_amount, 0),
+          currencyCode: asString(r.currency_code, "YER"),
+          transferReference: asNullableString(r.transfer_reference),
+          transferDate: asString(r.transfer_date),
+          customerNote: asNullableString(r.customer_note),
+          receiptFileName: asString(r.receipt_file_name),
+          receiptMimeType: asString(r.receipt_mime_type),
+          receiptFileSize: asNumber(r.receipt_file_size, 0),
+          status: parseReceiptStatus(r.status),
+          reviewedAt: asNullableString(r.reviewed_at),
+          reviewerName: asNullableString(r.reviewer_name),
+          providerReviewNote: asNullableString(r.provider_review_note),
+          rejectionReason: asNullableString(r.rejection_reason),
+          createdAt: asString(r.created_at),
+        }))
+    : [];
+
+  const history: AdminRequestHistoryEntry[] = Array.isArray(rec.history)
+    ? rec.history
+        .map(asRecord)
+        .filter((r): r is Record<string, unknown> => r !== null && typeof r.id === "string")
+        .map((r) => ({
+          id: asString(r.id),
+          previousStatus: r.previous_status
+            ? normalizeAdminRequestStatus(asString(r.previous_status))
+            : null,
+          newStatus: normalizeAdminRequestStatus(asString(r.new_status)),
+          actorType: parseActorType(r.actor_type),
+          changedBy: asNullableString(r.changed_by),
+          actorName: asNullableString(r.actor_name),
+          reasonCode: asNullableString(r.reason_code),
+          reason: asNullableString(r.reason),
+          metadata: asRecord(r.metadata),
+          createdAt: asString(r.created_at),
+        }))
+    : [];
+
+  const auditLogs: AdminRequestAuditEntry[] = Array.isArray(rec.audit_logs)
+    ? rec.audit_logs
+        .map(asRecord)
+        .filter((r): r is Record<string, unknown> => r !== null && typeof r.id === "string")
+        .map((r) => ({
+          id: asString(r.id),
+          actionType: asString(r.action_type),
+          reason: asNullableString(r.reason),
+          previousData: asRecord(r.previous_data),
+          newData: asRecord(r.new_data),
+          adminId: asString(r.admin_id),
+          adminName: asString(r.admin_name, "Admin"),
+          createdAt: asString(r.created_at),
+        }))
+    : [];
+
+  const autoCancelDays = asNumber(rec.auto_cancel_days, 30);
+  const warningHours = asNumber(
+    rec.warning_hours,
+    computeWarningHoursForPolicy(autoCancelDays),
+  );
+
+  return {
+    id: rec.id,
+    status,
+    description: asString(rec.description),
+    location: asNullableString(rec.location),
+    deliveryType: parseDeliveryType(rec.delivery_type),
+    createdAt: asString(rec.created_at),
+    updatedAt: asString(rec.updated_at),
+    autoCancelDays,
+    warningHours,
+    autoCancelAt: asNullableString(rec.auto_cancel_at),
+    expiryState: parseExpiryState(rec.expiry_state),
+    canForceCancel: asBoolean(
+      rec.can_force_cancel,
+      canAdminForceCancelStatus(status),
+    ),
+    customer: {
+      id: asString(customerRec?.id),
+      fullName: asString(customerRec?.full_name),
+      email: asNullableString(customerRec?.email),
+      avatarUrl: asNullableString(customerRec?.avatar_url),
+      accountStatus:
+        customerRec?.account_status === "suspended" ? "suspended" : "active",
+      city: asNullableString(customerRec?.city),
+    },
+    provider: {
+      id: asString(providerRec?.id),
+      userId: asString(providerRec?.user_id),
+      displayName: asString(providerRec?.display_name),
+      slug: asString(providerRec?.slug),
+      verificationStatus: parseVerificationStatus(
+        providerRec?.verification_status,
+      ),
+      isPublished: asBoolean(providerRec?.is_published, false),
+      avatarUrl: asNullableString(providerRec?.avatar_url),
+      accountStatus:
+        providerRec?.account_status === "suspended" ? "suspended" : "active",
+      city: asNullableString(providerRec?.city),
+    },
+    service: {
+      id: asString(serviceRec?.id),
+      slug: asString(serviceRec?.slug),
+      titleAr: asString(serviceRec?.title_ar),
+      titleEn: asNullableString(serviceRec?.title_en),
+      pricingModel: parsePricingModel(serviceRec?.pricing_model),
+      priceAmount: asNullableNumber(serviceRec?.price_amount),
+      currencyCode: asString(serviceRec?.currency_code, "YER"),
+      pricingUnit: asNullableString(serviceRec?.pricing_unit),
+      status: parseServiceStatus(serviceRec?.status),
+      categoryNameAr: asNullableString(serviceRec?.category_name_ar),
+      categoryNameEn: asNullableString(serviceRec?.category_name_en),
+    },
+    payment: {
+      agreedAmount: asNullableNumber(paymentRec?.agreed_amount),
+      agreedCurrency: asString(paymentRec?.agreed_currency, "YER"),
+      paymentTiming: parsePaymentTiming(paymentRec?.payment_timing),
+      paymentTermsNote: asNullableString(paymentRec?.payment_terms_note),
+      overallStatus: parseOverallPaymentStatus(paymentRec?.overall_status),
+      receipts,
+    },
+    history,
+    canReadAudit: asBoolean(rec.can_read_audit, false),
+    auditLogs,
+  };
+}

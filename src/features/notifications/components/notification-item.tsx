@@ -12,6 +12,7 @@ import {
   Inbox,
   PlayCircle,
   Receipt,
+  ShieldCheck,
   Star,
   ThumbsUp,
   XCircle,
@@ -94,6 +95,11 @@ function getNotificationVisualConfig(type: string) {
       return {
         icon: Star,
         iconBg: "bg-brand/15 text-brand",
+      };
+    case "verification_updated":
+      return {
+        icon: ShieldCheck,
+        iconBg: "bg-success-subtle text-success-subtle-foreground",
       };
     default:
       return {

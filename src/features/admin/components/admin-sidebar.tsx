@@ -6,12 +6,17 @@ import {
   Briefcase,
   ExternalLink,
   FileText,
+  History,
   Layers,
   LayoutDashboard,
   LogOut,
+  MapPin,
+  Megaphone,
+  Receipt,
   Settings,
   ShieldCheck,
   Star,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -30,13 +35,19 @@ import {
   MOTION_EASING,
   REDUCED_MOTION_TRANSITION,
 } from "@/lib/motion";
+import { startNavigationProgress } from "@/lib/navigation-progress";
 import { cn } from "@/lib/utils";
 import { trapFocusOnTab } from "@/lib/utils/focus-trap";
-import type { AdminUserContext } from "@/types";
+import type { AdminShellTaskCounters, AdminUserContext } from "@/types";
 import { ADMIN_NAV_SECTIONS } from "../constants";
+import {
+  filterAdminNavForPermissions,
+  getAdminRoleLabel,
+} from "../lib/admin-shell-helpers";
 
 export interface AdminSidebarProps {
   admin: AdminUserContext;
+  taskCounters: AdminShellTaskCounters | null;
   isOpen?: boolean;
   onClose?: () => void;
   className?: string;
@@ -45,11 +56,16 @@ export interface AdminSidebarProps {
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   Users,
+  UserCog,
   Layers,
+  MapPin,
   ShieldCheck,
   Briefcase,
   FileText,
+  Receipt,
   Star,
+  Megaphone,
+  History,
   Settings,
 };
 
@@ -64,6 +80,7 @@ function getInitials(name?: string | null): string {
 
 export function AdminSidebar({
   admin,
+  taskCounters,
   isOpen = false,
   onClose,
   className,
@@ -73,6 +90,7 @@ export function AdminSidebar({
   const tAdmin = useTranslations("Admin");
   const tCommon = useTranslations("Common");
   const tNav = useTranslations("Navigation");
+  const tAuth = useTranslations("Authentication");
   const prefersReducedMotion = Boolean(useReducedMotion());
   const [isSigningOut, setIsSigningOut] = React.useState(false);
   const [isDesktop, setIsDesktop] = React.useState(true);
@@ -147,27 +165,39 @@ export function AdminSidebar({
   const displayName =
     admin.fullName || admin.email.split("@")[0] || tAdmin("defaultAdminName");
   const initials = getInitials(displayName);
-  const roleLabel =
-    admin.role === "super_admin"
-      ? tAdmin("roles.super_admin")
-      : admin.role === "support_admin"
-        ? tAdmin("roles.support_admin")
-        : admin.role === "moderator"
-          ? tAdmin("roles.moderator")
-          : tAdmin("roles.admin");
+  const roleLabel = getAdminRoleLabel(admin.role, tAdmin);
 
+  const permittedSections = React.useMemo(
+    () => filterAdminNavForPermissions(ADMIN_NAV_SECTIONS, admin),
+    [admin],
+  );
   const activeNavSections = React.useMemo(
-    () => ADMIN_NAV_SECTIONS.filter((item) => !item.isComingSoon),
-    [],
+    () => permittedSections.filter((item) => !item.isComingSoon),
+    [permittedSections],
   );
   const plannedNavSections = React.useMemo(
-    () => ADMIN_NAV_SECTIONS.filter((item) => item.isComingSoon),
-    [],
+    () => permittedSections.filter((item) => item.isComingSoon),
+    [permittedSections],
   );
+
+  // Live numeric attention badges beside key sidebar modules
+  const navBadges = React.useMemo<Record<string, number>>(() => {
+    const badges: Record<string, number> = {};
+    if (!taskCounters) return badges;
+
+    badges.providers =
+      (taskCounters.pendingProviders ?? 0) +
+      (taskCounters.pendingQualifications ?? 0);
+    badges.requests = taskCounters.expiredPendingRequests ?? 0;
+    badges.payments = taskCounters.pendingPaymentReceipts ?? 0;
+
+    return badges;
+  }, [taskCounters]);
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
     setIsSigningOut(true);
+    startNavigationProgress(tAuth("signingOut"));
     try {
       const { createSupabaseBrowserClient } = await import(
         "@/lib/supabase/browser"
@@ -188,6 +218,13 @@ export function AdminSidebar({
       return pathname === "/admin" || pathname === "/admin/dashboard";
     }
     return pathname.startsWith(href);
+  };
+
+  const handleNavClick = (href: string) => {
+    if (!isActiveLink(href)) {
+      startNavigationProgress();
+    }
+    onClose?.();
   };
 
   return (
@@ -221,7 +258,9 @@ export function AdminSidebar({
         aria-label={tAdmin("title")}
         className={cn(
           "fixed inset-y-0 start-0 z-50 flex w-72 flex-col border-e border-sidebar-border/90 bg-sidebar/98 text-sidebar-foreground transition-transform duration-300 ease-out md:static md:translate-x-0",
-          isOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full md:translate-x-0",
+          isOpen
+            ? "translate-x-0"
+            : "-translate-x-full rtl:translate-x-full md:translate-x-0",
           className,
         )}
       >
@@ -235,7 +274,7 @@ export function AdminSidebar({
         <div className="flex h-16 items-center justify-between gap-2 border-b border-sidebar-border/80 px-5">
           <Link
             href="/admin/dashboard"
-            onClick={onClose}
+            onClick={() => handleNavClick("/admin/dashboard")}
             className="flex items-center gap-2.5 transition-opacity hover:opacity-90"
           >
             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-card/80 p-1 shadow-2xs">
@@ -281,14 +320,15 @@ export function AdminSidebar({
             {activeNavSections.map((item) => {
               const Icon = ICON_MAP[item.iconName] ?? LayoutDashboard;
               const active = isActiveLink(item.href);
+              const badgeCount = navBadges[item.id] ?? 0;
 
               return (
                 <Link
                   key={item.id}
                   href={item.href}
-                  onClick={onClose}
+                  onClick={() => handleNavClick(item.href)}
                   className={cn(
-                    "relative flex min-h-11 items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 md:min-h-9",
+                    "relative flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 md:min-h-9",
                     active
                       ? "font-semibold text-sidebar-accent-foreground"
                       : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
@@ -309,15 +349,23 @@ export function AdminSidebar({
                       className="absolute inset-0 rounded-lg border border-brand/30 bg-sidebar-accent shadow-xs"
                     />
                   )}
-                  <div className="relative z-10 flex items-center gap-3">
+                  <div className="relative z-10 flex min-w-0 items-center gap-3">
                     <Icon
                       className={cn(
                         "size-4 shrink-0 transition-colors duration-150",
                         active ? "text-brand-text" : "text-sidebar-foreground/60",
                       )}
                     />
-                    <span>{tAdmin(item.titleKey as never)}</span>
+                    <span className="truncate">{tAdmin(item.titleKey)}</span>
                   </div>
+                  {badgeCount > 0 && (
+                    <Badge
+                      variant="warning"
+                      className="font-numeric relative z-10 shrink-0 px-1.5 py-0 text-[10px]"
+                    >
+                      {badgeCount > 99 ? "99+" : badgeCount}
+                    </Badge>
+                  )}
                 </Link>
               );
             })}
@@ -340,21 +388,30 @@ export function AdminSidebar({
               <div className="space-y-0.5">
                 {plannedNavSections.map((item) => {
                   const Icon = ICON_MAP[item.iconName] ?? LayoutDashboard;
+                  const badgeCount = navBadges[item.id] ?? 0;
                   return (
                     <div
                       key={item.id}
                       aria-disabled="true"
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[11px] font-medium text-sidebar-foreground/55"
+                      className="flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[11px] font-medium text-sidebar-foreground/55"
                       title={
-                        item.descriptionKey
-                          ? tAdmin(item.descriptionKey as never)
-                          : ""
+                        item.descriptionKey ? tAdmin(item.descriptionKey) : ""
                       }
                     >
-                      <Icon className="size-3.5 shrink-0 opacity-70" />
-                      <span className="truncate">
-                        {tAdmin(item.titleKey as never)}
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Icon className="size-3.5 shrink-0 opacity-70" />
+                        <span className="truncate">
+                          {tAdmin(item.titleKey)}
+                        </span>
+                      </div>
+                      {badgeCount > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="font-numeric shrink-0 px-1.5 py-0 text-[10px] text-muted-foreground"
+                        >
+                          {badgeCount}
+                        </Badge>
+                      )}
                     </div>
                   );
                 })}
@@ -371,7 +428,7 @@ export function AdminSidebar({
           <div className="space-y-1">
             <Link
               href={ROUTES.customer.root}
-              onClick={onClose}
+              onClick={() => handleNavClick(ROUTES.customer.root)}
               className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:min-h-9"
             >
               <span>{tAdmin("backToCustomer")}</span>
@@ -379,7 +436,7 @@ export function AdminSidebar({
             </Link>
             <Link
               href={ROUTES.home}
-              onClick={onClose}
+              onClick={() => handleNavClick(ROUTES.home)}
               className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:min-h-9"
             >
               <span>{tAdmin("backToMarketplace")}</span>
@@ -411,6 +468,7 @@ export function AdminSidebar({
               </div>
             </div>
             <Button
+              type="button"
               variant="ghost"
               size="icon"
               onClick={handleSignOut}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { setRequestLocale } from "next-intl/server";
 
 import { PublicLayout as PublicLayoutShell } from "@/components/layouts/public-layout";
+import { PlatformOperationsGuard } from "@/features/admin/settings/components/platform-operations-guard";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
 import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
@@ -39,6 +40,7 @@ export default async function PublicLayout({
         fullName: authContext.profile?.full_name,
         avatarUrl: authContext.profile?.avatar_url,
         role: authContext.effectiveRole,
+        isAdmin: authContext.isAdmin,
       }
     : null;
 
@@ -58,16 +60,22 @@ export default async function PublicLayout({
 
   return (
     <ScopedIntlProvider locale={resolvedLocale} namespaces={layoutNamespaces}>
-      <PublicLayoutShell
-        user={user}
-        providerProfile={providerProfile}
-        notificationsSlot={
-          user ? <NotificationBellSlot locale={resolvedLocale} /> : undefined
-        }
+      <PlatformOperationsGuard
         locale={resolvedLocale}
+        isActiveAdmin={Boolean(user?.isAdmin)}
+        pathnameWithoutLocale="/"
       >
-        {children}
-      </PublicLayoutShell>
+        <PublicLayoutShell
+          user={user}
+          providerProfile={providerProfile}
+          notificationsSlot={
+            user ? <NotificationBellSlot locale={resolvedLocale} /> : undefined
+          }
+          locale={resolvedLocale}
+        >
+          {children}
+        </PublicLayoutShell>
+      </PlatformOperationsGuard>
     </ScopedIntlProvider>
   );
 }

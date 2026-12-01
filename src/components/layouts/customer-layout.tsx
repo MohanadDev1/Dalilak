@@ -58,6 +58,7 @@ export function CustomerLayout({
         <DashboardSidebar
           role="customer"
           user={effectiveUser}
+          isAdmin={effectiveUser.isAdmin}
           providerProfile={providerProfile}
           locale={locale}
         />

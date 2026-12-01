@@ -1967,22 +1967,47 @@
       "providers": "Providers & Verification",
       "services": "Services Catalog",
       "requests": "Service Requests",
+      "payments": "Payments Oversight",
       "reviews": "Reviews & Ratings",
-      "settings": "Platform Settings"
+      "settings": "Platform Settings",
+      "roles": "Admins & Roles",
+      "locations": "Locations & Cities",
+      "announcements": "Announcements",
+      "auditLogs": "Audit Center"
     },
     "stats": {
       "totalUsers": "Total Users",
       "totalUsersDesc": "Registered platform accounts",
+      "usersBreakdown": "{active} active • {suspended} suspended",
       "totalProviders": "Total Providers",
       "verifiedLabel": "Verified",
       "pendingProviders": "Pending Verification",
       "pendingProvidersDesc": "Awaiting administrative review",
+      "pendingQualificationsBreakdown": "{count} pending qualifications",
+      "activeCategories": "Active Categories",
+      "activeCategoriesDesc": "Out of {total} total categories",
       "totalServices": "Active Services",
       "totalServicesDesc": "Listed marketplace services",
       "totalRequests": "Service Requests",
       "totalRequestsDesc": "Submitted client requests",
+      "requestsBreakdown": "{pending} pending • {expired} expired",
+      "pendingPaymentReceipts": "Pending Payment Receipts",
+      "pendingPaymentReceiptsDesc": "Awaiting payment verification",
       "totalReviews": "Customer Reviews",
-      "totalReviewsDesc": "Verified service reviews"
+      "totalReviewsDesc": "Verified service reviews",
+      "growthTitle": "Recent Platform Growth",
+      "last7Days": "Last 7 days",
+      "last30Days": "Last 30 days",
+      "newUsersLabel": "New Users",
+      "newProvidersLabel": "New Providers",
+      "newRequestsLabel": "New Requests"
+    },
+    "statsError": {
+      "title": "Unable to Load Platform Statistics",
+      "description": "We could not fetch live platform metrics from the database right now. Placeholder zeros are intentionally hidden to keep administrative reporting accurate.",
+      "retryButton": "Retry",
+      "retrying": "Refreshing...",
+      "quickLinksTitle": "Quick Access to Admin Modules"
     },
     "security": {
       "rlsTitle": "Row-Level Security (RLS)",
@@ -2017,16 +2042,161 @@
       "servicesDesc": "Category hierarchy management and service listing moderation.",
       "requestsTitle": "Dispute & Order Oversight",
       "requestsDesc": "Oversight of active marketplace orders and mediation handling.",
+      "paymentsTitle": "Payments & Transfer Oversight",
+      "paymentsDesc": "Read-only oversight of local transfer receipts, audit trails, and dispute triage.",
       "reviewsTitle": "Reviews & Reputation",
       "reviewsDesc": "Review moderation, feedback reporting, and ratings integrity.",
       "settingsTitle": "Platform Settings",
-      "settingsDesc": "System parameters, audit logs, and operational configuration."
+      "settingsDesc": "System parameters, audit logs, and operational configuration.",
+      "rolesTitle": "Admin Team & Roles",
+      "rolesDesc": "Assign administrators, configure support admin permissions, and govern admin access (Super Admin only).",
+      "locationsTitle": "Locations & Regions",
+      "locationsDesc": "Manage cities and districts, ordering, activation, and safe reassignment.",
+      "announcementsTitle": "System Announcements",
+      "announcementsDesc": "Send bilingual announcements to all users, providers, or a specific account.",
+      "auditLogsTitle": "Audit Log Center",
+      "auditLogsDesc": "Inspect, filter, and safely export immutable administrative audit trails."
     },
     "roles": {
       "admin": "Admin",
       "super_admin": "Super Admin",
       "support_admin": "Support Admin",
       "moderator": "Moderator"
+    },
+    "permissions": {
+      "unauthenticated": "Please sign in with an administrator account to continue.",
+      "forbidden": "Active administrator privileges are required for this action.",
+      "insufficientPermission": "Your account does not hold the required administrative permission for this change."
+    },
+    "breadcrumbs": {
+      "ariaLabel": "Admin breadcrumb",
+      "userDetail": "User Details",
+      "providerDetail": "Provider Review",
+      "requestDetail": "Request Details",
+      "paymentDetail": "Transfer Receipt Details"
+    },
+    "notifications": {
+      "bellLabel": "Admin notifications & pending tasks",
+      "title": "Pending Admin Tasks",
+      "subtitle": "Live counts scoped to your permissions",
+      "allClear": "All clear — no urgent tasks pending right now.",
+      "unavailable": "Live counters are temporarily unavailable.",
+      "openQueue": "Open Operations Dashboard",
+      "upcomingTag": "Upcoming"
+    },
+    "quickSearch": {
+      "triggerLabel": "Quick search...",
+      "shortcutHint": "Ctrl+K",
+      "dialogTitle": "Admin Quick Search",
+      "dialogDescription": "Jump directly to permitted admin pages, users, categories, and providers.",
+      "placeholder": "Search pages, users, categories, or providers...",
+      "searching": "Searching...",
+      "empty": "No matching results found within your permissions.",
+      "error": "Quick search failed. Please try again.",
+      "groupPages": "Admin Pages",
+      "groupUsers": "Users",
+      "groupCategories": "Categories",
+      "groupProviders": "Providers",
+      "groupServices": "Services",
+      "groupRequests": "Service Requests",
+      "keyboardHint": "Use ↑↓ to navigate, Enter to open, Esc to close"
+    },
+    "attentionQueue": {
+      "title": "Actionable Attention Queue",
+      "subtitle": "Prioritized operational items linked directly to filtered review queues.",
+      "allClearTitle": "Queue Clear",
+      "allClearDesc": "All pending verifications, qualifications, and operational checks are up to date.",
+      "noPermittedItems": "No pending queue items fall within your assigned permissions.",
+      "reviewAction": "Review",
+      "items": {
+        "pending_providers": {
+          "title": "Pending Provider Verifications",
+          "description": "Provider profiles awaiting verification review."
+        },
+        "pending_qualifications": {
+          "title": "Pending Qualifications",
+          "description": "Uploaded certificates and licenses awaiting inspection."
+        },
+        "expired_requests": {
+          "title": "Expired Pending Requests",
+          "description": "Pending service requests past the auto-cancellation window."
+        },
+        "pending_receipts": {
+          "title": "Pending Payment Receipts",
+          "description": "Transfer receipts awaiting payment verification."
+        }
+      }
+    },
+    "recentAudit": {
+      "title": "Recent Audit Activity",
+      "subtitle": "Latest immutable entries recorded in the unified administrative audit log.",
+      "viewLogs": "Settings & Audit Policies",
+      "empty": "No recent administrative actions have been recorded yet.",
+      "noPermission": "Viewing recent audit activity requires the audit:read permission.",
+      "byActor": "By {actor}",
+      "openEntity": "Open",
+      "entities": {
+        "user": "User",
+        "admin_role": "Admin Role",
+        "category": "Category",
+        "subcategory": "Subcategory",
+        "provider": "Provider",
+        "qualification": "Qualification",
+        "service": "Service",
+        "service_request": "Service Request",
+        "review": "Review",
+        "payment_receipt": "Payment Receipt",
+        "platform_setting": "Platform Setting",
+        "location": "Location",
+        "announcement": "Announcement"
+      },
+      "actions": {
+        "suspend_user": "User Suspended",
+        "reactivate_user": "User Reactivated",
+        "create_category": "Category Created",
+        "update_category": "Category Updated",
+        "activate_category": "Category Activated",
+        "deactivate_category": "Category Deactivated",
+        "reorder_category": "Categories Reordered",
+        "reassign_category_services": "Category Services Reassigned",
+        "delete_category": "Category Deleted",
+        "create_subcategory": "Subcategory Created",
+        "update_subcategory": "Subcategory Updated",
+        "activate_subcategory": "Subcategory Activated",
+        "deactivate_subcategory": "Subcategory Deactivated",
+        "delete_subcategory": "Subcategory Deleted",
+        "approve_provider_verification": "Provider Verification Approved",
+        "reject_provider_verification": "Provider Verification Rejected",
+        "revoke_provider_verification": "Provider Verification Revoked",
+        "approve_qualification": "Qualification Approved",
+        "reject_qualification": "Qualification Rejected",
+        "unpublish_provider_profile": "Provider Profile Hidden",
+        "publish_provider_profile": "Provider Profile Republished",
+        "hide_review": "Review Hidden",
+        "unhide_review": "Review Restored",
+        "delete_review": "Review Permanently Deleted",
+        "assign_admin_role": "Assigned Admin Role",
+        "update_admin_role": "Updated Admin Permissions",
+        "deactivate_admin_role": "Deactivated Admin Role",
+        "reactivate_admin_role": "Reactivated Admin Role",
+        "update_platform_setting": "Update Platform Setting",
+        "create_location": "Create Location",
+        "update_location": "Update Location",
+        "activate_location": "Activate Location",
+        "deactivate_location": "Deactivate Location",
+        "reorder_location": "Reorder Location",
+        "delete_location": "Delete Location",
+        "send_system_announcement": "Send System Announcement",
+        "run_auto_cancel_requests": "Run Auto-Cancel Requests"
+      }
+    },
+    "notFound": {
+      "code": "404",
+      "title": "Admin Page Not Found",
+      "subtitle": "The requested route is unavailable in the Admin Console.",
+      "description": "The resource ID may be invalid or the page may have moved. Return to the Operations Dashboard or jump to an active module.",
+      "backToDashboard": "Back to Operations Dashboard",
+      "browseUsers": "User Management"
     },
     "defaultAdminName": "Admin"
   },
@@ -2051,7 +2221,24 @@
       "statusActive": "Active",
       "statusSuspended": "Suspended",
       "resetButton": "Reset Filters",
-      "resultsCount": "{count} matching accounts"
+      "resultsCount": "{count} matching accounts",
+      "accountTypeLabel": "Account Type",
+      "accountTypeAll": "All Account Types",
+      "accountTypeCustomers": "Customers Only",
+      "accountTypeProviders": "Service Providers",
+      "verificationLabel": "Provider Verification",
+      "verificationAll": "All Verification Statuses",
+      "adminRoleLabel": "Admin Role",
+      "adminRoleAll": "All Admin Roles",
+      "adminRoleAny": "Any Active Admin",
+      "adminRoleNone": "Non-Admins Only",
+      "sortLabel": "Sort By",
+      "sortCreatedDesc": "Newest Joined",
+      "sortCreatedAsc": "Oldest Joined",
+      "sortNameAsc": "Name (A-Z)",
+      "sortLastSignInDesc": "Last Sign In",
+      "pageSizeLabel": "Page Size",
+      "pageSizeOption": "{count} per page"
     },
     "roles": {
       "user": "User",
@@ -2082,7 +2269,9 @@
       "actions": "Actions",
       "noEmail": "No email on record",
       "customerOnly": "Customer Only",
-      "viewDetails": "Details"
+      "viewDetails": "Details",
+      "joinedAndActivity": "Joined & Last Sign-In",
+      "neverSignedIn": "Never signed in"
     },
     "empty": {
       "title": "No Users Found",
@@ -2143,7 +2332,39 @@
       "requestsSubmitted": "Requests Submitted",
       "reviewsWritten": "Reviews Written",
       "servicesCreated": "Services Listed",
-      "requestsReceived": "Requests Received"
+      "requestsReceived": "Requests Received",
+      "adminRoleAssignmentLabel": "Admin Assignment",
+      "adminPermissionsCount": "{count} permissions",
+      "legacyAdminBadge": "Legacy Profile Admin",
+      "adminRoleCard": {
+        "title": "Administrative Role & Permissions",
+        "description": "Active role assignment and granted administrative capabilities for this account.",
+        "manageRoleButton": "Manage Admin Role",
+        "roleActive": "Role Active",
+        "roleInactive": "Role Disabled",
+        "assignedByLabel": "Assigned by",
+        "permissionsLabel": "Granted Permissions",
+        "fullSuperAdminAccess": "Full Super Admin Access (including role governance)",
+        "allOperationalAccess": "All Operational Permissions (excluding role governance)",
+        "noPermissions": "No granular permissions assigned",
+        "notesLabel": "Assignment Notes"
+      },
+      "reviewProviderVerification": "Review Verification & Qualifications",
+      "qualificationsListTitle": "Submitted Qualifications & Credentials",
+      "openProviderReviewLink": "Open Provider Review Page",
+      "qualificationsEmpty": "This provider has not submitted any qualifications yet.",
+      "recentRequestsTitle": "Recent Linked Service Requests",
+      "viewAllRequests": "View All Requests",
+      "recentRequestsEmpty": "No service requests linked to this account yet.",
+      "untitledService": "Untitled Service",
+      "asProvider": "As Provider",
+      "asCustomer": "As Customer",
+      "recentReviewsTitle": "Recent Linked Reviews",
+      "viewAllReviews": "View All Reviews",
+      "recentReviewsEmpty": "No reviews linked to this account yet.",
+      "reviewReceived": "Received",
+      "reviewWritten": "Written",
+      "reviewHidden": "Hidden by Admin"
     },
     "statusControl": {
       "suspendButton": "Suspend Account",
@@ -2162,11 +2383,21 @@
       "cancelButton": "Cancel",
       "confirmSuspend": "Confirm Suspension",
       "confirmReactivate": "Confirm Reactivation",
-      "submitting": "Updating..."
+      "submitting": "Updating...",
+      "suspendReasonRequiredLabel": "Suspension Reason (Required)",
+      "reactivateReasonLabel": "Reactivation Reason (Optional)",
+      "minReasonRemaining": "Please enter at least {remaining} more characters (minimum {min} characters).",
+      "reasonValidNotice": "Minimum suspension reason length met.",
+      "reactivateTemplates": {
+        "issueResolved": "Policy issue resolved and account verified.",
+        "appealApproved": "User appeal reviewed and approved.",
+        "adminCorrection": "Administrative correction after review."
+      }
     },
     "audit": {
       "title": "Administrative Audit History",
       "description": "Immutable trace of administrative status changes recorded for this user.",
+      "showingCount": "Showing {shown} of {total}",
       "empty": "No administrative status actions have been recorded for this account yet.",
       "adminActorLabel": "Admin",
       "targetUserLabel": "Target ID",
@@ -2174,17 +2405,28 @@
       "actions": {
         "suspend_user": "Account Suspended",
         "reactivate_user": "Account Reactivated"
-      }
+      },
+      "loadMoreButton": "Load More",
+      "loadingMore": "Loading more..."
     },
     "validation": {
       "invalidUserId": "Invalid user identifier.",
       "invalidStatus": "Invalid target account status.",
-      "reasonMaxLength": "Administrative reason cannot exceed 500 characters."
+      "reasonMaxLength": "Administrative reason cannot exceed 500 characters.",
+      "reasonRequired": "A suspension reason of at least {min} characters is required.",
+      "reasonMinLength": "Suspension reason must be at least {min} characters."
+    },
+    "readOnly": {
+      "title": "Read-Only Access",
+      "description": "Your account can view user accounts, while suspending or reactivating accounts is restricted to administrators with user management permission."
     },
     "feedback": {
       "supabaseNotConfigured": "Database connection is not configured yet.",
       "unauthorizedError": "Please sign in as an administrator to continue.",
       "forbiddenError": "Administrator privileges are required to manage user accounts.",
+      "managePermissionDenied": "Your account does not have permission to modify user account statuses.",
+      "adminTargetForbiddenError": "Only a Super Administrator can modify the status of an administrator account.",
+      "lastAdminProtectionError": "Cannot suspend the last active administrator account on the platform.",
       "validationError": "Please verify the submitted filters or input fields.",
       "loadErrorTitle": "Unable to Load User Data",
       "loadError": "Could not load user accounts right now. Please try again.",
@@ -2192,6 +2434,32 @@
       "selfSuspensionError": "You cannot suspend your own administrator account.",
       "noStatusChange": "This account already has the selected status.",
       "statusUpdateError": "Unable to update account status right now."
+    },
+    "adminRoles": {
+      "super_admin": "Super Admin",
+      "admin": "Operations Admin",
+      "support_admin": "Support Admin"
+    },
+    "csv": {
+      "exportButton": "Export CSV",
+      "exporting": "Exporting...",
+      "exportSuccess": "Successfully exported {count} user accounts to CSV.",
+      "exportTruncated": "Exported the first {count} matching accounts (export limit reached).",
+      "exportError": "Unable to export CSV right now. Please try again.",
+      "none": "—",
+      "headers": {
+        "userId": "User ID",
+        "fullName": "Full Name",
+        "email": "Email",
+        "accountType": "Account Type",
+        "platformRole": "Platform Role",
+        "adminRole": "Admin Role",
+        "accountStatus": "Account Status",
+        "providerVerification": "Provider Verification",
+        "city": "City",
+        "joinedAt": "Joined At",
+        "lastSignInAt": "Last Sign In"
+      }
     }
   },
   "AdminCategories": {
@@ -2225,6 +2493,9 @@
       "deleteSubcategory": "Delete",
       "reassignServices": "Reassign Services",
       "reassignShort": "Reassign",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "previewPublic": "Preview public page",
       "dismissFeedback": "Dismiss notice"
     },
     "status": {
@@ -2349,6 +2620,10 @@
       "sameReassignTarget": "Destination must be different from the item being deleted or migrated.",
       "reassignCategoryRequired": "Select an active destination category to reassign linked records safely."
     },
+    "readOnly": {
+      "title": "Read-Only Access",
+      "description": "Your account can inspect categories and subcategories, while creating, editing, or deleting taxonomy records requires category management permission."
+    },
     "feedback": {
       "loadErrorTitle": "Unable to Load Categories",
       "loadError": "Could not load categories and subcategories right now. Please try again.",
@@ -2360,6 +2635,11 @@
       "categoryDeactivated": "Category deactivated. Existing service links were preserved.",
       "categoryDeleted": "Category deleted safely.",
       "servicesReassigned": "Safely reassigned {count} services to the destination category.",
+      "providersReassigned": "Safely reassigned {count} providers to the destination category.",
+      "servicesAndProvidersReassigned": "Safely reassigned {services} services and {providers} providers to the destination category.",
+      "nothingToReassign": "No linked services or providers needed reassignment.",
+      "orderUpdated": "Category display order updated successfully.",
+      "orderUpdateError": "Unable to update category display order right now.",
       "subcategoryCreated": "Subcategory created successfully.",
       "subcategoryUpdated": "Subcategory updated successfully.",
       "subcategoryActivated": "Subcategory activated successfully.",
@@ -2367,6 +2647,7 @@
       "subcategoryDeleted": "Subcategory deleted safely.",
       "unauthorized": "Please sign in as an administrator to manage categories.",
       "forbidden": "Only authorized platform administrators can manage categories.",
+      "managePermissionDenied": "Your account does not have permission to create, edit, or delete categories.",
       "validationError": "Please review the highlighted fields and try again.",
       "notFound": "The requested category or subcategory was not found.",
       "parentNotFound": "The selected parent category does not exist.",
@@ -2374,6 +2655,8 @@
       "nameArConflict": "Another record already uses this Arabic name.",
       "nameEnConflict": "Another record already uses this English name.",
       "categoryHasServices": "Cannot delete this category because {count} services reference it. Reassign those services or deactivate the category instead.",
+      "categoryHasProviders": "Cannot delete this category because {count} providers reference it as their primary category. Reassign those records or deactivate the category instead.",
+      "categoryHasProvidersGeneric": "Cannot delete this category because existing providers reference it.",
       "categoryHasSubcategories": "Cannot delete this category while it contains {count} subcategories. Reassign or remove subcategories first.",
       "categoryHasServicesGeneric": "Cannot delete or modify this category because existing services depend on it.",
       "subcategoryHasServices": "Cannot delete this subcategory because {count} services reference it. Migrate those services or deactivate it instead.",
@@ -2383,6 +2666,250 @@
       "invalidReassignSubcategoryTarget": "The chosen destination subcategory must be active and belong to the destination category.",
       "supabaseNotConfigured": "Database connection is not configured yet.",
       "genericError": "Unable to complete the category operation right now. Please try again."
+    }
+  },
+  "AdminProviders": {
+    "pageTitle": "Provider Verification & Qualifications",
+    "pageSubtitle": "Review provider profiles, inspect uploaded credentials, manage verification status, and enforce marketplace publication standards.",
+    "loading": "Updating providers list...",
+    "tabs": {
+      "directory": "All Providers",
+      "queue": "Verification Queue",
+      "qualifications": "Pending Qualifications"
+    },
+    "summary": {
+      "totalProviders": "Total Providers",
+      "pendingVerification": "Pending Verification",
+      "verifiedProviders": "Verified",
+      "rejectedProviders": "Rejected",
+      "pendingQualifications": "Pending Qualifications"
+    },
+    "filters": {
+      "searchLabel": "Search providers",
+      "searchPlaceholder": "Search by name, slug, specialization, email, or city...",
+      "searchButton": "Search",
+      "verificationStatusLabel": "Verification Status",
+      "publicationLabel": "Publication",
+      "availabilityLabel": "Availability",
+      "categoryLabel": "Primary Category",
+      "cityLabel": "City",
+      "all": "All",
+      "published": "Published",
+      "draft": "Draft / Hidden",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "allCategories": "All Categories",
+      "allCities": "All Cities",
+      "resetButton": "Reset Filters",
+      "resultsCount": "{count} matching providers"
+    },
+    "verification": {
+      "unverified": "Unverified",
+      "pending": "Pending Review",
+      "verified": "Verified",
+      "rejected": "Rejected"
+    },
+    "qualificationStatus": {
+      "pending": "Pending Review",
+      "verified": "Verified",
+      "rejected": "Rejected"
+    },
+    "qualificationTypes": {
+      "academic_degree": "Academic Degree",
+      "professional_license": "Professional License",
+      "certificate": "Certificate",
+      "training": "Training"
+    },
+    "delivery": {
+      "in_person": "In-person",
+      "remote": "Remote",
+      "both": "In-person & Remote"
+    },
+    "publication": {
+      "published": "Published",
+      "draft": "Draft / Hidden"
+    },
+    "availability": {
+      "available": "Available",
+      "unavailable": "Unavailable"
+    },
+    "table": {
+      "provider": "Provider",
+      "categoryAndCity": "Category & City",
+      "verificationStatus": "Verification",
+      "publicationAndAvailability": "Visibility & Availability",
+      "qualifications": "Qualifications",
+      "updatedAt": "Last Updated",
+      "actions": "Actions",
+      "viewDetails": "Inspect & Review",
+      "pendingQualsBadge": "{count} pending",
+      "qualificationsTotal": "{count} total",
+      "noCategory": "Uncategorized",
+      "noCity": "Unspecified"
+    },
+    "qualificationsQueue": {
+      "title": "Pending Qualifications Review Queue",
+      "description": "Inspect submitted certificates and licenses with ephemeral signed document previews.",
+      "emptyTitle": "No Pending Qualifications",
+      "emptyDesc": "All uploaded provider qualifications have been reviewed.",
+      "providerLabel": "Provider",
+      "submittedAt": "Submitted",
+      "noDocument": "No document attached",
+      "viewProvider": "Provider Profile"
+    },
+    "empty": {
+      "title": "No Matching Providers",
+      "filteredDescription": "No provider profiles matched your current search or filter criteria.",
+      "queueDescription": "There are currently no pending verification requests or pending qualifications to review.",
+      "defaultDescription": "No provider profiles have been registered yet."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "pageInfo": "Page {page} of {totalPages}"
+    },
+    "readOnly": {
+      "title": "Read-Only Access",
+      "description": "Your account can inspect provider profiles and qualifications, while approving, rejecting, revoking, or hiding profiles requires explicit verification or management permissions."
+    },
+    "details": {
+      "pageTitle": "Provider Verification Review",
+      "pageSubtitle": "Inspect professional details, qualifications, private documents, and record verification decisions.",
+      "backToProviders": "Back to Providers",
+      "providerIdLabel": "Provider ID",
+      "viewPublicProfile": "Public Profile",
+      "viewUserAccount": "User Account",
+      "profileCardTitle": "Professional Profile Details",
+      "profileCardDesc": "Specialization, skills, experience, location, and delivery mode.",
+      "ownerAccountLabel": "Account Owner",
+      "ownerLocaleLabel": "Notification Language",
+      "localeAr": "Arabic",
+      "localeEn": "English",
+      "specializationLabel": "Primary Specialization",
+      "categoryLabel": "Primary Category",
+      "locationLabel": "City & Area",
+      "deliveryLabel": "Delivery Preference",
+      "experienceLabel": "Experience",
+      "yearsValue": "{years} years",
+      "skillsLabel": "Skills",
+      "headlineLabel": "Professional Headline",
+      "bioLabel": "Professional Bio",
+      "experienceSummaryLabel": "Experience Summary",
+      "verificationCardTitle": "Verification Status & History",
+      "verificationCardDesc": "Current verification badge status, last reviewer, and recorded notes.",
+      "statusLabel": "Current Status",
+      "submittedAtLabel": "Created On",
+      "updatedAtLabel": "Last Updated",
+      "verifiedAtLabel": "Verified On",
+      "reviewerLabel": "Previous Reviewer",
+      "notesLabel": "Internal Verification Notes",
+      "rejectionReasonLabel": "Rejection / Revocation Reason",
+      "noNotes": "No verification notes recorded.",
+      "countsServices": "Services ({published} published)",
+      "countsPortfolio": "Portfolio Items",
+      "countsReviews": "Reviews",
+      "qualificationsTitle": "Qualifications & Attached Documents",
+      "qualificationsDesc": "Review each credential and inspect supporting documents via secure short-lived signed URLs.",
+      "noQualifications": "This provider has not submitted any qualifications yet.",
+      "qualificationIssued": "Issued: {year}",
+      "qualificationVerifiedAt": "Reviewed on",
+      "qualificationReviewer": "Reviewed by",
+      "qualificationRejectionReason": "Rejection reason",
+      "auditTitle": "Verification & Moderation Audit Trail",
+      "auditDesc": "Immutable history of provider verification, qualification decisions, and publication actions.",
+      "auditEmpty": "No administrative actions have been recorded for this provider yet.",
+      "auditActor": "Actor",
+      "auditReason": "Reason / Note",
+      "auditActions": {
+        "approve_provider_verification": "Provider Verification Approved",
+        "reject_provider_verification": "Provider Verification Rejected",
+        "revoke_provider_verification": "Provider Verification Revoked",
+        "approve_qualification": "Qualification Approved",
+        "reject_qualification": "Qualification Rejected",
+        "unpublish_provider_profile": "Provider Profile Hidden",
+        "publish_provider_profile": "Provider Profile Republished"
+      }
+    },
+    "actions": {
+      "approveProvider": "Approve Verification",
+      "rejectProvider": "Reject Verification",
+      "revokeVerification": "Revoke Verification",
+      "unpublishProfile": "Hide Profile (Violation)",
+      "republishProfile": "Republish Profile",
+      "approveQualification": "Approve",
+      "rejectQualification": "Reject",
+      "previewDocument": "Preview Document",
+      "closePreview": "Close Preview",
+      "openInNewTab": "Open in New Tab"
+    },
+    "dialogs": {
+      "approveTitle": "Approve Provider Verification",
+      "approveDesc": "Grant the verified badge to \"{name}\" and send an immediate localized notification to the provider.",
+      "approveConfirm": "Approve Provider",
+      "rejectTitle": "Reject Provider Verification",
+      "rejectDesc": "Provide a clear reason for rejecting verification for \"{name}\". This reason will be audited and sent to the provider.",
+      "rejectConfirm": "Confirm Rejection",
+      "revokeTitle": "Revoke Provider Verification",
+      "revokeDesc": "You are removing the verified badge from \"{name}\". Enter the reason for revocation to record in the audit trail and notify the provider.",
+      "revokeConfirm": "Confirm Revocation",
+      "unpublishTitle": "Hide Provider Profile (Policy Violation)",
+      "unpublishDesc": "Temporarily hide \"{name}\" from the public marketplace. Please document the violation reason.",
+      "unpublishConfirm": "Hide Profile",
+      "republishTitle": "Republish Provider Profile",
+      "republishDesc": "Restore public marketplace visibility for \"{name}\".",
+      "republishConfirm": "Republish Profile",
+      "approveQualTitle": "Approve Qualification",
+      "approveQualDesc": "Confirm approval of \"{title}\" and notify the provider.",
+      "approveQualConfirm": "Approve Qualification",
+      "rejectQualTitle": "Reject Qualification",
+      "rejectQualDesc": "Enter a clear rejection reason for \"{title}\". The provider will be notified.",
+      "rejectQualConfirm": "Confirm Rejection",
+      "reasonLabel": "Mandatory Reason",
+      "reasonPlaceholder": "Explain the reason clearly (at least 5 characters)...",
+      "notesLabel": "Internal Verification Notes (Optional)",
+      "notesPlaceholder": "Add internal notes for the review team...",
+      "auditNotice": "This decision updates the record, writes an immutable audit log entry, and sends a localized verification_updated notification atomically.",
+      "cancel": "Cancel",
+      "submitting": "Processing..."
+    },
+    "documentPreview": {
+      "title": "Qualification Document Preview",
+      "loading": "Generating secure temporary preview URL...",
+      "ephemeralNotice": "Temporary signed preview link expires automatically in {minutes} minutes and is never permanently stored.",
+      "errorFallback": "Unable to load document preview right now."
+    },
+    "validation": {
+      "invalidId": "Invalid identifier.",
+      "invalidDecision": "Invalid review decision.",
+      "rejectionReasonRequired": "A rejection or revocation reason is required.",
+      "rejectionReasonMinLength": "Reason must be at least 5 characters.",
+      "rejectionReasonMaxLength": "Reason cannot exceed 1000 characters.",
+      "notesMaxLength": "Verification notes cannot exceed 2000 characters.",
+      "unpublishReasonRequired": "Please provide a clear reason (at least 5 characters) when hiding a provider profile."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Database connection is not configured yet.",
+      "unauthorized": "Please sign in with an administrator account to continue.",
+      "forbidden": "Your account does not have permission to view provider verification records.",
+      "verifyPermissionDenied": "Your account lacks provider verification permission (providers:verify).",
+      "managePermissionDenied": "Your account lacks provider profile moderation permission (providers:manage).",
+      "validationError": "Please review the submitted fields and try again.",
+      "loadErrorTitle": "Unable to Load Providers",
+      "loadError": "Could not load provider verification data right now. Please try again.",
+      "notFound": "The requested provider profile or qualification was not found.",
+      "noStatusChange": "This record already has the selected status.",
+      "invalidStateTransition": "This action is not permitted for the current status.",
+      "documentUnavailable": "Unable to generate a signed preview URL for this document.",
+      "genericError": "Unable to complete the administrative action right now. Please try again.",
+      "successBannerTitle": "Updated",
+      "errorBannerTitle": "Action Failed",
+      "providerApproved": "Provider verification approved, audited, and notified successfully.",
+      "providerRejected": "Provider verification rejected with reason recorded and provider notified.",
+      "providerRevoked": "Provider verification revoked, audited, and provider notified.",
+      "qualificationApproved": "Qualification approved and provider notified.",
+      "qualificationRejected": "Qualification rejected with reason recorded and provider notified.",
+      "profileUnpublished": "Provider profile hidden from public marketplace and provider notified.",
+      "profileRepublished": "Provider profile republished successfully."
     }
   },
   "Home": {
@@ -2738,6 +3265,362 @@
       "previewFailedError": "Unable to generate private receipt preview right now."
     }
   },
+  "AdminServices": {
+    "pageTitle": "Services Catalog Management",
+    "pageSubtitle": "Monitor, moderate, recategorize, and manage all services listed across the Dalilak marketplace.",
+    "loading": "Updating services...",
+    "readOnlyNoticeTitle": "Read-Only Access",
+    "readOnlyNoticeDescription": "Your role allows viewing services and previewing details. Modifying, recategorizing, or deleting services requires services:manage permission.",
+    "summary": {
+      "totalServices": "Total Services",
+      "published": "Published",
+      "draft": "Draft",
+      "inactive": "Inactive",
+      "withActiveRequests": "With Active Requests"
+    },
+    "statuses": {
+      "published": "Published",
+      "draft": "Draft",
+      "inactive": "Inactive"
+    },
+    "pricingModels": {
+      "fixed": "Fixed Price",
+      "starting_at": "Starting At",
+      "hourly": "Hourly Rate",
+      "custom_quote": "Custom Quote"
+    },
+    "providerFlags": {
+      "verified": "Verified",
+      "unpublished": "Unpublished Provider",
+      "suspended": "Suspended Account"
+    },
+    "filters": {
+      "searchPlaceholder": "Search by service title (AR/EN), slug, provider, category, or city...",
+      "searchSubmit": "Search",
+      "resetAll": "Reset Filters",
+      "statusLabel": "Status",
+      "allStatuses": "All Statuses",
+      "categoryLabel": "Category",
+      "categoryPlaceholder": "Select category",
+      "allCategories": "All Categories",
+      "subcategoryLabel": "Subcategory",
+      "allSubcategories": "All Subcategories",
+      "pricingModelLabel": "Pricing Model",
+      "allPricingModels": "All Pricing Models",
+      "cityLabel": "City",
+      "allCities": "All Cities",
+      "providerLabel": "Provider",
+      "allProviders": "All Providers"
+    },
+    "table": {
+      "service": "Service",
+      "provider": "Provider",
+      "category": "Category",
+      "city": "City",
+      "pricing": "Pricing",
+      "status": "Status",
+      "requests": "Requests",
+      "createdAt": "Created",
+      "actions": "Actions",
+      "noCity": "Not specified",
+      "activeShort": "active",
+      "categoryInactiveBadge": "Inactive Category"
+    },
+    "actions": {
+      "preview": "Quick Preview",
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "recategorize": "Change Category",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "close": "Close",
+      "retry": "Retry"
+    },
+    "empty": {
+      "initialTitle": "No Services Listed Yet",
+      "initialDescription": "Platform services created by providers will appear here for administrative oversight.",
+      "filteredTitle": "No Matching Services",
+      "filteredDescription": "No services matched the current search or filter criteria. Try adjusting or resetting your filters."
+    },
+    "pagination": {
+      "showingRange": "Showing {from}–{to} of {total} services",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {page} of {totalPages}"
+    },
+    "preview": {
+      "noCoverImage": "No cover image uploaded for this service",
+      "pricingLabel": "Pricing & Rate",
+      "ratingLabel": "Rating Summary",
+      "noRatings": "No ratings yet",
+      "serviceReviewsCount": "{count} service reviews",
+      "providerReviewsCount": "{count} provider reviews",
+      "requestsLabel": "Linked Requests",
+      "requestsBreakdown": "{active} active · {completed} completed",
+      "descriptionArLabel": "Arabic Description",
+      "descriptionEnLabel": "English Description",
+      "taxonomyLocationTitle": "Category & Location",
+      "providerTitle": "Provider Profile",
+      "openProvider": "Inspect Provider",
+      "auditTitle": "Recent Administrative Activity",
+      "auditEmpty": "No administrative audit records for this service yet."
+    },
+    "dialogs": {
+      "deactivateTitle": "Deactivate Service",
+      "deactivateDescription": "You are about to deactivate \"{title}\" by {provider}. It will be hidden immediately from public search and catalog listings.",
+      "reasonLabel": "Administrative Reason",
+      "optionalNoteLabel": "Administrative Note (Optional)",
+      "deactivateReasonPlaceholder": "Explain why this service is being deactivated (at least 5 characters)...",
+      "deactivateNotificationHint": "This reason will be logged in the immutable audit trail and shared with the provider via notification.",
+      "confirmDeactivate": "Confirm Deactivation",
+      "reactivateTitle": "Reactivate & Publish Service",
+      "reactivateDescription": "Republish \"{title}\" by {provider} to make it visible in public marketplace listings again.",
+      "reactivateBlockedTitle": "Service Cannot Be Reactivated",
+      "reactivateReasonPlaceholder": "Optional note recorded in the audit log...",
+      "confirmReactivate": "Confirm Reactivation",
+      "recategorizeTitle": "Change Service Category",
+      "recategorizeDescription": "Move \"{title}\" to an active category and optional matching subcategory.",
+      "currentCategoryLabel": "Current Category",
+      "newCategoryLabel": "Target Category",
+      "newSubcategoryLabel": "Target Subcategory (Optional)",
+      "noSubcategoryOption": "None (Category Only)",
+      "recategorizeReasonPlaceholder": "Optional reason for recategorizing this service...",
+      "confirmRecategorize": "Save Category Change",
+      "deleteTitle": "Permanently Delete Service",
+      "deleteDescription": "You are about to permanently remove \"{title}\" by {provider}. This action cannot be undone.",
+      "deleteBlockedTitle": "Deletion Blocked for Data Integrity",
+      "deleteReasonPlaceholder": "Document why this service is being permanently deleted (at least 5 characters)...",
+      "deleteConfirmCheckbox": "I confirm that I want to permanently delete this service and notify the provider.",
+      "confirmDelete": "Permanently Delete"
+    },
+    "reactivateBlock": {
+      "providerSuspended": "Cannot publish this service while the provider's account is suspended or inactive.",
+      "providerUnpublished": "Cannot publish this service while the provider's public profile is unpublished.",
+      "categoryInactive": "Cannot publish this service because its assigned category is inactive. Recategorize it first.",
+      "subcategoryInactive": "Cannot publish this service because its assigned subcategory is inactive. Update its category first.",
+      "alreadyPublished": "This service is already published."
+    },
+    "validation": {
+      "invalidId": "Invalid service identifier.",
+      "reasonRequired": "A clear administrative reason is required.",
+      "reasonMinLength": "Reason must be at least 5 characters long.",
+      "reasonMaxLength": "Reason cannot exceed 500 characters.",
+      "categoryRequired": "Please select an active destination category.",
+      "invalidSubcategory": "The selected subcategory is invalid.",
+      "confirmationRequired": "Please confirm permanent deletion before continuing."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Database connection is not configured yet.",
+      "unauthorized": "Please sign in with an active administrator account.",
+      "forbiddenTitle": "Access Restricted",
+      "forbidden": "Your account does not have permission to view administrative services.",
+      "managePermissionDenied": "Your account does not have services:manage permission to modify or delete services.",
+      "validationError": "Please review the highlighted inputs and try again.",
+      "loadErrorTitle": "Unable to Load Services",
+      "loadError": "Could not load platform services right now. Please try again.",
+      "notFound": "The requested service was not found.",
+      "noStatusChange": "This service already has the requested status.",
+      "noCategoryChange": "The service is already assigned to this category and subcategory.",
+      "providerSuspended": "Cannot reactivate this service because the provider account is suspended or inactive.",
+      "providerUnpublished": "Cannot reactivate this service while the provider profile is hidden from the marketplace.",
+      "categoryInactive": "Cannot reactivate this service while its category is inactive.",
+      "subcategoryInactive": "Cannot reactivate this service while its subcategory is inactive.",
+      "invalidCategory": "The selected category does not exist or is inactive.",
+      "invalidSubcategory": "The selected subcategory must be active and belong to the chosen category.",
+      "serviceHasActiveRequests": "Cannot delete this service because it has {count} active customer requests. Deactivate it instead.",
+      "serviceHasHistoricalRequests": "Cannot delete this service because it is linked to {count} recorded service requests. Deactivate it instead to preserve order and review history.",
+      "migrationRequired": "The administrative services database migration (041) must be applied before executing this write action.",
+      "genericError": "Unable to complete this administrative action right now. Please try again.",
+      "successBannerTitle": "Updated",
+      "errorBannerTitle": "Action Failed",
+      "serviceDeactivated": "Service deactivated, recorded in the audit log, provider notified, and catalog cache refreshed.",
+      "serviceReactivated": "Service reactivated and published, recorded in the audit log, provider notified, and catalog cache refreshed.",
+      "serviceRecategorized": "Service category updated, audited, provider notified, and catalog cache refreshed.",
+      "serviceDeleted": "Service permanently deleted, audited, provider notified, and catalog cache refreshed."
+    }
+  },
+  "AdminRequests": {
+    "pageTitle": "Service Requests Oversight & Intervention",
+    "pageSubtitle": "Monitor marketplace service requests, track auto-cancellation deadlines, inspect payment receipts, and intervene when required.",
+    "loading": "Updating requests...",
+    "readOnlyNoticeTitle": "Read-Only Oversight",
+    "readOnlyNoticeDescription": "Your role allows viewing requests, timelines, and payment receipts. Emergency force cancellation requires requests:manage permission.",
+    "statuses": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "in_progress": "In Progress",
+      "completed": "Completed",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "paymentStatus": {
+      "not_uploaded": "No Receipt",
+      "pending_review": "Receipt Pending Review",
+      "confirmed": "Payment Confirmed",
+      "rejected": "Receipt Rejected"
+    },
+    "receiptStatus": {
+      "pending_review": "Pending Review",
+      "confirmed": "Confirmed",
+      "rejected": "Rejected"
+    },
+    "paymentTiming": {
+      "agreed_with_provider": "Agreed With Provider",
+      "upfront_full": "Full Payment Upfront",
+      "partial_deposit": "Partial Deposit",
+      "upon_completion": "Upon Completion",
+      "not_required_yet": "Not Required Yet"
+    },
+    "deliveryTypes": {
+      "in_person": "In Person",
+      "remote": "Remote",
+      "both": "In Person or Remote"
+    },
+    "actorTypes": {
+      "customer": "Customer",
+      "provider": "Provider",
+      "admin": "Administrator",
+      "system": "System"
+    },
+    "autoCancel": {
+      "policyBadge": "Auto-Cancel Policy: {days} days",
+      "overdueTitle": "Overdue Pending Requests",
+      "overdueDesc": "Pending requests past the {days}-day waiting policy",
+      "expiringSoonTitle": "Approaching Auto-Cancel Deadline",
+      "expiringSoonDesc": "Pending requests expiring within the next {hours} hours",
+      "overdueBadge": "Past Auto-Cancel Deadline",
+      "expiringSoonBadge": "Expiring Soon",
+      "deadlineShort": "Deadline"
+    },
+    "filters": {
+      "searchPlaceholder": "Search by request ID, customer, provider, service, location, or description...",
+      "apply": "Apply",
+      "resetAll": "Reset Filters",
+      "statusLabel": "Status",
+      "allStatuses": "All Statuses",
+      "expiryLabel": "Auto-Cancel Urgency",
+      "allUrgency": "All Urgency States",
+      "customerLabel": "Customer",
+      "allCustomers": "All Customers",
+      "providerLabel": "Provider",
+      "allProviders": "All Providers",
+      "dateFromLabel": "From Date",
+      "dateToLabel": "To Date"
+    },
+    "table": {
+      "requestService": "Request & Service",
+      "customer": "Customer",
+      "provider": "Provider",
+      "status": "Status",
+      "payment": "Payment",
+      "createdAt": "Created",
+      "actions": "Actions",
+      "receiptsCount": "{count} receipt(s)"
+    },
+    "actions": {
+      "viewDetails": "Inspect Request",
+      "forceCancel": "Admin Force Cancel",
+      "previewReceipt": "Preview Receipt",
+      "openInNewTab": "Open in New Tab",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "empty": {
+      "initialTitle": "No Service Requests Yet",
+      "initialDescription": "Customer service requests submitted across Dalilak will appear here for administrative monitoring.",
+      "filteredTitle": "No Matching Requests",
+      "filteredDescription": "No requests matched the selected filters or date range. Try adjusting or resetting your filters."
+    },
+    "pagination": {
+      "showingRange": "Showing {from}–{to} of {total} requests",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {page} of {totalPages}"
+    },
+    "forceCancel": {
+      "dialogTitle": "Emergency Administrative Force Cancel",
+      "dialogDescription": "Cancel the request for \"{service}\" between {customer} and {provider}.",
+      "warningTitle": "High-Impact Administrative Intervention",
+      "warningDescription": "This action will immediately transition the request to Cancelled, record your admin identity in the immutable status history and audit log, and notify both the customer and the provider.",
+      "reasonLabel": "Mandatory Intervention Reason",
+      "reasonPlaceholder": "Clearly document the reason for cancelling this request (at least 5 characters)...",
+      "auditAndNotifyHint": "This reason will be preserved in request_status_history, admin_activity_logs, and notifications sent to both parties.",
+      "confirmButton": "Confirm Force Cancel"
+    },
+    "detail": {
+      "pageTitle": "Service Request Inspection",
+      "pageSubtitle": "Review request details, participants, payment receipts, chronological status history, and administrative interventions.",
+      "backToList": "Back to Service Requests",
+      "requestIdLabel": "Request ID",
+      "terminalReadOnlyBadge": "Terminal Status — Force Cancel Locked",
+      "overdueBannerDesc": "This pending request exceeded the {days}-day auto-cancellation deadline on {deadline}.",
+      "expiringSoonBannerDesc": "This pending request is approaching its automatic cancellation deadline on {deadline}.",
+      "requestOverviewTitle": "Request Overview",
+      "descriptionLabel": "Customer Request Details",
+      "deliveryTypeLabel": "Delivery Mode",
+      "locationLabel": "Location",
+      "notSpecified": "Not specified",
+      "createdAtLabel": "Created At",
+      "updatedAtLabel": "Last Updated",
+      "paymentSectionTitle": "Payment Terms & Local Transfer Receipts",
+      "agreedAmountLabel": "Agreed Amount",
+      "notAgreedYet": "Not agreed yet",
+      "paymentTimingLabel": "Payment Timing",
+      "receiptsUploadedLabel": "Attached Receipts",
+      "paymentTermsNoteLabel": "Payment Terms Note",
+      "receiptsTitle": "Transfer Receipts",
+      "noReceipts": "No transfer receipts have been uploaded for this request.",
+      "senderLabel": "Sender",
+      "transferDateLabel": "Transfer Date",
+      "referenceLabel": "Reference",
+      "rejectionReasonLabel": "Rejection Reason",
+      "providerNoteLabel": "Provider Review Note",
+      "statusTimelineTitle": "Chronological Status History",
+      "noHistory": "No status transitions recorded yet.",
+      "reasonCodeAdminForceCancel": "Admin Force Cancel",
+      "reasonCodeAutoCancel": "System Auto-Cancel",
+      "actorByLabel": "Performed by",
+      "auditSectionTitle": "Administrative Audit Trail",
+      "auditEmpty": "No administrative interventions recorded for this request.",
+      "customerCardTitle": "Customer",
+      "inspectAccount": "Inspect Account",
+      "accountActive": "Active Account",
+      "accountSuspended": "Suspended",
+      "providerCardTitle": "Service Provider",
+      "inspectProvider": "Inspect Provider",
+      "providerVerified": "Verified",
+      "providerUnpublished": "Unpublished",
+      "serviceCardTitle": "Linked Service",
+      "inspectService": "Open in Catalog",
+      "receiptPreviewTitle": "Transfer Receipt Preview"
+    },
+    "validation": {
+      "invalidId": "Invalid service request identifier.",
+      "reasonRequired": "A clear administrative cancellation reason is required.",
+      "reasonMinLength": "Reason must be at least 5 characters long.",
+      "reasonMaxLength": "Reason cannot exceed 500 characters."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Database connection is not configured yet.",
+      "unauthorized": "Please sign in with an active administrator account.",
+      "forbiddenTitle": "Access Restricted",
+      "forbidden": "Your account does not have requests:read permission to inspect service requests.",
+      "managePermissionDenied": "Your account does not have requests:manage permission to execute administrative force cancellation.",
+      "validationError": "Please review the highlighted inputs and try again.",
+      "loadErrorTitle": "Unable to Load Service Requests",
+      "loadError": "Could not load service requests right now. Please try again.",
+      "notFound": "The requested service request was not found.",
+      "alreadyCancelled": "This service request has already been cancelled.",
+      "terminalStatusForbidden": "This request is in a terminal status and cannot be cancelled.",
+      "concurrentStateChange": "The request status changed concurrently. Please refresh and review the latest state.",
+      "migrationRequired": "The administrative requests database migration (042) must be applied before executing emergency force cancellation.",
+      "receiptPreviewFailed": "Unable to generate a signed preview URL for this transfer receipt.",
+      "genericError": "Unable to complete this administrative action right now. Please try again.",
+      "successBannerTitle": "Intervention Completed",
+      "errorBannerTitle": "Action Failed",
+      "forceCancelledSuccess": "Request force-cancelled atomically, recorded in status history and audit logs, and both customer and provider were notified."
+    }
+  },
   "AdminSettings": {
     "pageTitle": "Platform Settings & Operational Policies",
     "pageSubtitle": "Configure the automatic cancellation window for pending service requests that remain unaccepted by the provider beyond the waiting period.",
@@ -2794,7 +3677,8 @@
       "colDate": "Date & Time",
       "changedFromTo": "Changed from {from} days to {to} days",
       "setTo": "Set period to {to} days",
-      "unknownAdmin": "Platform Administrator"
+      "unknownAdmin": "Platform Administrator",
+      "openFullAuditCenter": "Open Full Audit Center"
     },
     "validation": {
       "daysRequired": "Please enter the waiting period in days.",
@@ -2812,6 +3696,873 @@
       "loadError": "An error occurred while loading platform settings. Please try again.",
       "saveError": "Could not save the updated setting. Please try again.",
       "saveSuccess": "Automatic cancellation period saved ({days} days)."
+    },
+    "tabs": {
+      "requests": "Request Policies",
+      "payments": "Local Payments & Currencies",
+      "operations": "Operations & Maintenance",
+      "health": "System Health & Integrations"
+    },
+    "requestPolicy": {
+      "cardTitle": "Additional Request Controls",
+      "cardDescription": "Toggle automatic cancellation and limit concurrent active requests per customer.",
+      "autoCancelEnabledLabel": "Enable automatic pending request cancellation",
+      "autoCancelEnabledHint": "When disabled, neither scheduled cron nor manual execution will cancel expired pending requests.",
+      "maxActiveLabel": "Max active requests per customer",
+      "maxActiveHint": "Integer between {min} and {max} concurrent active requests.",
+      "maxActiveRangeError": "Max active requests must be an integer between {min} and {max}.",
+      "validationError": "Invalid request policy settings.",
+      "saveButton": "Save Request Controls",
+      "saveSuccess": "Request policy controls saved successfully."
+    },
+    "manualRun": {
+      "title": "Manual Auto-Cancel Operations (Dry-Run & Controlled Execute)",
+      "description": "Inspect eligible pending requests with a zero-mutation Dry-Run preview, or execute cancellation with concurrency locking and full audit logging.",
+      "dryRunButton": "Dry-Run Preview",
+      "executeButton": "Execute Now",
+      "lastRunAtLabel": "Last Recorded Run",
+      "lastCancelledCountLabel": "Cancelled in Last Run",
+      "triggeredByLabel": "Triggered By",
+      "neverExecuted": "Not executed yet",
+      "sourceCron": "Scheduled Cron",
+      "sourceManualAdmin": "Manual Admin Run",
+      "disabledNotice": "Automatic cancellation is currently disabled in Request Controls, so manual execution is disabled.",
+      "dryRunBadge": "Read-Only Preview — Zero Mutations",
+      "dryRunSummary": "Currently eligible expired pending requests: {count} (older than {days} days)",
+      "cutoffLabel": "Cutoff: {date}",
+      "dryRunReadOnlyNote": "This preview does not modify any request status and sends zero notifications.",
+      "dryRunEmpty": "No pending requests currently exceed the configured waiting period.",
+      "colService": "Service",
+      "colCustomer": "Customer",
+      "colProvider": "Provider",
+      "colDaysPending": "Days Pending",
+      "colAction": "Action",
+      "viewRequest": "Inspect",
+      "confirmTitle": "Confirm Manual Auto-Cancel Execution",
+      "confirmDescription": "This will cancel eligible pending requests older than {days} days (estimated eligible: {eligible}), notify affected customers and providers, and record an immutable audit entry. Continue?",
+      "confirmCancel": "Cancel",
+      "confirmSubmit": "Confirm & Execute",
+      "confirmationRequired": "Explicit confirmation is required before executing.",
+      "previewError": "Failed to run Dry-Run preview. Please try again.",
+      "executeError": "Failed to execute automatic cancellation.",
+      "inProgressError": "Another auto-cancellation run is currently in progress. Please wait and retry.",
+      "disabledError": "Automatic cancellation is currently disabled in Request Policies.",
+      "executeSuccess": "Auto-cancellation completed; cancelled {count} expired pending requests.",
+      "executeSuccessHasMore": "Cancelled a batch of {count} requests; additional eligible requests remain."
+    },
+    "localPayment": {
+      "modelNoticeTitle": "Direct Local Transfer Model Only",
+      "modelNoticeDesc": "Dalilak uses direct local transfers with receipt verification only — no internal wallet or online payment gateway.",
+      "cardTitle": "Currencies & Local Transfer Receipt Settings",
+      "cardDescription": "Configure the default currency, enabled currencies, maximum receipt upload size, and allowed local transfer channels.",
+      "enabledCurrenciesLabel": "Enabled Currencies",
+      "enabledCurrenciesHint": "At least one currency must remain enabled.",
+      "defaultCurrencyLabel": "Default Currency",
+      "maxReceiptSizeLabel": "Maximum Receipt Upload Size",
+      "maxReceiptSizeHint": "Allowed range: {min} to {max} MB (default 5 MB).",
+      "receiptSizeRangeError": "Max receipt upload size must be an integer between {min} and {max} MB.",
+      "allowedMethodsLabel": "Allowed Local Transfer Methods",
+      "allowedMethodsHint": "At least one local transfer channel must remain enabled.",
+      "currencies": {
+        "YER": "Yemeni Rial",
+        "SAR": "Saudi Riyal",
+        "USD": "US Dollar"
+      },
+      "methods": {
+        "kuraimi": "Kuraimi Bank (Mfloos / Account)",
+        "yemeni_bank": "Yemeni Banks",
+        "exchange_company": "Exchange Companies",
+        "local_network": "Local Transfer Networks"
+      },
+      "validationError": "Please check the local payment currency and method selections.",
+      "saveButton": "Save Local Payment Settings",
+      "saveSuccess": "Local payment and currency settings saved successfully."
+    },
+    "operations": {
+      "adminBypassTitle": "Administrator Maintenance Safeguard",
+      "adminBypassDesc": "Enabling maintenance mode never blocks authorized administrators from accessing /admin/* or /login.",
+      "cardTitle": "Site Announcement Banner & Maintenance Mode",
+      "cardDescription": "Manage the bilingual public announcement banner and optional maintenance notice.",
+      "bannerToggleLabel": "Enable public site-wide announcement banner",
+      "bannerToggleHint": "Displays a concise notice banner across public pages.",
+      "bannerArLabel": "Arabic Banner Text",
+      "bannerArPlaceholder": "e.g. مرحباً بكم في دليلك — ساعات الدعم يومياً من 8 صباحاً حتى 10 مساءً.",
+      "bannerEnLabel": "English Banner Text",
+      "bannerEnPlaceholder": "e.g. Welcome to Dalilak — Support is available daily from 8 AM to 10 PM.",
+      "maintenanceToggleLabel": "Enable optional maintenance mode",
+      "maintenanceToggleHint": "Use during planned maintenance while administrators retain full /admin access.",
+      "maintenanceArLabel": "Arabic Maintenance Message",
+      "maintenanceArPlaceholder": "نقوم حالياً بأعمال صيانة وتحسينات سريعة وسنعود خلال دقائق.",
+      "maintenanceEnLabel": "English Maintenance Message",
+      "maintenanceEnPlaceholder": "We are performing brief scheduled maintenance and will be back shortly.",
+      "validationError": "Please check the announcement banner and maintenance text lengths.",
+      "saveButton": "Save Operations Settings",
+      "saveSuccess": "Operations and maintenance settings saved successfully."
+    },
+    "systemHealth": {
+      "noSecretsTitle": "Read-Only Integration Status (Zero Secrets Exposed)",
+      "noSecretsDesc": "Only non-secret configuration statuses are shown here. Credentials, API keys, DSNs, and tokens are never revealed, and uninspectable components explicitly report Unavailable.",
+      "statuses": {
+        "configured": "Configured",
+        "not_configured": "Not Configured",
+        "unavailable": "Unavailable"
+      },
+      "emailTitle": "Email Mailer (SMTP / Resend)",
+      "emailDesc": "Delivers OTP verification codes and transactional emails.",
+      "emailProviderLabel": "Active Transport",
+      "emailProviders": {
+        "smtp_and_resend": "SMTP & Resend",
+        "smtp": "SMTP Only",
+        "resend": "Resend Only",
+        "none": "None Configured"
+      },
+      "redisTitle": "Upstash Redis (Rate Limiting)",
+      "redisDesc": "Provides distributed rate limiting with automatic in-memory fallback when unconfigured.",
+      "cronSecretTitle": "Scheduled Job Secret (CRON_SECRET)",
+      "cronSecretDesc": "Protects the auto-cancel cron endpoint with fail-closed Bearer authentication.",
+      "sentryTitle": "Sentry (Error Monitoring)",
+      "sentryDesc": "Captures runtime exceptions without exposing DSN or auth tokens.",
+      "migrationsTitle": "Latest Database Migrations",
+      "migrationsAvailable": "Inspectable",
+      "migrationsCountLabel": "Applied Migrations",
+      "migrationsLatestVersion": "Latest Version",
+      "migrationsLatestName": "Latest Migration Name",
+      "migrationsUnavailableDesc": "Schema migration inspection is currently unavailable (migration 046 or schema inspection privileges may be pending)."
+    },
+    "cronProposal": {
+      "title": "Vercel Cron Auto-Cancellation Schedule (Daily)",
+      "pendingApprovalBadge": "Configured in vercel.json (03:00 UTC Daily)",
+      "description": "A daily Vercel-compatible cron schedule is configured in vercel.json alongside CRON_SECRET to cancel expired pending requests safely at 03:00 UTC (06:00 AM Yemen time):",
+      "note": "Invokes GET /api/cron/cancel-expired-requests with Authorization: Bearer $CRON_SECRET once daily, honoring the concurrency advisory lock and the auto_cancel_enabled policy switch."
+    }
+  },
+  "AdminReviews": {
+    "pageTitle": "Reviews Management & Moderation",
+    "pageSubtitle": "Monitor customer reviews, hide or restore violating entries, and permanently remove severe abuse with automatic rating recalculation and audit logging.",
+    "readOnlyBadge": "Read-only access (reviews:read)",
+    "stats": {
+      "total": "Total Reviews",
+      "totalHint": "All customer reviews on the platform",
+      "visible": "Visible Reviews",
+      "visibleHint": "Shown on public provider profiles",
+      "hidden": "Hidden Reviews",
+      "hiddenHint": "Moderated and hidden by staff",
+      "averageVisibleRating": "Average Visible Rating",
+      "averageHint": "Calculated from visible reviews only"
+    },
+    "distribution": {
+      "title": "Star Rating Distribution",
+      "subtitle": "Click any star row to filter directly by rating"
+    },
+    "filters": {
+      "searchLabel": "Search reviews",
+      "searchPlaceholder": "Search inside comment text, customer, or provider name...",
+      "applySearch": "Search",
+      "clearAll": "Clear filters",
+      "ratingLabel": "Filter by star rating",
+      "ratingAll": "All ratings (1–5)",
+      "starsOption": "{count} Stars",
+      "visibilityLabel": "Filter by visibility",
+      "visibilityAll": "All visibility states",
+      "providerLabel": "Filter by provider",
+      "providerAll": "All providers",
+      "customerLabel": "Filter by customer",
+      "customerAll": "All customers"
+    },
+    "status": {
+      "visible": "Visible",
+      "hidden": "Hidden"
+    },
+    "table": {
+      "showingCount": "Showing {shown} of {total} reviews",
+      "suspendedBadge": "Suspended",
+      "openPublicProfile": "Open public provider profile",
+      "showMore": "Show more",
+      "showLess": "Show less",
+      "moderationReasonPrefix": "Moderation reason",
+      "moderatedBy": "By {actor}",
+      "viewRequest": "View linked request",
+      "readOnlyCell": "Read-only",
+      "columns": {
+        "customer": "Customer",
+        "provider": "Provider",
+        "rating": "Rating",
+        "comment": "Comment",
+        "visibility": "Visibility",
+        "createdAt": "Created",
+        "actions": "Actions"
+      }
+    },
+    "actions": {
+      "hide": "Hide",
+      "unhide": "Restore",
+      "delete": "Permanent Delete",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss"
+    },
+    "empty": {
+      "defaultTitle": "No reviews recorded yet",
+      "defaultDescription": "Customer reviews will appear here automatically once completed service requests are rated.",
+      "filteredTitle": "No reviews match your filters",
+      "filteredDescription": "Try adjusting the search query, star rating, visibility, or participant filters."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {page} of {totalPages}"
+    },
+    "dialogs": {
+      "providerLabel": "Provider",
+      "immutableNotice": "Original review comment and star rating are strictly read-only and cannot be edited.",
+      "hide": {
+        "title": "Hide Review from Public View",
+        "description": "This review will be hidden from the provider's public profile and excluded from their average rating while logging your reason in the audit trail.",
+        "reasonLabel": "Moderation Reason (Required)",
+        "reasonPlaceholder": "Explain why this review is being hidden (e.g. abusive language, off-topic content, policy violation)...",
+        "reasonHelp": "Must be between 5 and 500 characters; recorded permanently in moderation and audit logs.",
+        "confirm": "Confirm Hide"
+      },
+      "unhide": {
+        "title": "Restore Review Visibility",
+        "description": "This review will become visible on the provider's public profile again, recalculating their average rating and logging the action.",
+        "previousReasonLabel": "Previous moderation reason",
+        "reasonLabel": "Restore note (Optional)",
+        "reasonPlaceholder": "Add an optional note explaining why the review is being restored...",
+        "confirm": "Confirm Restore"
+      },
+      "delete": {
+        "title": "Permanently Delete Review",
+        "description": "This permanently removes the review and cannot be undone. Double confirmation is required.",
+        "irreversibleWarning": "Warning: The review will be permanently deleted after saving an immutable snapshot to the administrative audit log, and the provider's rating will be recalculated immediately.",
+        "reasonLabel": "Permanent Deletion Reason (Required)",
+        "reasonPlaceholder": "Document the severe policy violation requiring permanent deletion...",
+        "checkboxLabel": "I confirm that I have reviewed this entry and understand permanent deletion cannot be undone.",
+        "typeWordLabel": "Type the confirmation word ({word}) to continue:",
+        "confirm": "Delete Permanently"
+      }
+    },
+    "validation": {
+      "invalidId": "Invalid review identifier.",
+      "reasonRequired": "Please provide a clear reason for this moderation action.",
+      "reasonMinLength": "Reason must be at least 5 characters long.",
+      "reasonMaxLength": "Reason cannot exceed 500 characters.",
+      "confirmationRequired": "Please check the permanent deletion confirmation box first.",
+      "confirmationWordMismatch": "Please type the exact confirmation word (DELETE or حذف)."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Database configuration is not available in this environment.",
+      "unauthorized": "Please sign in with an administrator account to continue.",
+      "forbiddenTitle": "Reviews Moderation Access Denied",
+      "forbidden": "Your account does not hold the reviews:read permission required to view platform reviews.",
+      "managePermissionDenied": "Your account does not hold the reviews:manage permission required to moderate reviews.",
+      "notFound": "The requested review could not be found or was already deleted.",
+      "alreadyHidden": "This review is already hidden.",
+      "alreadyVisible": "This review is already visible.",
+      "immutableContentForbidden": "Modifying original review text, star rating, or ownership fields is strictly forbidden.",
+      "migrationRequired": "Please apply the reviews management database migration (044) before executing this action.",
+      "validationError": "One or more submitted fields are invalid. Please review and try again.",
+      "loadErrorTitle": "Unable to Load Reviews",
+      "genericError": "An unexpected error occurred while processing the moderation action. Please try again.",
+      "hideSuccess": "Review hidden and provider average rating recalculated ({rating} / 5).",
+      "unhideSuccess": "Review restored and provider average rating recalculated ({rating} / 5).",
+      "deleteSuccess": "Review permanently deleted, logged to audit trail, and provider rating updated ({rating} / 5)."
+    }
+  },
+  "AdminPayments": {
+    "pageTitle": "Payments Oversight & Local Transfer Receipts",
+    "pageSubtitle": "Monitor uploaded local transfer receipts, detect receipts pending over 48 hours, and review audit trails for dispute triage.",
+    "readOnlyOversightBadge": "Read-Only Oversight (payments:read)",
+    "oversightNotice": {
+      "title": "Read-Only Administrative Oversight — No Payment Override",
+      "description": "This module is strictly for oversight and dispute triage. Confirming or rejecting local transfers remains exclusively within the assigned service provider's workflow."
+    },
+    "stats": {
+      "pendingReview": "Pending Provider Review",
+      "pendingReviewHint": "Uploaded receipts awaiting provider action",
+      "confirmed": "Confirmed Receipts",
+      "confirmedHint": "Transfer receipt confirmed by provider",
+      "rejected": "Rejected Receipts",
+      "rejectedHint": "Rejected by provider with documented reason",
+      "overdue48h": "Overdue (> 48h)",
+      "overdue48hHint": "Pending receipts waiting more than 48 hours"
+    },
+    "status": {
+      "pending_review": "Pending Review",
+      "confirmed": "Confirmed",
+      "rejected": "Rejected"
+    },
+    "methodTypes": {
+      "kuraimi": "Al-Kuraimi Bank",
+      "yemeni_bank": "Yemeni Bank",
+      "exchange_company": "Exchange Company",
+      "local_network": "Local Transfer Network"
+    },
+    "triage": {
+      "overdueTitle": "Dispute Triage Alert: Pending Review Exceeded 48 Hours",
+      "overdueDetailDescription": "This receipt has remained pending for {hours} hours without provider confirmation or rejection. Support follow-up with the provider is recommended.",
+      "overdueBadge": "Overdue ({hours}h)",
+      "repeatedRejectionsTitle": "Dispute Triage Alert: Repeated Receipt Rejections",
+      "repeatedRejectionsDescription": "{count} receipts have been rejected on this service request. Review the transfer history and audit trail to triage a potential dispute.",
+      "repeatedRejectionsBadge": "Repeated Rejections ({count})"
+    },
+    "filters": {
+      "searchLabel": "Search payment receipts",
+      "searchPlaceholder": "Search by reference, sender, transfer channel, customer, provider, or request ID...",
+      "applySearch": "Search",
+      "clearAll": "Clear filters",
+      "statusLabel": "Filter by receipt status",
+      "statusAll": "All statuses",
+      "currencyLabel": "Filter by currency",
+      "currencyAll": "All currencies",
+      "delayLabel": "Filter by review delay",
+      "delayAll": "All receipts",
+      "delayOverdue48h": "Overdue (> 48h)",
+      "dateFromLabel": "Uploaded from date",
+      "dateToLabel": "Uploaded to date"
+    },
+    "table": {
+      "showingCount": "Showing {shown} of {total} receipts",
+      "refPrefix": "Ref",
+      "transferDateLabel": "Transfer date",
+      "columns": {
+        "amount": "Amount & Sender",
+        "channelAndRef": "Channel & Reference",
+        "participants": "Customer & Provider",
+        "customer": "Customer",
+        "provider": "Provider",
+        "request": "Linked Request",
+        "statusAndDelay": "Status & Delay",
+        "uploadedAt": "Uploaded",
+        "actions": "Inspect"
+      }
+    },
+    "actions": {
+      "inspect": "View Details"
+    },
+    "empty": {
+      "defaultTitle": "No transfer receipts uploaded yet",
+      "defaultDescription": "Local transfer receipts uploaded by customers will appear here automatically for oversight.",
+      "filteredTitle": "No receipts match your filters",
+      "filteredDescription": "Try adjusting the status, currency, upload date range, or delay filter."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {page} of {totalPages}"
+    },
+    "detail": {
+      "backToList": "Back to Payments Oversight",
+      "title": "Local Transfer Receipt Details",
+      "receiptInfoTitle": "Transfer & Receipt Information",
+      "receiptInfoSubtitle": "Read-only submission details and provider review metadata.",
+      "notProvided": "Not provided",
+      "providerReviewSection": "Provider Review Outcome",
+      "linkedRequestTitle": "Linked Request & Participants",
+      "linkedRequestSubtitle": "Service request summary, customer, and provider associated with this receipt.",
+      "openRequest": "Open Request Details",
+      "requestIdLabel": "Request ID",
+      "siblingReceiptsTitle": "Receipts on This Request ({count})",
+      "siblingReceiptsSubtitle": "All prior and current receipt submissions linked to the same service request.",
+      "currentReceiptTag": "Current",
+      "auditTrailTitle": "Receipt Audit Trail (payment_receipt_audit_logs)",
+      "auditTrailSubtitle": "Complete chronological immutable log of all receipt lifecycle actions on this request.",
+      "auditEmpty": "No audit log entries recorded for this receipt yet.",
+      "auditActor": "Actor",
+      "fields": {
+        "amount": "Transferred Amount",
+        "reference": "Transfer Reference",
+        "channel": "Transfer Channel",
+        "senderName": "Sender Name",
+        "transferDate": "Transfer Date",
+        "uploadedAt": "Uploaded At",
+        "customerNote": "Customer Note",
+        "reviewedBy": "Reviewed By",
+        "reviewedAt": "Reviewed At",
+        "rejectionReason": "Rejection Reason",
+        "providerReviewNote": "Provider Review Note",
+        "service": "Service",
+        "agreedAmount": "Agreed Amount",
+        "requestStatus": "Request Status"
+      }
+    },
+    "audit": {
+      "actions": {
+        "receipt_uploaded": "Receipt Uploaded",
+        "payment_confirmed": "Payment Confirmed",
+        "receipt_rejected": "Receipt Rejected"
+      },
+      "roles": {
+        "customer": "Customer",
+        "provider": "Provider",
+        "admin": "Admin"
+      }
+    },
+    "preview": {
+      "title": "Private Receipt File Preview",
+      "ttlBadge": "5-Min Signed URL",
+      "privateTitle": "Receipt file is stored in a private bucket",
+      "privateDescription": "Files are never exposed publicly. Generate a temporary Signed URL valid for 5 minutes to inspect the image or PDF.",
+      "generateButton": "Generate Secure Preview",
+      "loading": "Generating temporary Signed URL...",
+      "retryButton": "Retry Preview",
+      "expiresNote": "This signed link expires automatically after 5 minutes.",
+      "refreshLink": "Refresh Link",
+      "openInNewTab": "Open in New Tab"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Database configuration is not available in this environment.",
+      "unauthorized": "Please sign in with an administrator account to continue.",
+      "forbiddenTitle": "Payments Oversight Access Denied",
+      "forbidden": "Your account does not hold the payments:read permission required to view payment receipts.",
+      "notFound": "The requested payment receipt could not be found.",
+      "previewFailed": "Unable to generate a temporary preview link for this receipt right now.",
+      "validationError": "Invalid filter parameters or receipt identifier.",
+      "loadErrorTitle": "Unable to Load Payment Receipts",
+      "genericError": "An unexpected error occurred while loading payment receipts. Please try again."
+    }
+  },
+  "AdminRoles": {
+    "pageTitle": "Admin Team, Roles & Permissions",
+    "pageSubtitle": "Promote verified existing users, configure Support Admin permissions, and govern administrative access safely.",
+    "accessDenied": {
+      "title": "Super Admin Access Required",
+      "description": "Managing administrative team roles and permission matrices is strictly restricted to active Super Administrators to prevent privilege escalation.",
+      "backToDashboard": "Back to Operations Dashboard"
+    },
+    "securityBanner": {
+      "title": "Anti-Escalation Governance Active",
+      "description": "All safeguards are enforced at both database and server layers: self-modification is blocked, the last active Super Admin is protected from lockout, and every change is logged immutably."
+    },
+    "summary": {
+      "totalAssignments": "Total Admin Assignments",
+      "activeSuperAdmins": "Active Super Admins",
+      "activeAdmins": "Active Administrators",
+      "inactiveAdmins": "Disabled Roles"
+    },
+    "actions": {
+      "promoteUser": "Promote Existing User",
+      "editRole": "Edit Permissions",
+      "deactivate": "Disable Role",
+      "reactivate": "Reactivate Role",
+      "viewUser": "View User Profile",
+      "selfModifyBlockedHint": "You cannot modify or revoke your own administrative role.",
+      "lastSuperAdminHint": "Cannot deactivate the last active Super Admin on the platform.",
+      "accountSuspendedHint": "Reactivate the user account before re-enabling admin access."
+    },
+    "filters": {
+      "searchPlaceholder": "Search by admin name, email, or assignment notes...",
+      "status_all": "All",
+      "status_active": "Active",
+      "status_inactive": "Disabled",
+      "roleAll": "All Admin Roles"
+    },
+    "roleNames": {
+      "super_admin": "Super Admin",
+      "admin": "Operations Admin",
+      "support_admin": "Support Admin"
+    },
+    "roleDescriptions": {
+      "super_admin": "Full platform authority including operational controls and admin role governance.",
+      "admin": "Full operational permissions across the platform, excluding admin role management.",
+      "support_admin": "Scoped operational permissions explicitly selected from the permission matrix below."
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Disabled",
+      "accountSuspended": "Account Suspended"
+    },
+    "table": {
+      "admin": "Administrator",
+      "role": "Admin Role",
+      "status": "Status",
+      "permissions": "Permissions Matrix",
+      "assignmentMeta": "Assignment Details",
+      "actions": "Actions",
+      "youBadge": "You",
+      "legacyBadge": "Legacy Admin",
+      "noEmail": "No email recorded",
+      "assignedBy": "Assigned by",
+      "createdAt": "Created",
+      "updatedAt": "Updated"
+    },
+    "permissionsSummary": {
+      "fullSuperAdmin": "All Permissions + Role Governance",
+      "allOperational": "All Operational Permissions",
+      "none": "No permissions"
+    },
+    "permissionsMatrix": {
+      "title": "Support Admin Permissions (ADMIN_PERMISSIONS)",
+      "subtitle": "Select at least one operational capability to scope this Support Admin.",
+      "selectAll": "Select All Operational",
+      "clearAll": "Clear All",
+      "rolesManageRestrictedNote": "Security policy: Role management (roles:manage) is strictly reserved for Super Admins and cannot be assigned to Support Admins.",
+      "groups": {
+        "users": "User Management",
+        "providers": "Providers & Verification",
+        "catalog": "Categories, Services & Locations",
+        "operations": "Requests & Reviews",
+        "oversight": "Payments & Audit Logs",
+        "platform": "Platform Settings"
+      }
+    },
+    "permissions": {
+      "users_read": "View Users",
+      "users_manage": "Manage User Status",
+      "providers_read": "View Providers",
+      "providers_verify": "Verify Providers & Qualifications",
+      "providers_manage": "Manage Provider Profiles",
+      "categories_read": "View Categories",
+      "categories_manage": "Manage Categories & Subcategories",
+      "services_read": "View Services",
+      "services_manage": "Manage Services",
+      "requests_read": "View Service Requests",
+      "requests_manage": "Intervene on Requests",
+      "reviews_read": "View Reviews",
+      "reviews_manage": "Moderate Reviews",
+      "payments_read": "Payments & Receipts Oversight",
+      "audit_read": "Read Audit Logs",
+      "locations_manage": "Manage Locations",
+      "settings_read": "View Platform Settings",
+      "settings_manage": "Edit Platform Settings"
+    },
+    "dialogs": {
+      "promoteTitle": "Promote Existing User to Admin",
+      "promoteDesc": "Search registered Dalilak accounts and assign an administrative role and operational scope.",
+      "searchUserLabel": "Search Existing User (by Name or Email)",
+      "searchUserPlaceholder": "Type full name or email address...",
+      "existingUserOnlyNote": "Only real existing registered users may be promoted; fake Auth accounts cannot be created.",
+      "noCandidatesFound": "No existing users matched your search.",
+      "alreadyAdminBadge": "Already Active Admin",
+      "suspendedBadge": "Account Suspended",
+      "previouslyDisabledBadge": "Previously Disabled",
+      "roleLabel": "Administrative Role",
+      "notesLabel": "Assignment Notes (Optional)",
+      "notesPlaceholder": "Reason for promotion or assigned operational scope...",
+      "cancelButton": "Cancel",
+      "confirmPromote": "Confirm Promotion",
+      "editTitle": "Edit Administrative Role & Permissions",
+      "editDesc": "Update the administrative role or Support Admin permissions for {name}.",
+      "lastSuperAdminDemoteWarning": "This account is the last active Super Admin on the platform; demotion is blocked until another Super Admin is active.",
+      "confirmSave": "Save Changes",
+      "deactivateTitle": "Disable Administrative Role",
+      "deactivateDesc": "You are about to revoke administrative privileges from {name}. Their regular user account will remain active without console access.",
+      "deactivateNotice": "Administrative access will be revoked immediately, any legacy admin fallback cleared, and the change logged in the audit trail.",
+      "reactivateTitle": "Reactivate Administrative Role",
+      "reactivateDesc": "You are about to re-enable the administrative role for {name}.",
+      "reactivateNotice": "Assigned administrative privileges will be restored immediately and logged in the audit trail.",
+      "reasonLabel": "Reason / Note (Optional)",
+      "deactivateReasonPlaceholder": "Reason for disabling administrative privileges...",
+      "reactivateReasonPlaceholder": "Reason for reactivating administrative privileges...",
+      "confirmDeactivate": "Confirm Disable",
+      "confirmReactivate": "Confirm Reactivation"
+    },
+    "empty": {
+      "title": "No Matching Admin Assignments",
+      "description": "Try adjusting your search or filter criteria to view administrative team records."
+    },
+    "feedback": {
+      "loadErrorTitle": "Failed to Load Admin Roles",
+      "loadError": "Unable to load administrative roles right now. Please try again.",
+      "supabaseNotConfigured": "Database connection is not configured.",
+      "unauthorized": "Please sign in as a Super Administrator to continue.",
+      "superAdminRequired": "This operation strictly requires Super Administrator privileges.",
+      "selfModificationBlocked": "Administrators cannot promote, modify, or revoke their own administrative role.",
+      "escalationBlocked": "Security violation: Support Admins cannot be granted role management or wildcard privileges.",
+      "lastSuperAdminProtected": "Cannot demote or disable the last active Super Administrator on the platform.",
+      "permissionsRequired": "Support Admin requires at least one valid operational permission.",
+      "userNotFound": "Target user was not found in authentication records.",
+      "targetAccountInactive": "Cannot assign or reactivate an administrative role for a suspended or inactive account.",
+      "alreadyAssigned": "This user already holds an active administrative role; use Edit Permissions instead.",
+      "assignmentNotFound": "No administrative role assignment found for this user.",
+      "noStatusChange": "This administrative role already has the requested status.",
+      "validationError": "Please verify your input values and try again.",
+      "migrationRequired": "This action requires database migration 045 to be applied first.",
+      "serverError": "An unexpected error occurred while processing the role change."
+    }
+  },
+  "AdminAuditLogs": {
+    "pageTitle": "Administrative Audit Center",
+    "pageSubtitle": "Unified, immutable log of administrative actions across all platform modules.",
+    "loading": "Refreshing...",
+    "immutabilityBanner": {
+      "title": "Immutable Read-Only Audit Trail",
+      "description": "All administrative actions are recorded automatically and cannot be altered or deleted. Sensitive tokens and secrets are stripped before display or export."
+    },
+    "accessDenied": {
+      "title": "Audit Access Required",
+      "description": "Your administrator role does not hold the audit:read permission.",
+      "backToDashboard": "Back to Dashboard"
+    },
+    "filters": {
+      "searchLabel": "Search audit logs",
+      "searchPlaceholder": "Search by action, reason, entity ID, or administrator...",
+      "applyButton": "Apply",
+      "resetButton": "Reset",
+      "adminAll": "All Administrators",
+      "entityAll": "All Entities",
+      "actionAll": "All Actions",
+      "dateFrom": "From date",
+      "dateTo": "To date",
+      "resultsCount": "{count} entries",
+      "pageOf": "Page {page} of {totalPages}"
+    },
+    "entities": {
+      "user": "User",
+      "admin_role": "Admin Role",
+      "category": "Category",
+      "subcategory": "Subcategory",
+      "provider": "Provider",
+      "qualification": "Qualification",
+      "service": "Service",
+      "service_request": "Service Request",
+      "review": "Review",
+      "payment_receipt": "Payment Receipt",
+      "platform_setting": "Platform Setting",
+      "location": "Location",
+      "announcement": "System Announcement"
+    },
+    "table": {
+      "timestamp": "Timestamp",
+      "admin": "Administrator",
+      "action": "Action",
+      "entity": "Entity",
+      "reason": "Reason / Note",
+      "details": "Details",
+      "unknownAdmin": "Unknown Admin",
+      "inspectDiff": "Inspect Diff",
+      "openEntity": "Open Entity"
+    },
+    "diffModal": {
+      "title": "Before & After Payload Diff",
+      "previousData": "Previous State (Before)",
+      "newData": "New State (After)",
+      "noData": "No structured payload recorded."
+    },
+    "csv": {
+      "exportButton": "Export CSV",
+      "exporting": "Exporting...",
+      "exportSuccess": "Exported {count} audit entries to CSV.",
+      "exportTruncated": "Exported the latest {count} entries (safe export cap reached).",
+      "exportError": "Failed to export CSV. Please try again.",
+      "headers": {
+        "id": "ID",
+        "timestamp": "Timestamp",
+        "adminName": "Administrator",
+        "actionType": "Action",
+        "entityType": "Entity Type",
+        "entityId": "Entity ID",
+        "reason": "Reason"
+      }
+    },
+    "empty": {
+      "title": "No Matching Audit Entries",
+      "defaultDescription": "Administrative actions will appear here as soon as they occur.",
+      "filteredDescription": "No audit records match your current filter criteria. Try clearing or broadening filters."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Supabase is not configured in this environment.",
+      "unauthorized": "Please sign in with an administrator account.",
+      "forbidden": "You do not have permission to view audit logs.",
+      "validationError": "Invalid audit filter criteria.",
+      "loadErrorTitle": "Unable to Load Audit Logs",
+      "loadError": "An error occurred while loading audit logs. Please try again."
+    }
+  },
+  "AdminLocations": {
+    "pageTitle": "Locations & Regions",
+    "pageSubtitle": "Manage platform cities and districts while protecting linked profiles, providers, and services.",
+    "accessDenied": {
+      "title": "Locations Permission Required",
+      "description": "Your administrator role does not hold the locations:manage permission.",
+      "backToDashboard": "Back to Dashboard"
+    },
+    "summary": {
+      "total": "Total Locations",
+      "active": "Active Locations",
+      "cities": "Cities",
+      "districts": "Districts"
+    },
+    "levels": {
+      "city": "City",
+      "district": "District"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "filters": {
+      "searchPlaceholder": "Search by Arabic name, English name, or slug...",
+      "searchButton": "Search",
+      "status_all": "All",
+      "status_active": "Active",
+      "status_inactive": "Inactive",
+      "levelAll": "All Levels",
+      "resetButton": "Reset"
+    },
+    "table": {
+      "location": "Location",
+      "level": "Level",
+      "usage": "Linked Records",
+      "order": "Order",
+      "status": "Status",
+      "actions": "Actions",
+      "usersCount": "{count} users",
+      "providersCount": "{count} providers",
+      "servicesCount": "{count} services",
+      "districtsCount": "{count} districts"
+    },
+    "actions": {
+      "createLocation": "Add Location",
+      "edit": "Edit",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "delete": "Delete",
+      "moveUp": "Move up",
+      "moveDown": "Move down"
+    },
+    "form": {
+      "levelLabel": "Location Level",
+      "sortOrderLabel": "Display Order",
+      "parentCityLabel": "Parent City",
+      "selectParentCity": "Select parent city...",
+      "nameArLabel": "Arabic Name",
+      "nameArPlaceholder": "e.g. صنعاء or مديرية السبعين",
+      "nameEnLabel": "English Name",
+      "nameEnPlaceholder": "e.g. Sana'a or Al-Sabeen District",
+      "slugLabel": "URL Slug",
+      "isActiveLabel": "Active and visible across public catalogs"
+    },
+    "dialogs": {
+      "createTitle": "Create New Location",
+      "createDesc": "Add a city or a district linked to an existing city.",
+      "editTitle": "Edit Location",
+      "editDesc": "Update names, display order, or activation status with full audit logging.",
+      "createButton": "Create Location",
+      "saveButton": "Save Changes",
+      "cancelButton": "Cancel",
+      "deleteTitle": "Delete Location",
+      "deleteDesc": "You are about to delete \"{name}\". Review linked records before proceeding.",
+      "inUseWarning": "This location is currently linked to {users} users, {providers} providers, {services} services, and {districts} child districts. Reassign them to an active replacement or deactivate this location instead.",
+      "reassignTargetLabel": "Reassign linked records to an active location",
+      "selectReplacement": "Select replacement location...",
+      "reassignRequiredError": "Please choose an active replacement location before deleting a linked location.",
+      "deactivateInstead": "Deactivate Instead",
+      "reassignAndDelete": "Reassign & Delete",
+      "confirmDelete": "Confirm Delete"
+    },
+    "empty": {
+      "title": "No Matching Locations",
+      "description": "Create a new location or adjust your current search and filter criteria."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Supabase is not configured in this environment.",
+      "unauthorized": "Please sign in with an administrator account.",
+      "forbidden": "You do not have permission to manage locations.",
+      "validationError": "Please review the form fields and try again.",
+      "loadErrorTitle": "Unable to Load Locations",
+      "loadError": "An error occurred while loading locations.",
+      "serverError": "Unable to complete the request. Please try again.",
+      "migrationRequired": "This action requires applying the WP-10 database migration first.",
+      "duplicateError": "That location slug or name already exists.",
+      "notFound": "The requested location could not be found.",
+      "sameTargetError": "Replacement location cannot be the same as the deleted location.",
+      "invalidTargetError": "Replacement location must exist and be active.",
+      "invalidCityTargetError": "A city replacement is required when reassigning child districts.",
+      "hasChildrenError": "Cannot delete while {count} child districts remain linked without reassignment.",
+      "hasServicesError": "Cannot delete while {count} services remain linked without reassignment.",
+      "hasProvidersError": "Cannot delete while {count} providers remain linked without reassignment.",
+      "hasProfilesError": "Cannot delete while {count} user profiles remain linked without reassignment.",
+      "createSuccess": "Location created successfully.",
+      "updateSuccess": "Location updated successfully.",
+      "activateSuccess": "Location activated successfully.",
+      "deactivateSuccess": "Location deactivated successfully.",
+      "deleteSuccess": "Location deleted successfully."
+    }
+  },
+  "AdminAnnouncements": {
+    "pageTitle": "System Announcements",
+    "pageSubtitle": "Broadcast bilingual notices using the existing system_announcement notification type with live preview and audited delivery history.",
+    "accessDenied": {
+      "title": "Settings Permission Required",
+      "description": "Your administrator role does not have access to system announcements.",
+      "backToDashboard": "Back to Dashboard"
+    },
+    "migrationPending": {
+      "title": "Database Migration Pending",
+      "description": "The system_announcements table and batched broadcast RPC are ready locally and will activate once migration 046 is applied."
+    },
+    "readOnly": {
+      "title": "Read-Only Mode",
+      "description": "You can review previously sent announcements. Sending new announcements requires the settings:manage permission."
+    },
+    "audiences": {
+      "all": "All Active Users",
+      "providers": "Providers Only",
+      "specific_user": "Specific User"
+    },
+    "composer": {
+      "title": "Compose Announcement",
+      "description": "Provide both Arabic and English copy; each recipient receives the notice in their preferred locale.",
+      "audienceLabel": "Target Audience",
+      "selectUserLabel": "Select Target User",
+      "selectUserPlaceholder": "Search by user name or email...",
+      "arabicSection": "Arabic Content (RTL)",
+      "titleArLabel": "Arabic Title",
+      "titleArPlaceholder": "e.g. تحديث مهم في سياسات المنصة",
+      "bodyArLabel": "Arabic Message",
+      "bodyArPlaceholder": "Write the Arabic announcement message...",
+      "englishSection": "English Content (LTR)",
+      "titleEnLabel": "English Title",
+      "titleEnPlaceholder": "e.g. Important Platform Update",
+      "bodyEnLabel": "English Message",
+      "bodyEnPlaceholder": "Write the English announcement message...",
+      "reviewAndSendButton": "Review & Send"
+    },
+    "preview": {
+      "title": "Live Bilingual Preview",
+      "description": "Preview how the notification appears inside the recipient notification center.",
+      "emptyTitleAr": "Arabic title preview...",
+      "emptyBodyAr": "Arabic announcement body preview will appear here.",
+      "emptyTitleEn": "English title preview...",
+      "emptyBodyEn": "English announcement body preview will appear here."
+    },
+    "confirmModal": {
+      "title": "Confirm System Announcement",
+      "description": "Send this bilingual announcement to: {audience}? This dispatch will be permanently recorded in the audit log.",
+      "cancel": "Cancel",
+      "confirm": "Confirm & Send Now"
+    },
+    "history": {
+      "title": "Sent Announcements History",
+      "description": "Previous broadcasts with actual recipient counts and verified read rates calculated from notifications.",
+      "empty": "No system announcements have been sent yet.",
+      "colContent": "Announcement",
+      "colAudience": "Audience",
+      "colRecipients": "Recipients",
+      "colReadRate": "Read Rate",
+      "colSentAt": "Sent At"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "Supabase is not configured in this environment.",
+      "unauthorized": "Please sign in with an administrator account.",
+      "forbidden": "Sending announcements requires the settings:manage permission.",
+      "validationError": "Please fill in both Arabic and English titles/bodies and a valid target audience.",
+      "loadErrorTitle": "Unable to Load Announcements",
+      "loadError": "An error occurred while loading announcements.",
+      "serverError": "Unable to send the announcement. Please try again.",
+      "migrationRequired": "This feature requires applying database migration 046 first.",
+      "duplicateError": "An identical announcement was just sent; duplicate dispatch prevented.",
+      "userNotFound": "The selected user could not be found.",
+      "targetInactive": "The selected account is currently inactive or suspended.",
+      "sendSuccess": "Announcement sent successfully to {count} recipients."
     }
   }
 }

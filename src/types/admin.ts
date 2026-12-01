@@ -6,6 +6,59 @@ import type { PlatformRole, ProfileRow } from "./index";
 export type AdminRole = "admin" | "super_admin" | "support_admin";
 
 /**
+ * Strongly typed translation keys under the `Admin` namespace used across
+ * the Admin Shell, eliminating unsafe `as never` casts.
+ */
+export type AdminRoleTranslationKey =
+  | "roles.super_admin"
+  | "roles.support_admin"
+  | "roles.moderator"
+  | "roles.admin";
+
+export type AdminNavTitleKey =
+  | "nav.overview"
+  | "nav.users"
+  | "nav.roles"
+  | "nav.categories"
+  | "nav.locations"
+  | "nav.providers"
+  | "nav.services"
+  | "nav.requests"
+  | "nav.payments"
+  | "nav.reviews"
+  | "nav.announcements"
+  | "nav.auditLogs"
+  | "nav.settings";
+
+export type AdminModuleDescKey =
+  | "modules.usersDesc"
+  | "modules.rolesDesc"
+  | "modules.categoriesDesc"
+  | "modules.locationsDesc"
+  | "modules.providersDesc"
+  | "modules.servicesDesc"
+  | "modules.requestsDesc"
+  | "modules.paymentsDesc"
+  | "modules.reviewsDesc"
+  | "modules.announcementsDesc"
+  | "modules.auditLogsDesc"
+  | "modules.settingsDesc";
+
+export type AdminModuleTitleKey =
+  | "modules.usersTitle"
+  | "modules.rolesTitle"
+  | "modules.categoriesTitle"
+  | "modules.locationsTitle"
+  | "modules.providersTitle"
+  | "modules.servicesTitle"
+  | "modules.requestsTitle"
+  | "modules.paymentsTitle"
+  | "modules.reviewsTitle"
+  | "modules.announcementsTitle"
+  | "modules.auditLogsTitle"
+  | "modules.settingsTitle";
+
+/**
  * Database representation of an explicit admin role assignment (`public.admin_roles`).
  */
 export interface AdminRoleRow {
@@ -31,6 +84,8 @@ export interface AdminUserContext {
   role: AdminRole | PlatformRole;
   permissions: string[];
   isActive: boolean;
+  isSuperAdmin?: boolean;
+  isLegacyProfileAdmin?: boolean;
   profile: ProfileRow;
 }
 
@@ -40,12 +95,54 @@ export interface AdminUserContext {
  */
 export interface AdminOverviewStats {
   totalUsers: number;
+  activeUsers: number;
+  suspendedUsers: number;
   totalProviders: number;
   verifiedProviders: number;
   pendingProviders: number;
+  totalCategories: number;
+  activeCategories: number;
+  pendingQualifications: number;
   totalServices: number;
   totalServiceRequests: number;
+  pendingRequests: number;
+  expiredPendingRequests: number;
   totalReviews: number;
+  pendingPaymentReceipts: number;
+  newUsers7d: number;
+  newUsers30d: number;
+  newProviders7d: number;
+  newProviders30d: number;
+  newRequests7d: number;
+  newRequests30d: number;
+}
+
+/**
+ * Permission-scoped live pending task counters rendered in the Admin Header,
+ * Sidebar badges, and Attention Queue. Null fields denote domains the current
+ * administrator is not permitted to view.
+ */
+export interface AdminShellTaskCounters {
+  pendingProviders: number | null;
+  pendingQualifications: number | null;
+  expiredPendingRequests: number | null;
+  pendingPaymentReceipts: number | null;
+  totalPendingTasks: number;
+}
+
+/**
+ * Recent immutable administrative action item rendered on the Operations Dashboard.
+ */
+export interface AdminRecentAuditItem {
+  id: string;
+  entityType: string;
+  entityId: string;
+  actionType: string;
+  reason: string | null;
+  adminId: string;
+  adminName: string | null;
+  createdAt: string;
+  targetHref: string | null;
 }
 
 /**
@@ -53,10 +150,11 @@ export interface AdminOverviewStats {
  */
 export interface AdminNavItem {
   id: string;
-  titleKey: string;
+  titleKey: AdminNavTitleKey;
   href: string;
   iconName: string;
   badgeKey?: string;
   isComingSoon?: boolean;
-  descriptionKey?: string;
+  descriptionKey?: AdminModuleDescKey;
+  requiredPermission?: string;
 }

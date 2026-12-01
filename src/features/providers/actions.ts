@@ -3,7 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
+import {
+  ADMIN_PERMISSIONS,
+  getAuthorizedAdminContext,
+  hasAdminPermission,
+} from "@/features/admin/lib/admin-permissions";
+import {
+  computeSignedUrlExpiry,
+  isQualificationDocumentPathOwnedByUser,
+} from "@/features/admin/providers/lib/provider-review-schemas";
 import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
@@ -881,6 +889,8 @@ export async function getQualificationDocumentSignedUrlAction(
     signedUrl: string;
     fileName: string;
     mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+    expiresInSeconds: number;
+    expiresAt: string;
   }>
 > {
   const resolvedLocale = resolveSafeLocale(locale);
@@ -911,7 +921,7 @@ export async function getQualificationDocumentSignedUrlAction(
   }
 
   const trimmedId = qualificationId?.trim();
-  if (!trimmedId) {
+  if (!trimmedId || !UUID_REGEX.test(trimmedId)) {
     return {
       success: false,
       error: {
@@ -951,12 +961,27 @@ export async function getQualificationDocumentSignedUrlAction(
       .eq("id", qual.provider_id)
       .maybeSingle<Pick<ProviderProfileRow, "user_id">>();
 
-    const isOwner = ownerProfile?.user_id === user.id;
+    if (!ownerProfile?.user_id) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.NOT_FOUND,
+          message: tProvider("qualifications.documentPreviewUnavailable"),
+        },
+      };
+    }
+
+    const isOwner = ownerProfile.user_id === user.id;
     let isAuthorizedStaff = false;
 
     if (!isOwner) {
-      isAuthorizedStaff = await checkUserIsAdmin(user.id);
-      if (!isAuthorizedStaff) {
+      const adminAuth = await getAuthorizedAdminContext();
+      if (
+        adminAuth.ok &&
+        hasAdminPermission(adminAuth.admin, ADMIN_PERMISSIONS.PROVIDERS_READ)
+      ) {
+        isAuthorizedStaff = true;
+      } else {
         const { data: callerProfile } = await supabase
           .from("profiles")
           .select("role, is_active, account_status")
@@ -967,8 +992,7 @@ export async function getQualificationDocumentSignedUrlAction(
         isAuthorizedStaff = Boolean(
           callerProfile?.is_active &&
             callerProfile.account_status !== "suspended" &&
-            (callerProfile.role === "moderator" ||
-              callerProfile.role === "admin"),
+            callerProfile.role === "moderator",
         );
       }
     }
@@ -979,6 +1003,22 @@ export async function getQualificationDocumentSignedUrlAction(
         error: {
           code: PROVIDER_ERROR_CODES.FORBIDDEN,
           message: tProvider("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    // Verify the document storage path is strictly scoped to the owning provider's folder
+    if (
+      !isQualificationDocumentPathOwnedByUser(
+        qual.document_storage_path,
+        ownerProfile.user_id,
+      )
+    ) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.NOT_FOUND,
+          message: tProvider("qualifications.documentPreviewUnavailable"),
         },
       };
     }
@@ -1013,12 +1053,16 @@ export async function getQualificationDocumentSignedUrlAction(
           ? "image/webp"
           : "image/jpeg";
 
+    const expiry = computeSignedUrlExpiry(QUALIFICATION_SIGNED_URL_TTL_SECONDS);
+
     return {
       success: true,
       data: {
         signedUrl: signed.signedUrl,
         fileName: qual.document_file_name || "document",
         mimeType,
+        expiresInSeconds: expiry.expiresInSeconds,
+        expiresAt: expiry.expiresAt,
       },
     };
   } catch {

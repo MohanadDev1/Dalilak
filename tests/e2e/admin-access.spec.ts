@@ -10,7 +10,16 @@ const ADMIN_ROUTES = [
   "/admin",
   "/admin/dashboard",
   "/admin/users",
+  "/admin/roles",
   "/admin/categories",
+  "/admin/locations",
+  "/admin/providers",
+  "/admin/services",
+  "/admin/requests",
+  "/admin/payments",
+  "/admin/reviews",
+  "/admin/announcements",
+  "/admin/audit-logs",
   "/admin/settings",
 ];
 

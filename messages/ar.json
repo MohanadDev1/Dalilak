@@ -1967,22 +1967,47 @@
       "providers": "مقدمو الخدمات والتوثيق",
       "services": "دليل الخدمات",
       "requests": "طلبات الخدمة",
+      "payments": "مراقبة المدفوعات",
       "reviews": "التقييمات والمراجعات",
-      "settings": "إعدادات المنصة"
+      "settings": "إعدادات المنصة",
+      "roles": "المشرفون والأدوار",
+      "locations": "المواقع والمدن",
+      "announcements": "الإعلانات والتنبيهات",
+      "auditLogs": "سجل التدقيق"
     },
     "stats": {
       "totalUsers": "إجمالي المستخدمين",
       "totalUsersDesc": "الحسابات المسجلة في المنصة",
+      "usersBreakdown": "{active} نشط • {suspended} موقوف",
       "totalProviders": "مقدمو الخدمات",
       "verifiedLabel": "موثق",
       "pendingProviders": "طلبات التوثيق المعلقة",
       "pendingProvidersDesc": "في انتظار المراجعة الإدارية",
+      "pendingQualificationsBreakdown": "{count} مؤهل بانتظار المراجعة",
+      "activeCategories": "التصنيفات النشطة",
+      "activeCategoriesDesc": "من إجمالي {total} تصنيف",
       "totalServices": "الخدمات المنشورة",
       "totalServicesDesc": "الخدمات المتاحة في السوق",
       "totalRequests": "طلبات الخدمة",
       "totalRequestsDesc": "الطلبات المقدمة من العملاء",
+      "requestsBreakdown": "{pending} معلق • {expired} منتهي الصلاحية",
+      "pendingPaymentReceipts": "إيصالات الدفع المعلقة",
+      "pendingPaymentReceiptsDesc": "بانتظار مراجعة وتأكيد الدفع",
       "totalReviews": "تقييمات العملاء",
-      "totalReviewsDesc": "المراجعات المعتمدة للمنصة"
+      "totalReviewsDesc": "المراجعات المعتمدة للمنصة",
+      "growthTitle": "مؤشرات النمو الحديثة",
+      "last7Days": "آخر 7 أيام",
+      "last30Days": "آخر 30 يوماً",
+      "newUsersLabel": "مستخدمون جدد",
+      "newProvidersLabel": "مقدمو خدمات جدد",
+      "newRequestsLabel": "طلبات خدمة جديدة"
+    },
+    "statsError": {
+      "title": "تعذر تحميل إحصائيات المنصة",
+      "description": "لم نتمكن من جلب مؤشرات الأداء الحقيقية من قاعدة البيانات حالياً. لا يتم عرض أرقام افتراضية لضمان دقة البيانات.",
+      "retryButton": "إعادة المحاولة",
+      "retrying": "جارٍ التحديث...",
+      "quickLinksTitle": "الوصول السريع إلى الوحدات الإدارية"
     },
     "security": {
       "rlsTitle": "أمان مستوى الصفوف (RLS)",
@@ -2017,16 +2042,161 @@
       "servicesDesc": "إدارة الهيكل التصنيفي ومراجعة وإقرار الخدمات.",
       "requestsTitle": "متابعة الطلبات والنزاعات",
       "requestsDesc": "الإشراف على طلبات السوق القائمة والتعامل مع النزاعات.",
+      "paymentsTitle": "مراقبة المدفوعات والإيصالات",
+      "paymentsDesc": "مراقبة إيصالات التحويل المحلي وسجلاتها وفرز النزاعات (للقراءة فقط).",
       "reviewsTitle": "التقييمات والسمعة",
       "reviewsDesc": "مراجعة التقييمات المبلغ عنها والحفاظ على نزاهة التقييم.",
       "settingsTitle": "إعدادات المنصة",
-      "settingsDesc": "معايير النظام وسجلات التدقيق والتكوين التشغيلي."
+      "settingsDesc": "معايير النظام وسجلات التدقيق والتكوين التشغيلي.",
+      "rolesTitle": "إدارة المشرفين والأدوار",
+      "rolesDesc": "تعيين المشرفين وتحديد صلاحيات مشرفي الدعم ومراقبة فريق الإدارة (للمشرف العام فقط).",
+      "locationsTitle": "إدارة المواقع والمدن",
+      "locationsDesc": "إدارة المدن والمديريات وتفعيلها وإعادة ترتيبها مع حماية الروابط المرتبطة.",
+      "announcementsTitle": "الإعلانات والتنبيهات العامة",
+      "announcementsDesc": "إرسال تنبيهات ثنائية اللغة لجميع المستخدمين أو مقدمي الخدمات أو مستخدم محدد.",
+      "auditLogsTitle": "مركز سجل التدقيق",
+      "auditLogsDesc": "استعراض وتصفية وتصدير كافة الإجراءات الإدارية المسجلة بشكل غير قابل للتعديل."
     },
     "roles": {
       "admin": "مشرف",
       "super_admin": "مشرف عام",
       "support_admin": "مشرف دعم",
       "moderator": "مراقب"
+    },
+    "permissions": {
+      "unauthenticated": "يرجى تسجيل الدخول بصلاحية مشرف للمتابعة.",
+      "forbidden": "ليست لديك صلاحيات إدارية نشطة للوصول إلى هذا الإجراء.",
+      "insufficientPermission": "لا يملك حسابك الصلاحية الإدارية المطلوبة لتنفيذ هذا التعديل."
+    },
+    "breadcrumbs": {
+      "ariaLabel": "مسار التنقل الإداري",
+      "userDetail": "تفاصيل المستخدم",
+      "providerDetail": "مراجعة مقدم الخدمة",
+      "requestDetail": "تفاصيل الطلب",
+      "paymentDetail": "تفاصيل إيصال التحويل"
+    },
+    "notifications": {
+      "bellLabel": "التنبيهات والمهام الإدارية المعلقة",
+      "title": "المهام التي تتطلب اهتماماً",
+      "subtitle": "عدادات حقيقية وفق صلاحيات حسابك",
+      "allClear": "لا توجد مهام عاجلة معلقة حالياً.",
+      "unavailable": "تعذر تحديث العدادات الحية حالياً.",
+      "openQueue": "عرض مركز العمليات",
+      "upcomingTag": "قريباً"
+    },
+    "quickSearch": {
+      "triggerLabel": "بحث سريع...",
+      "shortcutHint": "Ctrl+K",
+      "dialogTitle": "البحث السريع في لوحة الإدارة",
+      "dialogDescription": "ابحث للانتقال السريع إلى الصفحات الإدارية والمستخدمين والتصنيفات ومقدمي الخدمات المسموح لك بالوصول إليهم.",
+      "placeholder": "ابحث عن صفحة أو مستخدم أو تصنيف أو مقدم خدمة...",
+      "searching": "جارٍ البحث...",
+      "empty": "لا توجد نتائج مطابقة لبحثك ضمن صلاحياتك الحالية.",
+      "error": "تعذر إتمام البحث السريع حالياً.",
+      "groupPages": "الصفحات الإدارية",
+      "groupUsers": "المستخدمون",
+      "groupCategories": "التصنيفات",
+      "groupProviders": "مقدمو الخدمات",
+      "groupServices": "الخدمات",
+      "groupRequests": "طلبات الخدمات",
+      "keyboardHint": "استخدم ↑↓ للتنقل و Enter للفتح و Esc للإغلاق"
+    },
+    "attentionQueue": {
+      "title": "طابور المهام التي تتطلب إجراء",
+      "subtitle": "المهام المعلقة ذات الأولوية المرتبطة مباشرة بصفحات المراجعة والفلترة.",
+      "allClearTitle": "لا توجد مهام معلقة تتطلب تدخلاً عاجلاً",
+      "allClearDesc": "جميع طلبات التوثيق والمؤهلات والمتابعات التشغيلية بحالة منتظمة.",
+      "noPermittedItems": "لا توجد مهام معلقة ضمن نطاق الصلاحيات الممنوحة لحسابك.",
+      "reviewAction": "مراجعة",
+      "items": {
+        "pending_providers": {
+          "title": "توثيق مقدمي الخدمات المعلق",
+          "description": "ملفات مقدمي خدمات بانتظار قرار الاعتماد أو الرفض."
+        },
+        "pending_qualifications": {
+          "title": "المؤهلات والشهادات المعلقة",
+          "description": "مستندات وشهادات مرفوعة بانتظار الفحص والاعتماد."
+        },
+        "expired_requests": {
+          "title": "الطلبات المتجاوزة لمهلة الإلغاء",
+          "description": "طلبات خدمة معلقة تجاوزت المهلة التشغيلية المحددة."
+        },
+        "pending_receipts": {
+          "title": "إيصالات الدفع المعلقة",
+          "description": "إيصالات تحويل بنكي بانتظار المراجعة والتحقق."
+        }
+      }
+    },
+    "recentAudit": {
+      "title": "آخر الإجراءات الإدارية",
+      "subtitle": "آخر التعديلات المسجلة في سجل التدقيق الإداري غير القابل للتعديل.",
+      "viewLogs": "إعدادات وسجلات المنصة",
+      "empty": "لم يتم تسجيل إجراءات إدارية حديثة بعد.",
+      "noPermission": "يتطلب عرض سجل التدقيق امتلاك صلاحية audit:read.",
+      "byActor": "بواسطة {actor}",
+      "openEntity": "فتح السجل",
+      "entities": {
+        "user": "مستخدم",
+        "admin_role": "دور إداري",
+        "category": "تصنيف",
+        "subcategory": "تخصص فرعي",
+        "provider": "مقدم خدمة",
+        "qualification": "مؤهل",
+        "service": "خدمة",
+        "service_request": "طلب خدمة",
+        "review": "تقييم",
+        "payment_receipt": "إيصال دفع",
+        "platform_setting": "إعداد منصة",
+        "location": "موقع",
+        "announcement": "إعلان"
+      },
+      "actions": {
+        "suspend_user": "إيقاف حساب مستخدم",
+        "reactivate_user": "إعادة تفعيل مستخدم",
+        "create_category": "إنشاء تصنيف",
+        "update_category": "تحديث تصنيف",
+        "activate_category": "تفعيل تصنيف",
+        "deactivate_category": "تعطيل تصنيف",
+        "reorder_category": "إعادة ترتيب تصنيفات",
+        "reassign_category_services": "نقل خدمات التصنيف",
+        "delete_category": "حذف تصنيف",
+        "create_subcategory": "إنشاء تخصص فرعي",
+        "update_subcategory": "تحديث تخصص فرعي",
+        "activate_subcategory": "تفعيل تخصص فرعي",
+        "deactivate_subcategory": "تعطيل تخصص فرعي",
+        "delete_subcategory": "حذف تخصص فرعي",
+        "approve_provider_verification": "اعتماد توثيق مقدم خدمة",
+        "reject_provider_verification": "رفض توثيق مقدم خدمة",
+        "revoke_provider_verification": "إلغاء توثيق مقدم خدمة",
+        "approve_qualification": "اعتماد مؤهل",
+        "reject_qualification": "رفض مؤهل",
+        "unpublish_provider_profile": "إخفاء ملف مقدم خدمة",
+        "publish_provider_profile": "إعادة نشر ملف مقدم خدمة",
+        "hide_review": "إخفاء تقييم",
+        "unhide_review": "إعادة إظهار تقييم",
+        "delete_review": "حذف تقييم نهائياً",
+        "assign_admin_role": "تعيين دور إداري",
+        "update_admin_role": "تحديث صلاحيات مشرف",
+        "deactivate_admin_role": "تعطيل صلاحية مشرف",
+        "reactivate_admin_role": "إعادة تفعيل مشرف",
+        "update_platform_setting": "تحديث إعدادات المنصة",
+        "create_location": "إضافة موقع",
+        "update_location": "تعديل موقع",
+        "activate_location": "تفعيل موقع",
+        "deactivate_location": "تعطيل موقع",
+        "reorder_location": "إعادة ترتيب موقع",
+        "delete_location": "حذف موقع",
+        "send_system_announcement": "إرسال إعلان عام",
+        "run_auto_cancel_requests": "تشغيل الإلغاء التلقائي للطلبات"
+      }
+    },
+    "notFound": {
+      "code": "404",
+      "title": "الصفحة الإدارية غير موجودة",
+      "subtitle": "المسار المطلوب غير متاح داخل لوحة الإدارة.",
+      "description": "قد يكون المعرّف غير صحيح أو تم نقل الصفحة. يمكنك العودة إلى مركز العمليات أو تصفح الوحدات المتاحة.",
+      "backToDashboard": "العودة إلى مركز العمليات",
+      "browseUsers": "إدارة المستخدمين"
     },
     "defaultAdminName": "مشرف"
   },
@@ -2051,7 +2221,24 @@
       "statusActive": "نشط",
       "statusSuspended": "موقوف",
       "resetButton": "إعادة تعيين",
-      "resultsCount": "{count} حساب مطابق"
+      "resultsCount": "{count} حساب مطابق",
+      "accountTypeLabel": "نوع الحساب",
+      "accountTypeAll": "كل أنواع الحسابات",
+      "accountTypeCustomers": "عملاء فقط",
+      "accountTypeProviders": "مقدمو خدمات",
+      "verificationLabel": "حالة التوثيق",
+      "verificationAll": "كل حالات التوثيق",
+      "adminRoleLabel": "الدور الإداري",
+      "adminRoleAll": "كل الأدوار الإدارية",
+      "adminRoleAny": "أي مشرف نشط",
+      "adminRoleNone": "غير مشرفين",
+      "sortLabel": "ترتيب النتائج",
+      "sortCreatedDesc": "الأحدث انضماماً",
+      "sortCreatedAsc": "الأقدم انضماماً",
+      "sortNameAsc": "الاسم (أ - ي)",
+      "sortLastSignInDesc": "آخر تسجيل دخول",
+      "pageSizeLabel": "حجم الصفحة",
+      "pageSizeOption": "{count} في الصفحة"
     },
     "roles": {
       "user": "مستخدم",
@@ -2082,7 +2269,9 @@
       "actions": "الإجراءات",
       "noEmail": "لا يوجد بريد مسجل",
       "customerOnly": "حساب عميل فقط",
-      "viewDetails": "التفاصيل"
+      "viewDetails": "التفاصيل",
+      "joinedAndActivity": "الانضمام وآخر دخول",
+      "neverSignedIn": "لم يسجل دخولاً بعد"
     },
     "empty": {
       "title": "لا توجد حسابات مطابقة",
@@ -2143,7 +2332,39 @@
       "requestsSubmitted": "الطلبات المقدمة",
       "reviewsWritten": "التقييمات المكتوبة",
       "servicesCreated": "الخدمات المضافة",
-      "requestsReceived": "الطلبات المستلمة"
+      "requestsReceived": "الطلبات المستلمة",
+      "adminRoleAssignmentLabel": "التعيين الإداري",
+      "adminPermissionsCount": "{count} صلاحية",
+      "legacyAdminBadge": "صلاحية ملف شخصي قديمة",
+      "adminRoleCard": {
+        "title": "بيانات الدور والصلاحيات الإدارية",
+        "description": "تفاصيل التعيين الإداري الفعلي والمصفوفة المصرح بها لهذا الحساب.",
+        "manageRoleButton": "إدارة الدور الإداري",
+        "roleActive": "صلاحية نشطة",
+        "roleInactive": "صلاحية معطلة",
+        "assignedByLabel": "عُيّن بواسطة",
+        "permissionsLabel": "الصلاحيات الممنوحة",
+        "fullSuperAdminAccess": "صلاحيات المشرف العام الكاملة (بما فيها إدارة الأدوار)",
+        "allOperationalAccess": "كافة الصلاحيات التشغيلية (دون إدارة الأدوار)",
+        "noPermissions": "لا توجد صلاحيات مخصصة",
+        "notesLabel": "ملاحظات التعيين"
+      },
+      "reviewProviderVerification": "مراجعة التوثيق والمؤهلات",
+      "qualificationsListTitle": "المؤهلات والشهادات المرفوعة",
+      "openProviderReviewLink": "فتح صفحة مراجعة مقدم الخدمة",
+      "qualificationsEmpty": "لم يرفع مقدم الخدمة أي مؤهلات حتى الآن.",
+      "recentRequestsTitle": "آخر طلبات الخدمات المرتبطة",
+      "viewAllRequests": "عرض كل الطلبات",
+      "recentRequestsEmpty": "لا توجد طلبات خدمات مرتبطة بهذا الحساب حتى الآن.",
+      "untitledService": "خدمة غير مسماة",
+      "asProvider": "كمقدم خدمة",
+      "asCustomer": "كعميل",
+      "recentReviewsTitle": "آخر التقييمات المرتبطة",
+      "viewAllReviews": "عرض كل التقييمات",
+      "recentReviewsEmpty": "لا توجد تقييمات مرتبطة بهذا الحساب حتى الآن.",
+      "reviewReceived": "تقييم مستلم",
+      "reviewWritten": "تقييم مكتوب",
+      "reviewHidden": "مخفي إدارياً"
     },
     "statusControl": {
       "suspendButton": "إيقاف الحساب",
@@ -2162,11 +2383,21 @@
       "cancelButton": "إلغاء",
       "confirmSuspend": "تأكيد الإيقاف",
       "confirmReactivate": "تأكيد إعادة التفعيل",
-      "submitting": "جارٍ التنفيذ..."
+      "submitting": "جارٍ التنفيذ...",
+      "suspendReasonRequiredLabel": "سبب إيقاف الحساب (إلزامي)",
+      "reactivateReasonLabel": "سبب إعادة التفعيل (اختياري)",
+      "minReasonRemaining": "يرجى كتابة {remaining} حرف إضافي على الأقل (الحد الأدنى {min} أحرف).",
+      "reasonValidNotice": "تم استيفاء الحد الأدنى لطول سبب الإيقاف.",
+      "reactivateTemplates": {
+        "issueResolved": "تمت معالجة المخالفة والتحقق من استيفاء الشروط.",
+        "appealApproved": "تم قبول طلب المراجعة وإعادة تفعيل الحساب.",
+        "adminCorrection": "تصحيح إداري لحالة الحساب بعد المراجعة."
+      }
     },
     "audit": {
       "title": "سجل التدقيق الإداري",
       "description": "سجل غير قابل للتعديل يوثق جميع تغييرات حالة الحساب الإدارية لهذا المستخدم.",
+      "showingCount": "عرض {shown} من أصل {total}",
       "empty": "لم يتم تسجيل أي إجراءات إدارية لتغيير حالة هذا الحساب حتى الآن.",
       "adminActorLabel": "المدير المنفذ",
       "targetUserLabel": "الحساب المستهدف",
@@ -2174,17 +2405,28 @@
       "actions": {
         "suspend_user": "إيقاف الحساب",
         "reactivate_user": "إعادة تفعيل الحساب"
-      }
+      },
+      "loadMoreButton": "عرض المزيد",
+      "loadingMore": "جارٍ تحميل المزيد..."
     },
     "validation": {
       "invalidUserId": "معرف المستخدم غير صالح.",
       "invalidStatus": "حالة الحساب المطلوبة غير صالحة.",
-      "reasonMaxLength": "لا يمكن أن يتجاوز السبب الإداري 500 حرف."
+      "reasonMaxLength": "لا يمكن أن يتجاوز السبب الإداري 500 حرف.",
+      "reasonRequired": "سبب الإيقاف إلزامي ويجب ألا يقل عن {min} أحرف.",
+      "reasonMinLength": "يجب أن يحتوي سبب الإيقاف على {min} أحرف على الأقل."
+    },
+    "readOnly": {
+      "title": "عرض للقراءة فقط",
+      "description": "يملك حسابك صلاحية الاطلاع على حسابات المستخدمين، بينما يقتصر إيقاف الحسابات وإعادة تفعيلها على المشرفين المصرح لهم بصلاحية إدارة المستخدمين."
     },
     "feedback": {
       "supabaseNotConfigured": "لم يتم إعداد اتصال قاعدة البيانات بعد.",
       "unauthorizedError": "يرجى تسجيل الدخول بصلاحية مدير نظام للمتابعة.",
       "forbiddenError": "تتطلب هذه العملية صلاحيات مدير النظام.",
+      "managePermissionDenied": "لا يملك حسابك صلاحية إدارة حالة حسابات المستخدمين.",
+      "adminTargetForbiddenError": "يقتصر تعديل حالة حسابات المشرفين على المشرف العام فقط.",
+      "lastAdminProtectionError": "لا يمكن إيقاف آخر مشرف نشط في المنصة حفاظاً على استمرارية الإدارة.",
       "validationError": "يرجى التحقق من صحة المدخلات ومعايير البحث.",
       "loadErrorTitle": "تعذر تحميل بيانات المستخدمين",
       "loadError": "تعذر تحميل قائمة المستخدمين حالياً. يرجى المحاولة مجدداً.",
@@ -2192,6 +2434,32 @@
       "selfSuspensionError": "لا يمكنك إيقاف حسابك الإداري الشخصي.",
       "noStatusChange": "الحساب يحمل نفس الحالة المحددة بالفعل.",
       "statusUpdateError": "تعذر تحديث حالة الحساب حالياً."
+    },
+    "adminRoles": {
+      "super_admin": "مشرف عام",
+      "admin": "مشرف عمليات",
+      "support_admin": "مشرف دعم"
+    },
+    "csv": {
+      "exportButton": "تصدير CSV",
+      "exporting": "جارٍ التصدير...",
+      "exportSuccess": "تم تصدير {count} حساب بصيغة CSV بنجاح.",
+      "exportTruncated": "تم تصدير أول {count} حساب مطابق للحد الأقصى للتصدير.",
+      "exportError": "تعذر تصدير ملف CSV حالياً. يرجى المحاولة مجدداً.",
+      "none": "—",
+      "headers": {
+        "userId": "معرف المستخدم",
+        "fullName": "الاسم الكامل",
+        "email": "البريد الإلكتروني",
+        "accountType": "نوع الحساب",
+        "platformRole": "دور المنصة",
+        "adminRole": "الرتبة الإدارية",
+        "accountStatus": "حالة الحساب",
+        "providerVerification": "حالة توثيق مقدم الخدمة",
+        "city": "المدينة",
+        "joinedAt": "تاريخ الانضمام",
+        "lastSignInAt": "آخر تسجيل دخول"
+      }
     }
   },
   "AdminCategories": {
@@ -2225,6 +2493,9 @@
       "deleteSubcategory": "حذف",
       "reassignServices": "نقل الخدمات",
       "reassignShort": "نقل الخدمات",
+      "moveUp": "تحريك للأعلى",
+      "moveDown": "تحريك للأسفل",
+      "previewPublic": "معاينة الصفحة العامة",
       "dismissFeedback": "إغلاق التنبيه"
     },
     "status": {
@@ -2349,6 +2620,10 @@
       "sameReassignTarget": "يجب أن يكون التصنيف أو التخصص البديل مختلفاً عن العنصر الحالي.",
       "reassignCategoryRequired": "اختر تصنيفاً نشطاً بديلاً لنقل السجلات المرتبطة بأمان."
     },
+    "readOnly": {
+      "title": "عرض للقراءة فقط",
+      "description": "يملك حسابك صلاحية الاطلاع على التصنيفات والتخصصات الفرعية، بينما تقتصر عمليات الإنشاء والتعديل والحذف على المشرفين المصرح لهم بصلاحية إدارة التصنيفات."
+    },
     "feedback": {
       "loadErrorTitle": "تعذر تحميل بيانات التصنيفات",
       "loadError": "تعذر تحميل قائمة التصنيفات والتخصصات حالياً. يرجى المحاولة مجدداً.",
@@ -2360,6 +2635,11 @@
       "categoryDeactivated": "تم تعطيل التصنيف مع الحفاظ الكامل على ارتباطات الخدمات القائمة.",
       "categoryDeleted": "تم حذف التصنيف بأمان.",
       "servicesReassigned": "تم نقل {count} خدمة إلى التصنيف البديل بأمان.",
+      "providersReassigned": "تم نقل {count} مقدم خدمة إلى التصنيف البديل بأمان.",
+      "servicesAndProvidersReassigned": "تم نقل {services} خدمة و{providers} مقدم خدمة إلى التصنيف البديل بأمان.",
+      "nothingToReassign": "لا توجد خدمات أو مقدمو خدمات مرتبطون بحاجة إلى نقل.",
+      "orderUpdated": "تم تحديث ترتيب عرض التصنيفات بنجاح.",
+      "orderUpdateError": "تعذر تحديث ترتيب عرض التصنيفات حالياً.",
       "subcategoryCreated": "تمت إضافة التخصص الفرعي بنجاح.",
       "subcategoryUpdated": "تم تحديث التخصص الفرعي بنجاح.",
       "subcategoryActivated": "تم تفعيل التخصص الفرعي بنجاح.",
@@ -2367,6 +2647,7 @@
       "subcategoryDeleted": "تم حذف التخصص الفرعي بأمان.",
       "unauthorized": "يرجى تسجيل الدخول بصلاحية مدير نظام لإدارة التصنيفات.",
       "forbidden": "تقتصر إدارة التصنيفات على مديري المنصة المصرح لهم فقط.",
+      "managePermissionDenied": "لا يملك حسابك صلاحية تعديل أو حذف التصنيفات والتخصصات الفرعية.",
       "validationError": "يرجى التحقق من الحقول المحددة والمحاولة مجدداً.",
       "notFound": "لم يتم العثور على التصنيف أو التخصص الفرعي المطلوب.",
       "parentNotFound": "التصنيف الرئيسي المحدد غير موجود.",
@@ -2374,6 +2655,8 @@
       "nameArConflict": "يوجد سجل آخر يحمل نفس الاسم العربي بالفعل.",
       "nameEnConflict": "يوجد سجل آخر يحمل نفس الاسم الإنجليزي بالفعل.",
       "categoryHasServices": "لا يمكن حذف هذا التصنيف لارتباطه بعدد {count} خدمة قائمة. انقل الخدمات أولاً أو قم بتعطيل التصنيف.",
+      "categoryHasProviders": "لا يمكن حذف هذا التصنيف لارتباطه بعدد {count} مقدم خدمة. انقل الارتباطات أولاً أو قم بتعطيل التصنيف.",
+      "categoryHasProvidersGeneric": "لا يمكن حذف هذا التصنيف لوجود مقدمي خدمات مرتبطين به.",
       "categoryHasSubcategories": "لا يمكن حذف هذا التصنيف لاحتوائه على {count} تخصصات فرعية. قم بنقلها أو حذفها أولاً.",
       "categoryHasServicesGeneric": "لا يمكن حذف أو تعديل هذا التصنيف لوجود خدمات مرتبطة به.",
       "subcategoryHasServices": "لا يمكن حذف التخصص الفرعي لارتباطه بعدد {count} خدمة قائمة. قم بترحيل الخدمات أولاً أو عطّل التخصص.",
@@ -2383,6 +2666,250 @@
       "invalidReassignSubcategoryTarget": "يجب أن يكون التخصص الفرعي البديل نشطاً وتابعاً للتصنيف البديل المختار.",
       "supabaseNotConfigured": "لم يتم إعداد اتصال قاعدة البيانات بعد.",
       "genericError": "تعذر إتمام العملية على التصنيف حالياً. يرجى المحاولة مجدداً."
+    }
+  },
+  "AdminProviders": {
+    "pageTitle": "مراجعة وتوثيق مقدمي الخدمات",
+    "pageSubtitle": "إدارة طابور التوثيق، مراجعة مؤهلات مقدمي الخدمات ومستنداتهم، والتحكم في حالة النشر.",
+    "loading": "جارٍ تحديث بيانات مقدمي الخدمات...",
+    "tabs": {
+      "directory": "جميع مقدمي الخدمات",
+      "queue": "طابور المراجعة المعلق",
+      "qualifications": "المؤهلات المعلقة"
+    },
+    "summary": {
+      "totalProviders": "إجمالي مقدمي الخدمات",
+      "pendingVerification": "بانتظار التوثيق",
+      "verifiedProviders": "موثقون",
+      "rejectedProviders": "مرفوضون",
+      "pendingQualifications": "مؤهلات معلقة"
+    },
+    "filters": {
+      "searchLabel": "البحث في مقدمي الخدمات",
+      "searchPlaceholder": "ابحث بالاسم أو المعرّف أو التخصص أو البريد أو المدينة...",
+      "searchButton": "بحث",
+      "verificationStatusLabel": "حالة التوثيق",
+      "publicationLabel": "حالة النشر",
+      "availabilityLabel": "التوفر",
+      "categoryLabel": "التصنيف الرئيسي",
+      "cityLabel": "المدينة",
+      "all": "الكل",
+      "published": "منشور",
+      "draft": "مسودة / مخفي",
+      "available": "متاح",
+      "unavailable": "غير متاح",
+      "allCategories": "كل التصنيفات",
+      "allCities": "كل المدن",
+      "resetButton": "إعادة تعيين",
+      "resultsCount": "{count} مقدم خدمة مطابق"
+    },
+    "verification": {
+      "unverified": "غير موثق",
+      "pending": "قيد المراجعة",
+      "verified": "موثق",
+      "rejected": "مرفوض"
+    },
+    "qualificationStatus": {
+      "pending": "قيد المراجعة",
+      "verified": "معتمد",
+      "rejected": "مرفوض"
+    },
+    "qualificationTypes": {
+      "academic_degree": "درجة أكاديمية",
+      "professional_license": "ترخيص مهني",
+      "certificate": "شهادة مهنية",
+      "training": "دورة تدريبية"
+    },
+    "delivery": {
+      "in_person": "حضوري",
+      "remote": "عن بُعد",
+      "both": "حضوري وعن بُعد"
+    },
+    "publication": {
+      "published": "منشور",
+      "draft": "مسودة / مخفي"
+    },
+    "availability": {
+      "available": "متاح",
+      "unavailable": "غير متاح"
+    },
+    "table": {
+      "provider": "مقدم الخدمة",
+      "categoryAndCity": "التصنيف والمدينة",
+      "verificationStatus": "حالة التوثيق",
+      "publicationAndAvailability": "النشر والتوفر",
+      "qualifications": "المؤهلات",
+      "updatedAt": "آخر تحديث",
+      "actions": "الإجراءات",
+      "viewDetails": "مراجعة التفاصيل",
+      "pendingQualsBadge": "{count} مؤهل معلق",
+      "qualificationsTotal": "{count} مؤهلات",
+      "noCategory": "غير مصنف",
+      "noCity": "غير محددة"
+    },
+    "qualificationsQueue": {
+      "title": "طابور المؤهلات بانتظار المراجعة",
+      "description": "راجع الشهادات والتراخيص المرفوعة من مقدمي الخدمات ومعاينة مستنداتها بشكل آمن ومؤقت.",
+      "emptyTitle": "لا توجد مؤهلات معلقة حالياً",
+      "emptyDesc": "تمت مراجعة جميع المؤهلات المرفوعة في المنصة.",
+      "providerLabel": "مقدم الخدمة",
+      "submittedAt": "تاريخ الرفع",
+      "noDocument": "بدون مستند مرفق",
+      "viewProvider": "ملف مقدم الخدمة"
+    },
+    "empty": {
+      "title": "لا يوجد مقدمو خدمات مطابقون",
+      "filteredDescription": "لم يتم العثور على ملفات مقدمي خدمات تطابق معايير البحث أو التصفية الحالية.",
+      "queueDescription": "لا توجد طلبات توثيق أو مؤهلات معلقة بانتظار المراجعة حالياً.",
+      "defaultDescription": "لا توجد ملفات مقدمي خدمات مسجلة في المنصة بعد."
+    },
+    "pagination": {
+      "previous": "السابق",
+      "next": "التالي",
+      "pageInfo": "صفحة {page} من {totalPages}"
+    },
+    "readOnly": {
+      "title": "عرض للقراءة فقط",
+      "description": "يملك حسابك صلاحية الاطلاع على ملفات مقدمي الخدمات ومؤهلاتهم، بينما تقتصر قرارات التوثيق وإخفاء الملفات على المشرفين المصرح لهم."
+    },
+    "details": {
+      "pageTitle": "مراجعة ملف مقدم الخدمة",
+      "pageSubtitle": "فحص بيانات الملف المهني والمؤهلات والمستندات المرفقة واتخاذ قرار التوثيق.",
+      "backToProviders": "العودة إلى قائمة مقدمي الخدمات",
+      "providerIdLabel": "معرف مقدم الخدمة",
+      "viewPublicProfile": "الصفحة العامة",
+      "viewUserAccount": "حساب المستخدم",
+      "profileCardTitle": "بيانات الملف المهني",
+      "profileCardDesc": "التخصص والمهارات والخبرة ومعلومات الموقع ونمط التقديم.",
+      "ownerAccountLabel": "صاحب الحساب",
+      "ownerLocaleLabel": "لغة الإشعارات",
+      "localeAr": "العربية",
+      "localeEn": "الإنجليزية",
+      "specializationLabel": "التخصص الرئيسي",
+      "categoryLabel": "التصنيف الرئيسي",
+      "locationLabel": "المدينة والمنطقة",
+      "deliveryLabel": "نمط التقديم",
+      "experienceLabel": "سنوات الخبرة",
+      "yearsValue": "{years} سنوات",
+      "skillsLabel": "المهارات",
+      "headlineLabel": "العنوان المهني",
+      "bioLabel": "النبذة التعريفية",
+      "experienceSummaryLabel": "ملخص الخبرة",
+      "verificationCardTitle": "حالة التوثيق والمراجعة",
+      "verificationCardDesc": "سجل حالة التوثيق الحالية وآخر مراجع وملاحظات المراجعة.",
+      "statusLabel": "الحالة الحالية",
+      "submittedAtLabel": "تاريخ الإنشاء",
+      "updatedAtLabel": "آخر تحديث",
+      "verifiedAtLabel": "تاريخ التوثيق",
+      "reviewerLabel": "المراجع السابق",
+      "notesLabel": "ملاحظات المراجعة الداخلية",
+      "rejectionReasonLabel": "سبب الرفض / الإلغاء",
+      "noNotes": "لا توجد ملاحظات مسجلة.",
+      "countsServices": "الخدمات ({published} منشورة)",
+      "countsPortfolio": "معرض الأعمال",
+      "countsReviews": "التقييمات",
+      "qualificationsTitle": "المؤهلات والمستندات المرفقة",
+      "qualificationsDesc": "افحص كل مؤهل وعاين المستند المرفق عبر رابط مؤقت آمن قبل الاعتماد أو الرفض.",
+      "noQualifications": "لم يقم مقدم الخدمة بإضافة أي مؤهلات حتى الآن.",
+      "qualificationIssued": "سنة الإصدار: {year}",
+      "qualificationVerifiedAt": "تاريخ المراجعة",
+      "qualificationReviewer": "بواسطة",
+      "qualificationRejectionReason": "سبب الرفض",
+      "auditTitle": "سجل التدقيق الإداري للتوثيق",
+      "auditDesc": "سجل غير قابل للتعديل لجميع قرارات التوثيق والمؤهلات وحالة النشر لهذا الملف.",
+      "auditEmpty": "لم يتم تسجيل أي قرارات إدارية على هذا الملف حتى الآن.",
+      "auditActor": "المنفذ",
+      "auditReason": "السبب / الملاحظة",
+      "auditActions": {
+        "approve_provider_verification": "اعتماد توثيق مقدم الخدمة",
+        "reject_provider_verification": "رفض توثيق مقدم الخدمة",
+        "revoke_provider_verification": "إلغاء توثيق مقدم الخدمة",
+        "approve_qualification": "اعتماد مؤهل مهني",
+        "reject_qualification": "رفض مؤهل مهني",
+        "unpublish_provider_profile": "إخفاء الملف المهني",
+        "publish_provider_profile": "إعادة نشر الملف المهني"
+      }
+    },
+    "actions": {
+      "approveProvider": "اعتماد التوثيق",
+      "rejectProvider": "رفض التوثيق",
+      "revokeVerification": "إلغاء التوثيق",
+      "unpublishProfile": "إخفاء الملف (مخالفة)",
+      "republishProfile": "إعادة نشر الملف",
+      "approveQualification": "اعتماد",
+      "rejectQualification": "رفض",
+      "previewDocument": "معاينة المستند",
+      "closePreview": "إغلاق المعاينة",
+      "openInNewTab": "فتح في نافذة جديدة"
+    },
+    "dialogs": {
+      "approveTitle": "تأكيد اعتماد توثيق مقدم الخدمة",
+      "approveDesc": "سيتم منح شارة التوثيق لملف \"{name}\" وإرسال إشعار فوري لصاحب الحساب بلغته المفضلة.",
+      "approveConfirm": "تأكيد الاعتماد",
+      "rejectTitle": "رفض طلب توثيق مقدم الخدمة",
+      "rejectDesc": "أدخل سبباً واضحاً لرفض توثيق \"{name}\". سيتم توثيق السبب وإرسال إشعار لمقدم الخدمة.",
+      "rejectConfirm": "تأكيد الرفض",
+      "revokeTitle": "إلغاء توثيق مقدم الخدمة",
+      "revokeDesc": "أنت على وشك إزالة شارة التوثيق عن \"{name}\". يرجى توضيح السبب لتوثيقه في سجل التدقيق وإشعار مقدم الخدمة.",
+      "revokeConfirm": "تأكيد إلغاء التوثيق",
+      "unpublishTitle": "إخفاء الملف المهني بسبب مخالفة",
+      "unpublishDesc": "سيتم إخفاء الملف المهني \"{name}\" من الدليل العام مؤقتاً. يرجى كتابة سبب الإخفاء.",
+      "unpublishConfirm": "تأكيد الإخفاء",
+      "republishTitle": "إعادة نشر الملف المهني",
+      "republishDesc": "سيتم إظهار الملف المهني \"{name}\" مجدداً في الدليل العام للمنصة.",
+      "republishConfirm": "تأكيد إعادة النشر",
+      "approveQualTitle": "اعتماد المؤهل المهني",
+      "approveQualDesc": "تأكيد اعتماد المؤهل \"{title}\" وإشعار مقدم الخدمة.",
+      "approveQualConfirm": "اعتماد المؤهل",
+      "rejectQualTitle": "رفض المؤهل المهني",
+      "rejectQualDesc": "أدخل سبب رفض المؤهل \"{title}\". سيتم إشعار مقدم الخدمة بالسبب.",
+      "rejectQualConfirm": "تأكيد الرفض",
+      "reasonLabel": "السبب الإلزامي",
+      "reasonPlaceholder": "اكتب السبب بوضوح (5 أحرف على الأقل)...",
+      "notesLabel": "ملاحظات المراجعة الداخلية (اختياري)",
+      "notesPlaceholder": "أضف ملاحظات داخلية لفريق المراجعة...",
+      "auditNotice": "يتم تنفيذ القرار وتسجيله في سجل التدقيق الموحد وإرسال إشعار verification_updated ضمن معاملة ذرّية واحدة.",
+      "cancel": "إلغاء",
+      "submitting": "جارٍ التنفيذ..."
+    },
+    "documentPreview": {
+      "title": "معاينة مستند المؤهل",
+      "loading": "جارٍ إنشاء رابط معاينة مؤقت وآمن...",
+      "ephemeralNotice": "رابط معاينة مؤقت ينتهي تلقائياً خلال {minutes} دقائق ولا يتم تخزينه بشكل دائم.",
+      "errorFallback": "تعذر تحميل معاينة المستند حالياً."
+    },
+    "validation": {
+      "invalidId": "المعرّف المحدد غير صالح.",
+      "invalidDecision": "قرار المراجعة المحدد غير صالح.",
+      "rejectionReasonRequired": "يرجى إدخال سبب الرفض أو الإلغاء.",
+      "rejectionReasonMinLength": "يجب أن لا يقل السبب عن 5 أحرف.",
+      "rejectionReasonMaxLength": "لا يمكن أن يتجاوز السبب 1000 حرف.",
+      "notesMaxLength": "لا يمكن أن تتجاوز ملاحظات المراجعة 2000 حرف.",
+      "unpublishReasonRequired": "يرجى إدخال سبب واضح (5 أحرف على الأقل) عند إخفاء الملف المهني."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "لم يتم إعداد اتصال قاعدة البيانات بعد.",
+      "unauthorized": "يرجى تسجيل الدخول بصلاحية مشرف للمتابعة.",
+      "forbidden": "لا يملك حسابك صلاحية الاطلاع على ملفات مقدمي الخدمات.",
+      "verifyPermissionDenied": "لا يملك حسابك صلاحية توثيق مقدمي الخدمات أو مراجعة المؤهلات (providers:verify).",
+      "managePermissionDenied": "لا يملك حسابك صلاحية التحكم في نشر أو إخفاء الملفات المهنية (providers:manage).",
+      "validationError": "يرجى التحقق من صحة المدخلات المطلوبة.",
+      "loadErrorTitle": "تعذر تحميل بيانات مقدمي الخدمات",
+      "loadError": "تعذر تحميل بيانات مقدمي الخدمات حالياً. يرجى المحاولة مجدداً.",
+      "notFound": "لم يتم العثور على ملف مقدم الخدمة أو المؤهل المطلوب.",
+      "noStatusChange": "السجل يحمل هذه الحالة بالفعل.",
+      "invalidStateTransition": "لا يمكن تنفيذ هذا الإجراء في الحالة الحالية للملف.",
+      "documentUnavailable": "تعذر إنشاء رابط معاينة لهذا المستند أو أنه غير موجود.",
+      "genericError": "تعذر إتمام الإجراء الإداري حالياً. يرجى المحاولة مجدداً.",
+      "successBannerTitle": "تم التنفيذ",
+      "errorBannerTitle": "تعذر إتمام العملية",
+      "providerApproved": "تم اعتماد توثيق مقدم الخدمة وتسجيل الإجراء وإشعار صاحب الحساب بنجاح.",
+      "providerRejected": "تم رفض طلب التوثيق وتوثيق السبب وإشعار مقدم الخدمة.",
+      "providerRevoked": "تم إلغاء توثيق مقدم الخدمة وتحديث سجل التدقيق وإشعار صاحب الحساب.",
+      "qualificationApproved": "تم اعتماد المؤهل المهني وإشعار مقدم الخدمة بنجاح.",
+      "qualificationRejected": "تم رفض المؤهل المهني وتوثيق السبب وإشعار مقدم الخدمة.",
+      "profileUnpublished": "تم إخفاء الملف المهني مؤقتاً وتوثيق السبب وإشعار مقدم الخدمة.",
+      "profileRepublished": "تمت إعادة نشر الملف المهني بنجاح."
     }
   },
   "Home": {
@@ -2738,6 +3265,362 @@
       "previewFailedError": "تعذر فتح معاينة ملف الإشعار حالياً."
     }
   },
+  "AdminServices": {
+    "pageTitle": "إدارة دليل الخدمات",
+    "pageSubtitle": "مراقبة ومراجعة وإعادة تصنيف وإدارة جميع الخدمات المنشأة على منصة دليلك.",
+    "loading": "جاري تحديث الخدمات...",
+    "readOnlyNoticeTitle": "وضع القراءة فقط",
+    "readOnlyNoticeDescription": "تتيح رتبتك استعراض الخدمات ومعاينة تفاصيلها فقط. يتطلب التعطيل أو إعادة التفعيل أو تعديل التصنيف أو الحذف صلاحية services:manage.",
+    "summary": {
+      "totalServices": "إجمالي الخدمات",
+      "published": "منشورة",
+      "draft": "مسودة",
+      "inactive": "معطّلة",
+      "withActiveRequests": "لديها طلبات نشطة"
+    },
+    "statuses": {
+      "published": "منشورة",
+      "draft": "مسودة",
+      "inactive": "معطّلة"
+    },
+    "pricingModels": {
+      "fixed": "سعر ثابت",
+      "starting_at": "يبدأ من",
+      "hourly": "بالساعة",
+      "custom_quote": "عرض سعر مخصص"
+    },
+    "providerFlags": {
+      "verified": "موثّق",
+      "unpublished": "مقدم خدمة مخفي",
+      "suspended": "حساب معلّق"
+    },
+    "filters": {
+      "searchPlaceholder": "ابحث باسم الخدمة (عربي/إنجليزي)، المعرّف، مقدم الخدمة، التصنيف، أو المدينة...",
+      "searchSubmit": "بحث",
+      "resetAll": "إعادة ضبط الفلاتر",
+      "statusLabel": "الحالة",
+      "allStatuses": "جميع الحالات",
+      "categoryLabel": "التصنيف الرئيسي",
+      "categoryPlaceholder": "اختر التصنيف",
+      "allCategories": "جميع التصنيفات",
+      "subcategoryLabel": "التصنيف الفرعي",
+      "allSubcategories": "جميع التصنيفات الفرعية",
+      "pricingModelLabel": "نموذج التسعير",
+      "allPricingModels": "جميع نماذج التسعير",
+      "cityLabel": "المدينة",
+      "allCities": "جميع المدن",
+      "providerLabel": "مقدم الخدمة",
+      "allProviders": "جميع مقدمي الخدمات"
+    },
+    "table": {
+      "service": "الخدمة",
+      "provider": "مقدم الخدمة",
+      "category": "التصنيف",
+      "city": "المدينة",
+      "pricing": "التسعير",
+      "status": "الحالة",
+      "requests": "الطلبات",
+      "createdAt": "تاريخ الإنشاء",
+      "actions": "الإجراءات",
+      "noCity": "غير محددة",
+      "activeShort": "نشط",
+      "categoryInactiveBadge": "تصنيف معطّل"
+    },
+    "actions": {
+      "preview": "معاينة سريعة",
+      "deactivate": "تعطيل",
+      "reactivate": "إعادة تفعيل",
+      "recategorize": "تغيير التصنيف",
+      "delete": "حذف",
+      "cancel": "إلغاء",
+      "close": "إغلاق",
+      "retry": "إعادة المحاولة"
+    },
+    "empty": {
+      "initialTitle": "لا توجد خدمات مسجّلة بعد",
+      "initialDescription": "ستظهر جميع الخدمات التي ينشئها مقدمو الخدمات هنا للمتابعة والإدارة.",
+      "filteredTitle": "لا توجد خدمات مطابقة",
+      "filteredDescription": "لم تطابق أي خدمة معايير البحث أو الفلترة الحالية. جرّب تعديل الفلاتر أو إعادة ضبطها."
+    },
+    "pagination": {
+      "showingRange": "عرض {from}–{to} من أصل {total} خدمة",
+      "previous": "السابق",
+      "next": "التالي",
+      "pageOf": "صفحة {page} من {totalPages}"
+    },
+    "preview": {
+      "noCoverImage": "لم يتم رفع صورة غلاف لهذه الخدمة",
+      "pricingLabel": "التسعير والقيمة",
+      "ratingLabel": "ملخص التقييم",
+      "noRatings": "لا توجد تقييمات بعد",
+      "serviceReviewsCount": "{count} تقييمات للخدمة",
+      "providerReviewsCount": "{count} تقييمات لمقدم الخدمة",
+      "requestsLabel": "الطلبات المرتبطة",
+      "requestsBreakdown": "{active} نشط · {completed} مكتمل",
+      "descriptionArLabel": "الوصف بالعربية",
+      "descriptionEnLabel": "الوصف بالإنجليزية",
+      "taxonomyLocationTitle": "التصنيف والموقع",
+      "providerTitle": "ملف مقدم الخدمة",
+      "openProvider": "عرض ملف مقدم الخدمة",
+      "auditTitle": "آخر الأنشطة الإدارية",
+      "auditEmpty": "لا توجد عمليات تدقيق إدارية مسجلة لهذه الخدمة حتى الآن."
+    },
+    "dialogs": {
+      "deactivateTitle": "تعطيل الخدمة",
+      "deactivateDescription": "أنت على وشك تعطيل خدمة \"{title}\" التابعة لـ {provider}. سيتم إخفاؤها فوراً من البحث والعرض العام.",
+      "reasonLabel": "السبب الإداري",
+      "optionalNoteLabel": "ملاحظة إدارية (اختياري)",
+      "deactivateReasonPlaceholder": "اكتب سبب تعطيل الخدمة بوضوح (5 أحرف على الأقل)...",
+      "deactivateNotificationHint": "سيُحفظ هذا السبب في سجل التدقيق غير القابل للتعديل ويُرسل إشعار به إلى مقدم الخدمة.",
+      "confirmDeactivate": "تأكيد التعطيل",
+      "reactivateTitle": "إعادة تفعيل ونشر الخدمة",
+      "reactivateDescription": "إعادة نشر خدمة \"{title}\" التابعة لـ {provider} لتظهر مجدداً للعملاء في المنصة.",
+      "reactivateBlockedTitle": "لا يمكن إعادة تفعيل هذه الخدمة حالياً",
+      "reactivateReasonPlaceholder": "ملاحظة اختيارية تُسجل في سجل التدقيق...",
+      "confirmReactivate": "تأكيد إعادة التفعيل",
+      "recategorizeTitle": "تغيير تصنيف الخدمة",
+      "recategorizeDescription": "نقل خدمة \"{title}\" إلى تصنيف رئيسي فعّال وتصنيف فرعي اختياري مرتبط به.",
+      "currentCategoryLabel": "التصنيف الحالي",
+      "newCategoryLabel": "التصنيف الرئيسي الجديد",
+      "newSubcategoryLabel": "التصنيف الفرعي (اختياري)",
+      "noSubcategoryOption": "بدون تصنيف فرعي",
+      "recategorizeReasonPlaceholder": "سبب اختياري لإعادة تصنيف الخدمة...",
+      "confirmRecategorize": "حفظ تغيير التصنيف",
+      "deleteTitle": "حذف الخدمة نهائياً",
+      "deleteDescription": "أنت على وشك حذف خدمة \"{title}\" التابعة لـ {provider} بشكل نهائي لا يمكن التراجع عنه.",
+      "deleteBlockedTitle": "الحذف محظور حفاظاً على سلامة البيانات",
+      "deleteReasonPlaceholder": "وثّق سبب الحذف النهائي للخدمة (5 أحرف على الأقل)...",
+      "deleteConfirmCheckbox": "أؤكد رغبتي في الحذف النهائي لهذه الخدمة وإشعار مقدم الخدمة بالقرار.",
+      "confirmDelete": "حذف نهائي"
+    },
+    "reactivateBlock": {
+      "providerSuspended": "لا يمكن إعادة نشر الخدمة لأن حساب مقدم الخدمة معلّق أو غير نشط.",
+      "providerUnpublished": "لا يمكن إعادة نشر الخدمة لأن ملف مقدم الخدمة مخفي عن العرض العام.",
+      "categoryInactive": "لا يمكن إعادة نشر الخدمة لأن تصنيفها الرئيسي معطّل. يرجى تغيير التصنيف أولاً.",
+      "subcategoryInactive": "لا يمكن إعادة نشر الخدمة لأن تصنيفها الفرعي معطّل. يرجى تحديث التصنيف أولاً.",
+      "alreadyPublished": "هذه الخدمة منشورة بالفعل."
+    },
+    "validation": {
+      "invalidId": "معرّف الخدمة غير صالح.",
+      "reasonRequired": "يرجى إدخال سبب إداري واضح.",
+      "reasonMinLength": "يجب ألا يقل السبب عن 5 أحرف.",
+      "reasonMaxLength": "يجب ألا يتجاوز السبب 500 حرف.",
+      "categoryRequired": "يرجى اختيار تصنيف رئيسي فعّال.",
+      "invalidSubcategory": "التصنيف الفرعي المحدد غير صالح.",
+      "confirmationRequired": "يرجى تفعيل مربع تأكيد الحذف النهائي قبل المتابعة."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "اتصال قاعدة البيانات غير مُعد بعد.",
+      "unauthorized": "يرجى تسجيل الدخول بحساب مشرف فعّال.",
+      "forbiddenTitle": "الوصول مقيد",
+      "forbidden": "لا يملك حسابك صلاحية عرض إدارة الخدمات.",
+      "managePermissionDenied": "لا يملك حسابك صلاحية services:manage لتعديل أو حذف الخدمات.",
+      "validationError": "يرجى مراجعة الحقول المحددة والمحاولة مجدداً.",
+      "loadErrorTitle": "تعذر تحميل الخدمات",
+      "loadError": "تعذر تحميل قائمة خدمات المنصة حالياً. يرجى المحاولة لاحقاً.",
+      "notFound": "لم يتم العثور على الخدمة المطلوبة.",
+      "noStatusChange": "الخدمة تحمل هذه الحالة بالفعل.",
+      "noCategoryChange": "الخدمة مرتبطة بالفعل بهذا التصنيف والتصنيف الفرعي.",
+      "providerSuspended": "تعذر إعادة تفعيل الخدمة لأن حساب مقدم الخدمة معلّق أو غير نشط.",
+      "providerUnpublished": "تعذر إعادة تفعيل الخدمة لأن ملف مقدم الخدمة مخفي عن المنصة.",
+      "categoryInactive": "تعذر إعادة تفعيل الخدمة لأن تصنيفها الرئيسي معطّل.",
+      "subcategoryInactive": "تعذر إعادة تفعيل الخدمة لأن تصنيفها الفرعي معطّل.",
+      "invalidCategory": "التصنيف المحدد غير موجود أو غير فعّال.",
+      "invalidSubcategory": "يجب أن يكون التصنيف الفرعي فعّالاً وتابعاً للتصنيف الرئيسي المختار.",
+      "serviceHasActiveRequests": "لا يمكن حذف هذه الخدمة لارتباطها بـ {count} طلبات نشطة. يمكنك تعطيلها بدلاً من ذلك.",
+      "serviceHasHistoricalRequests": "لا يمكن حذف هذه الخدمة لارتباطها بـ {count} طلبات مسجلة سابقاً. قم بتعطيلها بدلاً من الحذف للحفاظ على سجل الطلبات والتقييمات.",
+      "migrationRequired": "يجب تطبيق هجرة قاعدة البيانات الخاصة بإدارة الخدمات (041) قبل تنفيذ هذا الإجراء.",
+      "genericError": "تعذر إتمام الإجراء الإداري حالياً. يرجى المحاولة مجدداً.",
+      "successBannerTitle": "تم التحديث",
+      "errorBannerTitle": "تعذر التنفيذ",
+      "serviceDeactivated": "تم تعطيل الخدمة، وتوثيق العملية في سجل التدقيق، وإشعار مقدم الخدمة، وتحديث الكاش بنجاح.",
+      "serviceReactivated": "تمت إعادة تفعيل الخدمة ونشرها، وتوثيق العملية، وإشعار مقدم الخدمة، وتحديث الكاش بنجاح.",
+      "serviceRecategorized": "تم تحديث تصنيف الخدمة، وتوثيق العملية، وإشعار مقدم الخدمة، وتحديث الكاش بنجاح.",
+      "serviceDeleted": "تم حذف الخدمة نهائياً، وتوثيق العملية في سجل التدقيق، وإشعار مقدم الخدمة، وتحديث الكاش بنجاح."
+    }
+  },
+  "AdminRequests": {
+    "pageTitle": "إدارة ومراقبة طلبات الخدمات",
+    "pageSubtitle": "متابعة طلبات الخدمات، رصد الطلبات القريبة من مهلة الإلغاء التلقائي أو المتجاوزة لها، مراجعة إيصالات التحويل، والتدخل الإداري عند الضرورة.",
+    "loading": "جاري تحديث الطلبات...",
+    "readOnlyNoticeTitle": "وضع المراقبة للقراءة فقط",
+    "readOnlyNoticeDescription": "تتيح رتبتك استعراض الطلبات وسجل الحالات وإيصالات التحويل فقط. يتطلب الإلغاء الإداري الطارئ صلاحية requests:manage.",
+    "statuses": {
+      "pending": "قيد الانتظار",
+      "accepted": "مقبول",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتمل",
+      "rejected": "مرفوض",
+      "cancelled": "ملغي"
+    },
+    "paymentStatus": {
+      "not_uploaded": "لا يوجد إيصال",
+      "pending_review": "إيصال بانتظار المراجعة",
+      "confirmed": "تم تأكيد الدفع",
+      "rejected": "إيصال مرفوض"
+    },
+    "receiptStatus": {
+      "pending_review": "بانتظار المراجعة",
+      "confirmed": "مؤكد",
+      "rejected": "مرفوض"
+    },
+    "paymentTiming": {
+      "agreed_with_provider": "حسب الاتفاق مع مقدم الخدمة",
+      "upfront_full": "دفع كامل مقدماً",
+      "partial_deposit": "دفعة مقدمة جزئية",
+      "upon_completion": "عند إتمام الخدمة",
+      "not_required_yet": "غير مطلوب حالياً"
+    },
+    "deliveryTypes": {
+      "in_person": "حضوري",
+      "remote": "عن بُعد",
+      "both": "حضوري أو عن بُعد"
+    },
+    "actorTypes": {
+      "customer": "العميل",
+      "provider": "مقدم الخدمة",
+      "admin": "الإدارة",
+      "system": "النظام"
+    },
+    "autoCancel": {
+      "policyBadge": "مهلة الإلغاء التلقائي: {days} يوماً",
+      "overdueTitle": "طلبات تجاوزت مهلة الإلغاء التلقائي",
+      "overdueDesc": "طلبات معلّقة تجاوزت سياسة الانتظار ({days} يوماً)",
+      "expiringSoonTitle": "طلبات قريبة من مهلة الإلغاء التلقائي",
+      "expiringSoonDesc": "طلبات معلّقة تنتهي مهلتها خلال {hours} ساعة القادمة",
+      "overdueBadge": "تجاوز المهلة",
+      "expiringSoonBadge": "قريب من انتهاء المهلة",
+      "deadlineShort": "المهلة"
+    },
+    "filters": {
+      "searchPlaceholder": "ابحث برقم الطلب، العميل، مقدم الخدمة، الخدمة، الموقع، أو الوصف...",
+      "apply": "تطبيق",
+      "resetAll": "إعادة ضبط الفلاتر",
+      "statusLabel": "الحالة",
+      "allStatuses": "جميع الحالات",
+      "expiryLabel": "حالة مهلة الإلغاء",
+      "allUrgency": "كل حالات المهلة",
+      "customerLabel": "العميل",
+      "allCustomers": "جميع العملاء",
+      "providerLabel": "مقدم الخدمة",
+      "allProviders": "جميع مقدمي الخدمات",
+      "dateFromLabel": "من تاريخ",
+      "dateToLabel": "إلى تاريخ"
+    },
+    "table": {
+      "requestService": "الطلب والخدمة",
+      "customer": "العميل",
+      "provider": "مقدم الخدمة",
+      "status": "الحالة",
+      "payment": "الدفع",
+      "createdAt": "تاريخ الإنشاء",
+      "actions": "الإجراءات",
+      "receiptsCount": "{count} إيصال"
+    },
+    "actions": {
+      "viewDetails": "عرض التفاصيل",
+      "forceCancel": "إلغاء إداري طارئ",
+      "previewReceipt": "معاينة الإيصال",
+      "openInNewTab": "فتح في نافذة جديدة",
+      "cancel": "إلغاء",
+      "close": "إغلاق"
+    },
+    "empty": {
+      "initialTitle": "لا توجد طلبات خدمات بعد",
+      "initialDescription": "ستظهر جميع طلبات الخدمات التي ينشئها العملاء عبر دليلك هنا للمراقبة والمتابعة.",
+      "filteredTitle": "لا توجد طلبات مطابقة",
+      "filteredDescription": "لم تطابق أي طلبات معايير البحث أو الفلاتر أو النطاق الزمني المحدد."
+    },
+    "pagination": {
+      "showingRange": "عرض {from}–{to} من أصل {total} طلب",
+      "previous": "السابق",
+      "next": "التالي",
+      "pageOf": "صفحة {page} من {totalPages}"
+    },
+    "forceCancel": {
+      "dialogTitle": "إلغاء إداري طارئ للطلب",
+      "dialogDescription": "إلغاء طلب خدمة \"{service}\" بين العميل {customer} ومقدم الخدمة {provider}.",
+      "warningTitle": "تحذير: تدخل إداري مباشر يؤثر على الطرفين",
+      "warningDescription": "سيؤدي هذا الإجراء فوراً إلى تحويل حالة الطلب إلى «ملغي»، وتوثيق هويتك الإدارية في سجل تغيّر الحالات وسجل التدقيق، وإرسال إشعار فوري للعميل ومقدم الخدمة.",
+      "reasonLabel": "سبب الإلغاء الإداري الإلزامي",
+      "reasonPlaceholder": "وثّق سبب التدخل والإلغاء الإداري بوضوح (5 أحرف على الأقل)...",
+      "auditAndNotifyHint": "سيُحفظ هذا السبب في سجل تغيّر الحالات وسجل التدقيق الإداري ويُرسل ضمن إشعارات الطرفين.",
+      "confirmButton": "تأكيد الإلغاء الإداري"
+    },
+    "detail": {
+      "pageTitle": "مراجعة تفاصيل طلب الخدمة",
+      "pageSubtitle": "فحص بيانات الطلب والطرفين ومعلومات الدفع وإيصالات التحويل والخط الزمني الكامل للحالات والتدخل الإداري.",
+      "backToList": "العودة إلى قائمة الطلبات",
+      "requestIdLabel": "معرّف الطلب",
+      "terminalReadOnlyBadge": "حالة نهائية — الإلغاء غير متاح",
+      "overdueBannerDesc": "تجاوز هذا الطلب المعلّق مهلة الإلغاء التلقائي ({days} يوماً) بتاريخ {deadline}.",
+      "expiringSoonBannerDesc": "يقترب هذا الطلب المعلّق من موعد الإلغاء التلقائي في {deadline}.",
+      "requestOverviewTitle": "بيانات الطلب الأساسية",
+      "descriptionLabel": "تفاصيل طلب العميل",
+      "deliveryTypeLabel": "طريقة التنفيذ",
+      "locationLabel": "الموقع",
+      "notSpecified": "غير محدد",
+      "createdAtLabel": "تاريخ الإنشاء",
+      "updatedAtLabel": "آخر تحديث",
+      "paymentSectionTitle": "معلومات وشروط الدفع وإيصالات التحويل",
+      "agreedAmountLabel": "المبلغ المتفق عليه",
+      "notAgreedYet": "لم يتم تحديده بعد",
+      "paymentTimingLabel": "توقيت الدفع",
+      "receiptsUploadedLabel": "الإيصالات المرفقة",
+      "paymentTermsNoteLabel": "ملاحظات شروط الدفع",
+      "receiptsTitle": "إيصالات التحويل المحلي",
+      "noReceipts": "لم يتم رفع أي إيصالات تحويل لهذا الطلب.",
+      "senderLabel": "المرسل",
+      "transferDateLabel": "تاريخ التحويل",
+      "referenceLabel": "المرجع",
+      "rejectionReasonLabel": "سبب الرفض",
+      "providerNoteLabel": "ملاحظة مقدم الخدمة",
+      "statusTimelineTitle": "السجل الزمني لتغيّر حالات الطلب",
+      "noHistory": "لا توجد تحولات حالة مسجلة حتى الآن.",
+      "reasonCodeAdminForceCancel": "إلغاء إداري طارئ",
+      "reasonCodeAutoCancel": "إلغاء تلقائي من النظام",
+      "actorByLabel": "بواسطة",
+      "auditSectionTitle": "سجل التدقيق الإداري",
+      "auditEmpty": "لا توجد تدخلات إدارية مسجلة على هذا الطلب.",
+      "customerCardTitle": "بيانات العميل",
+      "inspectAccount": "عرض الحساب",
+      "accountActive": "حساب نشط",
+      "accountSuspended": "معلّق",
+      "providerCardTitle": "بيانات مقدم الخدمة",
+      "inspectProvider": "عرض مقدم الخدمة",
+      "providerVerified": "موثّق",
+      "providerUnpublished": "غير منشور",
+      "serviceCardTitle": "الخدمة المرتبطة",
+      "inspectService": "عرض في الدليل",
+      "receiptPreviewTitle": "معاينة إيصال التحويل"
+    },
+    "validation": {
+      "invalidId": "معرّف طلب الخدمة غير صالح.",
+      "reasonRequired": "يرجى إدخال سبب واضح للإلغاء الإداري.",
+      "reasonMinLength": "يجب ألا يقل السبب عن 5 أحرف.",
+      "reasonMaxLength": "يجب ألا يتجاوز السبب 500 حرف."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "اتصال قاعدة البيانات غير مُعد بعد.",
+      "unauthorized": "يرجى تسجيل الدخول بحساب مشرف فعّال.",
+      "forbiddenTitle": "الوصول مقيد",
+      "forbidden": "لا يملك حسابك صلاحية requests:read لاستعراض طلبات الخدمات.",
+      "managePermissionDenied": "لا يملك حسابك صلاحية requests:manage لتنفيذ الإلغاء الإداري الطارئ.",
+      "validationError": "يرجى مراجعة الحقول المحددة والمحاولة مجدداً.",
+      "loadErrorTitle": "تعذر تحميل طلبات الخدمات",
+      "loadError": "تعذر جلب بيانات طلبات الخدمات حالياً. يرجى المحاولة لاحقاً.",
+      "notFound": "لم يتم العثور على طلب الخدمة المطلوب.",
+      "alreadyCancelled": "تم إلغاء هذا الطلب مسبقاً.",
+      "terminalStatusForbidden": "لا يمكن إلغاء هذا الطلب لأنه وصل إلى حالة نهائية لا تسمح بالإلغاء.",
+      "concurrentStateChange": "تغيّرت حالة الطلب بالتزامن مع طلبك. يرجى تحديث الصفحة ومراجعة الحالة الحالية.",
+      "migrationRequired": "يجب تطبيق هجرة قاعدة البيانات الخاصة بإدارة الطلبات (042) قبل تنفيذ الإلغاء الإداري الطارئ.",
+      "receiptPreviewFailed": "تعذر إنشاء رابط معاينة مؤقت لإيصال التحويل حالياً.",
+      "genericError": "تعذر إتمام الإجراء الإداري حالياً. يرجى المحاولة مجدداً.",
+      "successBannerTitle": "تم تنفيذ التدخل الإداري",
+      "errorBannerTitle": "تعذر التنفيذ",
+      "forceCancelledSuccess": "تم الإلغاء الإداري للطلب بصورة ذرّية، وتوثيقه في سجل الحالات وسجل التدقيق، وإشعار العميل ومقدم الخدمة بنجاح."
+    }
+  },
   "AdminSettings": {
     "pageTitle": "إعدادات المنصة والسياسات التشغيلية",
     "pageSubtitle": "إدارة سياسة الإلغاء التلقائي لطلبات الخدمة المعلّقة التي لم يقبلها مقدم الخدمة خلال مدة الانتظار المحددة.",
@@ -2794,7 +3677,8 @@
       "colDate": "التاريخ والوقت",
       "changedFromTo": "من {from} يوماً إلى {to} يوماً",
       "setTo": "تعيين المدة إلى {to} يوماً",
-      "unknownAdmin": "مشرف المنصة"
+      "unknownAdmin": "مشرف المنصة",
+      "openFullAuditCenter": "فتح مركز سجل التدقيق الكامل"
     },
     "validation": {
       "daysRequired": "يرجى إدخال عدد الأيام المطلوب.",
@@ -2812,6 +3696,873 @@
       "loadError": "حدث خطأ أثناء تحميل إعدادات المنصة. يرجى المحاولة مرة أخرى.",
       "saveError": "تعذّر حفظ الإعداد الجديد. يرجى المحاولة مرة أخرى.",
       "saveSuccess": "تم حفظ مدة الإلغاء التلقائي بنجاح ({days} يوماً)."
+    },
+    "tabs": {
+      "requests": "سياسات الطلبات",
+      "payments": "المدفوعات المحلية والعملات",
+      "operations": "التشغيل والصيانة",
+      "health": "صحة النظام والتكاملات"
+    },
+    "requestPolicy": {
+      "cardTitle": "ضوابط إضافية للطلبات",
+      "cardDescription": "التحكم في تفعيل الإلغاء التلقائي والحد الأقصى للطلبات النشطة لكل عميل.",
+      "autoCancelEnabledLabel": "تفعيل الإلغاء التلقائي للطلبات المعلّقة",
+      "autoCancelEnabledHint": "عند الإيقاف، لن تقوم المهمة المجدولة أو التشغيل اليدوي بإلغاء الطلبات المعلّقة.",
+      "maxActiveLabel": "الحد الأقصى للطلبات النشطة لكل عميل",
+      "maxActiveHint": "قيمة صحيحة بين {min} و{max} طلب نشط.",
+      "maxActiveRangeError": "يجب أن يكون الحد الأقصى عدداً صحيحاً بين {min} و{max}.",
+      "validationError": "قيم سياسات الطلبات غير صالحة.",
+      "saveButton": "حفظ ضوابط الطلبات",
+      "saveSuccess": "تم حفظ ضوابط سياسات الطلبات بنجاح."
+    },
+    "manualRun": {
+      "title": "تشغيل الإلغاء التلقائي يدوياً (معاينة وتنفيذ آمن)",
+      "description": "افحص الطلبات المؤهلة عبر معاينة تجريبية (Dry-Run) بدون تعديل أي بيانات، ثم نفّذ الإلغاء عند الحاجة مع قفل منع التزامن وتسجيل التدقيق.",
+      "dryRunButton": "معاينة تجريبية (Dry-Run)",
+      "executeButton": "تنفيذ الإلغاء الآن",
+      "lastRunAtLabel": "آخر تشغيل مسجّل",
+      "lastCancelledCountLabel": "الطلبات الملغاة في آخر تشغيل",
+      "triggeredByLabel": "جهة التشغيل",
+      "neverExecuted": "لم يُنفّذ بعد",
+      "sourceCron": "مهمة مجدولة (Cron)",
+      "sourceManualAdmin": "تشغيل إداري يدوي",
+      "disabledNotice": "الإلغاء التلقائي معطّل حالياً ضمن ضوابط الطلبات، لذلك تم تعطيل زر التنفيذ الفوري.",
+      "dryRunBadge": "معاينة للقراءة فقط — لم يتم تعديل أي طلب",
+      "dryRunSummary": "عدد الطلبات المؤهلة للإلغاء حالياً: {count} (تجاوزت {days} يوماً)",
+      "cutoffLabel": "تاريخ القطع: {date}",
+      "dryRunReadOnlyNote": "هذه المعاينة لا تغيّر حالة أي طلب ولا ترسل أي إشعارات.",
+      "dryRunEmpty": "لا توجد طلبات معلّقة متجاوزة للمهلة حالياً.",
+      "colService": "الخدمة",
+      "colCustomer": "العميل",
+      "colProvider": "مقدم الخدمة",
+      "colDaysPending": "مدة الانتظار",
+      "colAction": "التفاصيل",
+      "viewRequest": "عرض الطلب",
+      "confirmTitle": "تأكيد تنفيذ الإلغاء التلقائي الآن",
+      "confirmDescription": "سيتم إلغاء الطلبات المعلّقة التي تجاوزت {days} يوماً (العدد المؤهل التقديري: {eligible}) وإرسال إشعارات للعملاء ومقدمي الخدمات وتسجيل الإجراء في سجل التدقيق. هل تريد المتابعة؟",
+      "confirmCancel": "إلغاء",
+      "confirmSubmit": "تأكيد التنفيذ الآن",
+      "confirmationRequired": "يلزم تأكيد التنفيذ قبل تشغيل الإلغاء.",
+      "previewError": "تعذّر إجراء المعاينة التجريبية حالياً.",
+      "executeError": "تعذّر تنفيذ عملية الإلغاء التلقائي.",
+      "inProgressError": "توجد عملية إلغاء تلقائي قيد التنفيذ حالياً. يرجى الانتظار والمحاولة لاحقاً.",
+      "disabledError": "الإلغاء التلقائي معطّل حالياً في سياسات الطلبات.",
+      "executeSuccess": "تم تنفيذ الإلغاء التلقائي بنجاح؛ عدد الطلبات الملغاة: {count}.",
+      "executeSuccessHasMore": "تم إلغاء دفعة من {count} طلب، ولا تزال هناك طلبات مؤهلة إضافية يمكن تشغيل دفعة أخرى لها."
+    },
+    "localPayment": {
+      "modelNoticeTitle": "نموذج التحويل المحلي المباشر فقط",
+      "modelNoticeDesc": "تعتمد منصة «دليلك» على التحويلات المحلية المباشرة ومراجعة الإيصالات فقط، دون محفظة إلكترونية داخلية أو بوابة دفع إلكترونية.",
+      "cardTitle": "إعدادات العملات وإيصالات التحويل المحلي",
+      "cardDescription": "حدّد العملة الافتراضية والعملات المفعّلة والحد الأقصى لحجم الإيصال ووسائل التحويل المحلية المسموحة.",
+      "enabledCurrenciesLabel": "العملات المفعّلة",
+      "enabledCurrenciesHint": "يجب إبقاء عملة واحدة على الأقل مفعّلة.",
+      "defaultCurrencyLabel": "العملة الافتراضية",
+      "maxReceiptSizeLabel": "الحد الأقصى لحجم ملف الإيصال",
+      "maxReceiptSizeHint": "القيمة المسموحة بين {min} و{max} ميجابايت (الافتراضي 5 MB).",
+      "receiptSizeRangeError": "يجب أن يكون الحجم الأقصى للإيصال عدداً صحيحاً بين {min} و{max} MB.",
+      "allowedMethodsLabel": "وسائل التحويل المحلية المسموحة",
+      "allowedMethodsHint": "يجب إبقاء وسيلة تحويل محلية واحدة على الأقل مفعّلة.",
+      "currencies": {
+        "YER": "الريال اليمني",
+        "SAR": "الريال السعودي",
+        "USD": "الدولار الأمريكي"
+      },
+      "methods": {
+        "kuraimi": "بنك الكريمي (مفلوس / حساب)",
+        "yemeni_bank": "البنوك اليمنية",
+        "exchange_company": "شركات الصرافة المحلية",
+        "local_network": "الشبكات المحلية للتحويل"
+      },
+      "validationError": "يرجى التأكد من صحة إعدادات العملات ووسائل التحويل.",
+      "saveButton": "حفظ إعدادات المدفوعات المحلية",
+      "saveSuccess": "تم حفظ إعدادات المدفوعات المحلية والعملات بنجاح."
+    },
+    "operations": {
+      "adminBypassTitle": "حماية وصول المشرفين أثناء وضع الصيانة",
+      "adminBypassDesc": "تفعيل وضع الصيانة لا يمنع المشرفين المصرّح لهم من الوصول إلى لوحة الإدارة (/admin/*) أو صفحة تسجيل الدخول نهائياً.",
+      "cardTitle": "شريط التنبيه العام ووضع الصيانة",
+      "cardDescription": "أدر شريط الإعلان أعلى الموقع ووضع الصيانة الاختياري باللغتين العربية والإنجليزية.",
+      "bannerToggleLabel": "تفعيل شريط التنبيه العام على المنصة",
+      "bannerToggleHint": "يعرض رسالة مختصرة أعلى الصفحات العامة للزوار والمستخدمين.",
+      "bannerArLabel": "نص الشريط بالعربية",
+      "bannerArPlaceholder": "مثال: مرحباً بكم في دليلك — ساعات الدعم يومياً من 8 صباحاً حتى 10 مساءً.",
+      "bannerEnLabel": "نص الشريط بالإنجليزية",
+      "bannerEnPlaceholder": "e.g. Welcome to Dalilak — Support is available daily from 8 AM to 10 PM.",
+      "maintenanceToggleLabel": "تفعيل وضع الصيانة الاختياري",
+      "maintenanceToggleHint": "يُستخدم عند إجراء صيانة مجدولة مع بقاء لوحة الإدارة متاحة للمشرفين.",
+      "maintenanceArLabel": "رسالة الصيانة بالعربية",
+      "maintenanceArPlaceholder": "نقوم حالياً بأعمال صيانة وتحسينات سريعة وسنعود خلال دقائق.",
+      "maintenanceEnLabel": "رسالة الصيانة بالإنجليزية",
+      "maintenanceEnPlaceholder": "We are performing brief scheduled maintenance and will be back shortly.",
+      "validationError": "يرجى مراجعة أطوال نصوص التشغيل والصيانة.",
+      "saveButton": "حفظ إعدادات التشغيل والصيانة",
+      "saveSuccess": "تم حفظ إعدادات التشغيل والصيانة بنجاح."
+    },
+    "systemHealth": {
+      "noSecretsTitle": "عرض حالة التكاملات للقراءة فقط (بدون كشف أي مفاتيح)",
+      "noSecretsDesc": "تُعرض هنا حالة التهيئة فقط دون إظهار أي مفاتيح سرية أو كلمات مرور أو روابط اتصال، ويتم عرض «غير متاح» بصراحة عند تعذّر فحص أي مكون.",
+      "statuses": {
+        "configured": "مهيّأ",
+        "not_configured": "غير مهيّأ",
+        "unavailable": "غير متاح"
+      },
+      "emailTitle": "خدمة البريد الإلكتروني (SMTP / Resend)",
+      "emailDesc": "تُستخدم لإرسال رموز التحقق OTP والإشعارات البريدية.",
+      "emailProviderLabel": "المزوّد المهيّأ",
+      "emailProviders": {
+        "smtp_and_resend": "SMTP و Resend معاً",
+        "smtp": "SMTP فقط",
+        "resend": "Resend فقط",
+        "none": "غير مهيّأ"
+      },
+      "redisTitle": "Upstash Redis (تقييد المعدل)",
+      "redisDesc": "يُستخدم لتقييد معدل الطلبات الموزّع (Rate Limiting) مع تراجع آمن للذاكرة المحلية عند عدم التهيئة.",
+      "cronSecretTitle": "مفتاح المهام المجدولة (CRON_SECRET)",
+      "cronSecretDesc": "يحمي نقطة نهاية الإلغاء التلقائي المجدول بمصادقة Bearer مغلقة افتراضياً.",
+      "sentryTitle": "Sentry (مراقبة الأخطاء)",
+      "sentryDesc": "يراقب أخطاء التطبيق في بيئة التشغيل دون عرض DSN أو رمز المصادقة.",
+      "migrationsTitle": "آخر هجرات قاعدة البيانات",
+      "migrationsAvailable": "متاح للفحص",
+      "migrationsCountLabel": "عدد الهجرات المطبّقة",
+      "migrationsLatestVersion": "أحدث إصدار",
+      "migrationsLatestName": "اسم آخر هجرة",
+      "migrationsUnavailableDesc": "فحص جدول supabase_migrations.schema_migrations غير متاح حالياً (قد يتطلب تطبيق الهجرة 046 أو صلاحيات القراءة)."
+    },
+    "cronProposal": {
+      "title": "جدولة Vercel Cron للإلغاء التلقائي للطلبات (يومية)",
+      "pendingApprovalBadge": "مهيّأ في vercel.json (03:00 UTC يومياً)",
+      "description": "تمت تهيئة الجدولة اليومية المتوافقة مع خطة Vercel في ملف vercel.json مع ضبط CRON_SECRET لتشغيل الإلغاء التلقائي بأمان يومياً الساعة 03:00 صباحاً بتوقيت UTC (06:00 صباحاً بتوقيت اليمن):",
+      "note": "يستدعي المسار GET /api/cron/cancel-expired-requests مع الترويسة Authorization: Bearer $CRON_SECRET يومياً ويلتزم تلقائياً بقفل منع التزامن وبخيار تفعيل/تعطيل الإلغاء التلقائي."
+    }
+  },
+  "AdminReviews": {
+    "pageTitle": "إدارة ومراجعة التقييمات",
+    "pageSubtitle": "مراقبة تقييمات العملاء، إخفاء التقييمات المخالفة أو إعادة إظهارها، وحذفها نهائياً مع تحديث متوسط التقييم وسجل التدقيق تلقائياً.",
+    "readOnlyBadge": "صلاحية عرض فقط (reviews:read)",
+    "stats": {
+      "total": "إجمالي التقييمات",
+      "totalHint": "جميع تقييمات العملاء المسجلة",
+      "visible": "التقييمات الظاهرة",
+      "visibleHint": "الظاهرة في ملفات مقدمي الخدمات",
+      "hidden": "التقييمات المخفية",
+      "hiddenHint": "تم إخفاؤها بواسطة الإدارة",
+      "averageVisibleRating": "متوسط التقييم الظاهر",
+      "averageHint": "محسوب من التقييمات الظاهرة فقط"
+    },
+    "distribution": {
+      "title": "توزيع التقييمات حسب النجوم",
+      "subtitle": "انقر على أي صف للفلترة السريعة حسب عدد النجوم"
+    },
+    "filters": {
+      "searchLabel": "البحث في التقييمات",
+      "searchPlaceholder": "ابحث داخل نص التعليق أو اسم العميل أو مقدم الخدمة...",
+      "applySearch": "بحث",
+      "clearAll": "مسح الفلاتر",
+      "ratingLabel": "الفلترة حسب عدد النجوم",
+      "ratingAll": "كل النجوم (1–5)",
+      "starsOption": "{count} نجوم",
+      "visibilityLabel": "الفلترة حسب حالة الظهور",
+      "visibilityAll": "كل حالات الظهور",
+      "providerLabel": "الفلترة حسب مقدم الخدمة",
+      "providerAll": "جميع مقدمي الخدمات",
+      "customerLabel": "الفلترة حسب العميل",
+      "customerAll": "جميع العملاء"
+    },
+    "status": {
+      "visible": "ظاهر",
+      "hidden": "مخفي"
+    },
+    "table": {
+      "showingCount": "عرض {shown} من أصل {total} تقييم",
+      "suspendedBadge": "حساب موقوف",
+      "openPublicProfile": "فتح الملف العام لمقدم الخدمة",
+      "showMore": "عرض المزيد",
+      "showLess": "عرض أقل",
+      "moderationReasonPrefix": "سبب الإشراف",
+      "moderatedBy": "بواسطة {actor}",
+      "viewRequest": "عرض الطلب المرتبط",
+      "readOnlyCell": "قراءة فقط",
+      "columns": {
+        "customer": "العميل",
+        "provider": "مقدم الخدمة",
+        "rating": "التقييم",
+        "comment": "التعليق",
+        "visibility": "الظهور",
+        "createdAt": "تاريخ الإنشاء",
+        "actions": "الإجراءات"
+      }
+    },
+    "actions": {
+      "hide": "إخفاء",
+      "unhide": "إعادة إظهار",
+      "delete": "حذف نهائي",
+      "cancel": "إلغاء",
+      "dismiss": "إغلاق"
+    },
+    "empty": {
+      "defaultTitle": "لا توجد تقييمات مسجلة بعد",
+      "defaultDescription": "ستظهر تقييمات العملاء هنا تلقائياً فور تقييم الطلبات المكتملة.",
+      "filteredTitle": "لا توجد تقييمات مطابقة للفلاتر",
+      "filteredDescription": "جرّب تعديل معايير البحث أو النجوم أو حالة الظهور لعرض نتائج أخرى."
+    },
+    "pagination": {
+      "previous": "السابق",
+      "next": "التالي",
+      "pageOf": "صفحة {page} من {totalPages}"
+    },
+    "dialogs": {
+      "providerLabel": "مقدم الخدمة",
+      "immutableNotice": "نص التقييم وعدد النجوم للقراءة فقط ولا يمكن تعديلهما.",
+      "hide": {
+        "title": "إخفاء التقييم من العرض العام",
+        "description": "سيتم إخفاء هذا التقييم من صفحة مقدم الخدمة واستبعاده من حساب متوسط التقييم مع تسجيل السبب في سجل التدقيق.",
+        "reasonLabel": "سبب الإخفاء (إلزامي)",
+        "reasonPlaceholder": "اذكر سبب إخفاء التقييم بوضوح (مثل: محتوى مسيء، ألفاظ غير لائقة، تقييم خارج نطاق الخدمة)...",
+        "reasonHelp": "يجب أن يتراوح السبب بين 5 و 500 حرف، وسيُحفظ في سجل الإشراف والتدقيق.",
+        "confirm": "تأكيد الإخفاء"
+      },
+      "unhide": {
+        "title": "إعادة إظهار التقييم",
+        "description": "سيعود التقييم للظهور في الملف العام لمقدم الخدمة وسيُعاد احتساب متوسط التقييم وتسجيل الإجراء في سجل التدقيق.",
+        "previousReasonLabel": "سبب الإخفاء السابق",
+        "reasonLabel": "ملاحظة إعادة الإظهار (اختياري)",
+        "reasonPlaceholder": "أضف ملاحظة توضيحية اختيارية لسبب إعادة الإظهار...",
+        "confirm": "تأكيد إعادة الإظهار"
+      },
+      "delete": {
+        "title": "حذف التقييم نهائياً",
+        "description": "هذا الإجراء يحذف التقييم بشكل نهائي ولا يمكن التراجع عنه، ويتطلب تأكيداً مزدوجاً.",
+        "irreversibleWarning": "تحذير: سيُحذف التقييم نهائياً من قاعدة البيانات بعد حفظ نسخة مرجعية في سجل التدقيق الإداري، وسيُعاد حساب متوسط تقييم مقدم الخدمة فوراً.",
+        "reasonLabel": "سبب الحذف النهائي (إلزامي)",
+        "reasonPlaceholder": "اذكر المخالفة الجسيمة التي تستدعي الحذف النهائي...",
+        "checkboxLabel": "أقرّ بأنني راجعت التقييم وأفهم أن الحذف النهائي لا يمكن التراجع عنه.",
+        "typeWordLabel": "اكتب كلمة التأكيد ({word}) للمتابعة:",
+        "confirm": "حذف التقييم نهائياً"
+      }
+    },
+    "validation": {
+      "invalidId": "معرّف التقييم غير صالح.",
+      "reasonRequired": "يرجى إدخال سبب واضح للإجراء.",
+      "reasonMinLength": "يجب ألا يقل السبب عن 5 أحرف.",
+      "reasonMaxLength": "يجب ألا يتجاوز السبب 500 حرف.",
+      "confirmationRequired": "يرجى تحديد مربع تأكيد الحذف النهائي أولاً.",
+      "confirmationWordMismatch": "يرجى كتابة كلمة التأكيد المطلوبة بشكل صحيح (حذف أو DELETE)."
+    },
+    "feedback": {
+      "supabaseNotConfigured": "إعدادات قاعدة البيانات غير مكتملة في هذه البيئة.",
+      "unauthorized": "يرجى تسجيل الدخول بحساب مشرف للمتابعة.",
+      "forbiddenTitle": "غير مصرح بالوصول إلى إدارة التقييمات",
+      "forbidden": "لا يملك حسابك صلاحية reviews:read لعرض تقييمات المنصة.",
+      "managePermissionDenied": "لا يملك حسابك صلاحية reviews:manage لتنفيذ إجراءات الإشراف على التقييمات.",
+      "notFound": "تعذّر العثور على التقييم المطلوب أو تم حذفه مسبقاً.",
+      "alreadyHidden": "هذا التقييم مخفي بالفعل.",
+      "alreadyVisible": "هذا التقييم ظاهر بالفعل.",
+      "immutableContentForbidden": "لا يُسمح بتعديل نص التقييم الأصلي أو عدد النجوم أو هوية صاحبه.",
+      "migrationRequired": "يرجى تطبيق هجرة إدارة التقييمات (044) على قاعدة البيانات قبل تنفيذ هذا الإجراء.",
+      "validationError": "توجد بيانات غير صالحة في الطلب. يرجى المراجعة والمحاولة مجدداً.",
+      "loadErrorTitle": "تعذّر تحميل التقييمات",
+      "genericError": "حدث خطأ غير متوقع أثناء تنفيذ الإجراء. يرجى المحاولة مرة أخرى.",
+      "hideSuccess": "تم إخفاء التقييم وتحديث متوسط تقييم مقدم الخدمة بنجاح ({rating} / 5).",
+      "unhideSuccess": "تمت إعادة إظهار التقييم وتحديث متوسط تقييم مقدم الخدمة بنجاح ({rating} / 5).",
+      "deleteSuccess": "تم حذف التقييم نهائياً وتوثيق الإجراء وتحديث متوسط تقييم مقدم الخدمة ({rating} / 5)."
+    }
+  },
+  "AdminPayments": {
+    "pageTitle": "مراقبة المدفوعات وإيصالات التحويل",
+    "pageSubtitle": "مراقبة إيصالات التحويلات المحلية المرفوعة، رصد التأخيرات المتجاوزة 48 ساعة، ومراجعة سجلات التدقيق وفرز النزاعات.",
+    "readOnlyOversightBadge": "مراقبة للقراءة فقط (payments:read)",
+    "oversightNotice": {
+      "title": "نطاق المراقبة الإدارية فقط — دون تدخل في قرار الدفع",
+      "description": "هذه الوحدة مخصّصة للمراجعة وفرز النزاعات فقط. قرار تأكيد استلام التحويل أو رفض الإيصال يقع حصراً ضمن صلاحيات مقدم الخدمة المعني وفق دورة الدفع المحلية."
+    },
+    "stats": {
+      "pendingReview": "بانتظار مراجعة مقدم الخدمة",
+      "pendingReviewHint": "إيصالات مرفوعة لم تُراجع بعد",
+      "confirmed": "إيصالات مؤكدة",
+      "confirmedHint": "تم تأكيد استلام التحويل من مقدم الخدمة",
+      "rejected": "إيصالات مرفوضة",
+      "rejectedHint": "إيصالات رفضها مقدم الخدمة مع ذكر السبب",
+      "overdue48h": "متأخرة (> 48 ساعة)",
+      "overdue48hHint": "إيصالات معلقة تجاوزت 48 ساعة دون مراجعة"
+    },
+    "status": {
+      "pending_review": "بانتظار المراجعة",
+      "confirmed": "مؤكد",
+      "rejected": "مرفوض"
+    },
+    "methodTypes": {
+      "kuraimi": "بنك الكريمي",
+      "yemeni_bank": "بنك يمني",
+      "exchange_company": "شركة صرافة",
+      "local_network": "شبكة تحويل محلية"
+    },
+    "triage": {
+      "overdueTitle": "تنبيه فرز النزاعات: إيصال معلق لأكثر من 48 ساعة",
+      "overdueDetailDescription": "مرّت {hours} ساعة على رفع هذا الإيصال دون تأكيد أو رفض من مقدم الخدمة. يُوصى بمتابعة مقدم الخدمة عبر فريق الدعم.",
+      "overdueBadge": "متأخر ({hours} س)",
+      "repeatedRejectionsTitle": "تنبيه فرز النزاعات: رفض متكرر لإيصالات هذا الطلب",
+      "repeatedRejectionsDescription": "يوجد {count} إيصالات مرفوضة مرتبطة بهذا الطلب. يُوصى بمراجعة تفاصيل التحويلات وسجل التدقيق للتحقق من وجود نزاع محتمل.",
+      "repeatedRejectionsBadge": "رفض متكرر ({count})"
+    },
+    "filters": {
+      "searchLabel": "البحث في إيصالات الدفع",
+      "searchPlaceholder": "ابحث برقم المرجع، اسم المرسل، وسيلة التحويل، العميل، مقدم الخدمة أو رقم الطلب...",
+      "applySearch": "بحث",
+      "clearAll": "مسح الفلاتر",
+      "statusLabel": "الفلترة حسب حالة الإيصال",
+      "statusAll": "كل الحالات",
+      "currencyLabel": "الفلترة حسب العملة",
+      "currencyAll": "كل العملات",
+      "delayLabel": "الفلترة حسب التأخر",
+      "delayAll": "جميع الإيصالات",
+      "delayOverdue48h": "المتأخرة أكثر من 48 ساعة",
+      "dateFromLabel": "تاريخ الرفع من",
+      "dateToLabel": "تاريخ الرفع إلى"
+    },
+    "table": {
+      "showingCount": "عرض {shown} من أصل {total} إيصال",
+      "refPrefix": "مرجع",
+      "transferDateLabel": "تاريخ التحويل",
+      "columns": {
+        "amount": "المبلغ والمرسل",
+        "channelAndRef": "وسيلة التحويل والمرجع",
+        "participants": "العميل ومقدم الخدمة",
+        "customer": "العميل",
+        "provider": "مقدم الخدمة",
+        "request": "الطلب المرتبط",
+        "statusAndDelay": "الحالة والتأخر",
+        "uploadedAt": "تاريخ الرفع",
+        "actions": "معاينة"
+      }
+    },
+    "actions": {
+      "inspect": "عرض التفاصيل"
+    },
+    "empty": {
+      "defaultTitle": "لا توجد إيصالات تحويل مرفوعة بعد",
+      "defaultDescription": "ستظهر هنا جميع إيصالات التحويلات المحلية فور رفعها من قبل العملاء.",
+      "filteredTitle": "لا توجد إيصالات مطابقة لمعايير البحث",
+      "filteredDescription": "جرّب تعديل الحالة أو العملة أو نطاق التاريخ أو إزالة فلتر التأخر."
+    },
+    "pagination": {
+      "previous": "السابق",
+      "next": "التالي",
+      "pageOf": "صفحة {page} من {totalPages}"
+    },
+    "detail": {
+      "backToList": "العودة إلى مراقبة المدفوعات",
+      "title": "تفاصيل إيصال التحويل المحلي",
+      "receiptInfoTitle": "بيانات التحويل والإيصال",
+      "receiptInfoSubtitle": "بيانات القراءة فقط المسجلة وقت رفع الإيصال ومراجعة مقدم الخدمة.",
+      "notProvided": "غير محدد",
+      "providerReviewSection": "نتيجة مراجعة مقدم الخدمة",
+      "linkedRequestTitle": "الطلب المرتبط والأطراف",
+      "linkedRequestSubtitle": "ملخص الطلب والعميل ومقدم الخدمة المرتبطين بهذا الإيصال.",
+      "openRequest": "فتح تفاصيل الطلب",
+      "requestIdLabel": "رقم الطلب",
+      "siblingReceiptsTitle": "سجل إيصالات هذا الطلب ({count})",
+      "siblingReceiptsSubtitle": "جميع الإيصالات السابقة والحالية المرفوعة على نفس الطلب.",
+      "currentReceiptTag": "الإيصال الحالي",
+      "auditTrailTitle": "سجل تدقيق الإيصال (payment_receipt_audit_logs)",
+      "auditTrailSubtitle": "تسلسل زمني كامل وغير قابل للتعديل لجميع الإجراءات المرتبطة بالطلب.",
+      "auditEmpty": "لا توجد قيود مسجلة في سجل تدقيق الإيصال حتى الآن.",
+      "auditActor": "المنفّذ",
+      "fields": {
+        "amount": "المبلغ المحوّل",
+        "reference": "رقم المرجع",
+        "channel": "وسيلة التحويل",
+        "senderName": "اسم المحوّل (المرسل)",
+        "transferDate": "تاريخ التحويل",
+        "uploadedAt": "وقت رفع الإيصال",
+        "customerNote": "ملاحظة العميل",
+        "reviewedBy": "راجعه",
+        "reviewedAt": "وقت المراجعة",
+        "rejectionReason": "سبب الرفض",
+        "providerReviewNote": "ملاحظة مقدم الخدمة",
+        "service": "الخدمة",
+        "agreedAmount": "المبلغ المتفق عليه",
+        "requestStatus": "حالة الطلب"
+      }
+    },
+    "audit": {
+      "actions": {
+        "receipt_uploaded": "رفع إيصال تحويل",
+        "payment_confirmed": "تأكيد استلام الدفع",
+        "receipt_rejected": "رفض إيصال التحويل"
+      },
+      "roles": {
+        "customer": "عميل",
+        "provider": "مقدم خدمة",
+        "admin": "مشرف"
+      }
+    },
+    "preview": {
+      "title": "معاينة ملف الإيصال الخاص",
+      "ttlBadge": "رابط مؤقت 5 دقائق",
+      "privateTitle": "ملف الإيصال محمي داخل تخزين خاص",
+      "privateDescription": "لأسباب أمنية، لا تُعرض الملفات بروابط عامة. اضغط أدناه لإنشاء رابط موقّع مؤقت صالح لمدة 5 دقائق فقط.",
+      "generateButton": "معاينة الإيصال بأمان",
+      "loading": "جارٍ إنشاء رابط المعاينة المؤقت...",
+      "retryButton": "إعادة المحاولة",
+      "expiresNote": "ينتهي الرابط تلقائياً بعد 5 دقائق.",
+      "refreshLink": "تحديث الرابط",
+      "openInNewTab": "فتح في تبويب جديد"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "إعدادات قاعدة البيانات غير مكتملة في هذه البيئة.",
+      "unauthorized": "يرجى تسجيل الدخول بحساب مشرف للمتابعة.",
+      "forbiddenTitle": "غير مصرح بالوصول إلى مراقبة المدفوعات",
+      "forbidden": "لا يملك حسابك صلاحية payments:read للاطلاع على إيصالات الدفع.",
+      "notFound": "تعذّر العثور على إيصال الدفع المطلوب.",
+      "previewFailed": "تعذّر إنشاء رابط المعاينة المؤقت للملف حالياً.",
+      "validationError": "معايير البحث أو المعرّف غير صالحة.",
+      "loadErrorTitle": "تعذّر تحميل بيانات المدفوعات",
+      "genericError": "حدث خطأ غير متوقع أثناء جلب بيانات الإيصالات. يرجى المحاولة مجدداً."
+    }
+  },
+  "AdminRoles": {
+    "pageTitle": "إدارة فريق المشرفين والأدوار والصلاحيات",
+    "pageSubtitle": "ترقية المستخدمين المسجلين، تخصيص صلاحيات مشرفي الدعم، وحوكمة الوصول الإداري بأمان.",
+    "accessDenied": {
+      "title": "الوصول مقصور على المشرف العام فقط",
+      "description": "تقتصر إدارة فريق المشرفين وتعديل الأدوار والصلاحيات على حاملي رتبة المشرف العام (Super Admin) حصرياً لحماية المنصة من تصعيد الصلاحيات.",
+      "backToDashboard": "العودة إلى لوحة العمليات"
+    },
+    "securityBanner": {
+      "title": "ضوابط الحماية من تصعيد الصلاحيات نشطة",
+      "description": "تُفرض جميع القيود على مستوى قاعدة البيانات والخادم: يُمنع تعديل أو سحب دورك الشخصي، ويُمنع تعطيل آخر مشرف عام نشط، ويُسجل كل تغيير تلقائياً في سجل التدقيق غير القابل للتعديل."
+    },
+    "summary": {
+      "totalAssignments": "إجمالي التعيينات الإدارية",
+      "activeSuperAdmins": "المشرفون العامون النشطون",
+      "activeAdmins": "المشرفون النشطون",
+      "inactiveAdmins": "الأدوار المعطلة"
+    },
+    "actions": {
+      "promoteUser": "ترقية مستخدم إلى مشرف",
+      "editRole": "تعديل الصلاحيات",
+      "deactivate": "تعطيل الدور",
+      "reactivate": "إعادة التفعيل",
+      "viewUser": "عرض ملف المستخدم",
+      "selfModifyBlockedHint": "لا يمكنك تعديل أو سحب دورك الإداري الشخصي.",
+      "lastSuperAdminHint": "لا يمكن تعطيل آخر مشرف عام نشط في المنصة.",
+      "accountSuspendedHint": "أعد تفعيل حساب المستخدم أولاً قبل تفعيل دوره الإداري."
+    },
+    "filters": {
+      "searchPlaceholder": "ابحث باسم المشرف أو بريده الإلكتروني أو ملاحظات التعيين...",
+      "status_all": "الكل",
+      "status_active": "نشط",
+      "status_inactive": "معطل",
+      "roleAll": "كل الرتب الإدارية"
+    },
+    "roleNames": {
+      "super_admin": "مشرف عام (Super Admin)",
+      "admin": "مشرف عمليات (Admin)",
+      "support_admin": "مشرف دعم (Support Admin)"
+    },
+    "roleDescriptions": {
+      "super_admin": "صلاحيات كاملة تشمل جميع العمليات وإدارة فريق المشرفين والأدوار.",
+      "admin": "صلاحيات تشغيلية كاملة للمنصة باستثناء إدارة الأدوار وتعيين المشرفين.",
+      "support_admin": "صلاحيات تشغيلية مخصصة تُحدد بدقة من مصفوفة الصلاحيات أدناه."
+    },
+    "status": {
+      "active": "نشط",
+      "inactive": "معطل",
+      "accountSuspended": "الحساب موقوف"
+    },
+    "table": {
+      "admin": "المشرف",
+      "role": "الرتبة الإدارية",
+      "status": "الحالة",
+      "permissions": "مصفوفة الصلاحيات",
+      "assignmentMeta": "تفاصيل التعيين",
+      "actions": "الإجراءات",
+      "youBadge": "أنت",
+      "legacyBadge": "صلاحية قديمة",
+      "noEmail": "لا يوجد بريد مسجل",
+      "assignedBy": "عُيّن بواسطة",
+      "createdAt": "الإنشاء",
+      "updatedAt": "آخر تحديث"
+    },
+    "permissionsSummary": {
+      "fullSuperAdmin": "كل الصلاحيات + إدارة الأدوار",
+      "allOperational": "كل الصلاحيات التشغيلية",
+      "none": "بدون صلاحيات"
+    },
+    "permissionsMatrix": {
+      "title": "صلاحيات مشرف الدعم (ADMIN_PERMISSIONS)",
+      "subtitle": "اختر صلاحية واحدة على الأقل لتحديد نطاق عمل مشرف الدعم.",
+      "selectAll": "تحديد الكل التشغيلي",
+      "clearAll": "مسح الكل",
+      "rolesManageRestrictedNote": "ملاحظة أمنية: صلاحية إدارة الأدوار (roles:manage) محجوزة للمشرف العام فقط ولا يمكن منحها لمشرف الدعم.",
+      "groups": {
+        "users": "إدارة المستخدمين",
+        "providers": "مقدمو الخدمات والتوثيق",
+        "catalog": "التصنيفات والخدمات والمواقع",
+        "operations": "الطلبات والتقييمات",
+        "oversight": "المدفوعات وسجل التدقيق",
+        "platform": "إعدادات المنصة"
+      }
+    },
+    "permissions": {
+      "users_read": "عرض المستخدمين",
+      "users_manage": "إدارة حالة المستخدمين",
+      "providers_read": "عرض مقدمي الخدمات",
+      "providers_verify": "توثيق مقدمي الخدمات والمؤهلات",
+      "providers_manage": "إدارة ملفات مقدمي الخدمات",
+      "categories_read": "عرض التصنيفات",
+      "categories_manage": "إدارة التصنيفات والتخصصات",
+      "services_read": "عرض الخدمات",
+      "services_manage": "إدارة الخدمات",
+      "requests_read": "عرض طلبات الخدمات",
+      "requests_manage": "التدخل وإدارة الطلبات",
+      "reviews_read": "عرض التقييمات",
+      "reviews_manage": "الإشراف على التقييمات",
+      "payments_read": "مراقبة المدفوعات والإيصالات",
+      "audit_read": "قراءة سجل التدقيق",
+      "locations_manage": "إدارة المواقع والمدن",
+      "settings_read": "عرض إعدادات المنصة",
+      "settings_manage": "تعديل إعدادات المنصة"
+    },
+    "dialogs": {
+      "promoteTitle": "ترقية مستخدم موجود إلى دور إداري",
+      "promoteDesc": "ابحث عن حساب مستخدم مسجل فعلياً في دليلك وحدد رتبته الإدارية وصلاحياته.",
+      "searchUserLabel": "البحث عن المستخدم (بالاسم أو البريد الإلكتروني)",
+      "searchUserPlaceholder": "اكتب اسم المستخدم أو بريده الإلكتروني...",
+      "existingUserOnlyNote": "يُسمح فقط بترقية المستخدمين المسجلين فعلياً في النظام؛ لا يتم إنشاء حسابات وهمية.",
+      "noCandidatesFound": "لا توجد حسابات مطابقة للبحث الحالي.",
+      "alreadyAdminBadge": "مشرف نشط بالفعل",
+      "suspendedBadge": "حساب موقوف",
+      "previouslyDisabledBadge": "مشرف معطل سابقاً",
+      "roleLabel": "الرتبة الإدارية",
+      "notesLabel": "ملاحظات التعيين (اختياري)",
+      "notesPlaceholder": "سبب الترقية أو نطاق المسؤوليات الموكلة...",
+      "cancelButton": "إلغاء",
+      "confirmPromote": "تأكيد الترقية",
+      "editTitle": "تعديل الدور والصلاحيات الإدارية",
+      "editDesc": "تحديث الرتبة أو مصفوفة صلاحيات مشرف الدعم لحساب {name}.",
+      "lastSuperAdminDemoteWarning": "هذا الحساب هو آخر مشرف عام نشط في المنصة؛ لا يمكن خفض رتبته قبل تعيين مشرف عام آخر.",
+      "confirmSave": "حفظ التغييرات",
+      "deactivateTitle": "تعطيل الصلاحية الإدارية",
+      "deactivateDesc": "أنت على وشك سحب الصلاحية الإدارية عن {name}. سيبقى حسابه العادي نشطاً دون وصول للوحة الإدارة.",
+      "deactivateNotice": "سيتم سحب الوصول الإداري فوراً وإغلاق أي صلاحيات قديمة مع تسجيل العملية في سجل التدقيق.",
+      "reactivateTitle": "إعادة تفعيل الصلاحية الإدارية",
+      "reactivateDesc": "أنت على وشك إعادة تفعيل الدور الإداري لحساب {name}.",
+      "reactivateNotice": "سيستعيد المشرف صلاحياته المحددة فوراً مع تسجيل الإجراء في سجل التدقيق.",
+      "reasonLabel": "السبب أو الملاحظة (اختياري)",
+      "deactivateReasonPlaceholder": "اكتب سبب سحب أو تعطيل الصلاحية الإدارية...",
+      "reactivateReasonPlaceholder": "اكتب سبب إعادة تفعيل الصلاحية الإدارية...",
+      "confirmDeactivate": "تأكيد التعطيل",
+      "confirmReactivate": "تأكيد إعادة التفعيل"
+    },
+    "empty": {
+      "title": "لا توجد تعيينات إدارية مطابقة",
+      "description": "جرّب تعديل معايير البحث أو التصفية لعرض أعضاء فريق الإدارة."
+    },
+    "feedback": {
+      "loadErrorTitle": "تعذر تحميل بيانات الأدوار الإدارية",
+      "loadError": "تعذر تحميل قائمة المشرفين حالياً. يرجى المحاولة مجدداً.",
+      "supabaseNotConfigured": "لم يتم إعداد اتصال قاعدة البيانات بعد.",
+      "unauthorized": "يرجى تسجيل الدخول بصلاحية المشرف العام للمتابعة.",
+      "superAdminRequired": "تتطلب هذه العملية صلاحية المشرف العام (Super Admin) حصرياً.",
+      "selfModificationBlocked": "لا يُسمح للمشرف بترقية نفسه أو تعديل أو سحب دوره الإداري الشخصي.",
+      "escalationBlocked": "مرفوض أمنياً: لا يمكن منح صلاحية إدارة الأدوار أو الصلاحيات الشاملة لمشرف الدعم.",
+      "lastSuperAdminProtected": "لا يمكن خفض رتبة أو تعطيل آخر مشرف عام نشط في المنصة.",
+      "permissionsRequired": "يجب اختيار صلاحية تشغيلية واحدة على الأقل لمشرف الدعم.",
+      "userNotFound": "المستخدم المستهدف غير موجود في سجلات المصادقة.",
+      "targetAccountInactive": "لا يمكن منح أو تفعيل دور إداري لحساب موقوف أو غير نشط.",
+      "alreadyAssigned": "يمتلك هذا المستخدم دوراً إدارياً نشطاً بالفعل؛ استخدم خيار التعديل.",
+      "assignmentNotFound": "لم يتم العثور على تعيين إداري لهذا المستخدم.",
+      "noStatusChange": "التعيين الإداري يحمل هذه الحالة بالفعل.",
+      "validationError": "يرجى التحقق من صحة البيانات المدخلة.",
+      "migrationRequired": "تتطلب هذه العملية تطبيق هجرة قاعدة البيانات (045) أولاً.",
+      "serverError": "حدث خطأ غير متوقع أثناء تنفيذ العملية الإدارية."
+    }
+  },
+  "AdminAuditLogs": {
+    "pageTitle": "مركز سجل التدقيق الإداري",
+    "pageSubtitle": "سجل موحد وغير قابل للتعديل لكافة الإجراءات الإدارية عبر وحدات المنصة.",
+    "loading": "جارٍ التحديث...",
+    "immutabilityBanner": {
+      "title": "سجل تدقيق محصّن للقراءة فقط",
+      "description": "جميع الإجراءات الإدارية تُسجل تلقائياً في قاعدة البيانات ولا يمكن تعديلها أو حذفها. يتم حجب أي بيانات حساسة تلقائياً عند العرض أو التصدير."
+    },
+    "accessDenied": {
+      "title": "صلاحية عرض سجل التدقيق مطلوبة",
+      "description": "لا يملك حسابك الإداري صلاحية استعراض سجل التدقيق (audit:read).",
+      "backToDashboard": "العودة إلى لوحة التحكم"
+    },
+    "filters": {
+      "searchLabel": "بحث في السجل",
+      "searchPlaceholder": "ابحث بنوع الإجراء، السبب، المعرّف، أو اسم المشرف...",
+      "applyButton": "تطبيق",
+      "resetButton": "إعادة ضبط",
+      "adminAll": "جميع المشرفين",
+      "entityAll": "جميع الكيانات",
+      "actionAll": "جميع الإجراءات",
+      "dateFrom": "من تاريخ",
+      "dateTo": "إلى تاريخ",
+      "resultsCount": "{count} سجل",
+      "pageOf": "صفحة {page} من {totalPages}"
+    },
+    "entities": {
+      "user": "مستخدم",
+      "admin_role": "دور إداري",
+      "category": "تصنيف رئيسي",
+      "subcategory": "تصنيف فرعي",
+      "provider": "مقدم خدمة",
+      "qualification": "مؤهل",
+      "service": "خدمة",
+      "service_request": "طلب خدمة",
+      "review": "تقييم",
+      "payment_receipt": "إيصال تحويل",
+      "platform_setting": "إعداد منصة",
+      "location": "موقع",
+      "announcement": "إعلان نظام"
+    },
+    "table": {
+      "timestamp": "التاريخ والوقت",
+      "admin": "المشرف",
+      "action": "الإجراء",
+      "entity": "الكيان",
+      "reason": "السبب / الملاحظة",
+      "details": "التفاصيل",
+      "unknownAdmin": "مشرف غير معروف",
+      "inspectDiff": "فحص التغييرات",
+      "openEntity": "فتح الكيان"
+    },
+    "diffModal": {
+      "title": "مقارنة البيانات قبل وبعد التعديل",
+      "previousData": "الحالة السابقة (Before)",
+      "newData": "الحالة الجديدة (After)",
+      "noData": "لا توجد بيانات إضافية مسجلة."
+    },
+    "csv": {
+      "exportButton": "تصدير CSV",
+      "exporting": "جارٍ التصدير...",
+      "exportSuccess": "تم تصدير {count} سجل بنجاح بصيغة CSV.",
+      "exportTruncated": "تم تصدير أحدث {count} سجل (الحد الأقصى للتصدير الآمن).",
+      "exportError": "تعذّر تصدير ملف CSV. حاول مجدداً.",
+      "headers": {
+        "id": "المعرّف",
+        "timestamp": "التاريخ والوقت",
+        "adminName": "المشرف",
+        "actionType": "نوع الإجراء",
+        "entityType": "نوع الكيان",
+        "entityId": "معرّف الكيان",
+        "reason": "السبب"
+      }
+    },
+    "empty": {
+      "title": "لا توجد سجلات تدقيق مطابقة",
+      "defaultDescription": "ستظهر هنا جميع الإجراءات الإدارية المسجلة فور تنفيذها.",
+      "filteredDescription": "لم يتم العثور على سجلات تطابق معايير التصفية الحالية. جرّب توسيع النطاق."
+    },
+    "pagination": {
+      "previous": "السابق",
+      "next": "التالي"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "قاعدة البيانات غير مهيأة حالياً.",
+      "unauthorized": "يجب تسجيل الدخول بحساب إداري.",
+      "forbidden": "ليست لديك صلاحية قراءة سجل التدقيق.",
+      "validationError": "معايير البحث أو التصفية غير صالحة.",
+      "loadErrorTitle": "تعذّر تحميل سجل التدقيق",
+      "loadError": "حدث خطأ أثناء تحميل سجلات التدقيق. يرجى المحاولة لاحقاً."
+    }
+  },
+  "AdminLocations": {
+    "pageTitle": "إدارة المواقع والمدن",
+    "pageSubtitle": "إدارة المدن والمديريات المتاحة على المنصة مع الحفاظ على سلامة الارتباطات في الحسابات والخدمات.",
+    "accessDenied": {
+      "title": "صلاحية إدارة المواقع مطلوبة",
+      "description": "لا يملك حسابك صلاحية إدارة المواقع والمدن (locations:manage).",
+      "backToDashboard": "العودة إلى لوحة التحكم"
+    },
+    "summary": {
+      "total": "إجمالي المواقع",
+      "active": "المواقع المفعّلة",
+      "cities": "المدن الرئيسية",
+      "districts": "المديريات"
+    },
+    "levels": {
+      "city": "مدينة",
+      "district": "مديرية"
+    },
+    "status": {
+      "active": "مفعّل",
+      "inactive": "معطّل"
+    },
+    "filters": {
+      "searchPlaceholder": "ابحث بالاسم العربي أو الإنجليزي أو المعرّف (slug)...",
+      "searchButton": "بحث",
+      "status_all": "الكل",
+      "status_active": "المفعّلة",
+      "status_inactive": "المعطّلة",
+      "levelAll": "جميع المستويات",
+      "resetButton": "إعادة ضبط"
+    },
+    "table": {
+      "location": "الموقع",
+      "level": "المستوى",
+      "usage": "الارتباطات",
+      "order": "الترتيب",
+      "status": "الحالة",
+      "actions": "الإجراءات",
+      "usersCount": "{count} مستخدم",
+      "providersCount": "{count} مقدم خدمة",
+      "servicesCount": "{count} خدمة",
+      "districtsCount": "{count} مديرية"
+    },
+    "actions": {
+      "createLocation": "إضافة موقع",
+      "edit": "تعديل",
+      "activate": "تفعيل",
+      "deactivate": "تعطيل",
+      "delete": "حذف",
+      "moveUp": "نقل لأعلى",
+      "moveDown": "نقل لأسفل"
+    },
+    "form": {
+      "levelLabel": "مستوى الموقع",
+      "sortOrderLabel": "ترتيب العرض",
+      "parentCityLabel": "المدينة الأم",
+      "selectParentCity": "اختر المدينة الأم...",
+      "nameArLabel": "الاسم بالعربية",
+      "nameArPlaceholder": "مثال: صنعاء أو مديرية السبعين",
+      "nameEnLabel": "الاسم بالإنجليزية",
+      "nameEnPlaceholder": "Example: Sana'a or Al-Sabeen District",
+      "slugLabel": "المعرّف النصي (Slug)",
+      "isActiveLabel": "تفعيل الموقع وإظهاره في القوائم العامة"
+    },
+    "dialogs": {
+      "createTitle": "إضافة موقع جديد",
+      "createDesc": "أضف مدينة رئيسية أو مديرية تابعة لمدينة قائمة.",
+      "editTitle": "تعديل بيانات الموقع",
+      "editDesc": "حدّث الأسماء أو الترتيب أو حالة التفعيل مع حفظ سجل التدقيق.",
+      "createButton": "إضافة الموقع",
+      "saveButton": "حفظ التغييرات",
+      "cancelButton": "إلغاء",
+      "deleteTitle": "حذف الموقع",
+      "deleteDesc": "أنت على وشك حذف الموقع «{name}». تأكد من مراجعة الارتباطات قبل المتابعة.",
+      "inUseWarning": "هذا الموقع مرتبط حالياً بـ {users} مستخدم، {providers} مقدم خدمة، {services} خدمة، و{districts} مديرية فرعية. يجب اختيار موقع بديل لإعادة الإسناد أو الاكتفاء بتعطيل الموقع.",
+      "reassignTargetLabel": "إعادة إسناد الارتباطات إلى موقع بديل مفعّل",
+      "selectReplacement": "اختر الموقع البديل...",
+      "reassignRequiredError": "يجب اختيار موقع بديل مفعّل قبل حذف موقع مرتبط بسجلات قائمة.",
+      "deactivateInstead": "تعطيل الموقع بدلاً من الحذف",
+      "reassignAndDelete": "إعادة الإسناد والحذف",
+      "confirmDelete": "تأكيد الحذف"
+    },
+    "empty": {
+      "title": "لا توجد مواقع مطابقة",
+      "description": "أضف موقعاً جديداً أو عدّل معايير البحث والتصفية الحالية."
+    },
+    "pagination": {
+      "previous": "السابق",
+      "next": "التالي"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "قاعدة البيانات غير مهيأة حالياً.",
+      "unauthorized": "يجب تسجيل الدخول بحساب إداري.",
+      "forbidden": "ليست لديك صلاحية إدارة المواقع.",
+      "validationError": "يرجى التحقق من صحة حقول النموذج.",
+      "loadErrorTitle": "تعذّر تحميل المواقع",
+      "loadError": "حدث خطأ أثناء تحميل قائمة المواقع.",
+      "serverError": "تعذّر إتمام العملية. يرجى المحاولة لاحقاً.",
+      "migrationRequired": "تتطلب هذه العملية تطبيق هجرة قاعدة البيانات الخاصة بالوحدة أولاً.",
+      "duplicateError": "المعرّف النصي (slug) أو اسم الموقع مستخدم مسبقاً.",
+      "notFound": "الموقع المطلوب غير موجود.",
+      "sameTargetError": "لا يمكن إعادة الإسناد إلى نفس الموقع المراد حذفه.",
+      "invalidTargetError": "يجب أن يكون الموقع البديل موجوداً ومفعّلاً.",
+      "invalidCityTargetError": "عند وجود مديريات فرعية، يجب اختيار مدينة مفعّلة كبديل.",
+      "hasChildrenError": "لا يمكن الحذف لوجود {count} مديرية فرعية مرتبطة دون إعادة إسناد.",
+      "hasServicesError": "لا يمكن الحذف لوجود {count} خدمة مرتبطة دون إعادة إسناد.",
+      "hasProvidersError": "لا يمكن الحذف لوجود {count} مقدم خدمة مرتبط دون إعادة إسناد.",
+      "hasProfilesError": "لا يمكن الحذف لوجود {count} حساب مستخدم مرتبط دون إعادة إسناد.",
+      "createSuccess": "تم إنشاء الموقع بنجاح.",
+      "updateSuccess": "تم تحديث بيانات الموقع بنجاح.",
+      "activateSuccess": "تم تفعيل الموقع بنجاح.",
+      "deactivateSuccess": "تم تعطيل الموقع بنجاح.",
+      "deleteSuccess": "تم حذف الموقع بنجاح."
+    }
+  },
+  "AdminAnnouncements": {
+    "pageTitle": "الإعلانات والتنبيهات العامة",
+    "pageSubtitle": "إرسال إشعارات نظام ثنائية اللغة باستخدام نوع الإشعار المعتمد system_announcement مع معاينة فورية وسجل إرسال موثّق.",
+    "accessDenied": {
+      "title": "صلاحية الإعدادات مطلوبة",
+      "description": "لا يملك حسابك صلاحية استعراض أو إرسال الإعلانات العامة.",
+      "backToDashboard": "العودة إلى لوحة التحكم"
+    },
+    "migrationPending": {
+      "title": "هجرة قاعدة البيانات بانتظار التطبيق",
+      "description": "جدول system_announcements ودالة الإرسال الجماعي جاهزة محلياً وستعمل بالكامل فور اعتماد وتطبيق الهجرة 046."
+    },
+    "readOnly": {
+      "title": "وضع القراءة فقط",
+      "description": "يمكنك استعراض سجل الإعلانات المرسلة فقط. إرسال إعلان جديد يتطلب صلاحية settings:manage."
+    },
+    "audiences": {
+      "all": "جميع المستخدمين النشطين",
+      "providers": "مقدمو الخدمات فقط",
+      "specific_user": "مستخدم محدد"
+    },
+    "composer": {
+      "title": "إنشاء إعلان جديد",
+      "description": "اكتب الإعلان باللغتين العربية والإنجليزية، وسيصل لكل مستلم بحسب لغته المفضلة.",
+      "audienceLabel": "الفئة المستهدفة",
+      "selectUserLabel": "اختيار المستخدم المستهدف",
+      "selectUserPlaceholder": "ابحث باسم المستخدم أو بريده الإلكتروني...",
+      "arabicSection": "المحتوى بالعربية (RTL)",
+      "titleArLabel": "العنوان بالعربية",
+      "titleArPlaceholder": "مثال: تحديث مهم في سياسات المنصة",
+      "bodyArLabel": "نص الإعلان بالعربية",
+      "bodyArPlaceholder": "اكتب تفاصيل التنبيه بوضوح للمستخدمين...",
+      "englishSection": "المحتوى بالإنجليزية (LTR)",
+      "titleEnLabel": "العنوان بالإنجليزية",
+      "titleEnPlaceholder": "e.g. Important Platform Update",
+      "bodyEnLabel": "نص الإعلان بالإنجليزية",
+      "bodyEnPlaceholder": "Write the announcement message clearly...",
+      "reviewAndSendButton": "مراجعة وتأكيد الإرسال"
+    },
+    "preview": {
+      "title": "معاينة فورية للإعلان",
+      "description": "هكذا سيظهر الإشعار داخل مركز إشعارات المستخدمين بكلتا اللغتين.",
+      "emptyTitleAr": "عنوان الإعلان بالعربية...",
+      "emptyBodyAr": "سيظهر نص الإعلان العربي هنا أثناء الكتابة.",
+      "emptyTitleEn": "English announcement title...",
+      "emptyBodyEn": "English announcement body preview appears here."
+    },
+    "confirmModal": {
+      "title": "تأكيد إرسال الإعلان العام",
+      "description": "هل أنت متأكد من إرسال هذا الإعلان إلى: {audience}؟ سيتم تسجيل العملية في سجل التدقيق.",
+      "cancel": "إلغاء",
+      "confirm": "تأكيد وإرسال الآن"
+    },
+    "history": {
+      "title": "سجل الإعلانات المرسلة",
+      "description": "عرض الإعلانات السابقة، عدد المستلمين الفعلي، ونسبة القراءة المحسوبة من جدول الإشعارات.",
+      "empty": "لم يتم إرسال أي إعلانات عامة حتى الآن.",
+      "colContent": "الإعلان",
+      "colAudience": "الجمهور",
+      "colRecipients": "المستلمون",
+      "colReadRate": "نسبة القراءة",
+      "colSentAt": "تاريخ الإرسال"
+    },
+    "feedback": {
+      "supabaseNotConfigured": "قاعدة البيانات غير مهيأة حالياً.",
+      "unauthorized": "يجب تسجيل الدخول بحساب إداري.",
+      "forbidden": "إرسال الإعلانات العامة يتطلب صلاحية settings:manage.",
+      "validationError": "يرجى استكمال العنوان والنص باللغتين وتحديد الفئة المستهدفة بشكل صحيح.",
+      "loadErrorTitle": "تعذّر تحميل الإعلانات",
+      "loadError": "حدث خطأ أثناء تحميل سجل الإعلانات.",
+      "serverError": "تعذّر إرسال الإعلان. يرجى المحاولة لاحقاً.",
+      "migrationRequired": "تتطلب هذه الميزة تطبيق هجرة قاعدة البيانات 046 أولاً.",
+      "duplicateError": "تم إرسال إعلان مطابق للتو؛ تم منع الإرسال المكرر تلقائياً.",
+      "userNotFound": "المستخدم المحدد غير موجود.",
+      "targetInactive": "الحساب المحدد غير نشط أو موقوف حالياً.",
+      "sendSuccess": "تم إرسال الإعلان بنجاح إلى {count} مستلم."
     }
   }
 }

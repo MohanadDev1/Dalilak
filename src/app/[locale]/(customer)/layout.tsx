@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { setRequestLocale } from "next-intl/server";
 
 import { CustomerLayout as CustomerLayoutShell } from "@/components/layouts/customer-layout";
+import { PlatformOperationsGuard } from "@/features/admin/settings/components/platform-operations-guard";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
@@ -41,6 +42,7 @@ export default async function CustomerLayout({
     fullName: authContext.profile?.full_name,
     avatarUrl: authContext.profile?.avatar_url,
     role: authContext.effectiveRole,
+    isAdmin: authContext.isAdmin,
   };
 
   const providerProfile = authContext.providerProfile
@@ -58,14 +60,20 @@ export default async function CustomerLayout({
       locale={resolvedLocale}
       namespaces={CUSTOMER_ROUTE_NAMESPACES}
     >
-      <CustomerLayoutShell
-        user={user}
-        providerProfile={providerProfile}
-        notificationsSlot={<NotificationBellSlot locale={resolvedLocale} />}
+      <PlatformOperationsGuard
         locale={resolvedLocale}
+        isActiveAdmin={Boolean(user.isAdmin)}
+        pathnameWithoutLocale="/customer"
       >
-        {children}
-      </CustomerLayoutShell>
+        <CustomerLayoutShell
+          user={user}
+          providerProfile={providerProfile}
+          notificationsSlot={<NotificationBellSlot locale={resolvedLocale} />}
+          locale={resolvedLocale}
+        >
+          {children}
+        </CustomerLayoutShell>
+      </PlatformOperationsGuard>
     </ScopedIntlProvider>
   );
 }

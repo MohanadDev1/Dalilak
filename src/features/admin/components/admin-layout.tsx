@@ -3,17 +3,24 @@
 import * as React from "react";
 
 import { SkipToContentLink } from "@/components/shared/skip-to-content";
-import type { AdminUserContext } from "@/types";
+import type { AdminShellTaskCounters, AdminUserContext } from "@/types";
+import { AdminCommandPalette } from "./admin-command-palette";
 import { AdminHeader } from "./admin-header";
 import { AdminSidebar } from "./admin-sidebar";
 
 export interface AdminLayoutProps {
   admin: AdminUserContext;
+  taskCounters: AdminShellTaskCounters | null;
   children: React.ReactNode;
 }
 
-export function AdminLayout({ admin, children }: AdminLayoutProps) {
+export function AdminLayout({
+  admin,
+  taskCounters,
+  children,
+}: AdminLayoutProps) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = React.useState(false);
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -21,6 +28,7 @@ export function AdminLayout({ admin, children }: AdminLayoutProps) {
       {/* Desktop & Mobile Admin Sidebar */}
       <AdminSidebar
         admin={admin}
+        taskCounters={taskCounters}
         isOpen={mobileSidebarOpen}
         onClose={() => setMobileSidebarOpen(false)}
       />
@@ -29,7 +37,9 @@ export function AdminLayout({ admin, children }: AdminLayoutProps) {
       <div className="flex flex-1 flex-col overflow-x-hidden">
         <AdminHeader
           admin={admin}
+          taskCounters={taskCounters}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onOpenQuickSearch={() => setQuickSearchOpen(true)}
         />
 
         <main
@@ -40,6 +50,13 @@ export function AdminLayout({ admin, children }: AdminLayoutProps) {
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
+
+      {/* Global Ctrl+K Command Palette */}
+      <AdminCommandPalette
+        open={quickSearchOpen}
+        onOpenChange={setQuickSearchOpen}
+        admin={admin}
+      />
     </div>
   );
 }

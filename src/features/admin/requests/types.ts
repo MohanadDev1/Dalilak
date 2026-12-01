@@ -1,0 +1,233 @@
+import type {
+  OverallRequestPaymentStatus,
+  PaymentReceiptStatus,
+  PaymentTimingOption,
+} from "@/features/payments/types";
+import type {
+  ProviderDeliveryPreference,
+  ProviderVerificationStatus,
+  ServicePricingModel,
+  ServicePublicationStatus,
+} from "@/types";
+
+export type AdminRequestStatus =
+  | "pending"
+  | "accepted"
+  | "in_progress"
+  | "completed"
+  | "rejected"
+  | "cancelled";
+
+export type AdminRequestStatusFilter = "all" | AdminRequestStatus;
+
+export type AdminRequestExpiryState =
+  | "none"
+  | "within_window"
+  | "expiring_soon"
+  | "overdue";
+
+export type AdminRequestExpiryFilter = "all" | "overdue" | "expiring_soon";
+
+export type AdminRequestHistoryActorType =
+  | "customer"
+  | "provider"
+  | "admin"
+  | "system";
+
+export interface AdminRequestStats {
+  total: number;
+  pending: number;
+  accepted: number;
+  inProgress: number;
+  completed: number;
+  rejected: number;
+  cancelled: number;
+  overduePending: number;
+  expiringSoonPending: number;
+}
+
+export interface AdminRequestCustomerSummary {
+  id: string;
+  fullName: string;
+  email: string | null;
+  avatarUrl: string | null;
+  accountStatus: "active" | "suspended";
+  city?: string | null;
+}
+
+export interface AdminRequestProviderSummary {
+  id: string;
+  userId: string;
+  displayName: string;
+  slug: string;
+  verificationStatus: ProviderVerificationStatus;
+  avatarUrl: string | null;
+  isPublished?: boolean;
+  accountStatus?: "active" | "suspended";
+  city?: string | null;
+}
+
+export interface AdminRequestServiceSummary {
+  id: string;
+  slug: string;
+  titleAr: string;
+  titleEn: string | null;
+  pricingModel?: ServicePricingModel;
+  priceAmount?: number | null;
+  currencyCode?: string;
+  pricingUnit?: string | null;
+  status?: ServicePublicationStatus;
+  categoryNameAr?: string | null;
+  categoryNameEn?: string | null;
+}
+
+export interface AdminRequestListItem {
+  id: string;
+  status: AdminRequestStatus;
+  deliveryType: ProviderDeliveryPreference;
+  location: string | null;
+  description: string;
+  agreedAmount: number | null;
+  agreedCurrency: string;
+  paymentTiming: PaymentTimingOption;
+  paymentStatus: OverallRequestPaymentStatus;
+  receiptsCount: number;
+  pendingReceiptsCount: number;
+  createdAt: string;
+  updatedAt: string;
+  autoCancelAt: string | null;
+  expiryState: AdminRequestExpiryState;
+  canForceCancel: boolean;
+  customer: AdminRequestCustomerSummary;
+  provider: AdminRequestProviderSummary;
+  service: AdminRequestServiceSummary;
+}
+
+export interface AdminRequestCustomerFilterOption {
+  id: string;
+  fullName: string;
+  email: string | null;
+}
+
+export interface AdminRequestProviderFilterOption {
+  id: string;
+  displayName: string;
+}
+
+export interface AdminRequestFilterOptions {
+  customers: AdminRequestCustomerFilterOption[];
+  providers: AdminRequestProviderFilterOption[];
+}
+
+export interface AdminRequestListFilters {
+  search?: string;
+  status?: AdminRequestStatusFilter;
+  expiryState?: AdminRequestExpiryFilter;
+  customerId?: string;
+  providerId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AdminRequestListResult {
+  items: AdminRequestListItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  autoCancelDays: number;
+  warningHours: number;
+  stats: AdminRequestStats;
+  filterOptions: AdminRequestFilterOptions;
+}
+
+export interface AdminRequestPaymentReceipt {
+  id: string;
+  senderName: string;
+  transferChannelName: string;
+  transferredAmount: number;
+  currencyCode: string;
+  transferReference: string | null;
+  transferDate: string;
+  customerNote: string | null;
+  receiptFileName: string;
+  receiptMimeType: string;
+  receiptFileSize: number;
+  status: PaymentReceiptStatus;
+  reviewedAt: string | null;
+  reviewerName: string | null;
+  providerReviewNote: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+}
+
+export interface AdminRequestPaymentInfo {
+  agreedAmount: number | null;
+  agreedCurrency: string;
+  paymentTiming: PaymentTimingOption;
+  paymentTermsNote: string | null;
+  overallStatus: OverallRequestPaymentStatus;
+  receipts: AdminRequestPaymentReceipt[];
+}
+
+export interface AdminRequestHistoryEntry {
+  id: string;
+  previousStatus: AdminRequestStatus | null;
+  newStatus: AdminRequestStatus;
+  actorType: AdminRequestHistoryActorType;
+  changedBy: string | null;
+  actorName: string | null;
+  reasonCode: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface AdminRequestAuditEntry {
+  id: string;
+  actionType: string;
+  reason: string | null;
+  previousData: Record<string, unknown> | null;
+  newData: Record<string, unknown> | null;
+  adminId: string;
+  adminName: string;
+  createdAt: string;
+}
+
+export interface AdminRequestDetail {
+  id: string;
+  status: AdminRequestStatus;
+  description: string;
+  location: string | null;
+  deliveryType: ProviderDeliveryPreference;
+  createdAt: string;
+  updatedAt: string;
+  autoCancelDays: number;
+  warningHours: number;
+  autoCancelAt: string | null;
+  expiryState: AdminRequestExpiryState;
+  canForceCancel: boolean;
+  customer: AdminRequestCustomerSummary;
+  provider: AdminRequestProviderSummary;
+  service: AdminRequestServiceSummary;
+  payment: AdminRequestPaymentInfo;
+  history: AdminRequestHistoryEntry[];
+  canReadAudit: boolean;
+  auditLogs: AdminRequestAuditEntry[];
+}
+
+export interface AdminForceCancelRequestInput {
+  requestId: string;
+  reason: string;
+}
+
+export interface AdminForceCancelRequestResult {
+  requestId: string;
+  previousStatus: AdminRequestStatus;
+  status: "cancelled";
+  actorType: "admin";
+  historyEntryId: string | null;
+  auditLogId: string | null;
+}

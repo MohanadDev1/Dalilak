@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { setRequestLocale } from "next-intl/server";
 
 import { ProviderLayout as ProviderLayoutShell } from "@/components/layouts/provider-layout";
+import { PlatformOperationsGuard } from "@/features/admin/settings/components/platform-operations-guard";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
@@ -40,6 +41,7 @@ export default async function ProviderRouteLayout({
     fullName: authContext.profile?.full_name,
     avatarUrl: authContext.profile?.avatar_url,
     role: authContext.effectiveRole,
+    isAdmin: authContext.isAdmin,
   };
 
   const providerProfile = authContext.providerProfile
@@ -57,14 +59,20 @@ export default async function ProviderRouteLayout({
       locale={resolvedLocale}
       namespaces={PROVIDER_ROUTE_NAMESPACES}
     >
-      <ProviderLayoutShell
-        user={user}
-        providerProfile={providerProfile}
-        notificationsSlot={<NotificationBellSlot locale={resolvedLocale} />}
+      <PlatformOperationsGuard
         locale={resolvedLocale}
+        isActiveAdmin={Boolean(user.isAdmin)}
+        pathnameWithoutLocale="/provider/dashboard"
       >
-        {children}
-      </ProviderLayoutShell>
+        <ProviderLayoutShell
+          user={user}
+          providerProfile={providerProfile}
+          notificationsSlot={<NotificationBellSlot locale={resolvedLocale} />}
+          locale={resolvedLocale}
+        >
+          {children}
+        </ProviderLayoutShell>
+      </PlatformOperationsGuard>
     </ScopedIntlProvider>
   );
 }

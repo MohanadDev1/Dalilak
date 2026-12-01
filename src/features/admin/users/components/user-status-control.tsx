@@ -21,7 +21,10 @@ import { useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale, UpdateUserStatusResult, UserAccountStatus } from "@/types";
 import { updateUserAccountStatusAction } from "../actions/user-management-actions";
-import { MAX_SUSPENSION_REASON_LENGTH } from "../lib/user-management-validation";
+import {
+  MAX_SUSPENSION_REASON_LENGTH,
+  MIN_SUSPENSION_REASON_LENGTH,
+} from "../lib/user-management-validation";
 
 export interface UserStatusControlProps {
   targetUserId: string;
@@ -57,6 +60,23 @@ export function UserStatusControl({
   const isSelfSuspendBlocked =
     targetUserId === currentAdminId && nextStatus === "suspended";
 
+  const trimmedReason = reason.trim();
+  const isSuspensionReasonValid =
+    isSuspended || trimmedReason.length >= MIN_SUSPENSION_REASON_LENGTH;
+  const remainingChars = Math.max(
+    0,
+    MIN_SUSPENSION_REASON_LENGTH - trimmedReason.length,
+  );
+
+  const reactivationTemplates = React.useMemo(
+    () => [
+      t("statusControl.reactivateTemplates.issueResolved"),
+      t("statusControl.reactivateTemplates.appealApproved"),
+      t("statusControl.reactivateTemplates.adminCorrection"),
+    ],
+    [t],
+  );
+
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
     if (!nextOpen) {
@@ -69,6 +89,13 @@ export function UserStatusControl({
     e.preventDefault();
     if (isPending || isSelfSuspendBlocked) return;
 
+    if (!isSuspended && trimmedReason.length < MIN_SUSPENSION_REASON_LENGTH) {
+      setErrorMsg(
+        t("validation.reasonMinLength", { min: MIN_SUSPENSION_REASON_LENGTH }),
+      );
+      return;
+    }
+
     setIsPending(true);
     setErrorMsg(null);
 
@@ -77,7 +104,7 @@ export function UserStatusControl({
         {
           targetUserId,
           newStatus: nextStatus,
-          reason: reason.trim() || undefined,
+          reason: trimmedReason || undefined,
         },
         locale,
       );
@@ -176,18 +203,50 @@ export function UserStatusControl({
           )}
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor={`status-reason-${targetUserId}`} className="text-xs font-medium">
-                {t("statusControl.reasonLabel")}
+            <div className="flex items-center justify-between gap-2">
+              <Label
+                htmlFor={`status-reason-${targetUserId}`}
+                className="text-xs font-medium"
+              >
+                {isSuspended
+                  ? t("statusControl.reactivateReasonLabel")
+                  : t("statusControl.suspendReasonRequiredLabel")}
+                {!isSuspended && (
+                  <span className="ms-1 text-destructive" aria-hidden="true">
+                    *
+                  </span>
+                )}
               </Label>
               <span className="text-[11px] tabular-nums text-muted-foreground">
                 {reason.length}/{MAX_SUSPENSION_REASON_LENGTH}
               </span>
             </div>
+
+            {isSuspended && (
+              <div className="flex flex-wrap gap-1.5">
+                {reactivationTemplates.map((template) => (
+                  <button
+                    key={template}
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => setReason(template)}
+                    className="rounded-full border border-border/80 bg-surface px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                  >
+                    {template}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <Textarea
               id={`status-reason-${targetUserId}`}
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              required={!isSuspended}
+              minLength={!isSuspended ? MIN_SUSPENSION_REASON_LENGTH : undefined}
               maxLength={MAX_SUSPENSION_REASON_LENGTH}
               rows={3}
               placeholder={
@@ -196,7 +255,27 @@ export function UserStatusControl({
                   : t("statusControl.suspendReasonPlaceholder")
               }
               disabled={isPending}
+              aria-invalid={!isSuspended && reason.length > 0 && !isSuspensionReasonValid}
             />
+
+            {!isSuspended && (
+              <p
+                className={cn(
+                  "text-[11px]",
+                  remainingChars > 0
+                    ? "text-muted-foreground"
+                    : "text-success-subtle-foreground",
+                )}
+              >
+                {remainingChars > 0
+                  ? t("statusControl.minReasonRemaining", {
+                      remaining: remainingChars,
+                      min: MIN_SUSPENSION_REASON_LENGTH,
+                    })
+                  : t("statusControl.reasonValidNotice")}
+              </p>
+            )}
+
             <p className="text-[11px] text-muted-foreground">
               {t("statusControl.auditTrailNotice")}
             </p>
@@ -222,7 +301,9 @@ export function UserStatusControl({
               type="submit"
               variant={isSuspended ? "default" : "destructive"}
               isLoading={isPending}
-              disabled={isPending || isSelfSuspendBlocked}
+              disabled={
+                isPending || isSelfSuspendBlocked || !isSuspensionReasonValid
+              }
               className="min-h-11 gap-1.5 sm:min-h-10"
             >
               <span>

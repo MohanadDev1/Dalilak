@@ -47,6 +47,50 @@ export type Database = {
   };
   public: {
     Tables: {
+      admin_activity_logs: {
+        Row: {
+          action_type: string;
+          admin_id: string;
+          created_at: string;
+          entity_id: string;
+          entity_type: string;
+          id: string;
+          new_data: Json | null;
+          previous_data: Json | null;
+          reason: string | null;
+        };
+        Insert: {
+          action_type: string;
+          admin_id: string;
+          created_at?: string;
+          entity_id: string;
+          entity_type: string;
+          id?: string;
+          new_data?: Json | null;
+          previous_data?: Json | null;
+          reason?: string | null;
+        };
+        Update: {
+          action_type?: string;
+          admin_id?: string;
+          created_at?: string;
+          entity_id?: string;
+          entity_type?: string;
+          id?: string;
+          new_data?: Json | null;
+          previous_data?: Json | null;
+          reason?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_admin_activity_logs_admin";
+            columns: ["admin_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       admin_audit_logs: {
         Row: {
           action_type: string;
@@ -140,7 +184,7 @@ export type Database = {
           {
             foreignKeyName: "fk_admin_roles_user";
             columns: ["user_id"];
-            isOneToOne: false;
+            isOneToOne: true;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
@@ -794,12 +838,15 @@ export type Database = {
           location_id: string | null;
           primary_category_id: string | null;
           primary_specialization: string | null;
+          rejection_reason: string | null;
           skills: string[];
           slug: string;
           updated_at: string;
           user_id: string;
+          verification_notes: string | null;
           verification_status: Database["public"]["Enums"]["provider_verification_status"];
           verified_at: string | null;
+          verified_by: string | null;
           years_of_experience: number;
         };
         Insert: {
@@ -819,12 +866,15 @@ export type Database = {
           location_id?: string | null;
           primary_category_id?: string | null;
           primary_specialization?: string | null;
+          rejection_reason?: string | null;
           skills?: string[];
           slug: string;
           updated_at?: string;
           user_id: string;
+          verification_notes?: string | null;
           verification_status?: Database["public"]["Enums"]["provider_verification_status"];
           verified_at?: string | null;
+          verified_by?: string | null;
           years_of_experience?: number;
         };
         Update: {
@@ -844,12 +894,15 @@ export type Database = {
           location_id?: string | null;
           primary_category_id?: string | null;
           primary_specialization?: string | null;
+          rejection_reason?: string | null;
           skills?: string[];
           slug?: string;
           updated_at?: string;
           user_id?: string;
+          verification_notes?: string | null;
           verification_status?: Database["public"]["Enums"]["provider_verification_status"];
           verified_at?: string | null;
+          verified_by?: string | null;
           years_of_experience?: number;
         };
         Relationships: [
@@ -874,6 +927,13 @@ export type Database = {
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "fk_provider_profiles_verified_by";
+            columns: ["verified_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
         ];
       };
       qualifications: {
@@ -886,6 +946,7 @@ export type Database = {
           institution_name: string;
           issue_year: number | null;
           provider_id: string;
+          rejection_reason: string | null;
           title: string;
           updated_at: string;
           verification_status: Database["public"]["Enums"]["qualification_verification_status"];
@@ -901,6 +962,7 @@ export type Database = {
           institution_name: string;
           issue_year?: number | null;
           provider_id: string;
+          rejection_reason?: string | null;
           title: string;
           updated_at?: string;
           verification_status?: Database["public"]["Enums"]["qualification_verification_status"];
@@ -916,6 +978,7 @@ export type Database = {
           institution_name?: string;
           issue_year?: number | null;
           provider_id?: string;
+          rejection_reason?: string | null;
           title?: string;
           updated_at?: string;
           verification_status?: Database["public"]["Enums"]["qualification_verification_status"];
@@ -1000,6 +1063,9 @@ export type Database = {
           customer_id: string;
           id: string;
           is_visible: boolean;
+          moderated_at: string | null;
+          moderated_by: string | null;
+          moderation_reason: string | null;
           provider_id: string;
           rating: number;
           service_request_id: string;
@@ -1011,6 +1077,9 @@ export type Database = {
           customer_id: string;
           id?: string;
           is_visible?: boolean;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
+          moderation_reason?: string | null;
           provider_id: string;
           rating: number;
           service_request_id: string;
@@ -1022,6 +1091,9 @@ export type Database = {
           customer_id?: string;
           id?: string;
           is_visible?: boolean;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
+          moderation_reason?: string | null;
           provider_id?: string;
           rating?: number;
           service_request_id?: string;
@@ -1031,6 +1103,13 @@ export type Database = {
           {
             foreignKeyName: "fk_reviews_customer";
             columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_reviews_moderated_by";
+            columns: ["moderated_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -1284,6 +1363,63 @@ export type Database = {
           },
         ];
       };
+      system_announcements: {
+        Row: {
+          audience: string;
+          body_ar: string;
+          body_en: string;
+          created_at: string;
+          created_by: string;
+          id: string;
+          idempotency_key: string | null;
+          recipient_count: number;
+          target_user_id: string | null;
+          title_ar: string;
+          title_en: string;
+        };
+        Insert: {
+          audience: string;
+          body_ar: string;
+          body_en: string;
+          created_at?: string;
+          created_by: string;
+          id?: string;
+          idempotency_key?: string | null;
+          recipient_count?: number;
+          target_user_id?: string | null;
+          title_ar: string;
+          title_en: string;
+        };
+        Update: {
+          audience?: string;
+          body_ar?: string;
+          body_en?: string;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          idempotency_key?: string | null;
+          recipient_count?: number;
+          target_user_id?: string | null;
+          title_ar?: string;
+          title_en?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_system_announcements_created_by";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_system_announcements_target_user";
+            columns: ["target_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       public_profiles: {
@@ -1320,17 +1456,308 @@ export type Database = {
       };
     };
     Functions: {
+      admin_assign_admin_role: {
+        Args: {
+          p_notes?: string | null;
+          p_permissions?: string[];
+          p_role: string;
+          p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      admin_deactivate_service: {
+        Args: {
+          p_reason: string;
+          p_service_id: string;
+        };
+        Returns: Json;
+      };
+      admin_delete_category: {
+        Args: {
+          p_category_id: string;
+          p_reassign_to_category_id?: string | null;
+          p_reassign_to_subcategory_id?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_delete_location: {
+        Args: {
+          p_location_id: string;
+          p_reassign_to_location_id?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_delete_review: {
+        Args: {
+          p_reason: string;
+          p_review_id: string;
+        };
+        Returns: Json;
+      };
+      admin_delete_service: {
+        Args: {
+          p_reason: string;
+          p_service_id: string;
+        };
+        Returns: Json;
+      };
+      admin_delete_subcategory: {
+        Args: {
+          p_clear_subcategory_reference?: boolean;
+          p_reassign_to_subcategory_id?: string | null;
+          p_subcategory_id: string;
+        };
+        Returns: Json;
+      };
+      admin_execute_auto_cancel_expired_requests: {
+        Args: {
+          p_batch_limit?: number;
+        };
+        Returns: Json;
+      };
+      admin_force_cancel_service_request: {
+        Args: {
+          p_reason: string;
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      admin_get_provider_detail: {
+        Args: {
+          p_provider_id: string;
+        };
+        Returns: Json;
+      };
+      admin_get_schema_health: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      admin_list_activity_logs: {
+        Args: {
+          p_action_type?: string | null;
+          p_admin_id?: string | null;
+          p_date_from?: string | null;
+          p_date_to?: string | null;
+          p_entity_type?: string | null;
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_list_locations: {
+        Args: {
+          p_level?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string | null;
+          p_status?: string;
+        };
+        Returns: Json;
+      };
+      admin_list_system_announcements: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Json;
+      };
+      admin_preview_expired_pending_requests: {
+        Args: {
+          p_limit?: number;
+        };
+        Returns: Json;
+      };
+      admin_send_system_announcement: {
+        Args: {
+          p_audience: string;
+          p_body_ar: string;
+          p_body_en: string;
+          p_idempotency_key?: string | null;
+          p_target_user_id?: string | null;
+          p_title_ar: string;
+          p_title_en: string;
+        };
+        Returns: Json;
+      };
+      admin_swap_location_order: {
+        Args: {
+          p_first_location_id: string;
+          p_second_location_id: string;
+        };
+        Returns: Json;
+      };
+      is_request_auto_cancel_enabled: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      admin_get_request_detail: {
+        Args: {
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      admin_get_service_detail: {
+        Args: {
+          p_service_id: string;
+        };
+        Returns: Json;
+      };
       admin_get_user_detail: {
-        Args: { p_target_user_id: string };
+        Args: {
+          p_audit_limit?: number;
+          p_audit_offset?: number;
+          p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      admin_hide_review: {
+        Args: {
+          p_reason: string;
+          p_review_id: string;
+        };
+        Returns: Json;
+      };
+      admin_list_admin_roles: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      admin_list_pending_qualifications: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: Json;
+      };
+      admin_list_reviews: {
+        Args: {
+          p_customer_id?: string | null;
+          p_limit?: number;
+          p_offset?: number;
+          p_provider_id?: string | null;
+          p_rating?: number | null;
+          p_search?: string | null;
+          p_visibility?: string;
+        };
+        Returns: Json;
+      };
+      admin_list_providers: {
+        Args: {
+          p_availability?: string;
+          p_category_id?: string | null;
+          p_city?: string | null;
+          p_limit?: number;
+          p_offset?: number;
+          p_publication_status?: string;
+          p_queue_only?: boolean;
+          p_search?: string | null;
+          p_verification_status?: string;
+        };
+        Returns: Json;
+      };
+      admin_list_services: {
+        Args: {
+          p_category_id?: string | null;
+          p_city?: string | null;
+          p_limit?: number;
+          p_offset?: number;
+          p_pricing_model?: string;
+          p_provider_id?: string | null;
+          p_search?: string | null;
+          p_status?: string;
+          p_subcategory_id?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_list_service_requests: {
+        Args: {
+          p_customer_id?: string | null;
+          p_date_from?: string | null;
+          p_date_to?: string | null;
+          p_expiry_state?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_provider_id?: string | null;
+          p_search?: string | null;
+          p_status?: string;
+        };
         Returns: Json;
       };
       admin_list_users: {
         Args: {
+          p_account_type?: string;
+          p_admin_role?: string;
           p_limit?: number;
           p_offset?: number;
           p_role?: string;
           p_search?: string;
+          p_sort_by?: string;
           p_status?: string;
+          p_verification_status?: string;
+        };
+        Returns: Json;
+      };
+      admin_reactivate_service: {
+        Args: {
+          p_reason?: string | null;
+          p_service_id: string;
+        };
+        Returns: Json;
+      };
+      admin_reassign_category_services: {
+        Args: {
+          p_source_category_id: string;
+          p_target_category_id: string;
+          p_target_subcategory_id?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_recategorize_service: {
+        Args: {
+          p_category_id: string;
+          p_reason?: string | null;
+          p_service_id: string;
+          p_subcategory_id?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_review_provider_verification: {
+        Args: {
+          p_decision: string;
+          p_provider_id: string;
+          p_rejection_reason?: string | null;
+          p_verification_notes?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_review_qualification: {
+        Args: {
+          p_decision: string;
+          p_qualification_id: string;
+          p_rejection_reason?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_search_promotable_users: {
+        Args: {
+          p_limit?: number;
+          p_search?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_set_admin_role_status: {
+        Args: {
+          p_is_active: boolean;
+          p_reason?: string | null;
+          p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      admin_set_provider_publication_status: {
+        Args: {
+          p_is_published: boolean;
+          p_provider_id: string;
+          p_reason?: string | null;
         };
         Returns: Json;
       };
@@ -1342,7 +1769,50 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_unhide_review: {
+        Args: {
+          p_reason?: string | null;
+          p_review_id: string;
+        };
+        Returns: Json;
+      };
+      admin_update_admin_role: {
+        Args: {
+          p_notes?: string | null;
+          p_permissions?: string[];
+          p_role: string;
+          p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      can_read_admin_payments: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      can_read_admin_reviews: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      admin_swap_category_order: {
+        Args: {
+          p_first_category_id: string;
+          p_second_category_id: string;
+        };
+        Returns: Json;
+      };
       can_manage_platform_settings: {
+        Args: never;
+        Returns: boolean;
+      };
+      can_read_admin_providers: {
+        Args: never;
+        Returns: boolean;
+      };
+      can_read_admin_requests: {
+        Args: never;
+        Returns: boolean;
+      };
+      can_read_admin_services: {
         Args: never;
         Returns: boolean;
       };
@@ -1391,10 +1861,15 @@ export type Database = {
           user_id: string;
         }[];
       };
+      has_admin_permission: {
+        Args: { p_permission: string };
+        Returns: boolean;
+      };
       is_account_active: { Args: { check_user_id: string }; Returns: boolean };
       is_active_admin: { Args: never; Returns: boolean };
       is_admin: { Args: never; Returns: boolean };
       is_moderator_or_admin: { Args: never; Returns: boolean };
+      is_super_admin: { Args: never; Returns: boolean };
       revoke_user_auth_sessions: {
         Args: { p_target_user_id: string };
         Returns: undefined;

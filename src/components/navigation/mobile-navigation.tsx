@@ -24,6 +24,7 @@ const LazyMobileNavigationDrawer = dynamic(loadMobileNavigationDrawer, {
 
 export interface MobileNavigationProps {
   user?: UserMenuProfile | null;
+  isAdmin?: boolean;
   providerProfile?: UserMenuProviderProfile | null;
   locale?: Locale;
   className?: string;
@@ -37,6 +38,7 @@ export interface MobileNavigationProps {
  */
 export function MobileNavigation({
   user,
+  isAdmin,
   providerProfile,
   locale = "ar",
   className,
@@ -130,6 +132,7 @@ export function MobileNavigation({
             onClose={closeDrawer}
             closeButtonRef={closeButtonRef}
             user={user}
+            isAdmin={isAdmin ?? user?.isAdmin}
             providerProfile={providerProfile}
             locale={locale}
           />

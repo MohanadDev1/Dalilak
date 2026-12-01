@@ -4,7 +4,12 @@ import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
+import {
+  ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  isSuperAdminContext,
+  requireAdminUser,
+} from "@/features/admin/lib/admin-permissions";
 import { getAdminUserDetailAction } from "@/features/admin/users/actions/user-management-actions";
 import { UserDetails } from "@/features/admin/users/components/user-details";
 import { USER_MANAGEMENT_ERROR_CODES } from "@/features/admin/users/lib/user-management-validation";
@@ -64,10 +69,18 @@ export default async function AdminUserDetailPage({
     );
   }
 
+  const canManageUsers = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.USERS_MANAGE,
+  );
+  const canManageAdminAccounts = isSuperAdminContext(admin);
+
   return (
     <UserDetails
       initialDetail={detailResult.data}
       currentAdminId={admin.userId}
+      canManageUsers={canManageUsers}
+      canManageAdminAccounts={canManageAdminAccounts}
       locale={resolvedLocale}
     />
   );

@@ -162,6 +162,8 @@ export async function handleAdminProxy(
   }
 
   // 3. Validate administrator role (skip `admin_roles` lookup when `profiles.role === "admin"`)
+  // Uses multi-row `.limit(10)` (never `.maybeSingle()`) to prevent `PGRST116` when
+  // a user holds multiple active rows prior to single-role constraint enforcement.
   const isProfileAdmin = profile?.role === "admin";
   let isExplicitAdmin = false;
 
@@ -171,10 +173,11 @@ export async function handleAdminProxy(
       .select("id, is_active")
       .eq("user_id", user.id)
       .eq("is_active", true)
-      .maybeSingle<{ id: string; is_active: boolean }>();
+      .limit(10)
+      .returns<Array<{ id: string; is_active: boolean }>>();
 
-    const adminRole = adminRoleResult.error ? null : adminRoleResult.data;
-    isExplicitAdmin = Boolean(adminRole && adminRole.is_active === true);
+    const adminRoles = adminRoleResult.error ? [] : (adminRoleResult.data ?? []);
+    isExplicitAdmin = adminRoles.some((row) => row.is_active === true);
   }
 
   if (!isProfileAdmin && !isExplicitAdmin) {

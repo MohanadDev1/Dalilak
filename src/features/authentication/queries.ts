@@ -87,7 +87,8 @@ export const getAuthenticatedAccountContext = cache(
           .select("id, is_active")
           .eq("user_id", user.id)
           .eq("is_active", true)
-          .maybeSingle<{ id: string; is_active: boolean }>(),
+          .limit(10)
+          .returns<Array<{ id: string; is_active: boolean }>>(),
       ]);
 
     const profile = profileResponse.error ? null : (profileResponse.data ?? null);
@@ -100,11 +101,14 @@ export const getAuthenticatedAccountContext = cache(
         profile.is_active === true &&
         profile.account_status !== "suspended",
     );
+    const hasExplicitActiveAdminRole = Boolean(
+      !adminRoleResponse.error &&
+        Array.isArray(adminRoleResponse.data) &&
+        adminRoleResponse.data.some((row) => row.is_active === true),
+    );
     const isAdmin = Boolean(
       isAccountActive &&
-        (profile?.role === "admin" ||
-          (!adminRoleResponse.error &&
-            adminRoleResponse.data?.is_active === true)),
+        (profile?.role === "admin" || hasExplicitActiveAdminRole),
     );
     const effectiveRole: PlatformRole = isAdmin
       ? "admin"

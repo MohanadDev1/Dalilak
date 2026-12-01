@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
-import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
+import {
+  ADMIN_PERMISSIONS,
+  getAuthorizedAdminContext,
+  hasAdminPermission,
+} from "@/features/admin/lib/admin-permissions";
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import {
   PUBLIC_CACHE_TAGS,
@@ -514,9 +518,15 @@ export async function deleteReviewAction(
   }
 
   const isOwner = existingReview.customer_id === user.id;
-  const isAdmin = isOwner ? false : await checkUserIsAdmin(user.id);
+  let canModerateReviews = false;
+  if (!isOwner) {
+    const adminAuth = await getAuthorizedAdminContext();
+    canModerateReviews =
+      adminAuth.ok &&
+      hasAdminPermission(adminAuth.admin, ADMIN_PERMISSIONS.REVIEWS_MANAGE);
+  }
 
-  if (!isOwner && !isAdmin) {
+  if (!isOwner && !canModerateReviews) {
     return {
       success: false,
       error: {
@@ -527,7 +537,7 @@ export async function deleteReviewAction(
   }
 
   let deleteQuery = getReviewsTable(supabase).delete().eq("id", id);
-  if (!isAdmin) {
+  if (!canModerateReviews) {
     deleteQuery = deleteQuery.eq("customer_id", user.id);
   }
 

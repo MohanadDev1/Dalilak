@@ -3,15 +3,19 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import {
+  ArrowDown,
   ArrowRightLeft,
+  ArrowUp,
   Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Edit3,
+  ExternalLink,
   FolderTree,
   Layers,
   Loader2,
+  Lock,
   PauseCircle,
   Plus,
   RotateCcw,
@@ -30,7 +34,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
-import { useRouter } from "@/lib/i18n/navigation";
+import { ROUTES } from "@/lib/constants";
+import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type {
   AdminCategoriesOverviewData,
@@ -38,7 +43,10 @@ import type {
   CategoryStatusFilter,
   Locale,
 } from "@/types";
-import { toggleCategoryActiveStatusAction } from "../actions/category-actions";
+import {
+  swapAdminCategoryOrderAction,
+  toggleCategoryActiveStatusAction,
+} from "../actions/category-actions";
 
 const CategoryForm = dynamic(
   () => import("./category-form").then((mod) => mod.CategoryForm),
@@ -68,22 +76,75 @@ const SubcategoryManager = dynamic(
 
 export interface CategoryTableProps {
   initialData: AdminCategoriesOverviewData;
+  canManageCategories?: boolean;
+  initialSearch?: string;
+  initialStatus?: CategoryStatusFilter;
   locale: Locale;
 }
 
 /**
  * Administrative Categories & Subcategories Management Workspace.
- * Renders real platform taxonomy data with bilingual support, search,
- * status filtering, create/edit modals, inline activation toggles,
- * expandable subcategory management, and safe service reassignment.
+ * Renders real platform taxonomy data with bilingual support, URL-synced search
+ * and status filtering, create/edit modals, inline activation toggles, atomic
+ * order controls, public preview links, expandable subcategory management,
+ * and safe service/provider reassignment.
  */
-export function CategoryTable({ initialData, locale }: CategoryTableProps) {
+export function CategoryTable({
+  initialData,
+  canManageCategories = true,
+  initialSearch = "",
+  initialStatus = "all",
+  locale,
+}: CategoryTableProps) {
   const t = useTranslations("AdminCategories");
   const router = useRouter();
+  const pathname = usePathname();
 
-  const [searchQuery, setSearchQuery] = React.useState("");
+  const [searchQuery, setSearchQuery] = React.useState(initialSearch);
   const [statusFilter, setStatusFilter] =
-    React.useState<CategoryStatusFilter>("all");
+    React.useState<CategoryStatusFilter>(initialStatus);
+  const lastSyncedUrlRef = React.useRef<string>("");
+
+  React.useEffect(() => {
+    setSearchQuery(initialSearch);
+  }, [initialSearch]);
+
+  React.useEffect(() => {
+    setStatusFilter(initialStatus);
+  }, [initialStatus]);
+
+  const syncFiltersToUrl = React.useCallback(
+    (nextQuery: string, nextStatus: CategoryStatusFilter) => {
+      const params = new URLSearchParams();
+      const trimmed = nextQuery.trim();
+      if (trimmed) params.set("q", trimmed);
+      if (nextStatus !== "all") params.set("status", nextStatus);
+      const queryString = params.toString();
+      const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
+      if (lastSyncedUrlRef.current === targetUrl) return;
+      lastSyncedUrlRef.current = targetUrl;
+      router.replace(targetUrl, { scroll: false });
+    },
+    [pathname, router],
+  );
+
+  React.useEffect(() => {
+    const initialParams = new URLSearchParams();
+    if (initialSearch.trim()) initialParams.set("q", initialSearch.trim());
+    if (initialStatus !== "all") initialParams.set("status", initialStatus);
+    const initialQs = initialParams.toString();
+    lastSyncedUrlRef.current = initialQs
+      ? `${pathname}?${initialQs}`
+      : pathname;
+  }, [initialSearch, initialStatus, pathname]);
+
+  React.useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      syncFiltersToUrl(searchQuery, statusFilter);
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [searchQuery, statusFilter, syncFiltersToUrl]);
+
   const [expandedIds, setExpandedIds] = React.useState<Set<string>>(() => {
     const initial = new Set<string>();
     for (const cat of initialData.categories) {
@@ -110,6 +171,9 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
   });
 
   const [togglingCategoryId, setTogglingCategoryId] = React.useState<
+    string | null
+  >(null);
+  const [reorderingCategoryId, setReorderingCategoryId] = React.useState<
     string | null
   >(null);
   const [feedback, setFeedback] = React.useState<{
@@ -221,6 +285,57 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
     }
   };
 
+  const handleStatusFilterChange = (nextStatus: CategoryStatusFilter) => {
+    setStatusFilter(nextStatus);
+    syncFiltersToUrl(searchQuery, nextStatus);
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    syncFiltersToUrl("", "all");
+  };
+
+  const handleReorderCategory = async (
+    currentIndex: number,
+    direction: "up" | "down",
+  ) => {
+    if (!canManageCategories || hasActiveFilters || reorderingCategoryId) {
+      return;
+    }
+
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    const currentCategory = filteredCategories[currentIndex];
+    const adjacentCategory = filteredCategories[targetIndex];
+    if (!currentCategory || !adjacentCategory) return;
+
+    setReorderingCategoryId(currentCategory.id);
+    setFeedback(null);
+
+    try {
+      const res = await swapAdminCategoryOrderAction(
+        {
+          firstCategoryId: currentCategory.id,
+          secondCategoryId: adjacentCategory.id,
+        },
+        locale,
+      );
+      if (!res.success) {
+        setFeedback({ type: "error", message: res.error.message });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        message: t("feedback.orderUpdated"),
+      });
+      router.refresh();
+    } catch {
+      setFeedback({ type: "error", message: t("feedback.orderUpdateError") });
+    } finally {
+      setReorderingCategoryId(null);
+    }
+  };
+
   const stats = initialData.stats;
   const statCards = [
     {
@@ -297,15 +412,30 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
           </p>
         </div>
 
-        <Button
-          type="button"
-          onClick={handleOpenCreateCategory}
-          className="min-h-11 w-full gap-1.5 sm:min-h-10 sm:w-auto sm:self-auto"
-        >
-          <Plus className="size-4" />
-          <span>{t("actions.createCategory")}</span>
-        </Button>
+        {canManageCategories && (
+          <Button
+            type="button"
+            onClick={handleOpenCreateCategory}
+            className="min-h-11 w-full gap-1.5 sm:min-h-10 sm:w-auto sm:self-auto"
+          >
+            <Plus className="size-4" />
+            <span>{t("actions.createCategory")}</span>
+          </Button>
+        )}
       </div>
+
+      {/* Read-Only Permission Notice */}
+      {!canManageCategories && (
+        <Alert className="border-border bg-muted/50">
+          <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
+          <AlertTitle className="text-sm font-semibold">
+            {t("readOnly.title")}
+          </AlertTitle>
+          <AlertDescription className="text-xs leading-relaxed">
+            {t("readOnly.description")}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Feedback Banner */}
       {feedback && (
@@ -413,10 +543,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setStatusFilter("all");
-                  }}
+                  onClick={handleResetFilters}
                   className="min-h-11 h-auto gap-1.5 py-2 text-xs text-muted-foreground md:min-h-9 md:h-9 md:py-0"
                 >
                   <RotateCcw className="size-3.5" />
@@ -439,7 +566,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                   type="button"
                   variant={isSelected ? "default" : "outline"}
                   size="sm"
-                  onClick={() => setStatusFilter(tab.value)}
+                  onClick={() => handleStatusFilterChange(tab.value)}
                   className={cn(
                     "min-h-11 h-auto gap-1.5 py-2 text-xs transition-colors duration-150 md:min-h-8 md:h-8 md:py-0",
                     isSelected && "ring-1 ring-brand/35",
@@ -491,16 +618,13 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setStatusFilter("all");
-                  }}
+                  onClick={handleResetFilters}
                   className="mt-4 gap-1.5"
                 >
                   <RotateCcw className="size-3.5" />
                   <span>{t("filters.resetButton")}</span>
                 </Button>
-              ) : (
+              ) : canManageCategories ? (
                 <Button
                   type="button"
                   size="sm"
@@ -510,7 +634,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                   <Plus className="size-3.5" />
                   <span>{t("actions.createCategory")}</span>
                 </Button>
-              )}
+              ) : null}
             </CardContent>
           </Card>
         ) : (
@@ -539,7 +663,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/65">
-                    {filteredCategories.map((cat) => {
+                    {filteredCategories.map((cat, index) => {
                       const primaryName =
                         locale === "ar" ? cat.nameAr : cat.nameEn;
                       const secondaryName =
@@ -551,6 +675,11 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                       const isExpanded =
                         Boolean(normalizedQuery) || expandedIds.has(cat.id);
                       const isToggling = togglingCategoryId === cat.id;
+                      const isReordering = reorderingCategoryId === cat.id;
+                      const canReorderRow =
+                        canManageCategories &&
+                        !hasActiveFilters &&
+                        filteredCategories.length > 1;
 
                       return (
                         <React.Fragment key={cat.id}>
@@ -661,7 +790,10 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                                   onCheckedChange={(checked) =>
                                     handleToggleCategoryStatus(cat, checked)
                                   }
-                                  disabled={Boolean(togglingCategoryId)}
+                                  disabled={
+                                    !canManageCategories ||
+                                    Boolean(togglingCategoryId)
+                                  }
                                   aria-label={`${primaryName} — ${t("table.status")}`}
                                 />
                                 {cat.isActive ? (
@@ -684,54 +816,126 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                             {/* Actions */}
                             <td className="px-4 py-4 align-top">
                               <div className="flex items-center justify-end gap-1.5">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleOpenEditCategory(cat)}
-                                  className="gap-1.5"
-                                >
-                                  <Edit3 className="size-3.5" />
-                                  <span>{t("actions.editCategory")}</span>
-                                </Button>
-
-                                {(cat.servicesCount > 0 ||
-                                  cat.providersCount > 0) && (
+                                {cat.isActive && (
                                   <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                      setDialogState({
-                                        open: true,
-                                        intent: "reassign",
-                                        category: cat,
-                                      })
-                                    }
-                                    title={t("actions.reassignServices")}
-                                    className="gap-1.5"
+                                    asChild
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    title={t("actions.previewPublic")}
                                   >
-                                    <ArrowRightLeft className="size-3.5" />
-                                    <span>{t("actions.reassignShort")}</span>
+                                    <Link
+                                      href={`${ROUTES.categories}/${cat.slug}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`${t("actions.previewPublic")} ${primaryName}`}
+                                    >
+                                      <ExternalLink className="size-3.5" />
+                                    </Link>
                                   </Button>
                                 )}
 
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="icon-sm"
-                                  onClick={() =>
-                                    setDialogState({
-                                      open: true,
-                                      intent: "delete",
-                                      category: cat,
-                                    })
-                                  }
-                                  aria-label={`${t("actions.deleteCategory")} ${primaryName}`}
-                                  className="border-destructive/35 bg-destructive-subtle/60 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
-                                >
-                                  <Trash2 className="size-4" />
-                                </Button>
+                                {canReorderRow && (
+                                  <div className="flex items-center gap-0.5">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-sm"
+                                      disabled={
+                                        index === 0 ||
+                                        Boolean(reorderingCategoryId)
+                                      }
+                                      onClick={() =>
+                                        handleReorderCategory(index, "up")
+                                      }
+                                      title={t("actions.moveUp")}
+                                      aria-label={`${t("actions.moveUp")} ${primaryName}`}
+                                    >
+                                      {isReordering ? (
+                                        <Loader2 className="size-3.5 animate-spin" />
+                                      ) : (
+                                        <ArrowUp className="size-3.5" />
+                                      )}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-sm"
+                                      disabled={
+                                        index ===
+                                          filteredCategories.length - 1 ||
+                                        Boolean(reorderingCategoryId)
+                                      }
+                                      onClick={() =>
+                                        handleReorderCategory(index, "down")
+                                      }
+                                      title={t("actions.moveDown")}
+                                      aria-label={`${t("actions.moveDown")} ${primaryName}`}
+                                    >
+                                      <ArrowDown className="size-3.5" />
+                                    </Button>
+                                  </div>
+                                )}
+
+                                {canManageCategories ? (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() =>
+                                        handleOpenEditCategory(cat)
+                                      }
+                                      className="gap-1.5"
+                                    >
+                                      <Edit3 className="size-3.5" />
+                                      <span>{t("actions.editCategory")}</span>
+                                    </Button>
+
+                                    {(cat.servicesCount > 0 ||
+                                      cat.providersCount > 0) && (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          setDialogState({
+                                            open: true,
+                                            intent: "reassign",
+                                            category: cat,
+                                          })
+                                        }
+                                        title={t("actions.reassignServices")}
+                                        className="gap-1.5"
+                                      >
+                                        <ArrowRightLeft className="size-3.5" />
+                                        <span>
+                                          {t("actions.reassignShort")}
+                                        </span>
+                                      </Button>
+                                    )}
+
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-sm"
+                                      onClick={() =>
+                                        setDialogState({
+                                          open: true,
+                                          intent: "delete",
+                                          category: cat,
+                                        })
+                                      }
+                                      aria-label={`${t("actions.deleteCategory")} ${primaryName}`}
+                                      className="border-destructive/35 bg-destructive-subtle/60 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                                    >
+                                      <Trash2 className="size-4" />
+                                    </Button>
+                                  </>
+                                ) : !cat.isActive ? (
+                                  <span className="block text-end text-xs text-muted-foreground">
+                                    —
+                                  </span>
+                                ) : null}
                               </div>
                             </td>
                           </tr>
@@ -742,6 +946,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                                 <SubcategoryManager
                                   category={cat}
                                   allCategories={initialData.categories}
+                                  canManageCategories={canManageCategories}
                                   locale={locale}
                                   onFeedback={setFeedback}
                                 />
@@ -758,7 +963,7 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
 
             {/* Mobile Card View */}
             <div className="space-y-4 md:hidden">
-              {filteredCategories.map((cat) => {
+              {filteredCategories.map((cat, index) => {
                 const primaryName = locale === "ar" ? cat.nameAr : cat.nameEn;
                 const secondaryName = locale === "ar" ? cat.nameEn : cat.nameAr;
                 const localizedDesc =
@@ -767,6 +972,11 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                     : cat.descriptionEn || cat.descriptionAr;
                 const isExpanded =
                   Boolean(normalizedQuery) || expandedIds.has(cat.id);
+                const isReordering = reorderingCategoryId === cat.id;
+                const canReorderRow =
+                  canManageCategories &&
+                  !hasActiveFilters &&
+                  filteredCategories.length > 1;
 
                 return (
                   <Card
@@ -825,7 +1035,10 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                             onCheckedChange={(checked) =>
                               handleToggleCategoryStatus(cat, checked)
                             }
-                            disabled={Boolean(togglingCategoryId)}
+                            disabled={
+                              !canManageCategories ||
+                              Boolean(togglingCategoryId)
+                            }
                             aria-label={`${primaryName} — ${t("table.status")}`}
                           />
                         </div>
@@ -875,59 +1088,126 @@ export function CategoryTable({ initialData, locale }: CategoryTableProps) {
                         </Button>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenEditCategory(cat)}
-                          className="min-h-11 flex-1 gap-1.5"
-                        >
-                          <Edit3 className="size-3.5" />
-                          <span>{t("actions.editCategory")}</span>
-                        </Button>
+                      {(canManageCategories || cat.isActive) && (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                          {cat.isActive && (
+                            <Button
+                              asChild
+                              variant="outline"
+                              size="sm"
+                              className="min-h-11 gap-1.5"
+                            >
+                              <Link
+                                href={`${ROUTES.categories}/${cat.slug}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`${t("actions.previewPublic")} ${primaryName}`}
+                              >
+                                <ExternalLink className="size-3.5" />
+                                <span>{t("actions.previewPublic")}</span>
+                              </Link>
+                            </Button>
+                          )}
 
-                        {(cat.servicesCount > 0 || cat.providersCount > 0) && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setDialogState({
-                                open: true,
-                                intent: "reassign",
-                                category: cat,
-                              })
-                            }
-                            className="min-h-11 gap-1.5"
-                          >
-                            <ArrowRightLeft className="size-3.5" />
-                            <span>{t("actions.reassignShort")}</span>
-                          </Button>
-                        )}
+                          {canReorderRow && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={
+                                  index === 0 || Boolean(reorderingCategoryId)
+                                }
+                                onClick={() =>
+                                  handleReorderCategory(index, "up")
+                                }
+                                aria-label={`${t("actions.moveUp")} ${primaryName}`}
+                                className="min-h-11 min-w-11 px-3"
+                              >
+                                {isReordering ? (
+                                  <Loader2 className="size-4 animate-spin" />
+                                ) : (
+                                  <ArrowUp className="size-4" />
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={
+                                  index === filteredCategories.length - 1 ||
+                                  Boolean(reorderingCategoryId)
+                                }
+                                onClick={() =>
+                                  handleReorderCategory(index, "down")
+                                }
+                                aria-label={`${t("actions.moveDown")} ${primaryName}`}
+                                className="min-h-11 min-w-11 px-3"
+                              >
+                                <ArrowDown className="size-4" />
+                              </Button>
+                            </>
+                          )}
 
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            setDialogState({
-                              open: true,
-                              intent: "delete",
-                              category: cat,
-                            })
-                          }
-                          aria-label={`${t("actions.deleteCategory")} ${primaryName}`}
-                          className="min-h-11 min-w-11 shrink-0 border-destructive/35 bg-destructive-subtle/60 px-3 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
+                          {canManageCategories && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenEditCategory(cat)}
+                                className="min-h-11 flex-1 gap-1.5"
+                              >
+                                <Edit3 className="size-3.5" />
+                                <span>{t("actions.editCategory")}</span>
+                              </Button>
+
+                              {(cat.servicesCount > 0 ||
+                                cat.providersCount > 0) && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() =>
+                                    setDialogState({
+                                      open: true,
+                                      intent: "reassign",
+                                      category: cat,
+                                    })
+                                  }
+                                  className="min-h-11 gap-1.5"
+                                >
+                                  <ArrowRightLeft className="size-3.5" />
+                                  <span>{t("actions.reassignShort")}</span>
+                                </Button>
+                              )}
+
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  setDialogState({
+                                    open: true,
+                                    intent: "delete",
+                                    category: cat,
+                                  })
+                                }
+                                aria-label={`${t("actions.deleteCategory")} ${primaryName}`}
+                                className="min-h-11 min-w-11 shrink-0 border-destructive/35 bg-destructive-subtle/60 px-3 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
 
                       {isExpanded && (
                         <SubcategoryManager
                           category={cat}
                           allCategories={initialData.categories}
+                          canManageCategories={canManageCategories}
                           locale={locale}
                           onFeedback={setFeedback}
                         />

@@ -37,6 +37,10 @@ import {
   reassignCategoryServicesAction,
   toggleCategoryActiveStatusAction,
 } from "../actions/category-actions";
+import {
+  doesCategoryRequireReassignment,
+  resolveReassignFeedback,
+} from "../lib/category-delete-policy";
 
 export interface CategoryDeleteReassignDialogProps {
   open: boolean;
@@ -99,7 +103,11 @@ export function CategoryDeleteReassignDialog({
   const hasServices = category.servicesCount > 0;
   const hasSubcategories = category.subcategories.length > 0;
   const hasProviders = category.providersCount > 0;
-  const requiresReassignmentForDelete = hasServices || hasSubcategories;
+  const requiresReassignmentForDelete = doesCategoryRequireReassignment({
+    servicesCount: category.servicesCount,
+    providersCount: category.providersCount,
+    subcategoriesCount: category.subcategories.length,
+  });
 
   const handleDeactivateInstead = async () => {
     if (isSubmitting) return;
@@ -151,11 +159,23 @@ export function CategoryDeleteReassignDialog({
         return;
       }
       onOpenChange(false);
-      onCompleted(
-        t("feedback.servicesReassigned", {
-          count: res.data.reassignedServicesCount,
-        }),
-      );
+      const feedbackSummary = resolveReassignFeedback(res.data);
+      const successMessage =
+        feedbackSummary.kind === "both"
+          ? t("feedback.servicesAndProvidersReassigned", {
+              services: feedbackSummary.servicesCount,
+              providers: feedbackSummary.providersCount,
+            })
+          : feedbackSummary.kind === "services"
+            ? t("feedback.servicesReassigned", {
+                count: feedbackSummary.servicesCount,
+              })
+            : feedbackSummary.kind === "providers"
+              ? t("feedback.providersReassigned", {
+                  count: feedbackSummary.providersCount,
+                })
+              : t("feedback.nothingToReassign");
+      onCompleted(successMessage);
       router.refresh();
     } catch {
       setErrorMsg(t("feedback.genericError"));
@@ -188,9 +208,13 @@ export function CategoryDeleteReassignDialog({
       const res = await deleteAdminCategoryAction(
         {
           categoryId: category.id,
-          reassignToCategoryId: targetCategoryId || null,
+          reassignToCategoryId: requiresReassignmentForDelete
+            ? targetCategoryId || null
+            : null,
           reassignToSubcategoryId:
-            targetCategoryId && targetSubcategoryId !== "none"
+            requiresReassignmentForDelete &&
+            targetCategoryId &&
+            targetSubcategoryId !== "none"
               ? targetSubcategoryId
               : null,
         },

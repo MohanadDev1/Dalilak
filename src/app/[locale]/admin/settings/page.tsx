@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
-import { getRequestAutoCancelSettingsAction } from "@/features/admin/settings/actions/settings-actions";
+import { getPlatformSettingsWorkspaceAction } from "@/features/admin/settings/actions/settings-actions";
 import { PlatformSettingsPanel } from "@/features/admin/settings/components/platform-settings-panel";
 import { isValidLocale } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
@@ -42,27 +42,27 @@ export default async function AdminSettingsPage({
 
   await requireAdminUser(resolvedLocale, "/admin/settings");
 
-  const [t, settingsResult] = await Promise.all([
+  const [t, workspaceResult] = await Promise.all([
     getTranslations({
       locale: resolvedLocale,
       namespace: "AdminSettings",
     }),
-    getRequestAutoCancelSettingsAction(resolvedLocale),
+    getPlatformSettingsWorkspaceAction(resolvedLocale),
   ]);
 
-  if (!settingsResult.success) {
+  if (!workspaceResult.success) {
     return (
       <Alert variant="destructive">
         <AlertCircle className="size-4" aria-hidden="true" />
         <AlertTitle>{t("feedback.loadErrorTitle")}</AlertTitle>
-        <AlertDescription>{settingsResult.error.message}</AlertDescription>
+        <AlertDescription>{workspaceResult.error.message}</AlertDescription>
       </Alert>
     );
   }
 
   return (
     <PlatformSettingsPanel
-      initialData={settingsResult.data}
+      initialWorkspace={workspaceResult.data}
       locale={resolvedLocale}
     />
   );

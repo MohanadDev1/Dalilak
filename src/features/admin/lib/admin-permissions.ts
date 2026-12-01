@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { getTranslations } from "next-intl/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { redirect } from "@/lib/i18n/navigation";
@@ -14,41 +15,124 @@ import {
   ADMIN_NAV_SECTIONS,
   ADMIN_PERMISSIONS,
   ADMIN_ROLES,
+  type AdminPermission,
   isAdminRole,
 } from "../constants";
+import {
+  ADMIN_ROLE_RANK,
+  evaluateAccountStatusModeration,
+  hasAdminPermission,
+  isSuperAdminContext,
+  resolveAdminRoleAssignment,
+  type ResolvedAdminAssignment,
+} from "./admin-rbac";
 
 export {
   ADMIN_NAV_SECTIONS,
   ADMIN_PERMISSIONS,
+  ADMIN_ROLE_RANK,
   ADMIN_ROLES,
+  evaluateAccountStatusModeration,
+  hasAdminPermission,
   isAdminRole,
+  isSuperAdminContext,
+  resolveAdminRoleAssignment,
 };
 
+export type { AdminPermission, ResolvedAdminAssignment };
+
+interface ResolvedAdminState {
+  status: "unauthenticated" | "inactive" | "forbidden" | "authorized";
+  userId?: string;
+  email?: string;
+  profile?: ProfileRow | null;
+  assignment?: ResolvedAdminAssignment | null;
+}
+
 /**
- * Evaluates whether an active administrator context holds a specific capability
- * (e.g. `settings:manage`). Mirrors `public.can_manage_platform_settings()` in SQL.
+ * Per-request memoized server-side administrator verification.
+ * Deduplicates `getUser()` + `profiles` + `admin_roles` queries across
+ * admin layouts, pages, and SSR-invoked Server Actions in the same request.
+ *
+ * Uses a multi-row query (`select("*")`, never `.maybeSingle()`) on `admin_roles`
+ * so legacy databases with multiple active rows per user never fail with `PGRST116`.
  */
-export function hasAdminPermission(
-  admin: Pick<AdminUserContext, "role" | "permissions" | "isActive">,
-  permission: string,
-): boolean {
-  if (!admin.isActive) return false;
-
-  const normalizedRole = String(admin.role ?? "").toLowerCase();
-  const normalizedPerms = (admin.permissions ?? []).map((p) =>
-    String(p).trim().toLowerCase(),
-  );
-
-  if (
-    normalizedRole === "admin" ||
-    normalizedRole === "super_admin" ||
-    normalizedPerms.includes("all") ||
-    normalizedPerms.includes(ADMIN_PERMISSIONS.ALL)
-  ) {
-    return true;
+const resolveCurrentAdminState = cache(async (): Promise<ResolvedAdminState> => {
+  const user = await getCurrentAuthUser();
+  if (!user) {
+    return { status: "unauthenticated" };
   }
 
-  return normalizedPerms.includes(permission.trim().toLowerCase());
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const [profileResult, adminRolesResult] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle<ProfileRow>(),
+      supabase
+        .from("admin_roles")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .returns<AdminRoleRow[]>(),
+    ]);
+
+    const profile = profileResult.error ? null : (profileResult.data ?? null);
+    const adminRoleRows = adminRolesResult.error
+      ? []
+      : (adminRolesResult.data ?? []);
+
+    const isProfileActive = Boolean(
+      !profileResult.error &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+
+    if (!isProfileActive || !profile) {
+      return { status: "inactive", userId: user.id };
+    }
+
+    const assignment = resolveAdminRoleAssignment(adminRoleRows, profile.role);
+    if (!assignment) {
+      return { status: "forbidden", userId: user.id, profile };
+    }
+
+    return {
+      status: "authorized",
+      userId: user.id,
+      email: user.email ?? "",
+      profile,
+      assignment,
+    };
+  } catch {
+    return { status: "inactive", userId: user.id };
+  }
+});
+
+function buildAdminUserContext(
+  state: Required<
+    Pick<ResolvedAdminState, "userId" | "email" | "profile" | "assignment">
+  >,
+): AdminUserContext {
+  const profile = state.profile!;
+  const assignment = state.assignment!;
+
+  return {
+    userId: state.userId,
+    email: state.email,
+    fullName: profile.full_name ?? state.email.split("@")[0] ?? "Administrator",
+    avatarUrl: profile.avatar_url ?? null,
+    role: assignment.role,
+    permissions: assignment.permissions,
+    isActive: true,
+    isSuperAdmin: assignment.isSuperAdmin,
+    isLegacyProfileAdmin: assignment.isLegacyProfileAdmin,
+    profile,
+  };
 }
 
 /**
@@ -64,7 +148,8 @@ export async function getAuthorizedAdminContext(): Promise<
   if (
     state.status !== "authorized" ||
     !state.userId ||
-    !state.profile
+    !state.profile ||
+    !state.assignment
   ) {
     return {
       ok: false,
@@ -77,98 +162,69 @@ export async function getAuthorizedAdminContext(): Promise<
     };
   }
 
-  const profile = state.profile;
-  const adminRoleRecord = state.adminRoleRecord ?? null;
-  const role = adminRoleRecord?.role ?? (profile.role as string) ?? "admin";
-  const permissions = (adminRoleRecord?.permissions as string[]) ?? ["all"];
-
   return {
     ok: true,
-    admin: {
+    admin: buildAdminUserContext({
       userId: state.userId,
       email: state.email ?? "",
-      fullName: profile.full_name ?? state.email?.split("@")[0] ?? "Administrator",
-      avatarUrl: profile.avatar_url ?? null,
-      role: role as AdminUserContext["role"],
-      permissions,
-      isActive: true,
-      profile,
-    },
+      profile: state.profile,
+      assignment: state.assignment,
+    }),
   };
 }
 
-interface ResolvedAdminState {
-  status: "unauthenticated" | "inactive" | "forbidden" | "authorized";
-  userId?: string;
-  email?: string;
-  profile?: ProfileRow | null;
-  adminRoleRecord?: AdminRoleRow | null;
-}
+export type RequireAdminPermissionResult =
+  | { ok: true; admin: AdminUserContext }
+  | {
+      ok: false;
+      reason: "unauthenticated" | "inactive" | "forbidden";
+      code: "UNAUTHORIZED" | "FORBIDDEN";
+      message: string;
+    };
 
 /**
- * Per-request memoized server-side administrator verification.
- * Deduplicates `getUser()` + `profiles` + `admin_roles` queries across
- * admin layouts, pages, and SSR-invoked Server Actions in the same request.
+ * Centralized server-side RBAC authorization guard for Admin Server Actions.
+ * Verifies an active authenticated administrator context AND enforces the
+ * requested granular permission (`hasAdminPermission`).
+ * Never exposes internal SQL details in returned error messages.
  */
-const resolveCurrentAdminState = cache(async (): Promise<ResolvedAdminState> => {
-  const user = await getCurrentAuthUser();
-  if (!user) {
-    return { status: "unauthenticated" };
-  }
+export async function requireAdminPermission(
+  permission: AdminPermission | string,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<RequireAdminPermissionResult> {
+  const auth = await getAuthorizedAdminContext();
 
-  try {
-    const supabase = await createSupabaseServerClient();
-
-    const [profileResult, adminRoleResult] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle<ProfileRow>(),
-      supabase
-        .from("admin_roles")
-        .select("*")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
-        .maybeSingle<AdminRoleRow>(),
-    ]);
-
-    const profile = profileResult.error ? null : (profileResult.data ?? null);
-    const adminRoleRecord = adminRoleResult.error
-      ? null
-      : (adminRoleResult.data ?? null);
-
-    const isProfileActive = Boolean(
-      !profileResult.error &&
-        profile &&
-        profile.is_active === true &&
-        profile.account_status !== "suspended",
-    );
-
-    if (!isProfileActive || !profile) {
-      return { status: "inactive", userId: user.id };
-    }
-
-    const isProfileAdmin = isAdminRole(profile.role);
-    const isExplicitAdmin = Boolean(
-      adminRoleRecord && adminRoleRecord.is_active === true,
-    );
-
-    if (!isProfileAdmin && !isExplicitAdmin) {
-      return { status: "forbidden", userId: user.id, profile };
+  if (!auth.ok) {
+    const tAdmin = await getTranslations({ locale, namespace: "Admin" });
+    if (auth.reason === "unauthenticated") {
+      return {
+        ok: false,
+        reason: "unauthenticated",
+        code: "UNAUTHORIZED",
+        message: tAdmin("permissions.unauthenticated"),
+      };
     }
 
     return {
-      status: "authorized",
-      userId: user.id,
-      email: user.email ?? "",
-      profile,
-      adminRoleRecord,
+      ok: false,
+      reason: auth.reason,
+      code: "FORBIDDEN",
+      message: tAdmin("permissions.forbidden"),
     };
-  } catch {
-    return { status: "inactive", userId: user.id };
   }
-});
+
+  if (!hasAdminPermission(auth.admin, permission)) {
+    const tAdmin = await getTranslations({ locale, namespace: "Admin" });
+    return {
+      ok: false,
+      reason: "forbidden",
+      code: "FORBIDDEN",
+      message: tAdmin("permissions.insufficientPermission"),
+    };
+  }
+
+  return { ok: true, admin: auth.admin };
+}
 
 /**
  * Server-side asynchronous verification of administrator authorization.
@@ -190,14 +246,23 @@ export const checkUserIsAdmin = cache(async (userId: string): Promise<boolean> =
     const supabase = await createSupabaseServerClient();
 
     // 1. Check user profile active status and platform role (Fail-Closed)
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("role, is_active, account_status")
-      .eq("id", userId)
-      .maybeSingle<Pick<ProfileRow, "role" | "is_active" | "account_status">>();
+    const [profileResult, adminRolesResult] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("role, is_active, account_status")
+        .eq("id", userId)
+        .maybeSingle<Pick<ProfileRow, "role" | "is_active" | "account_status">>(),
+      supabase
+        .from("admin_roles")
+        .select("role, permissions, is_active")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .returns<Pick<AdminRoleRow, "role" | "permissions" | "is_active">[]>(),
+    ]);
 
+    const profile = profileResult.error ? null : (profileResult.data ?? null);
     const isProfileActive = Boolean(
-      !profileError &&
+      !profileResult.error &&
         profile &&
         profile.is_active === true &&
         profile.account_status !== "suspended",
@@ -207,23 +272,11 @@ export const checkUserIsAdmin = cache(async (userId: string): Promise<boolean> =
       return false;
     }
 
-    if (isAdminRole(profile.role)) {
-      return true;
-    }
+    const adminRoleRows = adminRolesResult.error
+      ? []
+      : (adminRolesResult.data ?? []);
 
-    // 2. Check explicit admin_roles table (only for active profiles)
-    const { data: adminRecord, error: adminRecordError } = await supabase
-      .from("admin_roles")
-      .select("id, is_active")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .maybeSingle<{ id: string; is_active: boolean }>();
-
-    if (!adminRecordError && adminRecord && adminRecord.is_active === true) {
-      return true;
-    }
-
-    return false;
+    return resolveAdminRoleAssignment(adminRoleRows, profile.role) !== null;
   } catch {
     return false;
   }
@@ -261,7 +314,12 @@ export async function requireAdminUser(
     });
   }
 
-  if (state.status !== "authorized" || !state.userId || !state.profile) {
+  if (
+    state.status !== "authorized" ||
+    !state.userId ||
+    !state.profile ||
+    !state.assignment
+  ) {
     // Unauthorized access: redirect to Customer Dashboard with notice
     return redirect({
       href: `${ROUTES.customer.root}?error=admin_access_denied`,
@@ -269,19 +327,10 @@ export async function requireAdminUser(
     });
   }
 
-  const profile = state.profile;
-  const adminRoleRecord = state.adminRoleRecord ?? null;
-  const role = adminRoleRecord?.role ?? (profile.role as string) ?? "admin";
-  const permissions = (adminRoleRecord?.permissions as string[]) ?? ["all"];
-
-  return {
+  return buildAdminUserContext({
     userId: state.userId,
     email: state.email ?? "",
-    fullName: profile.full_name ?? state.email?.split("@")[0] ?? "Administrator",
-    avatarUrl: profile.avatar_url ?? null,
-    role: role as AdminUserContext["role"],
-    permissions,
-    isActive: true,
-    profile,
-  };
+    profile: state.profile,
+    assignment: state.assignment,
+  });
 }

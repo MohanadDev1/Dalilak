@@ -38,6 +38,7 @@ import type {
 export interface DashboardSidebarProps {
   role: "customer" | "provider";
   user: UserMenuProfile;
+  isAdmin?: boolean;
   providerProfile?: UserMenuProviderProfile | null;
   locale?: Locale;
   className?: string;
@@ -55,6 +56,7 @@ function getInitials(name?: string | null): string {
 export function DashboardSidebar({
   role,
   user,
+  isAdmin,
   providerProfile,
   className,
 }: DashboardSidebarProps) {
@@ -72,6 +74,7 @@ export function DashboardSidebar({
     tCommon("defaultUserName");
   const initials = getInitials(displayName);
   const hasProvider = Boolean(providerProfile);
+  const showAdminConsole = Boolean(isAdmin ?? user.isAdmin);
   const roleBadgeLabel =
     role === "provider"
       ? tNav("roleBadge.provider")
@@ -305,7 +308,7 @@ export function DashboardSidebar({
           </>
         )}
 
-        {user.role === "admin" && (
+        {showAdminConsole && (
           <>
             <Separator className="my-3 bg-sidebar-border/75" />
             <Link

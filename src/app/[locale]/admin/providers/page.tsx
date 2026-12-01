@@ -1,0 +1,171 @@
+import type { Metadata } from "next";
+import { AlertCircle } from "lucide-react";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  requireAdminUser,
+} from "@/features/admin/lib/admin-permissions";
+import {
+  listAdminProvidersAction,
+  listPendingQualificationsAction,
+} from "@/features/admin/providers/actions/provider-review-actions";
+import { ProviderDirectory } from "@/features/admin/providers/components/provider-directory";
+import type {
+  AdminProviderAvailabilityFilter,
+  AdminProviderPublicationFilter,
+  AdminProviderVerificationFilter,
+  AdminProviderViewTab,
+} from "@/features/admin/providers/types";
+import { isValidLocale } from "@/lib/i18n/routing";
+import type { Locale } from "@/types";
+
+interface AdminProvidersPageProps {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    q?: string;
+    status?: string;
+    verification?: string;
+    publication?: string;
+    availability?: string;
+    category?: string;
+    city?: string;
+    page?: string;
+  }>;
+}
+
+export async function generateMetadata({
+  params,
+}: AdminProvidersPageProps): Promise<Metadata> {
+  const { locale } = await params;
+  const resolvedLocale: Locale = isValidLocale(locale)
+    ? (locale as Locale)
+    : "ar";
+  const t = await getTranslations({
+    locale: resolvedLocale,
+    namespace: "AdminProviders",
+  });
+
+  return {
+    title: t("pageTitle"),
+    description: t("pageSubtitle"),
+  };
+}
+
+export default async function AdminProvidersPage({
+  params,
+  searchParams,
+}: AdminProvidersPageProps) {
+  const [{ locale }, sp] = await Promise.all([params, searchParams]);
+  const resolvedLocale: Locale = isValidLocale(locale)
+    ? (locale as Locale)
+    : "ar";
+  setRequestLocale(resolvedLocale);
+
+  const admin = await requireAdminUser(resolvedLocale, "/admin/providers");
+  const canReadProviders = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.PROVIDERS_READ,
+  );
+  const canVerifyProviders = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.PROVIDERS_VERIFY,
+  );
+  const canManageProviders = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.PROVIDERS_MANAGE,
+  );
+
+  const t = await getTranslations({
+    locale: resolvedLocale,
+    namespace: "AdminProviders",
+  });
+
+  if (!canReadProviders) {
+    return (
+      <Alert variant="destructive">
+        <AlertCircle className="size-4" />
+        <AlertTitle>{t("feedback.loadErrorTitle")}</AlertTitle>
+        <AlertDescription>{t("feedback.forbidden")}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  const activeTab: AdminProviderViewTab =
+    sp.tab === "queue" || sp.tab === "qualifications" ? sp.tab : "directory";
+  const initialSearch =
+    typeof sp.q === "string" ? sp.q.trim().slice(0, 120) : "";
+  const rawVerification = sp.verification ?? sp.status;
+  const initialVerificationStatus: AdminProviderVerificationFilter =
+    rawVerification === "pending" ||
+    rawVerification === "unverified" ||
+    rawVerification === "verified" ||
+    rawVerification === "rejected"
+      ? rawVerification
+      : "all";
+  const initialPublicationStatus: AdminProviderPublicationFilter =
+    sp.publication === "published" || sp.publication === "draft"
+      ? sp.publication
+      : "all";
+  const initialAvailability: AdminProviderAvailabilityFilter =
+    sp.availability === "available" || sp.availability === "unavailable"
+      ? sp.availability
+      : "all";
+  const initialCategoryId =
+    typeof sp.category === "string" ? sp.category.trim() : "";
+  const initialCity = typeof sp.city === "string" ? sp.city.trim() : "";
+  const parsedPage = Number.parseInt(sp.page ?? "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+  const [listResult, pendingQualsResult] = await Promise.all([
+    listAdminProvidersAction(
+      {
+        search: initialSearch,
+        verificationStatus:
+          activeTab === "queue" ? "all" : initialVerificationStatus,
+        publicationStatus: initialPublicationStatus,
+        availability: initialAvailability,
+        categoryId: initialCategoryId,
+        city: initialCity,
+        queueOnly: activeTab === "queue",
+        page,
+      },
+      resolvedLocale,
+    ),
+    listPendingQualificationsAction({ limit: 50, offset: 0 }, resolvedLocale),
+  ]);
+
+  if (!listResult.success) {
+    return (
+      <Alert variant="destructive">
+        <AlertCircle className="size-4" />
+        <AlertTitle>{t("feedback.loadErrorTitle")}</AlertTitle>
+        <AlertDescription>{listResult.error.message}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  const pendingQualifications = pendingQualsResult.success
+    ? pendingQualsResult.data
+    : { items: [], totalCount: 0 };
+
+  return (
+    <ProviderDirectory
+      data={listResult.data}
+      pendingQualifications={pendingQualifications}
+      canVerifyProviders={canVerifyProviders}
+      canManageProviders={canManageProviders}
+      activeTab={activeTab}
+      initialSearch={initialSearch}
+      initialVerificationStatus={initialVerificationStatus}
+      initialPublicationStatus={initialPublicationStatus}
+      initialAvailability={initialAvailability}
+      initialCategoryId={initialCategoryId}
+      initialCity={initialCity}
+      locale={resolvedLocale}
+    />
+  );
+}

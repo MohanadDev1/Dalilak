@@ -3,8 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { getCurrentAuthUser } from "@/features/authentication/queries";
-import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
+import {
+  ADMIN_PERMISSIONS,
+  type AdminPermission,
+  evaluateAccountStatusModeration,
+  requireAdminPermission,
+} from "@/features/admin/lib/admin-permissions";
 import {
   PUBLIC_CACHE_TAGS,
   revalidatePublicCatalogTags,
@@ -25,8 +29,16 @@ import type {
   AdminManagedProviderDetail,
   AdminManagedUserDetail,
   AdminManagedUserListItem,
+  AdminRole,
+  AdminRoleRow,
+  AdminUserContext,
   AdminUserListFilters,
   AdminUserListResult,
+  AdminUserQualificationBrief,
+  AdminUserRecentRequestItem,
+  AdminUserRecentReviewItem,
+  ExportAdminUsersCsvResult,
+  LoadMoreUserAuditLogsResult,
   Locale,
   PlatformRole,
   ProfileRow,
@@ -36,9 +48,25 @@ import type {
   UserAccountStatus,
 } from "@/types";
 import {
+  MAX_ADMIN_USERS_CSV_ROWS,
+  serializeAdminUsersToCsv,
+} from "../lib/admin-user-csv";
+import {
+  ADMIN_USER_AUDIT_PAGE_SIZE,
+  mapRawAdminAssignment,
+  mapRawAuditLogsMeta,
+  mapRawProviderQualifications,
+  mapRawRecentRequests,
+  mapRawRecentReviews,
+  normalizeAccountStatus,
+  normalizeAuditPagination,
+  parseAdminUserListRpcPayload,
+} from "../lib/admin-user-mappers";
+import {
   ADMIN_USERS_DEFAULT_PAGE_SIZE,
   adminUserListFilterSchema,
   createUpdateUserStatusSchema,
+  MIN_SUSPENSION_REASON_LENGTH,
   USER_MANAGEMENT_ERROR_CODES,
   uuidParamSchema,
 } from "../lib/user-management-validation";
@@ -63,8 +91,11 @@ interface RpcClient {
   ) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
 }
 
-async function authorizeAdminActor(locale: Locale): Promise<
-  | { ok: true; adminUserId: string }
+async function authorizeAdminActor(
+  locale: Locale,
+  requiredPermission: AdminPermission,
+): Promise<
+  | { ok: true; adminUserId: string; admin: AdminUserContext }
   | {
       ok: false;
       result: { success: false; error: { code: string; message: string } };
@@ -88,91 +119,29 @@ async function authorizeAdminActor(locale: Locale): Promise<
     };
   }
 
-  const user = await getCurrentAuthUser();
-  if (!user) {
+  const permCheck = await requireAdminPermission(requiredPermission, locale);
+  if (!permCheck.ok) {
     return {
       ok: false,
       result: {
         success: false,
         error: {
-          code: USER_MANAGEMENT_ERROR_CODES.UNAUTHORIZED,
-          message: tAdminUsers("feedback.unauthorizedError"),
+          code:
+            permCheck.code === "UNAUTHORIZED"
+              ? USER_MANAGEMENT_ERROR_CODES.UNAUTHORIZED
+              : USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+          message:
+            permCheck.code === "UNAUTHORIZED"
+              ? tAdminUsers("feedback.unauthorizedError")
+              : requiredPermission === ADMIN_PERMISSIONS.USERS_MANAGE
+                ? tAdminUsers("feedback.managePermissionDenied")
+                : tAdminUsers("feedback.forbiddenError"),
         },
       },
     };
   }
 
-  // `checkUserIsAdmin` enforces Fail-Closed active profile verification and
-  // reuses per-request memoization (`React.cache`) when invoked during SSR.
-  const isAdmin = await checkUserIsAdmin(user.id);
-  if (!isAdmin) {
-    return {
-      ok: false,
-      result: {
-        success: false,
-        error: {
-          code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
-          message: tAdminUsers("feedback.forbiddenError"),
-        },
-      },
-    };
-  }
-
-  return { ok: true, adminUserId: user.id };
-}
-
-function normalizeStatus(
-  rawStatus: unknown,
-  fallbackIsActive: unknown,
-): UserAccountStatus {
-  if (rawStatus === "suspended") return "suspended";
-  if (rawStatus === "active") return "active";
-  return fallbackIsActive === false ? "suspended" : "active";
-}
-
-function mapRawListItem(raw: Record<string, unknown>): AdminManagedUserListItem {
-  const isActive = raw.is_active !== false;
-  const accountStatus = normalizeStatus(raw.account_status, isActive);
-  const rawProvider =
-    raw.provider_summary && typeof raw.provider_summary === "object"
-      ? (raw.provider_summary as Record<string, unknown>)
-      : null;
-
-  return {
-    id: String(raw.id),
-    fullName: String(raw.full_name ?? ""),
-    email: raw.email ? String(raw.email) : null,
-    contactEmail: raw.contact_email ? String(raw.contact_email) : null,
-    phone: raw.phone ? String(raw.phone) : null,
-    avatarUrl: raw.avatar_url ? String(raw.avatar_url) : null,
-    role: (raw.role as PlatformRole) ?? "user",
-    accountStatus,
-    isActive,
-    city: raw.city ? String(raw.city) : null,
-    area: raw.area ? String(raw.area) : null,
-    preferredLocale: raw.preferred_locale === "en" ? "en" : "ar",
-    createdAt: String(raw.created_at ?? ""),
-    updatedAt: String(raw.updated_at ?? raw.created_at ?? ""),
-    suspendedAt: raw.suspended_at ? String(raw.suspended_at) : null,
-    suspensionReason: raw.suspension_reason
-      ? String(raw.suspension_reason)
-      : null,
-    hasProviderProfile: Boolean(raw.has_provider_profile ?? rawProvider),
-    providerSummary: rawProvider
-      ? {
-          id: String(rawProvider.id),
-          slug: String(rawProvider.slug ?? ""),
-          displayName: String(rawProvider.display_name ?? ""),
-          verificationStatus:
-            (rawProvider.verification_status as AdminManagedUserListItem["providerSummary"] extends infer T
-              ? T extends { verificationStatus: infer V }
-                ? V
-                : never
-              : never) ?? "unverified",
-          isPublished: Boolean(rawProvider.is_published),
-        }
-      : null,
-  };
+  return { ok: true, adminUserId: permCheck.admin.userId, admin: permCheck.admin };
 }
 
 function mapRawAuditLog(raw: Record<string, unknown>): AdminAuditLogEntry {
@@ -187,9 +156,15 @@ function mapRawAuditLog(raw: Record<string, unknown>): AdminAuditLogEntry {
         ? "reactivate_user"
         : ("suspend_user" as AdminAuditActionType),
     previousStatus: raw.previous_status
-      ? normalizeStatus(raw.previous_status, raw.previous_status === "active")
+      ? normalizeAccountStatus(
+          raw.previous_status,
+          raw.previous_status === "active",
+        )
       : null,
-    newStatus: normalizeStatus(raw.new_status, raw.new_status === "active"),
+    newStatus: normalizeAccountStatus(
+      raw.new_status,
+      raw.new_status === "active",
+    ),
     reason: raw.reason ? String(raw.reason) : null,
     createdAt: String(raw.created_at ?? ""),
   };
@@ -220,16 +195,192 @@ function revalidateAdminUserRoutes(targetUserId?: string, providerSlug?: string)
   );
 }
 
+function sortFallbackUsers(
+  items: AdminManagedUserListItem[],
+  sortBy: "created_desc" | "created_asc" | "name_asc" | "last_sign_in_desc",
+): AdminManagedUserListItem[] {
+  return [...items].sort((a, b) => {
+    if (sortBy === "created_asc") {
+      return a.createdAt.localeCompare(b.createdAt);
+    }
+    if (sortBy === "name_asc") {
+      return a.fullName.localeCompare(b.fullName, undefined, {
+        sensitivity: "base",
+      });
+    }
+    if (sortBy === "last_sign_in_desc") {
+      const aTime = a.lastSignInAt ?? "";
+      const bTime = b.lastSignInAt ?? "";
+      if (aTime !== bTime) return bTime.localeCompare(aTime);
+    }
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
+async function fetchUsersFallbackQuery(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  params: {
+    search: string;
+    status: "all" | "active" | "suspended";
+    role: "all" | "user" | "moderator" | "admin";
+    accountType: "all" | "customers" | "providers";
+    verificationStatus: "all" | "pending" | "verified" | "unverified" | "rejected";
+    adminRole: "all" | "any_admin" | "none" | "super_admin" | "admin" | "support_admin";
+    sortBy: "created_desc" | "created_asc" | "name_asc" | "last_sign_in_desc";
+    page: number;
+    pageSize: number;
+    offset: number;
+  },
+): Promise<{ ok: true; data: AdminUserListResult } | { ok: false }> {
+  const [profilesRes, providersRes, activeAdminRolesRes] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("provider_profiles")
+      .select(
+        "id, user_id, slug, display_name, verification_status, is_published",
+      ),
+    supabase
+      .from("admin_roles")
+      .select("user_id, role, is_active")
+      .eq("is_active", true)
+      .returns<Array<Pick<AdminRoleRow, "user_id" | "role" | "is_active">>>(),
+  ]);
+
+  if (profilesRes.error) {
+    return { ok: false };
+  }
+
+  const profiles = (profilesRes.data ?? []) as ProfileRow[];
+  const providers = (providersRes.data ?? []) as Pick<
+    ProviderProfileRow,
+    "id" | "user_id" | "slug" | "display_name" | "verification_status" | "is_published"
+  >[];
+  const activeAdminRoleByUserId = new Map<string, AdminRole>();
+  for (const row of activeAdminRolesRes.error ? [] : (activeAdminRolesRes.data ?? [])) {
+    activeAdminRoleByUserId.set(row.user_id, row.role);
+  }
+
+  const providerByUserId = new Map(providers.map((pp) => [pp.user_id, pp]));
+
+  const activeCount = profiles.filter((p) => p.is_active).length;
+  const suspendedCount = profiles.filter((p) => !p.is_active).length;
+  const providersCount = providers.length;
+
+  const normalizedSearch = params.search.trim().toLowerCase();
+
+  const mappedFiltered: AdminManagedUserListItem[] = [];
+  for (const p of profiles) {
+    const derivedStatus: UserAccountStatus = p.is_active
+      ? "active"
+      : "suspended";
+    const explicitAdminRole = activeAdminRoleByUserId.get(p.id) ?? null;
+    const isLegacyProfileAdmin = !explicitAdminRole && p.role === "admin";
+    const effectiveAdminRole: AdminRole | null =
+      explicitAdminRole ?? (isLegacyProfileAdmin ? "super_admin" : null);
+    const effectiveRole: PlatformRole =
+      p.role === "admin" || explicitAdminRole ? "admin" : p.role;
+    const pp = providerByUserId.get(p.id) ?? null;
+
+    if (params.status !== "all" && derivedStatus !== params.status) continue;
+    if (params.role !== "all" && effectiveRole !== params.role) continue;
+    if (params.accountType === "providers" && !pp) continue;
+    if (params.accountType === "customers" && pp) continue;
+    if (
+      params.verificationStatus !== "all" &&
+      (!pp || pp.verification_status !== params.verificationStatus)
+    ) {
+      continue;
+    }
+    if (params.adminRole !== "all") {
+      if (params.adminRole === "any_admin" && !effectiveAdminRole) continue;
+      if (params.adminRole === "none" && effectiveAdminRole) continue;
+      if (
+        params.adminRole !== "any_admin" &&
+        params.adminRole !== "none" &&
+        effectiveAdminRole !== params.adminRole
+      ) {
+        continue;
+      }
+    }
+
+    if (normalizedSearch.length > 0) {
+      const haystack = [
+        p.full_name,
+        p.email ?? "",
+        p.contact_email ?? "",
+        pp?.display_name ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(normalizedSearch)) continue;
+    }
+
+    mappedFiltered.push({
+      id: p.id,
+      fullName: p.full_name,
+      email: p.email ?? p.contact_email ?? null,
+      contactEmail: p.contact_email ?? null,
+      phone: p.phone ?? null,
+      avatarUrl: p.avatar_url ?? null,
+      role: effectiveRole,
+      adminRole: effectiveAdminRole,
+      isLegacyProfileAdmin,
+      accountStatus: derivedStatus,
+      isActive: p.is_active,
+      city: p.city ?? null,
+      area: p.area ?? null,
+      preferredLocale: p.preferred_locale,
+      lastSignInAt: null,
+      createdAt: p.created_at,
+      updatedAt: p.updated_at,
+      suspendedAt: p.suspended_at ?? null,
+      suspensionReason: p.suspension_reason ?? null,
+      hasProviderProfile: Boolean(pp),
+      providerSummary: pp
+        ? {
+            id: pp.id,
+            slug: pp.slug,
+            displayName: pp.display_name,
+            verificationStatus: pp.verification_status,
+            isPublished: pp.is_published,
+          }
+        : null,
+    });
+  }
+
+  const sorted = sortFallbackUsers(mappedFiltered, params.sortBy);
+  const totalCount = sorted.length;
+  const paged = sorted.slice(params.offset, params.offset + params.pageSize);
+
+  return {
+    ok: true,
+    data: {
+      items: paged,
+      totalCount,
+      activeCount,
+      suspendedCount,
+      providersCount,
+      page: params.page,
+      pageSize: params.pageSize || ADMIN_USERS_DEFAULT_PAGE_SIZE,
+      totalPages: Math.max(1, Math.ceil(totalCount / params.pageSize)),
+    },
+  };
+}
+
 /**
  * Lists user accounts and attached provider summaries for authorized administrators.
- * Supports server-validated search (by name/email/provider name), status filtering, role filtering, and pagination.
+ * Supports DB-level search, account type, provider verification status, account status,
+ * admin role filter, sorting, and configurable page size (20 or 50).
  */
 export async function listAdminUsersAction(
   rawFilters: AdminUserListFilters = {},
   localeInput?: Locale,
 ): Promise<ActionResult<AdminUserListResult>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(locale, ADMIN_PERMISSIONS.USERS_READ);
   if (!auth.ok) {
     return auth.result;
   }
@@ -250,7 +401,17 @@ export async function listAdminUsersAction(
     };
   }
 
-  const { search, status, role, page, pageSize } = parsedFilters.data;
+  const {
+    search,
+    status,
+    role,
+    accountType,
+    verificationStatus,
+    adminRole,
+    sortBy,
+    page,
+    pageSize,
+  } = parsedFilters.data;
   const offset = (page - 1) * pageSize;
 
   try {
@@ -265,32 +426,21 @@ export async function listAdminUsersAction(
         p_role: role,
         p_limit: pageSize,
         p_offset: offset,
+        p_account_type: accountType,
+        p_verification_status: verificationStatus,
+        p_admin_role: adminRole,
+        p_sort_by: sortBy,
       },
     );
 
-    if (!rpcError && rpcData && typeof rpcData === "object") {
-      const payload = rpcData as Record<string, unknown>;
-      const rawItems = Array.isArray(payload.items)
-        ? (payload.items as Record<string, unknown>[])
-        : [];
-      const totalCount = Number(payload.total_count ?? 0);
-      const activeCount = Number(payload.active_count ?? 0);
-      const suspendedCount = Number(payload.suspended_count ?? 0);
-      const providersCount = Number(payload.providers_count ?? 0);
-
-      return {
-        success: true,
-        data: {
-          items: rawItems.map(mapRawListItem),
-          totalCount,
-          activeCount,
-          suspendedCount,
-          providersCount,
-          page,
-          pageSize,
-          totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
-        },
-      };
+    if (!rpcError) {
+      const parsedList = parseAdminUserListRpcPayload(rpcData, page, pageSize);
+      if (parsedList) {
+        return {
+          success: true,
+          data: parsedList,
+        };
+      }
     }
 
     if (rpcError && !isMissingRpcError(rpcError)) {
@@ -303,18 +453,21 @@ export async function listAdminUsersAction(
       };
     }
 
-    // Fallback when migration 025 RPC is not yet applied on the connected Postgres DB
-    const [profilesRes, providersRes] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("provider_profiles")
-        .select("id, user_id, slug, display_name, verification_status, is_published"),
-    ]);
+    // Backwards-compatible fallback if migration 045 is not yet applied on connected Postgres
+    const fallback = await fetchUsersFallbackQuery(supabase, {
+      search,
+      status,
+      role,
+      accountType,
+      verificationStatus,
+      adminRole,
+      sortBy,
+      page,
+      pageSize,
+      offset,
+    });
 
-    if (profilesRes.error) {
+    if (!fallback.ok) {
       return {
         success: false,
         error: {
@@ -324,96 +477,7 @@ export async function listAdminUsersAction(
       };
     }
 
-    const profiles = (profilesRes.data ?? []) as ProfileRow[];
-    const providers = (providersRes.data ?? []) as Pick<
-      ProviderProfileRow,
-      "id" | "user_id" | "slug" | "display_name" | "verification_status" | "is_published"
-    >[];
-
-    const providerByUserId = new Map<
-      string,
-      Pick<
-        ProviderProfileRow,
-        "id" | "user_id" | "slug" | "display_name" | "verification_status" | "is_published"
-      >
-    >();
-    for (const pp of providers) {
-      providerByUserId.set(pp.user_id, pp);
-    }
-
-    const activeCount = profiles.filter((p) => p.is_active).length;
-    const suspendedCount = profiles.filter((p) => !p.is_active).length;
-    const providersCount = providers.length;
-
-    const normalizedSearch = search.trim().toLowerCase();
-    const filtered = profiles.filter((p) => {
-      const derivedStatus: UserAccountStatus = p.is_active
-        ? "active"
-        : "suspended";
-      if (status !== "all" && derivedStatus !== status) return false;
-      if (role !== "all" && p.role !== role) return false;
-
-      if (normalizedSearch.length > 0) {
-        const provider = providerByUserId.get(p.id);
-        const haystack = [
-          p.full_name,
-          p.email ?? "",
-          p.contact_email ?? "",
-          provider?.display_name ?? "",
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(normalizedSearch)) return false;
-      }
-      return true;
-    });
-
-    const totalCount = filtered.length;
-    const paged = filtered.slice(offset, offset + pageSize).map((p) => {
-      const pp = providerByUserId.get(p.id);
-      return {
-        id: p.id,
-        fullName: p.full_name,
-        email: p.email ?? p.contact_email ?? null,
-        contactEmail: p.contact_email ?? null,
-        phone: p.phone ?? null,
-        avatarUrl: p.avatar_url ?? null,
-        role: p.role,
-        accountStatus: (p.is_active ? "active" : "suspended") as UserAccountStatus,
-        isActive: p.is_active,
-        city: p.city ?? null,
-        area: p.area ?? null,
-        preferredLocale: p.preferred_locale,
-        createdAt: p.created_at,
-        updatedAt: p.updated_at,
-        suspendedAt: p.suspended_at ?? null,
-        suspensionReason: p.suspension_reason ?? null,
-        hasProviderProfile: Boolean(pp),
-        providerSummary: pp
-          ? {
-              id: pp.id,
-              slug: pp.slug,
-              displayName: pp.display_name,
-              verificationStatus: pp.verification_status,
-              isPublished: pp.is_published,
-            }
-          : null,
-      } satisfies AdminManagedUserListItem;
-    });
-
-    return {
-      success: true,
-      data: {
-        items: paged,
-        totalCount,
-        activeCount,
-        suspendedCount,
-        providersCount,
-        page,
-        pageSize: pageSize || ADMIN_USERS_DEFAULT_PAGE_SIZE,
-        totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
-      },
-    };
+    return { success: true, data: fallback.data };
   } catch {
     return {
       success: false,
@@ -426,15 +490,377 @@ export async function listAdminUsersAction(
 }
 
 /**
- * Fetches comprehensive safe user profile, provider profile, activity counts,
- * and administrative audit history for `/admin/users/[id]`.
+ * Exports filtered user accounts as UTF-8 BOM CSV strictly respecting active filters
+ * and caller's `users:read` RBAC permission. Never exports sensitive auth fields.
+ */
+export async function exportAdminUsersCsvAction(
+  rawFilters: Omit<AdminUserListFilters, "page" | "pageSize"> = {},
+  localeInput?: Locale,
+): Promise<ActionResult<ExportAdminUsersCsvResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminActor(locale, ADMIN_PERMISSIONS.USERS_READ);
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  const tAdminUsers = await getTranslations({
+    locale,
+    namespace: "AdminUsers",
+  });
+
+  const parsedFilters = adminUserListFilterSchema.safeParse({
+    ...rawFilters,
+    page: 1,
+    pageSize: 50,
+  });
+  if (!parsedFilters.success) {
+    return {
+      success: false,
+      error: {
+        code: USER_MANAGEMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: tAdminUsers("feedback.validationError"),
+      },
+    };
+  }
+
+  const {
+    search,
+    status,
+    role,
+    accountType,
+    verificationStatus,
+    adminRole,
+    sortBy,
+  } = parsedFilters.data;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const rpcClient = supabase as unknown as RpcClient;
+
+    const collected: AdminManagedUserListItem[] = [];
+    let totalMatching = 0;
+    const chunkSize = 100;
+    let useFallback = false;
+
+    for (let offset = 0; offset < MAX_ADMIN_USERS_CSV_ROWS; offset += chunkSize) {
+      const { data: rpcData, error: rpcError } = await rpcClient.rpc(
+        "admin_list_users",
+        {
+          p_search: search || null,
+          p_status: status,
+          p_role: role,
+          p_limit: Math.min(chunkSize, MAX_ADMIN_USERS_CSV_ROWS - offset),
+          p_offset: offset,
+          p_account_type: accountType,
+          p_verification_status: verificationStatus,
+          p_admin_role: adminRole,
+          p_sort_by: sortBy,
+        },
+      );
+
+      if (rpcError) {
+        if (isMissingRpcError(rpcError)) {
+          useFallback = true;
+          break;
+        }
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+            message: tAdminUsers("csv.exportError"),
+          },
+        };
+      }
+
+      const parsedChunk = parseAdminUserListRpcPayload(rpcData, 1, chunkSize);
+      if (!parsedChunk) break;
+      totalMatching = parsedChunk.totalCount;
+      collected.push(...parsedChunk.items);
+      if (
+        parsedChunk.items.length < chunkSize ||
+        collected.length >= totalMatching
+      ) {
+        break;
+      }
+    }
+
+    if (useFallback) {
+      const fallback = await fetchUsersFallbackQuery(supabase, {
+        search,
+        status,
+        role,
+        accountType,
+        verificationStatus,
+        adminRole,
+        sortBy,
+        page: 1,
+        pageSize: MAX_ADMIN_USERS_CSV_ROWS,
+        offset: 0,
+      });
+      if (!fallback.ok) {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+            message: tAdminUsers("csv.exportError"),
+          },
+        };
+      }
+      collected.push(...fallback.data.items);
+      totalMatching = fallback.data.totalCount;
+    }
+
+    const csvContent = serializeAdminUsersToCsv(collected, {
+      headers: {
+        userId: tAdminUsers("csv.headers.userId"),
+        fullName: tAdminUsers("csv.headers.fullName"),
+        email: tAdminUsers("csv.headers.email"),
+        accountType: tAdminUsers("csv.headers.accountType"),
+        platformRole: tAdminUsers("csv.headers.platformRole"),
+        adminRole: tAdminUsers("csv.headers.adminRole"),
+        accountStatus: tAdminUsers("csv.headers.accountStatus"),
+        providerVerification: tAdminUsers("csv.headers.providerVerification"),
+        city: tAdminUsers("csv.headers.city"),
+        joinedAt: tAdminUsers("csv.headers.joinedAt"),
+        lastSignInAt: tAdminUsers("csv.headers.lastSignInAt"),
+      },
+      values: {
+        customer: tAdminUsers("filters.accountTypeCustomers"),
+        provider: tAdminUsers("filters.accountTypeProviders"),
+        none: tAdminUsers("csv.none"),
+        roles: {
+          user: tAdminUsers("roles.user"),
+          moderator: tAdminUsers("roles.moderator"),
+          admin: tAdminUsers("roles.admin"),
+        },
+        adminRoles: {
+          super_admin: tAdminUsers("adminRoles.super_admin"),
+          admin: tAdminUsers("adminRoles.admin"),
+          support_admin: tAdminUsers("adminRoles.support_admin"),
+        },
+        statuses: {
+          active: tAdminUsers("status.active"),
+          suspended: tAdminUsers("status.suspended"),
+        },
+        verifications: {
+          pending: tAdminUsers("verification.pending"),
+          verified: tAdminUsers("verification.verified"),
+          unverified: tAdminUsers("verification.unverified"),
+          rejected: tAdminUsers("verification.rejected"),
+        },
+      },
+    });
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    return {
+      success: true,
+      data: {
+        filename: `dalilak-users-${dateStamp}.csv`,
+        csvContent,
+        rowCount: collected.length,
+        truncated: totalMatching > collected.length,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+        message: tAdminUsers("csv.exportError"),
+      },
+    };
+  }
+}
+
+async function fetchSupplementaryUserActivity(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  targetUserId: string,
+  providerId: string | null,
+): Promise<{
+  providerQualifications: AdminUserQualificationBrief[];
+  recentRequests: AdminUserRecentRequestItem[];
+  recentReviews: AdminUserRecentReviewItem[];
+  reviewsReceivedCount: number;
+}> {
+  const [qualsRes, custReqRes, provReqRes, custRevRes, provRevRes, provRevCountRes] =
+    await Promise.all([
+      providerId
+        ? supabase
+            .from("qualifications")
+            .select(
+              "id, title, institution_name, credential_type, issue_year, verification_status, verified_at, rejection_reason, document_storage_path, created_at",
+            )
+            .eq("provider_id", providerId)
+            .order("created_at", { ascending: false })
+            .limit(20)
+        : Promise.resolve({ data: [], error: null }),
+      supabase
+        .from("service_requests")
+        .select(
+          "id, status, service_id, agreed_amount, agreed_currency, created_at, services(title_ar, title_en), provider_profiles(display_name)",
+        )
+        .eq("customer_id", targetUserId)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      providerId
+        ? supabase
+            .from("service_requests")
+            .select(
+              "id, status, service_id, agreed_amount, agreed_currency, created_at, services(title_ar, title_en), profiles!fk_service_requests_customer(full_name)",
+            )
+            .eq("provider_id", providerId)
+            .order("created_at", { ascending: false })
+            .limit(10)
+        : Promise.resolve({ data: [], error: null }),
+      supabase
+        .from("reviews")
+        .select(
+          "id, rating, comment, is_visible, service_request_id, created_at, provider_profiles(display_name)",
+        )
+        .eq("customer_id", targetUserId)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      providerId
+        ? supabase
+            .from("reviews")
+            .select(
+              "id, rating, comment, is_visible, service_request_id, created_at, profiles!fk_reviews_customer(full_name)",
+            )
+            .eq("provider_id", providerId)
+            .order("created_at", { ascending: false })
+            .limit(10)
+        : Promise.resolve({ data: [], error: null }),
+      providerId
+        ? supabase
+            .from("reviews")
+            .select("id", { count: "exact", head: true })
+            .eq("provider_id", providerId)
+        : Promise.resolve({ count: 0, error: null }),
+    ]);
+
+  const providerQualifications: AdminUserQualificationBrief[] = (
+    (qualsRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((q) => ({
+    id: String(q.id),
+    title: String(q.title ?? ""),
+    institutionName: String(q.institution_name ?? ""),
+    credentialType: String(q.credential_type ?? "certificate"),
+    issueYear:
+      q.issue_year !== null && q.issue_year !== undefined
+        ? Number(q.issue_year)
+        : null,
+    verificationStatus:
+      q.verification_status === "verified" ||
+      q.verification_status === "rejected" ||
+      q.verification_status === "pending"
+        ? q.verification_status
+        : "pending",
+    verifiedAt: q.verified_at ? String(q.verified_at) : null,
+    rejectionReason: q.rejection_reason ? String(q.rejection_reason) : null,
+    hasSupportingDocument: Boolean(q.document_storage_path),
+    createdAt: String(q.created_at ?? ""),
+  }));
+
+  const mapReq = (
+    row: Record<string, unknown>,
+    roleInRequest: "customer" | "provider",
+  ): AdminUserRecentRequestItem => {
+    const svc = (row.services ?? null) as Record<string, unknown> | null;
+    const pp = (row.provider_profiles ?? null) as Record<string, unknown> | null;
+    const prof = (row.profiles ?? null) as Record<string, unknown> | null;
+    return {
+      id: String(row.id),
+      status: String(row.status ?? "pending"),
+      roleInRequest,
+      serviceId: row.service_id ? String(row.service_id) : null,
+      serviceTitleAr: svc?.title_ar ? String(svc.title_ar) : null,
+      serviceTitleEn: svc?.title_en ? String(svc.title_en) : null,
+      counterpartName:
+        roleInRequest === "customer"
+          ? pp?.display_name
+            ? String(pp.display_name)
+            : null
+          : prof?.full_name
+            ? String(prof.full_name)
+            : null,
+      agreedAmount:
+        row.agreed_amount !== null && row.agreed_amount !== undefined
+          ? Number(row.agreed_amount)
+          : null,
+      agreedCurrency: row.agreed_currency ? String(row.agreed_currency) : null,
+      createdAt: String(row.created_at ?? ""),
+    };
+  };
+
+  const recentRequests = [
+    ...((custReqRes.data ?? []) as Array<Record<string, unknown>>).map((r) =>
+      mapReq(r, "customer"),
+    ),
+    ...((provReqRes.data ?? []) as Array<Record<string, unknown>>).map((r) =>
+      mapReq(r, "provider"),
+    ),
+  ]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 10);
+
+  const mapRev = (
+    row: Record<string, unknown>,
+    roleInReview: "author" | "recipient",
+  ): AdminUserRecentReviewItem => {
+    const pp = (row.provider_profiles ?? null) as Record<string, unknown> | null;
+    const prof = (row.profiles ?? null) as Record<string, unknown> | null;
+    return {
+      id: String(row.id),
+      rating: Number(row.rating ?? 0) || 0,
+      comment: String(row.comment ?? ""),
+      isVisible: row.is_visible !== false,
+      roleInReview,
+      serviceRequestId: row.service_request_id
+        ? String(row.service_request_id)
+        : null,
+      counterpartName:
+        roleInReview === "author"
+          ? pp?.display_name
+            ? String(pp.display_name)
+            : null
+          : prof?.full_name
+            ? String(prof.full_name)
+            : null,
+      createdAt: String(row.created_at ?? ""),
+    };
+  };
+
+  const recentReviews = [
+    ...((custRevRes.data ?? []) as Array<Record<string, unknown>>).map((r) =>
+      mapRev(r, "author"),
+    ),
+    ...((provRevRes.data ?? []) as Array<Record<string, unknown>>).map((r) =>
+      mapRev(r, "recipient"),
+    ),
+  ]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 10);
+
+  return {
+    providerQualifications,
+    recentRequests,
+    recentReviews,
+    reviewsReceivedCount: provRevCountRes.count ?? 0,
+  };
+}
+
+/**
+ * Fetches comprehensive safe user profile, provider profile & qualifications,
+ * real recent requests & reviews, admin role metadata, and bounded paginated
+ * administrative audit history for `/admin/users/[id]`.
  */
 export async function getAdminUserDetailAction(
   targetUserId: string,
   localeInput?: Locale,
+  auditPagination?: { limit?: number; offset?: number },
 ): Promise<ActionResult<AdminManagedUserDetail>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(locale, ADMIN_PERMISSIONS.USERS_READ);
   if (!auth.ok) {
     return auth.result;
   }
@@ -456,15 +882,32 @@ export async function getAdminUserDetailAction(
   }
 
   const safeUserId = parsedId.data;
+  const { limit: auditLimit, offset: auditOffset } = normalizeAuditPagination({
+    limit: auditPagination?.limit ?? ADMIN_USER_AUDIT_PAGE_SIZE,
+    offset: auditPagination?.offset ?? 0,
+  });
 
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
 
-    const { data: rpcData, error: rpcError } = await rpcClient.rpc(
+    let { data: rpcData, error: rpcError } = await rpcClient.rpc(
       "admin_get_user_detail",
-      { p_target_user_id: safeUserId },
+      {
+        p_target_user_id: safeUserId,
+        p_audit_limit: auditLimit,
+        p_audit_offset: auditOffset,
+      },
     );
+
+    // Backwards compatibility when connected DB still has the legacy 1-arg RPC signature
+    if (isMissingRpcError(rpcError)) {
+      const legacyAttempt = await rpcClient.rpc("admin_get_user_detail", {
+        p_target_user_id: safeUserId,
+      });
+      rpcData = legacyAttempt.data;
+      rpcError = legacyAttempt.error;
+    }
 
     if (!rpcError) {
       if (!rpcData) {
@@ -491,7 +934,18 @@ export async function getAdminUserDetailAction(
         : [];
 
       const isActive = rawUser.is_active !== false;
-      const accountStatus = normalizeStatus(rawUser.account_status, isActive);
+      const accountStatus = normalizeAccountStatus(
+        rawUser.account_status,
+        isActive,
+      );
+      const adminAssignment = mapRawAdminAssignment(payload.admin_assignment);
+      const mappedAuditLogs = rawAuditLogs.map(mapRawAuditLog);
+      const auditLogsMeta = mapRawAuditLogsMeta(
+        payload.audit_logs_meta,
+        mappedAuditLogs.length,
+        auditLimit,
+        auditOffset,
+      );
 
       const providerProfile: AdminManagedProviderDetail | null = rawProvider
         ? {
@@ -534,6 +988,37 @@ export async function getAdminUserDetailAction(
           }
         : null;
 
+      // Use single-RPC arrays from migration 045 when present; fall back cleanly to parallel batch if DB is on 039
+      const hasWp09Arrays =
+        Array.isArray(payload.recent_requests) &&
+        Array.isArray(payload.recent_reviews) &&
+        Array.isArray(payload.provider_qualifications);
+
+      let providerQualifications: AdminUserQualificationBrief[];
+      let recentRequests: AdminUserRecentRequestItem[];
+      let recentReviews: AdminUserRecentReviewItem[];
+      let reviewsReceivedCount = Number(
+        rawActivity.reviews_received_count ?? 0,
+      );
+
+      if (hasWp09Arrays) {
+        providerQualifications = mapRawProviderQualifications(
+          payload.provider_qualifications,
+        );
+        recentRequests = mapRawRecentRequests(payload.recent_requests);
+        recentReviews = mapRawRecentReviews(payload.recent_reviews);
+      } else {
+        const supp = await fetchSupplementaryUserActivity(
+          supabase,
+          safeUserId,
+          providerProfile?.id ?? null,
+        );
+        providerQualifications = supp.providerQualifications;
+        recentRequests = supp.recentRequests;
+        recentReviews = supp.recentReviews;
+        reviewsReceivedCount = supp.reviewsReceivedCount;
+      }
+
       return {
         success: true,
         data: {
@@ -574,7 +1059,11 @@ export async function getAdminUserDetailAction(
           suspensionReason: rawUser.suspension_reason
             ? String(rawUser.suspension_reason)
             : null,
+          adminAssignment,
           providerProfile,
+          providerQualifications,
+          recentRequests,
+          recentReviews,
           activitySummary: {
             requestsAsCustomerCount: Number(
               rawActivity.requests_as_customer_count ?? 0,
@@ -582,12 +1071,14 @@ export async function getAdminUserDetailAction(
             reviewsWrittenCount: Number(
               rawActivity.reviews_written_count ?? 0,
             ),
+            reviewsReceivedCount,
             servicesCount: Number(rawActivity.services_count ?? 0),
             requestsAsProviderCount: Number(
               rawActivity.requests_as_provider_count ?? 0,
             ),
           },
-          auditLogs: rawAuditLogs.map(mapRawAuditLog),
+          auditLogs: mappedAuditLogs,
+          auditLogsMeta,
         },
       };
     }
@@ -667,6 +1158,12 @@ export async function getAdminUserDetailAction(
       providerReqsCount = rRes.count ?? 0;
     }
 
+    const supp = await fetchSupplementaryUserActivity(
+      supabase,
+      safeUserId,
+      pp?.id ?? null,
+    );
+
     return {
       success: true,
       data: {
@@ -719,13 +1216,23 @@ export async function getAdminUserDetailAction(
               qualificationsCount,
             }
           : null,
+        providerQualifications: supp.providerQualifications,
+        recentRequests: supp.recentRequests,
+        recentReviews: supp.recentReviews,
         activitySummary: {
           requestsAsCustomerCount: customerReqsRes.count ?? 0,
           reviewsWrittenCount: reviewsRes.count ?? 0,
+          reviewsReceivedCount: supp.reviewsReceivedCount,
           servicesCount,
           requestsAsProviderCount: providerReqsCount,
         },
         auditLogs: [],
+        auditLogsMeta: {
+          totalCount: 0,
+          limit: auditLimit,
+          offset: auditOffset,
+          hasMore: false,
+        },
       },
     };
   } catch {
@@ -740,16 +1247,92 @@ export async function getAdminUserDetailAction(
 }
 
 /**
+ * Fetches the next bounded page of administrative audit logs for `/admin/users/[id]`.
+ * Never loads unbounded audit history.
+ */
+export async function loadMoreUserAuditLogsAction(
+  targetUserId: string,
+  offset: number,
+  limit: number = ADMIN_USER_AUDIT_PAGE_SIZE,
+  localeInput?: Locale,
+): Promise<ActionResult<LoadMoreUserAuditLogsResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminActor(locale, ADMIN_PERMISSIONS.USERS_READ);
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  const tAdminUsers = await getTranslations({
+    locale,
+    namespace: "AdminUsers",
+  });
+
+  const parsedId = uuidParamSchema.safeParse(targetUserId);
+  if (!parsedId.success) {
+    return {
+      success: false,
+      error: {
+        code: USER_MANAGEMENT_ERROR_CODES.NOT_FOUND,
+        message: tAdminUsers("feedback.userNotFound"),
+      },
+    };
+  }
+
+  const safePagination = normalizeAuditPagination({ limit, offset });
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const rpcClient = supabase as unknown as RpcClient;
+
+    const { data: rpcData, error: rpcError } = await rpcClient.rpc(
+      "admin_get_user_detail",
+      {
+        p_target_user_id: parsedId.data,
+        p_audit_limit: safePagination.limit,
+        p_audit_offset: safePagination.offset,
+      },
+    );
+
+    if (rpcError || !rpcData || typeof rpcData !== "object") {
+      return {
+        success: false,
+        error: {
+          code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: tAdminUsers("feedback.loadError"),
+        },
+      };
+    }
+
+    const payload = rpcData as Record<string, unknown>;
+    const rawAuditLogs = Array.isArray(payload.audit_logs)
+      ? (payload.audit_logs as Record<string, unknown>[])
+      : [];
+    const items = rawAuditLogs.map(mapRawAuditLog);
+    const meta = mapRawAuditLogsMeta(
+      payload.audit_logs_meta,
+      items.length,
+      safePagination.limit,
+      safePagination.offset,
+    );
+
+    return {
+      success: true,
+      data: { items, meta },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+        message: tAdminUsers("feedback.loadError"),
+      },
+    };
+  }
+}
+
+/**
  * Immediately synchronizes Supabase Auth session & ban state when an admin
- * suspends or reactivates an account:
- * - On `suspended`: sets an indefinite Auth ban (`ban_duration: "876000h"`) to
- *   block logins, password recovery, and token refreshes AND purges active rows
- *   from `auth.sessions` / `auth.refresh_tokens` via `revoke_user_auth_sessions`.
- *   (Note: `@supabase/auth-js`'s `auth.admin.signOut(jwt, scope)` requires an
- *   active user access JWT rather than a `userId`, so banning + DB session
- *   revocation reliably invalidates all active sessions for `targetUserId`.)
- * - On `active`: clears the Auth ban (`ban_duration: "none"`) so the reactivated
- *   user can sign in again.
+ * suspends or reactivates an account.
  */
 async function syncSuspendedUserAuthState(
   targetUserId: string,
@@ -788,14 +1371,14 @@ async function syncSuspendedUserAuthState(
 
 /**
  * Suspends or reactivates a user account with full server-side validation
- * and mandatory administrative audit log tracing.
+ * (including mandatory >= 10 char suspension reason) and audit logging.
  */
 export async function updateUserAccountStatusAction(
   rawInput: UpdateUserStatusInput,
   localeInput?: Locale,
 ): Promise<ActionResult<UpdateUserStatusResult>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(locale, ADMIN_PERMISSIONS.USERS_MANAGE);
   if (!auth.ok) {
     return auth.result;
   }
@@ -808,6 +1391,12 @@ export async function updateUserAccountStatusAction(
   const schema = createUpdateUserStatusSchema({
     invalidUserId: tAdminUsers("validation.invalidUserId"),
     invalidStatus: tAdminUsers("validation.invalidStatus"),
+    reasonRequired: tAdminUsers("validation.reasonRequired", {
+      min: MIN_SUSPENSION_REASON_LENGTH,
+    }),
+    reasonMinLength: tAdminUsers("validation.reasonMinLength", {
+      min: MIN_SUSPENSION_REASON_LENGTH,
+    }),
     reasonMaxLength: tAdminUsers("validation.reasonMaxLength"),
   });
 
@@ -848,18 +1437,24 @@ export async function updateUserAccountStatusAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    // Check target account existence and provider slug (for cache revalidation)
-    const [targetRes, providerRes] = await Promise.all([
+    // Check target account existence, role hierarchy, and provider slug (for cache revalidation)
+    const [targetRes, providerRes, targetAdminRolesRes] = await Promise.all([
       supabase
         .from("profiles")
-        .select("id, is_active")
+        .select("id, is_active, role")
         .eq("id", targetUserId)
-        .maybeSingle<Pick<ProfileRow, "id" | "is_active">>(),
+        .maybeSingle<Pick<ProfileRow, "id" | "is_active" | "role">>(),
       supabase
         .from("provider_profiles")
         .select("slug")
         .eq("user_id", targetUserId)
         .maybeSingle<Pick<ProviderProfileRow, "slug">>(),
+      supabase
+        .from("admin_roles")
+        .select("role, is_active")
+        .eq("user_id", targetUserId)
+        .eq("is_active", true)
+        .returns<Array<Pick<AdminRoleRow, "role" | "is_active">>>(),
     ]);
 
     const targetProfile = targetRes.data;
@@ -869,6 +1464,40 @@ export async function updateUserAccountStatusAction(
         error: {
           code: USER_MANAGEMENT_ERROR_CODES.NOT_FOUND,
           message: tAdminUsers("feedback.userNotFound"),
+        },
+      };
+    }
+
+    const hierarchyCheck = evaluateAccountStatusModeration(
+      auth.admin,
+      {
+        userId: targetUserId,
+        profileRole: targetProfile.role,
+        activeAdminRoles: targetAdminRolesRes.error
+          ? []
+          : (targetAdminRolesRes.data ?? []),
+      },
+      newStatus,
+    );
+
+    if (!hierarchyCheck.allowed) {
+      if (hierarchyCheck.reason === "self_suspension") {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.SELF_SUSPENSION_NOT_ALLOWED,
+            message: tAdminUsers("feedback.selfSuspensionError"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+          message:
+            hierarchyCheck.reason === "admin_target_requires_super_admin"
+              ? tAdminUsers("feedback.adminTargetForbiddenError")
+              : tAdminUsers("feedback.managePermissionDenied"),
         },
       };
     }
@@ -907,7 +1536,7 @@ export async function updateUserAccountStatusAction(
         success: true,
         data: {
           targetUserId: String(payload.target_user_id ?? targetUserId),
-          accountStatus: normalizeStatus(
+          accountStatus: normalizeAccountStatus(
             payload.account_status,
             newStatus === "active",
           ),
@@ -924,6 +1553,48 @@ export async function updateUserAccountStatusAction(
     }
 
     if (rpcError && !isMissingRpcError(rpcError)) {
+      const lowerMsg = (rpcError.message ?? "").toLowerCase();
+      if (lowerMsg.includes("reason_required")) {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.VALIDATION_ERROR,
+            message: tAdminUsers("validation.reasonMinLength", {
+              min: MIN_SUSPENSION_REASON_LENGTH,
+            }),
+          },
+        };
+      }
+      if (lowerMsg.includes("last active")) {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+            message: tAdminUsers("feedback.lastAdminProtectionError"),
+          },
+        };
+      }
+      if (
+        lowerMsg.includes("super administrator") ||
+        lowerMsg.includes("forbidden")
+      ) {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+            message: tAdminUsers("feedback.adminTargetForbiddenError"),
+          },
+        };
+      }
+      if (lowerMsg.includes("unauthorized") || rpcError.code === "42501") {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+            message: tAdminUsers("feedback.managePermissionDenied"),
+          },
+        };
+      }
       return {
         success: false,
         error: {
@@ -933,8 +1604,7 @@ export async function updateUserAccountStatusAction(
       };
     }
 
-    // Fallback when migration 025 RPC is not yet deployed:
-    // Updates `profiles.is_active` under admin RLS and records audit log if table exists.
+    // Fallback when migration 025 RPC is not yet deployed
     const nextIsActive = newStatus === "active";
     const nowIso = new Date().toISOString();
 

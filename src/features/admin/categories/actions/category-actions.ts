@@ -4,8 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import type { ZodError } from "zod";
 
-import { checkUserIsAdmin } from "@/features/admin/lib/admin-permissions";
-import { getCurrentAuthUser } from "@/features/authentication/queries";
+import {
+  ADMIN_PERMISSIONS,
+  type AdminPermission,
+  requireAdminPermission,
+} from "@/features/admin/lib/admin-permissions";
 import {
   PUBLIC_CACHE_TAGS,
   revalidatePublicCatalogTags,
@@ -33,11 +36,14 @@ import type {
   ReassignCategoryServicesInput,
   ReassignCategoryServicesResult,
   SubcategoryRow,
+  SwapAdminCategoryOrderInput,
+  SwapAdminCategoryOrderResult,
   ToggleCategoryStatusInput,
   ToggleSubcategoryStatusInput,
   UpdateAdminCategoryInput,
   UpdateAdminSubcategoryInput,
 } from "@/types";
+import { parseCategoryRpcErrorCode } from "../lib/category-delete-policy";
 import {
   CATEGORY_MANAGEMENT_ERROR_CODES,
   createCategoryFormSchema,
@@ -45,6 +51,7 @@ import {
   createDeleteSubcategorySchema,
   createReassignCategoryServicesSchema,
   createSubcategoryFormSchema,
+  createSwapCategoryOrderSchema,
   createToggleStatusSchema,
   uuidParamSchema,
 } from "../lib/category-validation";
@@ -86,7 +93,10 @@ async function getServerCategoryValidationMessages(
   };
 }
 
-async function authorizeAdminActor(locale: Locale): Promise<
+async function authorizeAdminActor(
+  locale: Locale,
+  requiredPermission: AdminPermission,
+): Promise<
   | { ok: true; adminUserId: string }
   | {
       ok: false;
@@ -108,37 +118,29 @@ async function authorizeAdminActor(locale: Locale): Promise<
     };
   }
 
-  const user = await getCurrentAuthUser();
-  if (!user) {
+  const permCheck = await requireAdminPermission(requiredPermission, locale);
+  if (!permCheck.ok) {
     return {
       ok: false,
       result: {
         success: false,
         error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.UNAUTHORIZED,
-          message: t("feedback.unauthorized"),
+          code:
+            permCheck.code === "UNAUTHORIZED"
+              ? CATEGORY_MANAGEMENT_ERROR_CODES.UNAUTHORIZED
+              : CATEGORY_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+          message:
+            permCheck.code === "UNAUTHORIZED"
+              ? t("feedback.unauthorized")
+              : requiredPermission === ADMIN_PERMISSIONS.CATEGORIES_MANAGE
+                ? t("feedback.managePermissionDenied")
+                : t("feedback.forbidden"),
         },
       },
     };
   }
 
-  // `checkUserIsAdmin` enforces Fail-Closed active profile verification and
-  // reuses per-request memoization (`React.cache`) when invoked during SSR.
-  const isAdmin = await checkUserIsAdmin(user.id);
-  if (!isAdmin) {
-    return {
-      ok: false,
-      result: {
-        success: false,
-        error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.FORBIDDEN,
-          message: t("feedback.forbidden"),
-        },
-      },
-    };
-  }
-
-  return { ok: true, adminUserId: user.id };
+  return { ok: true, adminUserId: permCheck.admin.userId };
 }
 
 function mapCategoryRow(
@@ -262,6 +264,101 @@ function mapCategoryDbError(
     code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
     message: t("feedback.genericError"),
   };
+}
+
+function mapCategoryRpcError(
+  error: PostgrestErrorShape | null | undefined,
+  entity: "category" | "subcategory",
+  t: Awaited<ReturnType<typeof getTranslations<"AdminCategories">>>,
+): {
+  code: CategoryManagementErrorCode;
+  message: string;
+} {
+  if (!error) {
+    return {
+      code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+      message: t("feedback.genericError"),
+    };
+  }
+
+  const parsed = parseCategoryRpcErrorCode(error.message, error.code);
+
+  switch (parsed.code) {
+    case "FORBIDDEN":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+        message: t("feedback.managePermissionDenied"),
+      };
+    case "NOT_FOUND":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.NOT_FOUND,
+        message: t("feedback.notFound"),
+      };
+    case "SAME_REASSIGN_TARGET":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.SAME_REASSIGN_TARGET,
+        message: t("validation.sameReassignTarget"),
+      };
+    case "VALIDATION_ERROR":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: parsed.isReassignCategoryRequired
+          ? t("validation.reassignCategoryRequired")
+          : t("feedback.validationError"),
+      };
+    case "INVALID_REASSIGN_TARGET":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.INVALID_REASSIGN_TARGET,
+        message: parsed.isSubcategoryTarget
+          ? t("feedback.invalidReassignSubcategoryTarget")
+          : t("feedback.invalidReassignTarget"),
+      };
+    case "CATEGORY_HAS_SERVICES":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.CATEGORY_HAS_SERVICES,
+        message:
+          typeof parsed.count === "number"
+            ? t("feedback.categoryHasServices", { count: parsed.count })
+            : t("feedback.categoryHasServicesGeneric"),
+      };
+    case "CATEGORY_HAS_PROVIDERS":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.CATEGORY_HAS_PROVIDERS,
+        message:
+          typeof parsed.count === "number"
+            ? t("feedback.categoryHasProviders", { count: parsed.count })
+            : t("feedback.categoryHasProvidersGeneric"),
+      };
+    case "CATEGORY_HAS_SUBCATEGORIES":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.CATEGORY_HAS_SUBCATEGORIES,
+        message: t("feedback.categoryHasSubcategories", {
+          count: parsed.count ?? 1,
+        }),
+      };
+    case "SUBCATEGORY_HAS_SERVICES":
+      return {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.SUBCATEGORY_HAS_SERVICES,
+        message:
+          typeof parsed.count === "number"
+            ? t("feedback.subcategoryHasServices", { count: parsed.count })
+            : t("feedback.subcategoryHasServicesGeneric"),
+      };
+    default:
+      return mapCategoryDbError(error, entity, t);
+  }
+}
+
+function asRpcObject(data: unknown): Record<string, unknown> | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return null;
+  }
+  return data as Record<string, unknown>;
+}
+
+function toSafeCount(value: unknown): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
 }
 
 function revalidateCategoryAdminAndPublicPaths(
@@ -450,7 +547,7 @@ export async function getAdminCategoriesOverviewAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminCategoriesOverviewData>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(locale, ADMIN_PERMISSIONS.CATEGORIES_READ);
   if (!auth.ok) {
     return auth.result;
   }
@@ -649,7 +746,10 @@ export async function createAdminCategoryAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminCategoryRecord>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -735,7 +835,10 @@ export async function updateAdminCategoryAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminCategoryRecord>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -860,7 +963,10 @@ export async function toggleCategoryActiveStatusAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminCategoryRecord>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -935,16 +1041,19 @@ export async function toggleCategoryActiveStatusAction(
 }
 
 /**
- * Safely reassigns all services and primary provider categories from a source
+ * Atomically reassigns all services and primary provider categories from a source
  * category to an active target category (and optional subcategory belonging to
- * that target category), keeping composite FK constraints valid.
+ * that target category) inside a single PostgreSQL transaction with audit logging.
  */
 export async function reassignCategoryServicesAction(
   rawInput: ReassignCategoryServicesInput,
   localeInput?: Locale,
 ): Promise<ActionResult<ReassignCategoryServicesResult>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -976,129 +1085,53 @@ export async function reassignCategoryServicesAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    const [sourceRes, targetRes] = await Promise.all([
-      supabase
-        .from("categories")
-        .select("id, slug")
-        .eq("id", sourceCategoryId)
-        .maybeSingle<Pick<CategoryRow, "id" | "slug">>(),
-      supabase
-        .from("categories")
-        .select("id, slug, is_active")
-        .eq("id", targetCategoryId)
-        .maybeSingle<Pick<CategoryRow, "id" | "slug" | "is_active">>(),
-    ]);
-
-    if (sourceRes.error || targetRes.error) {
-      return {
-        success: false,
-        error: mapCategoryDbError(
-          sourceRes.error ?? targetRes.error,
-          "category",
-          t,
-        ),
-      };
-    }
-
-    if (!sourceRes.data) {
-      return {
-        success: false,
-        error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.NOT_FOUND,
-          message: t("feedback.notFound"),
-        },
-      };
-    }
-
-    if (!targetRes.data || !targetRes.data.is_active) {
-      return {
-        success: false,
-        error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.INVALID_REASSIGN_TARGET,
-          message: t("feedback.invalidReassignTarget"),
-        },
-      };
-    }
-
-    let resolvedSubcategoryId: string | null = null;
-    if (targetSubcategoryId) {
-      const { data: targetSub, error: subErr } = await supabase
-        .from("subcategories")
-        .select("id, category_id, is_active")
-        .eq("id", targetSubcategoryId)
-        .maybeSingle<
-          Pick<SubcategoryRow, "id" | "category_id" | "is_active">
-        >();
-
-      if (
-        subErr ||
-        !targetSub ||
-        targetSub.category_id !== targetRes.data.id ||
-        !targetSub.is_active
-      ) {
-        return {
-          success: false,
-          error: {
-            code: CATEGORY_MANAGEMENT_ERROR_CODES.INVALID_REASSIGN_TARGET,
-            message: t("feedback.invalidReassignSubcategoryTarget"),
-          },
-        };
-      }
-
-      resolvedSubcategoryId = targetSub.id;
-    }
-
-    const { servicesCount, providersCount } = await getCategoryDependencyCounts(
-      supabase,
-      sourceCategoryId,
+    const { data, error } = await supabase.rpc(
+      "admin_reassign_category_services",
+      {
+        p_source_category_id: sourceCategoryId,
+        p_target_category_id: targetCategoryId,
+        p_target_subcategory_id: targetSubcategoryId ?? undefined,
+      },
     );
 
-    if (servicesCount > 0) {
-      const { error: serviceUpdateError } = await supabase
-        .from("services")
-        .update({
-          category_id: targetRes.data.id,
-          subcategory_id: resolvedSubcategoryId,
-        })
-        .eq("category_id", sourceCategoryId);
-
-      if (serviceUpdateError) {
-        return {
-          success: false,
-          error: mapCategoryDbError(serviceUpdateError, "category", t),
-        };
-      }
+    if (error) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(error, "category", t),
+      };
     }
 
-    if (providersCount > 0) {
-      const { error: providerUpdateError } = await supabase
-        .from("provider_profiles")
-        .update({
-          primary_category_id: targetRes.data.id,
-        })
-        .eq("primary_category_id", sourceCategoryId);
-
-      if (providerUpdateError) {
-        return {
-          success: false,
-          error: mapCategoryDbError(providerUpdateError, "category", t),
-        };
-      }
+    const payload = asRpcObject(data);
+    if (!payload) {
+      return {
+        success: false,
+        error: {
+          code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: t("feedback.genericError"),
+        },
+      };
     }
 
-    revalidateCategoryAdminAndPublicPaths([
-      sourceRes.data.slug,
-      targetRes.data.slug,
-    ]);
+    const slugs = [
+      typeof payload.source_slug === "string" ? payload.source_slug : "",
+      typeof payload.target_slug === "string" ? payload.target_slug : "",
+    ].filter(Boolean);
+
+    revalidateCategoryAdminAndPublicPaths(slugs);
 
     return {
       success: true,
       data: {
-        sourceCategoryId,
-        targetCategoryId: targetRes.data.id,
-        targetSubcategoryId: resolvedSubcategoryId,
-        reassignedServicesCount: servicesCount,
-        reassignedProvidersCount: providersCount,
+        sourceCategoryId: String(payload.source_category_id ?? sourceCategoryId),
+        targetCategoryId: String(payload.target_category_id ?? targetCategoryId),
+        targetSubcategoryId:
+          typeof payload.target_subcategory_id === "string"
+            ? payload.target_subcategory_id
+            : null,
+        reassignedServicesCount: toSafeCount(payload.reassigned_services_count),
+        reassignedProvidersCount: toSafeCount(
+          payload.reassigned_providers_count,
+        ),
       },
     };
   } catch {
@@ -1113,16 +1146,20 @@ export async function reassignCategoryServicesAction(
 }
 
 /**
- * Deletes a category ONLY when no services or subcategories depend on it, OR
- * after safely reassigning all dependent services and providers to an active
- * destination category first.
+ * Atomically deletes a category inside a single PostgreSQL transaction.
+ * Blocks direct deletion when services, providers, or subcategories depend on
+ * the category unless a valid active destination category is provided, and
+ * rolls back completely on any failure while logging the mutation.
  */
 export async function deleteAdminCategoryAction(
   rawInput: DeleteAdminCategoryInput,
   localeInput?: Locale,
 ): Promise<ActionResult<DeleteAdminCategoryResult>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -1153,197 +1190,48 @@ export async function deleteAdminCategoryAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    const { data: existingCat, error: fetchError } = await supabase
-      .from("categories")
-      .select("id, slug")
-      .eq("id", categoryId)
-      .maybeSingle<Pick<CategoryRow, "id" | "slug">>();
+    const { data, error } = await supabase.rpc("admin_delete_category", {
+      p_category_id: categoryId,
+      p_reassign_to_category_id: reassignToCategoryId ?? undefined,
+      p_reassign_to_subcategory_id: reassignToSubcategoryId ?? undefined,
+    });
 
-    if (fetchError) {
+    if (error) {
       return {
         success: false,
-        error: mapCategoryDbError(fetchError, "category", t),
+        error: mapCategoryRpcError(error, "category", t),
       };
     }
 
-    if (!existingCat) {
+    const payload = asRpcObject(data);
+    if (!payload) {
       return {
         success: false,
         error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.NOT_FOUND,
-          message: t("feedback.notFound"),
+          code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: t("feedback.genericError"),
         },
       };
     }
 
-    const { servicesCount, providersCount, subcategoriesCount } =
-      await getCategoryDependencyCounts(supabase, categoryId);
+    const slugs = [
+      typeof payload.deleted_slug === "string" ? payload.deleted_slug : "",
+      typeof payload.target_slug === "string" ? payload.target_slug : "",
+    ].filter(Boolean);
 
-    // Block unsafe deletion when referenced by services or subcategories without reassignment
-    if (
-      (servicesCount > 0 || subcategoriesCount > 0) &&
-      !reassignToCategoryId
-    ) {
-      if (servicesCount > 0) {
-        return {
-          success: false,
-          error: {
-            code: CATEGORY_MANAGEMENT_ERROR_CODES.CATEGORY_HAS_SERVICES,
-            message: t("feedback.categoryHasServices", { count: servicesCount }),
-          },
-        };
-      }
-      return {
-        success: false,
-        error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.CATEGORY_HAS_SUBCATEGORIES,
-          message: t("feedback.categoryHasSubcategories", {
-            count: subcategoriesCount,
-          }),
-        },
-      };
-    }
-
-    const slugsToRevalidate = [existingCat.slug];
-    let reassignedServicesCount = 0;
-    let reassignedProvidersCount = 0;
-    let deletedSubcategoriesCount = 0;
-
-    if (reassignToCategoryId) {
-      const { data: targetCat, error: targetErr } = await supabase
-        .from("categories")
-        .select("id, slug, is_active")
-        .eq("id", reassignToCategoryId)
-        .maybeSingle<Pick<CategoryRow, "id" | "slug" | "is_active">>();
-
-      if (targetErr || !targetCat || !targetCat.is_active) {
-        return {
-          success: false,
-          error: {
-            code: CATEGORY_MANAGEMENT_ERROR_CODES.INVALID_REASSIGN_TARGET,
-            message: t("feedback.invalidReassignTarget"),
-          },
-        };
-      }
-
-      let resolvedSubId: string | null = null;
-      if (reassignToSubcategoryId) {
-        const { data: targetSub, error: subErr } = await supabase
-          .from("subcategories")
-          .select("id, category_id, is_active")
-          .eq("id", reassignToSubcategoryId)
-          .maybeSingle<
-            Pick<SubcategoryRow, "id" | "category_id" | "is_active">
-          >();
-
-        if (
-          subErr ||
-          !targetSub ||
-          targetSub.category_id !== targetCat.id ||
-          !targetSub.is_active
-        ) {
-          return {
-            success: false,
-            error: {
-              code: CATEGORY_MANAGEMENT_ERROR_CODES.INVALID_REASSIGN_TARGET,
-              message: t("feedback.invalidReassignSubcategoryTarget"),
-            },
-          };
-        }
-        resolvedSubId = targetSub.id;
-      }
-
-      if (servicesCount > 0) {
-        const { error: reassignServicesErr } = await supabase
-          .from("services")
-          .update({
-            category_id: targetCat.id,
-            subcategory_id: resolvedSubId,
-          })
-          .eq("category_id", categoryId);
-
-        if (reassignServicesErr) {
-          return {
-            success: false,
-            error: mapCategoryDbError(reassignServicesErr, "category", t),
-          };
-        }
-        reassignedServicesCount = servicesCount;
-      }
-
-      if (providersCount > 0) {
-        const { error: reassignProvidersErr } = await supabase
-          .from("provider_profiles")
-          .update({
-            primary_category_id: targetCat.id,
-          })
-          .eq("primary_category_id", categoryId);
-
-        if (reassignProvidersErr) {
-          return {
-            success: false,
-            error: mapCategoryDbError(reassignProvidersErr, "category", t),
-          };
-        }
-        reassignedProvidersCount = providersCount;
-      }
-
-      if (subcategoriesCount > 0) {
-        const { count: remainingServices } = await supabase
-          .from("services")
-          .select("id", { count: "exact", head: true })
-          .eq("category_id", categoryId);
-
-        if ((remainingServices ?? 0) > 0) {
-          return {
-            success: false,
-            error: {
-              code: CATEGORY_MANAGEMENT_ERROR_CODES.CATEGORY_HAS_SERVICES,
-              message: t("feedback.categoryHasServices", {
-                count: remainingServices ?? 0,
-              }),
-            },
-          };
-        }
-
-        const { error: deleteSubsErr } = await supabase
-          .from("subcategories")
-          .delete()
-          .eq("category_id", categoryId);
-
-        if (deleteSubsErr) {
-          return {
-            success: false,
-            error: mapCategoryDbError(deleteSubsErr, "subcategory", t),
-          };
-        }
-        deletedSubcategoriesCount = subcategoriesCount;
-      }
-
-      slugsToRevalidate.push(targetCat.slug);
-    }
-
-    const { error: deleteCategoryError } = await supabase
-      .from("categories")
-      .delete()
-      .eq("id", categoryId);
-
-    if (deleteCategoryError) {
-      return {
-        success: false,
-        error: mapCategoryDbError(deleteCategoryError, "category", t),
-      };
-    }
-
-    revalidateCategoryAdminAndPublicPaths(slugsToRevalidate);
+    revalidateCategoryAdminAndPublicPaths(slugs);
 
     return {
       success: true,
       data: {
-        deletedCategoryId: categoryId,
-        reassignedServicesCount,
-        reassignedProvidersCount,
-        deletedSubcategoriesCount,
+        deletedCategoryId: String(payload.deleted_category_id ?? categoryId),
+        reassignedServicesCount: toSafeCount(payload.reassigned_services_count),
+        reassignedProvidersCount: toSafeCount(
+          payload.reassigned_providers_count,
+        ),
+        deletedSubcategoriesCount: toSafeCount(
+          payload.deleted_subcategories_count,
+        ),
       },
     };
   } catch {
@@ -1358,6 +1246,100 @@ export async function deleteAdminCategoryAction(
 }
 
 /**
+ * Atomically swaps the display order of two categories within a single
+ * PostgreSQL transaction and records an administrative audit entry.
+ */
+export async function swapAdminCategoryOrderAction(
+  rawInput: SwapAdminCategoryOrderInput,
+  localeInput?: Locale,
+): Promise<ActionResult<SwapAdminCategoryOrderResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  const [t, validationMessages] = await Promise.all([
+    getTranslations({ locale, namespace: "AdminCategories" }),
+    getServerCategoryValidationMessages(locale),
+  ]);
+
+  const parsed = createSwapCategoryOrderSchema(validationMessages).safeParse(
+    rawInput,
+  );
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? t("feedback.validationError"),
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  const { firstCategoryId, secondCategoryId } = parsed.data;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const { data, error } = await supabase.rpc("admin_swap_category_order", {
+      p_first_category_id: firstCategoryId,
+      p_second_category_id: secondCategoryId,
+    });
+
+    if (error) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(error, "category", t),
+      };
+    }
+
+    const payload = asRpcObject(data);
+    if (!payload) {
+      return {
+        success: false,
+        error: {
+          code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: t("feedback.orderUpdateError"),
+        },
+      };
+    }
+
+    const slugs = [
+      typeof payload.first_slug === "string" ? payload.first_slug : "",
+      typeof payload.second_slug === "string" ? payload.second_slug : "",
+    ].filter(Boolean);
+
+    revalidateCategoryAdminAndPublicPaths(slugs);
+
+    return {
+      success: true,
+      data: {
+        firstCategoryId: String(payload.first_category_id ?? firstCategoryId),
+        firstSortOrder: toSafeCount(payload.first_sort_order),
+        secondCategoryId: String(
+          payload.second_category_id ?? secondCategoryId,
+        ),
+        secondSortOrder: toSafeCount(payload.second_sort_order),
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+        message: t("feedback.orderUpdateError"),
+      },
+    };
+  }
+}
+
+/**
  * Creates a new subcategory under a verified parent category.
  */
 export async function createAdminSubcategoryAction(
@@ -1365,7 +1347,10 @@ export async function createAdminSubcategoryAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminSubcategoryRecord>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -1477,7 +1462,10 @@ export async function updateAdminSubcategoryAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminSubcategoryRecord>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -1662,7 +1650,10 @@ export async function toggleSubcategoryActiveStatusAction(
   localeInput?: Locale,
 ): Promise<ActionResult<AdminSubcategoryRecord>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -1749,16 +1740,19 @@ export async function toggleSubcategoryActiveStatusAction(
 }
 
 /**
- * Deletes a subcategory ONLY when unreferenced by services, OR after safely
- * reassigning services to a sibling active subcategory or clearing their
- * optional subcategory reference while preserving their parent category.
+ * Atomically deletes a subcategory inside a single PostgreSQL transaction,
+ * optionally reassigning linked services to an active sibling subcategory or
+ * clearing their optional subcategory reference while logging the audit entry.
  */
 export async function deleteAdminSubcategoryAction(
   rawInput: DeleteAdminSubcategoryInput,
   localeInput?: Locale,
 ): Promise<ActionResult<DeleteAdminSubcategoryResult>> {
   const locale = resolveSafeLocale(localeInput);
-  const auth = await authorizeAdminActor(locale);
+  const auth = await authorizeAdminActor(
+    locale,
+    ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
+  );
   if (!auth.ok) {
     return auth.result;
   }
@@ -1789,125 +1783,44 @@ export async function deleteAdminSubcategoryAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    const { data: existingSub, error: fetchErr } = await supabase
-      .from("subcategories")
-      .select("id, category_id")
-      .eq("id", subcategoryId)
-      .maybeSingle<Pick<SubcategoryRow, "id" | "category_id">>();
+    const { data, error } = await supabase.rpc("admin_delete_subcategory", {
+      p_subcategory_id: subcategoryId,
+      p_reassign_to_subcategory_id: reassignToSubcategoryId ?? undefined,
+      p_clear_subcategory_reference: Boolean(clearSubcategoryReference),
+    });
 
-    if (fetchErr) {
+    if (error) {
       return {
         success: false,
-        error: mapCategoryDbError(fetchErr, "subcategory", t),
+        error: mapCategoryRpcError(error, "subcategory", t),
       };
     }
 
-    if (!existingSub) {
+    const payload = asRpcObject(data);
+    if (!payload) {
       return {
         success: false,
         error: {
-          code: CATEGORY_MANAGEMENT_ERROR_CODES.NOT_FOUND,
-          message: t("feedback.notFound"),
+          code: CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: t("feedback.genericError"),
         },
       };
     }
 
-    const { count: linkedCount } = await supabase
-      .from("services")
-      .select("id", { count: "exact", head: true })
-      .eq("subcategory_id", subcategoryId);
+    const parentSlug =
+      typeof payload.parent_slug === "string" && payload.parent_slug.length > 0
+        ? [payload.parent_slug]
+        : [];
 
-    const servicesCount = linkedCount ?? 0;
-    let reassignedServicesCount = 0;
-
-    if (servicesCount > 0) {
-      if (reassignToSubcategoryId) {
-        const { data: targetSub, error: targetErr } = await supabase
-          .from("subcategories")
-          .select("id, category_id, is_active")
-          .eq("id", reassignToSubcategoryId)
-          .maybeSingle<
-            Pick<SubcategoryRow, "id" | "category_id" | "is_active">
-          >();
-
-        if (
-          targetErr ||
-          !targetSub ||
-          targetSub.category_id !== existingSub.category_id ||
-          !targetSub.is_active
-        ) {
-          return {
-            success: false,
-            error: {
-              code: CATEGORY_MANAGEMENT_ERROR_CODES.INVALID_REASSIGN_TARGET,
-              message: t("feedback.invalidReassignSubcategoryTarget"),
-            },
-          };
-        }
-
-        const { error: reassignErr } = await supabase
-          .from("services")
-          .update({ subcategory_id: targetSub.id })
-          .eq("subcategory_id", subcategoryId);
-
-        if (reassignErr) {
-          return {
-            success: false,
-            error: mapCategoryDbError(reassignErr, "subcategory", t),
-          };
-        }
-        reassignedServicesCount = servicesCount;
-      } else if (clearSubcategoryReference) {
-        const { error: clearErr } = await supabase
-          .from("services")
-          .update({ subcategory_id: null })
-          .eq("subcategory_id", subcategoryId);
-
-        if (clearErr) {
-          return {
-            success: false,
-            error: mapCategoryDbError(clearErr, "subcategory", t),
-          };
-        }
-        reassignedServicesCount = servicesCount;
-      } else {
-        return {
-          success: false,
-          error: {
-            code: CATEGORY_MANAGEMENT_ERROR_CODES.SUBCATEGORY_HAS_SERVICES,
-            message: t("feedback.subcategoryHasServices", {
-              count: servicesCount,
-            }),
-          },
-        };
-      }
-    }
-
-    const [{ error: deleteErr }, { data: parentCat }] = await Promise.all([
-      supabase.from("subcategories").delete().eq("id", subcategoryId),
-      supabase
-        .from("categories")
-        .select("slug")
-        .eq("id", existingSub.category_id)
-        .maybeSingle<Pick<CategoryRow, "slug">>(),
-    ]);
-
-    if (deleteErr) {
-      return {
-        success: false,
-        error: mapCategoryDbError(deleteErr, "subcategory", t),
-      };
-    }
-
-    revalidateCategoryAdminAndPublicPaths(
-      parentCat?.slug ? [parentCat.slug] : [],
-    );
+    revalidateCategoryAdminAndPublicPaths(parentSlug);
 
     return {
       success: true,
       data: {
-        deletedSubcategoryId: subcategoryId,
-        reassignedServicesCount,
+        deletedSubcategoryId: String(
+          payload.deleted_subcategory_id ?? subcategoryId,
+        ),
+        reassignedServicesCount: toSafeCount(payload.reassigned_services_count),
       },
     };
   } catch {

@@ -39,6 +39,7 @@ export interface UserMenuProfile {
   fullName?: string | null;
   avatarUrl?: string | null;
   role?: string | null;
+  isAdmin?: boolean;
 }
 
 export interface UserMenuProviderProfile {
@@ -51,6 +52,7 @@ export interface UserMenuProviderProfile {
 
 export interface UserMenuProps {
   user: UserMenuProfile;
+  isAdmin?: boolean;
   providerProfile?: UserMenuProviderProfile | null;
   locale?: Locale;
   className?: string;
@@ -67,6 +69,7 @@ function getInitials(name?: string | null): string {
 
 export function UserMenu({
   user,
+  isAdmin,
   providerProfile,
   className,
 }: UserMenuProps) {
@@ -82,6 +85,7 @@ export function UserMenu({
     tCommon("defaultUserName");
   const initials = getInitials(displayName);
   const hasProvider = Boolean(providerProfile);
+  const showAdminConsole = Boolean(isAdmin ?? user.isAdmin);
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -262,7 +266,7 @@ export function UserMenu({
           )}
         </DropdownMenuGroup>
 
-        {user.role === "admin" && (
+        {showAdminConsole && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>

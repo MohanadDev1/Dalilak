@@ -1,19 +1,49 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { ADMIN_PERMISSIONS } from "@/features/admin/constants";
 import {
-  getAuthorizedAdminContext,
   hasAdminPermission,
+  requireAdminPermission,
 } from "@/features/admin/lib/admin-permissions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isCronSecretConfigured, isSupabaseConfigured } from "@/lib/env";
+import {
+  env,
+  getUpstashRedisConfig,
+  isCronSecretConfigured,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ActionResult, AdminUserContext, Database, Locale } from "@/types";
+import type { Json } from "@/types/database";
+import {
+  AUTO_CANCEL_LAST_RUN_SETTING_KEY,
+  LOCAL_PAYMENT_POLICY_SETTING_KEY,
+  localPaymentPolicySchema,
+  OPERATIONS_POLICY_SETTING_KEY,
+  operationsPolicySchema,
+  parseAutoCancelDryRunPayload,
+  parseAutoCancelLastRunValue,
+  parseLocalPaymentPolicyValue,
+  parseOperationsPolicyValue,
+  parseRequestPolicyValue,
+  REQUEST_POLICY_SETTING_KEY,
+  requestPolicySchema,
+  type AutoCancelDryRunItem,
+  type AutoCancelDryRunResult,
+  type AutoCancelExecuteResult,
+  type AutoCancelLastRunMeta,
+  type LocalPaymentPolicySettings,
+  type OperationsPolicySettings,
+  type PlatformSettingsWorkspaceData,
+  type RequestPolicySettings,
+  type SystemHealthSnapshot,
+} from "../lib/platform-settings-schemas";
+import { OPERATIONS_POLICY_CACHE_TAG } from "../lib/public-operations-policy";
 import {
   computeExpirationCutoffIso,
   createRequestAutoCancelSettingSchema,
@@ -45,6 +75,15 @@ interface RawPlatformSettingAuditRow {
   created_at: string;
 }
 
+const PLACEHOLDER_ENV_VALUES = new Set([
+  "your-sentry-dsn-here",
+  "your-resend-api-key-here",
+  "your-smtp-host-here",
+  "your-smtp-user-here",
+  "your-smtp-pass-here",
+  "changeme",
+]);
+
 function getPlatformSettingsTable(supabase: SupabaseClient<Database>) {
   return supabase.from("platform_settings");
 }
@@ -67,6 +106,108 @@ function isMissingRelationError(
     Boolean(error.message?.includes("Could not find the table")) ||
     Boolean(error.message?.includes("does not exist"))
   );
+}
+
+function isMissingFunctionError(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42883" ||
+    error.code === "PGRST202" ||
+    Boolean(error.message?.includes("Could not find the function"))
+  );
+}
+
+function isNonPlaceholderSecret(raw: string | undefined): boolean {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return false;
+  return !PLACEHOLDER_ENV_VALUES.has(trimmed.toLowerCase());
+}
+
+/**
+ * Inspects server-side integration configuration strictly as non-secret booleans/enums.
+ * Never returns credentials, hostnames, API keys, DSNs, or tokens.
+ */
+async function collectReadOnlySystemHealth(
+  supabase: SupabaseClient<Database>,
+): Promise<SystemHealthSnapshot> {
+  const hasSmtp =
+    isNonPlaceholderSecret(process.env.SMTP_HOST) &&
+    isNonPlaceholderSecret(process.env.SMTP_USER) &&
+    isNonPlaceholderSecret(process.env.SMTP_PASS);
+  const hasResend = isNonPlaceholderSecret(process.env.RESEND_API_KEY);
+
+  const emailProvider: SystemHealthSnapshot["emailMailer"]["provider"] =
+    hasSmtp && hasResend
+      ? "smtp_and_resend"
+      : hasSmtp
+        ? "smtp"
+        : hasResend
+          ? "resend"
+          : "none";
+
+  const hasRedis = Boolean(getUpstashRedisConfig());
+  const hasCronSecret = isCronSecretConfigured();
+  const hasSentry =
+    isNonPlaceholderSecret(env.NEXT_PUBLIC_SENTRY_DSN) ||
+    isNonPlaceholderSecret(process.env.SENTRY_DSN);
+
+  let migrations: SystemHealthSnapshot["migrations"] = {
+    status: "unavailable",
+    latestVersion: null,
+    latestName: null,
+    appliedCount: 0,
+  };
+
+  try {
+    const { data, error } = await supabase.rpc("admin_get_schema_health");
+    if (!error && data && typeof data === "object" && !Array.isArray(data)) {
+      const payload = data as Record<string, unknown>;
+      if (payload.inspectable === true) {
+        migrations = {
+          status: "available",
+          latestVersion:
+            typeof payload.latest_version === "string"
+              ? payload.latest_version
+              : null,
+          latestName:
+            typeof payload.latest_name === "string"
+              ? payload.latest_name
+              : null,
+          appliedCount: Number(payload.applied_count ?? 0) || 0,
+        };
+      }
+    }
+  } catch {
+    // Gracefully report "unavailable" if the schema inspection RPC cannot be queried.
+  }
+
+  return {
+    emailMailer: {
+      status: emailProvider === "none" ? "not_configured" : "configured",
+      provider: emailProvider,
+    },
+    upstashRedis: {
+      status: hasRedis ? "configured" : "not_configured",
+    },
+    cronSecret: {
+      status: hasCronSecret ? "configured" : "not_configured",
+    },
+    sentry: {
+      status: hasSentry ? "configured" : "not_configured",
+    },
+    migrations,
+  };
+}
+
+function revalidateSettingsPaths() {
+  revalidatePath("/ar/admin/settings");
+  revalidatePath("/en/admin/settings");
+  revalidatePath("/ar/admin/dashboard");
+  revalidatePath("/en/admin/dashboard");
+  revalidatePath("/ar/admin/audit-logs");
+  revalidatePath("/en/admin/audit-logs");
 }
 
 async function authorizeSettingsActor(
@@ -94,51 +235,45 @@ async function authorizeSettingsActor(
     };
   }
 
-  const auth = await getAuthorizedAdminContext();
-  if (!auth.ok) {
+  const requiredPermission = requireManagePermission
+    ? ADMIN_PERMISSIONS.SETTINGS_MANAGE
+    : ADMIN_PERMISSIONS.SETTINGS_READ;
+
+  const permCheck = await requireAdminPermission(requiredPermission, locale);
+  if (!permCheck.ok) {
     return {
       ok: false,
       result: {
         success: false,
         error: {
           code:
-            auth.reason === "unauthenticated"
+            permCheck.code === "UNAUTHORIZED"
               ? SETTINGS_ERROR_CODES.UNAUTHORIZED
               : SETTINGS_ERROR_CODES.FORBIDDEN,
           message:
-            auth.reason === "unauthenticated"
+            permCheck.code === "UNAUTHORIZED"
               ? t("feedback.unauthorizedError")
-              : t("feedback.forbiddenError"),
+              : requireManagePermission
+                ? t("feedback.editPermissionDenied")
+                : t("feedback.forbiddenError"),
         },
       },
     };
   }
 
   const canEdit = hasAdminPermission(
-    auth.admin,
+    permCheck.admin,
     ADMIN_PERMISSIONS.SETTINGS_MANAGE,
   );
 
-  if (requireManagePermission && !canEdit) {
-    return {
-      ok: false,
-      result: {
-        success: false,
-        error: {
-          code: SETTINGS_ERROR_CODES.FORBIDDEN,
-          message: t("feedback.editPermissionDenied"),
-        },
-      },
-    };
-  }
-
-  return { ok: true, admin: auth.admin, canEdit };
+  return { ok: true, admin: permCheck.admin, canEdit };
 }
 
 async function loadRequestAutoCancelSnapshot(
   canEdit: boolean,
+  supabaseClient?: SupabaseClient<Database>,
 ): Promise<RequestAutoCancelPolicySnapshot> {
-  const supabase = await createSupabaseServerClient();
+  const supabase = supabaseClient ?? (await createSupabaseServerClient());
 
   const { data: rawSetting, error: settingError } =
     await getPlatformSettingsTable(supabase)
@@ -244,6 +379,88 @@ async function loadRequestAutoCancelSnapshot(
   };
 }
 
+async function loadPlatformSettingsWorkspace(
+  canEdit: boolean,
+): Promise<PlatformSettingsWorkspaceData> {
+  const supabase = await createSupabaseServerClient();
+
+  const [autoCancel, extraSettingsRes, systemHealth] = await Promise.all([
+    loadRequestAutoCancelSnapshot(canEdit, supabase),
+    getPlatformSettingsTable(supabase)
+      .select("key, value")
+      .in("key", [
+        REQUEST_POLICY_SETTING_KEY,
+        LOCAL_PAYMENT_POLICY_SETTING_KEY,
+        OPERATIONS_POLICY_SETTING_KEY,
+        AUTO_CANCEL_LAST_RUN_SETTING_KEY,
+      ]),
+    collectReadOnlySystemHealth(supabase),
+  ]);
+
+  const byKey = new Map<string, unknown>();
+  if (!extraSettingsRes.error && Array.isArray(extraSettingsRes.data)) {
+    for (const row of extraSettingsRes.data as Array<{
+      key: string;
+      value: unknown;
+    }>) {
+      byKey.set(row.key, row.value);
+    }
+  }
+
+  const requestPolicy: RequestPolicySettings = parseRequestPolicyValue(
+    byKey.get(REQUEST_POLICY_SETTING_KEY),
+  );
+  const localPaymentPolicy: LocalPaymentPolicySettings =
+    parseLocalPaymentPolicyValue(byKey.get(LOCAL_PAYMENT_POLICY_SETTING_KEY));
+  const operationsPolicy: OperationsPolicySettings = parseOperationsPolicyValue(
+    byKey.get(OPERATIONS_POLICY_SETTING_KEY),
+  );
+  const lastAutoCancelRun: AutoCancelLastRunMeta = parseAutoCancelLastRunValue(
+    byKey.get(AUTO_CANCEL_LAST_RUN_SETTING_KEY),
+  );
+
+  return {
+    autoCancel,
+    requestPolicy,
+    localPaymentPolicy,
+    operationsPolicy,
+    lastAutoCancelRun,
+    systemHealth,
+  };
+}
+
+/**
+ * Loads the full upgraded Platform Settings workspace (all 4 tabs:
+ * Request Policies + Manual Auto-Cancel metadata, Local Payments & Currencies,
+ * Operations & Maintenance, and Read-Only System Health).
+ */
+export async function getPlatformSettingsWorkspaceAction(
+  localeInput?: Locale,
+): Promise<ActionResult<PlatformSettingsWorkspaceData>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeSettingsActor(locale, false);
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  try {
+    const workspace = await loadPlatformSettingsWorkspace(auth.canEdit);
+    return {
+      success: true,
+      data: workspace,
+    };
+  } catch {
+    const t = await getTranslations({ locale, namespace: "AdminSettings" });
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.LOAD_FAILED,
+        message: t("feedback.loadError"),
+      },
+    };
+  }
+}
+
 /**
  * Loads the current automatic request cancellation policy, read-only pending
  * request impact counts, and recent configuration audit history for active admins.
@@ -273,6 +490,80 @@ export async function getRequestAutoCancelSettingsAction(
       },
     };
   }
+}
+
+async function upsertSettingRow(params: {
+  key: string;
+  value: Json;
+  description: string;
+  adminUserId: string;
+  locale: Locale;
+}): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      result: { success: false; error: { code: string; message: string } };
+    }
+> {
+  const t = await getTranslations({
+    locale: params.locale,
+    namespace: "AdminSettings",
+  });
+  const supabase = await createSupabaseServerClient();
+
+  const { error: upsertError } = await getPlatformSettingsTable(supabase).upsert(
+    {
+      key: params.key,
+      value: params.value,
+      description: params.description,
+      updated_by: params.adminUserId,
+    },
+    { onConflict: "key" },
+  );
+
+  if (upsertError) {
+    if (isMissingRelationError(upsertError)) {
+      return {
+        ok: false,
+        result: {
+          success: false,
+          error: {
+            code: SETTINGS_ERROR_CODES.MIGRATION_REQUIRED,
+            message: t("feedback.migrationRequiredError"),
+          },
+        },
+      };
+    }
+
+    if (
+      upsertError.code === "42501" ||
+      upsertError.message?.toLowerCase().includes("unauthorized")
+    ) {
+      return {
+        ok: false,
+        result: {
+          success: false,
+          error: {
+            code: SETTINGS_ERROR_CODES.FORBIDDEN,
+            message: t("feedback.editPermissionDenied"),
+          },
+        },
+      };
+    }
+
+    return {
+      ok: false,
+      result: {
+        success: false,
+        error: {
+          code: SETTINGS_ERROR_CODES.SAVE_FAILED,
+          message: t("feedback.saveError"),
+        },
+      },
+    };
+  }
+
+  return { ok: true };
 }
 
 /**
@@ -320,21 +611,351 @@ export async function updateRequestAutoCancelDaysAction(
   const nextDays = parsed.data.days;
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const upsert = await upsertSettingRow({
+      key: REQUEST_AUTO_CANCEL_SETTING_KEY,
+      value: { days: nextDays },
+      description:
+        "Maximum number of days a pending service request may wait for provider acceptance before automatic system cancellation.",
+      adminUserId: auth.admin.userId,
+      locale,
+    });
+    if (!upsert.ok) return upsert.result;
 
-    const { error: upsertError } = await getPlatformSettingsTable(supabase).upsert(
-      {
-        key: REQUEST_AUTO_CANCEL_SETTING_KEY,
-        value: { days: nextDays },
-        description:
-          "Maximum number of days a pending service request may wait for provider acceptance before automatic system cancellation.",
-        updated_by: auth.admin.userId,
+    revalidateSettingsPaths();
+
+    const updatedSnapshot = await loadRequestAutoCancelSnapshot(auth.canEdit);
+    return {
+      success: true,
+      data: updatedSnapshot,
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.SAVE_FAILED,
+        message: t("feedback.saveError"),
       },
-      { onConflict: "key" },
+    };
+  }
+}
+
+/**
+ * Updates extended Request Policies (`auto_cancel_enabled`, `max_active_requests_per_customer`).
+ */
+export async function updateRequestPolicyAction(
+  input: RequestPolicySettings,
+  localeInput?: Locale,
+): Promise<ActionResult<RequestPolicySettings>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminSettings" });
+
+  const auth = await authorizeSettingsActor(locale, true);
+  if (!auth.ok) return auth.result;
+
+  const parsed = requestPolicySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? t("requestPolicy.validationError"),
+      },
+    };
+  }
+
+  try {
+    const upsert = await upsertSettingRow({
+      key: REQUEST_POLICY_SETTING_KEY,
+      value: {
+        auto_cancel_enabled: parsed.data.autoCancelEnabled,
+        max_active_requests_per_customer:
+          parsed.data.maxActiveRequestsPerCustomer,
+      },
+      description:
+        "Operational request policy controls including automatic pending request cancellation toggle and active request limit per customer.",
+      adminUserId: auth.admin.userId,
+      locale,
+    });
+    if (!upsert.ok) return upsert.result;
+
+    revalidateSettingsPaths();
+    revalidateTag(OPERATIONS_POLICY_CACHE_TAG);
+    revalidatePath("/ar", "layout");
+    revalidatePath("/en", "layout");
+    return { success: true, data: parsed.data };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.SAVE_FAILED,
+        message: t("feedback.saveError"),
+      },
+    };
+  }
+}
+
+/**
+ * Updates Local Transfer Payments & Currencies settings (no internal wallet or payment gateway).
+ */
+export async function updateLocalPaymentPolicyAction(
+  input: LocalPaymentPolicySettings,
+  localeInput?: Locale,
+): Promise<ActionResult<LocalPaymentPolicySettings>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminSettings" });
+
+  const auth = await authorizeSettingsActor(locale, true);
+  if (!auth.ok) return auth.result;
+
+  const parsed = localPaymentPolicySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? t("localPayment.validationError"),
+      },
+    };
+  }
+
+  try {
+    const upsert = await upsertSettingRow({
+      key: LOCAL_PAYMENT_POLICY_SETTING_KEY,
+      value: {
+        default_currency: parsed.data.defaultCurrency,
+        enabled_currencies: parsed.data.enabledCurrencies,
+        max_receipt_size_mb: parsed.data.maxReceiptSizeMb,
+        allowed_methods: parsed.data.allowedMethods,
+      },
+      description:
+        "Local transfer payment oversight configuration (default currency, enabled currencies, max receipt upload size in MB, allowed local transfer methods).",
+      adminUserId: auth.admin.userId,
+      locale,
+    });
+    if (!upsert.ok) return upsert.result;
+
+    revalidateSettingsPaths();
+    revalidateTag(OPERATIONS_POLICY_CACHE_TAG);
+    revalidatePath("/ar", "layout");
+    revalidatePath("/en", "layout");
+    return { success: true, data: parsed.data };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.SAVE_FAILED,
+        message: t("feedback.saveError"),
+      },
+    };
+  }
+}
+
+/**
+ * Updates Operations & Maintenance settings (bilingual banner + optional maintenance mode).
+ * Authorized administrators always retain access to `/admin/*`.
+ */
+export async function updateOperationsPolicyAction(
+  input: OperationsPolicySettings,
+  localeInput?: Locale,
+): Promise<ActionResult<OperationsPolicySettings>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminSettings" });
+
+  const auth = await authorizeSettingsActor(locale, true);
+  if (!auth.ok) return auth.result;
+
+  const parsed = operationsPolicySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? t("operations.validationError"),
+      },
+    };
+  }
+
+  try {
+    const upsert = await upsertSettingRow({
+      key: OPERATIONS_POLICY_SETTING_KEY,
+      value: {
+        announcement_banner_enabled: parsed.data.announcementBannerEnabled,
+        announcement_banner_ar: parsed.data.announcementBannerAr,
+        announcement_banner_en: parsed.data.announcementBannerEn,
+        maintenance_mode: parsed.data.maintenanceMode,
+        maintenance_message_ar: parsed.data.maintenanceMessageAr,
+        maintenance_message_en: parsed.data.maintenanceMessageEn,
+      },
+      description:
+        "Operations controls including bilingual public announcement banner and optional maintenance mode (admins always retain /admin access).",
+      adminUserId: auth.admin.userId,
+      locale,
+    });
+    if (!upsert.ok) return upsert.result;
+
+    revalidateSettingsPaths();
+    revalidateTag(OPERATIONS_POLICY_CACHE_TAG);
+    revalidatePath("/ar", "layout");
+    revalidatePath("/en", "layout");
+    return { success: true, data: parsed.data };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.SAVE_FAILED,
+        message: t("feedback.saveError"),
+      },
+    };
+  }
+}
+
+/**
+ * Pure Read-Only Dry-Run Preview of expired pending requests eligible for
+ * automatic cancellation. Performs ZERO mutations and sends ZERO notifications.
+ */
+export async function previewAutoCancelExpiredRequestsAction(
+  localeInput?: Locale,
+): Promise<ActionResult<AutoCancelDryRunResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminSettings" });
+
+  const auth = await authorizeSettingsActor(locale, false);
+  if (!auth.ok) return auth.result;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc(
+      "admin_preview_expired_pending_requests",
+      { p_limit: 25 },
     );
 
-    if (upsertError) {
-      if (isMissingRelationError(upsertError)) {
+    if (!error) {
+      const parsed = parseAutoCancelDryRunPayload(data);
+      if (parsed) {
+        return { success: true, data: parsed };
+      }
+    }
+
+    // Safe read-only fallback if migration 046 RPC has not yet been applied
+    if (isMissingFunctionError(error)) {
+      const snapshot = await loadRequestAutoCancelSnapshot(
+        auth.canEdit,
+        supabase,
+      );
+      const now = new Date();
+      const cutoffIso = computeExpirationCutoffIso(
+        snapshot.expirationDays,
+        now,
+      );
+
+      const { data: rows, count } = await supabase
+        .from("service_requests")
+        .select(
+          "id, created_at, services(title_ar, title_en), profiles!service_requests_customer_id_fkey(full_name), provider_profiles(display_name)",
+          { count: "exact" },
+        )
+        .eq("status", "pending")
+        .lte("created_at", cutoffIso)
+        .order("created_at", { ascending: true })
+        .limit(25);
+
+      const items: AutoCancelDryRunItem[] = (rows ?? []).map((row) => {
+        const r = row as unknown as {
+          id: string;
+          created_at: string;
+          services?: { title_ar?: string | null; title_en?: string | null } | null;
+          profiles?: { full_name?: string | null } | null;
+          provider_profiles?: { display_name?: string | null } | null;
+        };
+        const createdMs = Date.parse(r.created_at);
+        const daysPending = Number.isNaN(createdMs)
+          ? 0
+          : Math.max(0, Math.floor((now.getTime() - createdMs) / 86_400_000));
+        return {
+          id: r.id,
+          serviceTitleAr: r.services?.title_ar ?? null,
+          serviceTitleEn: r.services?.title_en ?? null,
+          customerName: r.profiles?.full_name ?? null,
+          providerName: r.provider_profiles?.display_name ?? null,
+          createdAt: r.created_at,
+          daysPending,
+        };
+      });
+
+      return {
+        success: true,
+        data: {
+          dryRun: true,
+          autoCancelEnabled: true,
+          expirationDays: snapshot.expirationDays,
+          cutoffAt: cutoffIso,
+          evaluatedAt: now.toISOString(),
+          totalEligibleCount: count ?? items.length,
+          items,
+        },
+      };
+    }
+
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.LOAD_FAILED,
+        message: t("manualRun.previewError"),
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.LOAD_FAILED,
+        message: t("manualRun.previewError"),
+      },
+    };
+  }
+}
+
+/**
+ * Concurrency-protected Manual Execution of automatic pending request cancellation.
+ * Strictly requires `settings:manage`, explicit confirmation, and uses a PostgreSQL
+ * advisory lock (`pg_try_advisory_xact_lock`) inside `admin_execute_auto_cancel_expired_requests`.
+ */
+export async function executeAutoCancelExpiredRequestsAction(
+  input: { confirmed: boolean },
+  localeInput?: Locale,
+): Promise<
+  ActionResult<{
+    execution: AutoCancelExecuteResult;
+    workspace: PlatformSettingsWorkspaceData;
+  }>
+> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminSettings" });
+
+  const auth = await authorizeSettingsActor(locale, true);
+  if (!auth.ok) return auth.result;
+
+  if (input?.confirmed !== true) {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.VALIDATION_ERROR,
+        message: t("manualRun.confirmationRequired"),
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc(
+      "admin_execute_auto_cancel_expired_requests",
+      { p_batch_limit: 200 },
+    );
+
+    if (error) {
+      if (isMissingFunctionError(error)) {
         return {
           success: false,
           error: {
@@ -344,9 +965,29 @@ export async function updateRequestAutoCancelDaysAction(
         };
       }
 
+      if (error.message?.includes("EXECUTION_IN_PROGRESS")) {
+        return {
+          success: false,
+          error: {
+            code: "EXECUTION_IN_PROGRESS",
+            message: t("manualRun.inProgressError"),
+          },
+        };
+      }
+
+      if (error.message?.includes("AUTO_CANCEL_DISABLED")) {
+        return {
+          success: false,
+          error: {
+            code: "AUTO_CANCEL_DISABLED",
+            message: t("manualRun.disabledError"),
+          },
+        };
+      }
+
       if (
-        upsertError.code === "42501" ||
-        upsertError.message?.toLowerCase().includes("unauthorized")
+        error.code === "42501" ||
+        error.message?.toUpperCase().includes("FORBIDDEN")
       ) {
         return {
           success: false,
@@ -361,27 +1002,40 @@ export async function updateRequestAutoCancelDaysAction(
         success: false,
         error: {
           code: SETTINGS_ERROR_CODES.SAVE_FAILED,
-          message: t("feedback.saveError"),
+          message: t("manualRun.executeError"),
         },
       };
     }
 
-    revalidatePath("/ar/admin/settings");
-    revalidatePath("/en/admin/settings");
-    revalidatePath("/ar/admin/dashboard");
-    revalidatePath("/en/admin/dashboard");
+    const payload = (data ?? {}) as Record<string, unknown>;
+    const execution: AutoCancelExecuteResult = {
+      cancelledCount: Number(payload.cancelled_count ?? 0) || 0,
+      expirationDays: Number(payload.expiration_days ?? 30) || 30,
+      cutoffAt: String(payload.cutoff_at ?? ""),
+      hasMore: Boolean(payload.has_more),
+      lastRunAt: String(payload.last_run_at ?? new Date().toISOString()),
+      triggeredBy: String(payload.triggered_by ?? auth.admin.userId),
+      triggeredByName:
+        typeof payload.triggered_by_name === "string"
+          ? payload.triggered_by_name
+          : null,
+    };
 
-    const updatedSnapshot = await loadRequestAutoCancelSnapshot(auth.canEdit);
+    revalidateSettingsPaths();
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+
+    const workspace = await loadPlatformSettingsWorkspace(auth.canEdit);
     return {
       success: true,
-      data: updatedSnapshot,
+      data: { execution, workspace },
     };
   } catch {
     return {
       success: false,
       error: {
         code: SETTINGS_ERROR_CODES.SAVE_FAILED,
-        message: t("feedback.saveError"),
+        message: t("manualRun.executeError"),
       },
     };
   }

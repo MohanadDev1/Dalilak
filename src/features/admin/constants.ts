@@ -6,21 +6,33 @@ import type { AdminNavItem } from "@/types";
 export const ADMIN_ROLES = ["admin", "super_admin", "support_admin"] as const;
 
 /**
- * Default administrative capabilities.
+ * Granular administrative capabilities enforced across Server Actions & RLS.
  */
 export const ADMIN_PERMISSIONS = {
   ALL: "*",
   USERS_READ: "users:read",
   USERS_MANAGE: "users:manage",
+  CATEGORIES_READ: "categories:read",
+  CATEGORIES_MANAGE: "categories:manage",
   PROVIDERS_READ: "providers:read",
   PROVIDERS_VERIFY: "providers:verify",
+  PROVIDERS_MANAGE: "providers:manage",
   SERVICES_READ: "services:read",
   SERVICES_MANAGE: "services:manage",
   REQUESTS_READ: "requests:read",
+  REQUESTS_MANAGE: "requests:manage",
   REVIEWS_READ: "reviews:read",
   REVIEWS_MANAGE: "reviews:manage",
+  PAYMENTS_READ: "payments:read",
+  AUDIT_READ: "audit:read",
+  ROLES_MANAGE: "roles:manage",
+  LOCATIONS_MANAGE: "locations:manage",
+  SETTINGS_READ: "settings:read",
   SETTINGS_MANAGE: "settings:manage",
 } as const;
+
+export type AdminPermission =
+  (typeof ADMIN_PERMISSIONS)[keyof typeof ADMIN_PERMISSIONS];
 
 /**
  * Foundation navigation structure for the Admin Console.
@@ -41,6 +53,16 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavItem[] = [
     iconName: "Users",
     isComingSoon: false,
     descriptionKey: "modules.usersDesc",
+    requiredPermission: ADMIN_PERMISSIONS.USERS_READ,
+  },
+  {
+    id: "roles",
+    titleKey: "nav.roles",
+    href: "/admin/roles",
+    iconName: "UserCog",
+    isComingSoon: false,
+    descriptionKey: "modules.rolesDesc",
+    requiredPermission: ADMIN_PERMISSIONS.ROLES_MANAGE,
   },
   {
     id: "categories",
@@ -49,38 +71,79 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavItem[] = [
     iconName: "Layers",
     isComingSoon: false,
     descriptionKey: "modules.categoriesDesc",
+    requiredPermission: ADMIN_PERMISSIONS.CATEGORIES_READ,
+  },
+  {
+    id: "locations",
+    titleKey: "nav.locations",
+    href: "/admin/locations",
+    iconName: "MapPin",
+    isComingSoon: false,
+    descriptionKey: "modules.locationsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.LOCATIONS_MANAGE,
   },
   {
     id: "providers",
     titleKey: "nav.providers",
     href: "/admin/providers",
     iconName: "ShieldCheck",
-    isComingSoon: true,
+    isComingSoon: false,
     descriptionKey: "modules.providersDesc",
+    requiredPermission: ADMIN_PERMISSIONS.PROVIDERS_READ,
   },
   {
     id: "services",
     titleKey: "nav.services",
     href: "/admin/services",
     iconName: "Briefcase",
-    isComingSoon: true,
+    isComingSoon: false,
     descriptionKey: "modules.servicesDesc",
+    requiredPermission: ADMIN_PERMISSIONS.SERVICES_READ,
   },
   {
     id: "requests",
     titleKey: "nav.requests",
     href: "/admin/requests",
     iconName: "FileText",
-    isComingSoon: true,
+    isComingSoon: false,
     descriptionKey: "modules.requestsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.REQUESTS_READ,
+  },
+  {
+    id: "payments",
+    titleKey: "nav.payments",
+    href: "/admin/payments",
+    iconName: "Receipt",
+    isComingSoon: false,
+    descriptionKey: "modules.paymentsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.PAYMENTS_READ,
   },
   {
     id: "reviews",
     titleKey: "nav.reviews",
     href: "/admin/reviews",
     iconName: "Star",
-    isComingSoon: true,
+    isComingSoon: false,
     descriptionKey: "modules.reviewsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.REVIEWS_READ,
+  },
+  {
+    id: "announcements",
+    titleKey: "nav.announcements",
+    href: "/admin/announcements",
+    iconName: "Megaphone",
+    isComingSoon: false,
+    descriptionKey: "modules.announcementsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.SETTINGS_READ,
+  },
+  {
+    id: "audit-logs",
+    titleKey: "nav.auditLogs",
+    href: "/admin/audit-logs",
+    iconName: "History",
+    isComingSoon: false,
+    descriptionKey: "modules.auditLogsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.AUDIT_READ,
   },
   {
     id: "settings",
@@ -89,6 +152,7 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavItem[] = [
     iconName: "Settings",
     isComingSoon: false,
     descriptionKey: "modules.settingsDesc",
+    requiredPermission: ADMIN_PERMISSIONS.SETTINGS_READ,
   },
 ] as const;
 

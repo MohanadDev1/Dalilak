@@ -18,7 +18,9 @@ export type NotificationEventType =
   | "payment_confirmed"
   | "payment_rejected"
   | "payment_terms_updated"
-  | "review_received";
+  | "review_received"
+  | "verification_updated"
+  | "system_announcement";
 
 export interface NotificationItem {
   id: string;
@@ -55,6 +57,14 @@ export interface NotificationsSummary {
 export function resolveNotificationHref(
   notification: Pick<NotificationItem, "type" | "related_entity_id">,
 ): string | null {
+  if (notification.type === "verification_updated") {
+    return "/provider/dashboard";
+  }
+
+  if (notification.type === "system_announcement") {
+    return null;
+  }
+
   if (!notification.related_entity_id) {
     return null;
   }

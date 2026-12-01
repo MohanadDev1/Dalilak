@@ -124,6 +124,7 @@ export function PublicHeader({
             {/* Mobile Navigation Trigger & Right-Side RTL Drawer (hidden on desktop lg+) */}
             <MobileNavigation
               user={user}
+              isAdmin={user?.isAdmin}
               providerProfile={providerProfile}
               locale={locale}
               className="shrink-0"
@@ -178,6 +179,7 @@ export function PublicHeader({
                   >
                     <LazyUserMenu
                       user={user}
+                      isAdmin={user.isAdmin}
                       providerProfile={providerProfile}
                       locale={locale}
                     />
