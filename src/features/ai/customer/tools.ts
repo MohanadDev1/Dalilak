@@ -9,7 +9,12 @@ import type {
 import { detectPromptInjection, sanitizeAiUserInput } from "@/lib/ai/security";
 import type { AiActorScope, AiToolFunctionDefinition } from "@/lib/ai/types";
 import type { Locale } from "@/types";
-import { customerSearchSlotsSchema, type CustomerSearchSlots } from "./schemas";
+import { extractAndMergeCustomerSlots } from "./dialog-engine";
+import {
+  customerSearchSlotsSchema,
+  EMPTY_CUSTOMER_SLOTS,
+  type CustomerSearchSlots,
+} from "./schemas";
 import type { IsolatedServiceSearchOutput } from "./service-search";
 
 /**
@@ -128,11 +133,51 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
       parameters: {
         type: "object",
         properties: {
-          slots: { type: "object", description: "Validated customer search slots." },
+          query: {
+            type: "string",
+            maxLength: 200,
+            description:
+              "Concise description of the service or specialist requested (e.g., 'مدرس رياضيات للثانوية', 'تطوير موقع Next.js', 'كهربائي في تعز', 'مصمم شعارات').",
+          },
+          categorySlug: {
+            type: "string",
+            description:
+              "Optional verified Dalilak category slug from the active catalog (e.g. 'educational-services', 'technical-services', 'creative-services', 'professional-services', 'academic-services').",
+          },
+          subcategorySlug: {
+            type: "string",
+            description:
+              "Optional verified Dalilak subcategory slug from the active catalog.",
+          },
+          subjectOrSpecialty: {
+            type: "string",
+            description:
+              "Specific subject, academic stage, or tech stack (e.g., 'رياضيات للثانوية', 'Next.js', 'Flutter').",
+          },
+          deliveryType: {
+            type: "string",
+            enum: ["in_person", "remote", "both"],
+            description:
+              "Preferred delivery mode: 'in_person', 'remote', or 'both'.",
+          },
+          city: {
+            type: "string",
+            description:
+              "Yemeni governorate/city name when in-person or requested (e.g., 'صنعاء', 'تعز', 'عدن', 'إب'). Omit for remote.",
+          },
+          maxBudget: {
+            type: "number",
+            minimum: 0,
+            description: "Optional maximum budget amount if stated by the user.",
+          },
+          currencyCode: {
+            type: "string",
+            enum: ["YER", "USD", "SAR"],
+          },
           locale: { type: "string", enum: ["ar", "en"] },
           limit: { type: "integer", minimum: 1, maximum: 12 },
         },
-        required: ["slots", "locale"],
+        required: ["query", "locale"],
       },
     },
   },
@@ -188,12 +233,24 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
       parameters: {
         type: "object",
         properties: {
-          slots: { type: "object" },
+          query: {
+            type: "string",
+            maxLength: 200,
+            description:
+              "Service or specialty to compare providers for (e.g., 'تطوير مواقع', 'مدرس رياضيات').",
+          },
+          categorySlug: { type: "string" },
+          subcategorySlug: { type: "string" },
+          subjectOrSpecialty: { type: "string" },
+          deliveryType: { type: "string", enum: ["in_person", "remote", "both"] },
+          city: { type: "string" },
+          maxBudget: { type: "number", minimum: 0 },
+          currencyCode: { type: "string", enum: ["YER", "USD", "SAR"] },
           focus: { type: "string", enum: ["price", "rating", "verified", "overall"] },
           locale: { type: "string", enum: ["ar", "en"] },
           limit: { type: "integer", minimum: 2, maximum: 6 },
         },
-        required: ["slots", "locale"],
+        required: ["query", "locale"],
       },
     },
   },
@@ -250,16 +307,46 @@ const safeIdentifierString = z
   .max(140)
   .regex(/^[a-zA-Z0-9_-]+$/, "Identifier must be a safe slug or UUID.");
 
-export const searchServicesToolInputSchema = z.object({
-  slots: customerSearchSlotsSchema,
-  locale: z.enum(["ar", "en"]).default("ar"),
-  limit: z.number().int().min(1).max(12).default(8),
+const flatServiceToolArgsSchema = z.object({
+  query: z.string().trim().max(240).optional().default(""),
+  categorySlug: z.string().trim().max(120).nullish().transform((v) => v || null),
+  subcategorySlug: z.string().trim().max(120).nullish().transform((v) => v || null),
+  subjectOrSpecialty: z.string().trim().max(160).nullish().transform((v) => v || null),
+  keywords: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
+  deliveryType: z
+    .enum(["in_person", "remote", "both"])
+    .nullish()
+    .transform((v) => v ?? null),
+  city: z.string().trim().max(80).nullish().transform((v) => v || null),
+  area: z.string().trim().max(100).nullish().transform((v) => v || null),
+  maxBudget: z
+    .number()
+    .min(0)
+    .max(999_999_999)
+    .nullish()
+    .transform((v) => (typeof v === "number" && Number.isFinite(v) ? v : null)),
+  currencyCode: z
+    .enum(["YER", "USD", "SAR"])
+    .nullish()
+    .transform((v) => v ?? null),
 });
 
+export const searchServicesToolInputSchema = z.union([
+  z.object({
+    slots: customerSearchSlotsSchema,
+    locale: z.enum(["ar", "en"]).default("ar"),
+    limit: z.number().int().min(1).max(12).default(8),
+  }),
+  flatServiceToolArgsSchema.extend({
+    locale: z.enum(["ar", "en"]).default("ar"),
+    limit: z.number().int().min(1).max(12).default(8),
+  }),
+]);
+
 export const searchProvidersToolInputSchema = z.object({
-  query: z.string().trim().max(160).optional().default(""),
-  city: z.string().trim().max(80).nullable().optional().default(null),
-  verifiedOnly: z.boolean().optional().default(false),
+  query: z.string().trim().max(160).nullish().transform((v) => v ?? ""),
+  city: z.string().trim().max(80).nullish().transform((v) => v || null),
+  verifiedOnly: z.boolean().nullish().transform((v) => v === true),
   limit: z.number().int().min(1).max(12).default(6),
 });
 
@@ -271,12 +358,19 @@ export const getProviderProfileToolInputSchema = z.object({
   slug: safeIdentifierString,
 });
 
-export const compareProvidersToolInputSchema = z.object({
-  slots: customerSearchSlotsSchema,
-  focus: z.enum(["price", "rating", "verified", "overall"]).default("overall"),
-  locale: z.enum(["ar", "en"]).default("ar"),
-  limit: z.number().int().min(2).max(6).default(4),
-});
+export const compareProvidersToolInputSchema = z.union([
+  z.object({
+    slots: customerSearchSlotsSchema,
+    focus: z.enum(["price", "rating", "verified", "overall"]).default("overall"),
+    locale: z.enum(["ar", "en"]).default("ar"),
+    limit: z.number().int().min(2).max(6).default(4),
+  }),
+  flatServiceToolArgsSchema.extend({
+    focus: z.enum(["price", "rating", "verified", "overall"]).default("overall"),
+    locale: z.enum(["ar", "en"]).default("ar"),
+    limit: z.number().int().min(2).max(6).default(4),
+  }),
+]);
 
 export const getCategoriesToolInputSchema = z.object({
   locale: z.enum(["ar", "en"]).default("ar"),
@@ -458,6 +552,10 @@ export interface ProviderSummaryToolItem {
   publishedServicesCount: number;
 }
 
+export interface SearchServicesToolOutput extends IsolatedServiceSearchOutput {
+  slotsUsed: CustomerSearchSlots;
+}
+
 export interface CompareProvidersToolOutput {
   focus: "price" | "rating" | "verified" | "overall";
   matchStatus: RecommendationEngineResult["matchStatus"];
@@ -465,6 +563,7 @@ export interface CompareProvidersToolOutput {
   criteriaFingerprint: string;
   criteriaUsed: RecommendationQueryCriteria;
   recommendations: RecommendationEngineResult;
+  slotsUsed: CustomerSearchSlots;
   comparisonRows: Array<{
     providerName: string;
     providerSlug: string;
@@ -482,6 +581,48 @@ export interface CompareProvidersToolOutput {
     matchTier: "exact" | "near";
     differences: string[];
   }>;
+}
+
+type FlatServiceToolArgs = z.infer<typeof flatServiceToolArgsSchema>;
+
+async function resolveToolSearchSlots(params: {
+  parsed:
+    | { slots: CustomerSearchSlots; locale: Locale }
+    | (FlatServiceToolArgs & { locale: Locale });
+}): Promise<CustomerSearchSlots> {
+  if ("slots" in params.parsed) {
+    return params.parsed.slots;
+  }
+  const flat = params.parsed;
+  const { getActiveCategoriesWithSubcategories } = await import(
+    "@/features/categories/queries"
+  );
+  const categories = await getActiveCategoriesWithSubcategories();
+
+  const queryText = sanitizeAiUserInput(
+    [flat.query, flat.subjectOrSpecialty].filter(Boolean).join(" ").trim(),
+    240,
+  );
+
+  return extractAndMergeCustomerSlots({
+    message: queryText,
+    previousSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
+    categories,
+    locale: flat.locale,
+    aiPatch: {
+      needSummary: flat.query || undefined,
+      categorySlug: flat.categorySlug ?? undefined,
+      subcategorySlug: flat.subcategorySlug ?? undefined,
+      subjectOrSpecialty: flat.subjectOrSpecialty ?? undefined,
+      keywords: flat.keywords,
+      deliveryType: flat.deliveryType ?? undefined,
+      city: flat.city ?? undefined,
+      area: flat.area ?? undefined,
+      maxBudget: flat.maxBudget ?? undefined,
+      currencyCode: flat.currencyCode ?? undefined,
+    },
+    resetOnTopicChange: true,
+  });
 }
 
 /**
@@ -581,18 +722,25 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
             },
           };
         }
+        const resolvedSlots = await resolveToolSearchSlots({
+          parsed: parsed.data,
+        });
         const { executeIsolatedServiceSearch } = await import("./service-search");
         const result: IsolatedServiceSearchOutput =
           await executeIsolatedServiceSearch({
-            slots: parsed.data.slots as CustomerSearchSlots,
+            slots: resolvedSlots,
             locale: parsed.data.locale,
             limit: parsed.data.limit,
           });
+        const output: SearchServicesToolOutput = {
+          ...result,
+          slotsUsed: resolvedSlots,
+        };
         return {
           ok: true,
           toolName,
           latencyMs: Math.max(1, Date.now() - startedAt),
-          data: result as TResult,
+          data: output as TResult,
           error: null,
         };
       }
@@ -812,9 +960,12 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
             },
           };
         }
+        const resolvedSlots = await resolveToolSearchSlots({
+          parsed: parsed.data,
+        });
         const { executeIsolatedServiceSearch } = await import("./service-search");
         const searchExecution = await executeIsolatedServiceSearch({
-          slots: parsed.data.slots as CustomerSearchSlots,
+          slots: resolvedSlots,
           locale: parsed.data.locale,
           limit: parsed.data.limit,
         });
@@ -852,6 +1003,7 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
           criteriaFingerprint: searchExecution.criteriaFingerprint,
           criteriaUsed: searchExecution.criteriaUsed,
           recommendations: reorderedRecommendations,
+          slotsUsed: resolvedSlots,
           comparisonRows: sortedItems.map((item) => ({
             providerName: item.provider.displayName,
             providerSlug: item.provider.slug,

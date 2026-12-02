@@ -16,15 +16,26 @@ import type {
   AiUsageMetrics,
 } from "./types";
 
-const RETRYABLE_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+/**
+ * Only transient upstream HTTP errors are eligible for bounded retry.
+ * Authentication (401), credit exhaustion (402), forbidden (403), model not found (404),
+ * and unrecoverable bad requests (400) MUST NEVER be retried.
+ */
+const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+const MAX_CAPABILITY_DOWNGRADES = 3;
+const MAX_RETRY_BACKOFF_MS = 2_500;
+const MIN_REMAINING_BUDGET_FOR_RETRY_MS = 2_500;
 
 /**
  * Typed error raised by the centralized AI Service Layer.
- * Carries a deterministic `code`, safe HTTP status mapping, and optional usage metrics.
+ * Carries a deterministic `code`, safe HTTP status mapping, optional upstream HTTP status
+ * (for server diagnostics only), and optional usage metrics.
  */
 export class AiServiceError extends Error {
   public readonly code: AiErrorCode;
   public readonly statusCode: number;
+  public readonly upstreamStatus?: number;
   public readonly retryAfterSeconds?: number;
   public readonly usage?: AiUsageMetrics;
 
@@ -32,6 +43,7 @@ export class AiServiceError extends Error {
     code: AiErrorCode;
     message: string;
     statusCode?: number;
+    upstreamStatus?: number;
     retryAfterSeconds?: number;
     usage?: AiUsageMetrics;
   }) {
@@ -39,6 +51,7 @@ export class AiServiceError extends Error {
     this.name = "AiServiceError";
     this.code = params.code;
     this.statusCode = params.statusCode ?? mapAiErrorCodeToStatus(params.code);
+    this.upstreamStatus = params.upstreamStatus;
     this.retryAfterSeconds = params.retryAfterSeconds;
     this.usage = params.usage;
   }
@@ -53,6 +66,7 @@ export function mapAiErrorCodeToStatus(code: AiErrorCode): number {
     case "AI_INVALID_INPUT":
     case "AI_INPUT_TOO_LONG":
     case "AI_PROMPT_INJECTION_BLOCKED":
+    case "AI_BAD_REQUEST":
       return 400;
     case "AI_RATE_LIMITED":
     case "AI_UPSTREAM_RATE_LIMITED":
@@ -60,6 +74,10 @@ export function mapAiErrorCodeToStatus(code: AiErrorCode): number {
     case "AI_TIMEOUT":
       return 504;
     case "AI_NOT_CONFIGURED":
+    case "AI_AUTH_ERROR":
+    case "AI_INSUFFICIENT_CREDITS":
+    case "AI_PROVIDER_FORBIDDEN":
+    case "AI_MODEL_NOT_FOUND":
     case "AI_BUDGET_EXCEEDED":
     case "AI_NETWORK_ERROR":
     case "AI_UPSTREAM_ERROR":
@@ -94,6 +112,7 @@ interface OpenAiChatCompletionResponse {
   error?: {
     message?: string;
     code?: string | number;
+    type?: string;
   };
 }
 
@@ -110,14 +129,26 @@ function serializeChatMessage(
   if (msg.role === "tool") {
     if (msg.toolCallId) serialized.tool_call_id = msg.toolCallId;
     if (msg.name) serialized.name = msg.name;
-  } else if (msg.role === "assistant" && msg.toolCalls && msg.toolCalls.length > 0) {
+  } else if (
+    msg.role === "assistant" &&
+    msg.toolCalls &&
+    msg.toolCalls.length > 0
+  ) {
     serialized.tool_calls = msg.toolCalls;
+    // OpenAI/OpenRouter accepts `content: null` when an assistant message only invokes tools
+    if (!msg.content) {
+      serialized.content = null;
+    }
   }
   return serialized;
 }
 
 function extractMessageContent(
-  rawContent: string | Array<{ type?: string; text?: string }> | null | undefined,
+  rawContent:
+    | string
+    | Array<{ type?: string; text?: string }>
+    | null
+    | undefined,
 ): string {
   if (typeof rawContent === "string") {
     return rawContent;
@@ -129,6 +160,108 @@ function extractMessageContent(
       .trim();
   }
   return "";
+}
+
+async function readSafeUpstreamErrorMessage(
+  response: Response,
+): Promise<string> {
+  try {
+    const raw = await response.text();
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: { message?: string; code?: string | number };
+        message?: string;
+      };
+      const detail = parsed?.error?.message ?? parsed?.message ?? "";
+      return detail ? redactAiSecrets(detail, 180) : "";
+    } catch {
+      return redactAiSecrets(raw, 160);
+    }
+  } catch {
+    return "";
+  }
+}
+
+function classifyUpstreamHttpError(
+  status: number,
+  detail: string,
+  retryAfterSeconds?: number,
+): AiServiceError {
+  const suffix = detail ? ` (${detail})` : "";
+  switch (status) {
+    case 401:
+      return new AiServiceError({
+        code: "AI_AUTH_ERROR",
+        message: `AI provider authentication failed (HTTP 401)${suffix}`,
+        upstreamStatus: 401,
+      });
+    case 402:
+      return new AiServiceError({
+        code: "AI_INSUFFICIENT_CREDITS",
+        message: `AI provider credits or billing limit exhausted (HTTP 402)${suffix}`,
+        upstreamStatus: 402,
+      });
+    case 403:
+      return new AiServiceError({
+        code: "AI_PROVIDER_FORBIDDEN",
+        message: `AI provider denied access to the requested model/resource (HTTP 403)${suffix}`,
+        upstreamStatus: 403,
+      });
+    case 404:
+      return new AiServiceError({
+        code: "AI_MODEL_NOT_FOUND",
+        message: `Configured AI model was not found on provider (HTTP 404)${suffix}`,
+        upstreamStatus: 404,
+      });
+    case 400:
+      return new AiServiceError({
+        code: "AI_BAD_REQUEST",
+        message: `AI provider rejected request payload (HTTP 400)${suffix}`,
+        upstreamStatus: 400,
+      });
+    case 429:
+      return new AiServiceError({
+        code: "AI_UPSTREAM_RATE_LIMITED",
+        message: `AI upstream provider rate limit exceeded (HTTP 429)${suffix}`,
+        upstreamStatus: 429,
+        retryAfterSeconds,
+      });
+    default:
+      return new AiServiceError({
+        code: "AI_UPSTREAM_ERROR",
+        message: `AI upstream provider returned HTTP ${status}${suffix}`,
+        upstreamStatus: status,
+      });
+  }
+}
+
+function logServerAiDiagnostic(
+  level: "warn" | "error",
+  context: {
+    feature: string;
+    provider: string;
+    model: string;
+    code: AiErrorCode;
+    upstreamStatus?: number;
+    attempt?: number;
+    detail?: string;
+  },
+): void {
+  if (process.env.NODE_ENV === "test") {
+    return;
+  }
+  const safeDetail = context.detail ? redactAiSecrets(context.detail, 180) : "";
+  const msg = `[Dalilak AI] ${context.code} feature=${context.feature} provider=${context.provider} model=${context.model}${
+    context.upstreamStatus ? ` http=${context.upstreamStatus}` : ""
+  }${context.attempt !== undefined ? ` attempt=${context.attempt}` : ""}${
+    safeDetail ? ` detail="${safeDetail}"` : ""
+  }`;
+  if (level === "warn") {
+    console.warn(msg);
+  } else {
+    console.error(msg);
+  }
 }
 
 /**
@@ -174,6 +307,14 @@ export function isAiProviderConfigured(): boolean {
  * Low-level server-only OpenAI Chat Completions compatible client.
  * Works seamlessly with OpenRouter, OpenAI, Groq, Together, or any compatible proxy
  * controlled strictly via `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL`.
+ *
+ * Resilience & Error Discipline:
+ * - Non-retryable errors (`401`, `402`, `403`, `404`, unrecoverable `400`) fail fast
+ *   with exact typed error codes and zero wasted retries.
+ * - Capability downgrades on `HTTP 400` (`response_format`, `developer` role, `tools`)
+ *   execute independently of `AI_MAX_RETRIES`.
+ * - Transient failures (`429`, `500`, `502`, `503`, `504`, transient network errors)
+ *   perform bounded retries strictly within the overall request deadline.
  */
 export async function callOpenAiCompatibleChat(
   options: AiCompletionOptions,
@@ -193,16 +334,19 @@ export async function callOpenAiCompatibleChat(
   }
 
   const model = options.modelOverride?.trim() || runtime.model;
-  const timeoutMs = options.timeoutMs ?? runtime.timeoutMs;
+  const perCallTimeoutMs = options.timeoutMs ?? runtime.timeoutMs;
   const endpoint = `${runtime.baseUrl}/chat/completions`;
   const startedAt = Date.now();
+  // Cap total wall-clock budget across retries so calls never exceed client/serverless ceilings
+  const overallDeadline =
+    startedAt + Math.max(perCallTimeoutMs, Math.min(perCallTimeoutMs + 8_000, 28_000));
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${runtime.apiKey}`,
     "Content-Type": "application/json",
   };
 
-  // Standard OpenRouter attribution headers (ignored safely by other OpenAI-compatible hosts)
+  // Standard OpenRouter attribution headers (safely omitted for non-OpenRouter endpoints)
   if (runtime.providerName === "openrouter") {
     headers["HTTP-Referer"] = runtime.appReferer;
     headers["X-Title"] = runtime.appTitle;
@@ -246,9 +390,18 @@ export async function callOpenAiCompatibleChat(
   let useTools =
     Boolean(options.tools && options.tools.length > 0) &&
     capabilities.supportsToolCalling;
+
+  let transientAttempt = 0;
+  let capabilityDowngradesUsed = 0;
   let lastError: AiServiceError | null = null;
 
-  for (let attempt = 0; attempt <= runtime.maxRetries; attempt += 1) {
+  while (true) {
+    const remainingBudgetMs = overallDeadline - Date.now();
+    const effectiveTimeoutMs = Math.max(
+      2_000,
+      Math.min(perCallTimeoutMs, remainingBudgetMs),
+    );
+
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -257,19 +410,20 @@ export async function callOpenAiCompatibleChat(
           buildPayload(useResponseFormat, downgradeDeveloperRole, useTools),
         ),
         cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(effectiveTimeoutMs),
       });
 
       const latencyMs = Math.max(1, Date.now() - startedAt);
 
       if (!response.ok) {
-        // Feature-capability graceful degradation on HTTP 400:
-        // 1. Some models reject `response_format: { type: "json_object" }`.
-        // 2. Some gateways reject `role: "developer"` (retry with `role: "system"`).
-        // 3. Some open-weight models reject `tools` definitions.
-        if (response.status === 400) {
+        // Feature-capability graceful degradation on HTTP 400 (independent of transient retries!):
+        if (
+          response.status === 400 &&
+          capabilityDowngradesUsed < MAX_CAPABILITY_DOWNGRADES
+        ) {
           if (useResponseFormat) {
             useResponseFormat = false;
+            capabilityDowngradesUsed += 1;
             continue;
           }
           if (
@@ -277,10 +431,12 @@ export async function callOpenAiCompatibleChat(
             options.messages.some((m) => m.role === "developer")
           ) {
             downgradeDeveloperRole = true;
+            capabilityDowngradesUsed += 1;
             continue;
           }
           if (useTools) {
             useTools = false;
+            capabilityDowngradesUsed += 1;
             continue;
           }
         }
@@ -291,27 +447,46 @@ export async function callOpenAiCompatibleChat(
             ? Math.min(120, Math.ceil(retryAfterHeader))
             : undefined;
 
-        if (response.status === 429) {
-          lastError = new AiServiceError({
-            code: "AI_UPSTREAM_RATE_LIMITED",
-            message: "AI upstream provider rate limit exceeded.",
-            retryAfterSeconds,
-          });
-        } else {
-          lastError = new AiServiceError({
-            code: "AI_UPSTREAM_ERROR",
-            message: `AI upstream provider returned HTTP ${response.status}.`,
-          });
-        }
+        const detail = await readSafeUpstreamErrorMessage(response);
+        lastError = classifyUpstreamHttpError(
+          response.status,
+          detail,
+          retryAfterSeconds,
+        );
 
-        if (
-          RETRYABLE_HTTP_STATUSES.has(response.status) &&
-          attempt < runtime.maxRetries
-        ) {
-          await sleep(400 * (attempt + 1));
+        const isRetryable = RETRYABLE_HTTP_STATUSES.has(response.status);
+        const canRetry =
+          isRetryable &&
+          transientAttempt < runtime.maxRetries &&
+          overallDeadline - Date.now() > MIN_REMAINING_BUDGET_FOR_RETRY_MS;
+
+        if (canRetry) {
+          transientAttempt += 1;
+          const backoffMs = retryAfterSeconds
+            ? Math.min(MAX_RETRY_BACKOFF_MS, retryAfterSeconds * 1000)
+            : Math.min(MAX_RETRY_BACKOFF_MS, 400 * transientAttempt);
+          logServerAiDiagnostic("warn", {
+            feature: options.feature,
+            provider: runtime.providerName,
+            model,
+            code: lastError.code,
+            upstreamStatus: response.status,
+            attempt: transientAttempt,
+            detail,
+          });
+          await sleep(backoffMs);
           continue;
         }
 
+        logServerAiDiagnostic("error", {
+          feature: options.feature,
+          provider: runtime.providerName,
+          model,
+          code: lastError.code,
+          upstreamStatus: response.status,
+          attempt: transientAttempt,
+          detail,
+        });
         throw lastError;
       }
 
@@ -326,12 +501,25 @@ export async function callOpenAiCompatibleChat(
       }
 
       if (payload.error) {
-        throw new AiServiceError({
-          code: "AI_UPSTREAM_ERROR",
-          message: redactAiSecrets(
-            payload.error.message || "AI upstream returned an error payload.",
-          ),
+        const numericCode = Number(payload.error.code);
+        const errMsg = redactAiSecrets(
+          payload.error.message || "AI upstream returned an error payload.",
+        );
+        const mapped = Number.isInteger(numericCode) && numericCode >= 400
+          ? classifyUpstreamHttpError(numericCode, errMsg)
+          : new AiServiceError({
+              code: "AI_UPSTREAM_ERROR",
+              message: errMsg,
+            });
+        logServerAiDiagnostic("error", {
+          feature: options.feature,
+          provider: runtime.providerName,
+          model,
+          code: mapped.code,
+          upstreamStatus: mapped.upstreamStatus,
+          detail: errMsg,
         });
+        throw mapped;
       }
 
       const firstChoice = payload.choices?.[0];
@@ -340,8 +528,13 @@ export async function callOpenAiCompatibleChat(
       const toolCalls: AiToolCallRequest[] = Array.isArray(rawToolCalls)
         ? rawToolCalls
             .filter(
-              (tc): tc is { id: string; type?: string; function: { name: string; arguments?: string } } =>
-                Boolean(tc?.id && tc?.function?.name),
+              (
+                tc,
+              ): tc is {
+                id: string;
+                type?: string;
+                function: { name: string; arguments?: string };
+              } => Boolean(tc?.id && tc?.function?.name),
             )
             .map((tc) => ({
               id: tc.id,
@@ -395,35 +588,56 @@ export async function callOpenAiCompatibleChat(
       const isTimeout =
         error instanceof Error &&
         (error.name === "TimeoutError" || error.name === "AbortError");
+      const causeCode =
+        error instanceof Error &&
+        typeof (error as Error & { cause?: { code?: unknown } }).cause?.code ===
+          "string"
+          ? String((error as Error & { cause?: { code?: unknown } }).cause?.code)
+          : undefined;
 
       if (isTimeout) {
         lastError = new AiServiceError({
           code: "AI_TIMEOUT",
-          message: `AI request exceeded timeout (${timeoutMs}ms).`,
+          message: `AI request exceeded timeout (${effectiveTimeoutMs}ms).`,
         });
       } else {
         lastError = new AiServiceError({
           code: "AI_NETWORK_ERROR",
-          message: "Failed to reach the AI provider over the network.",
+          message: causeCode
+            ? `Failed to reach the AI provider over the network (${causeCode}).`
+            : "Failed to reach the AI provider over the network.",
         });
       }
 
-      if (attempt < runtime.maxRetries) {
-        await sleep(350 * (attempt + 1));
+      const canRetry =
+        transientAttempt < runtime.maxRetries &&
+        overallDeadline - Date.now() > MIN_REMAINING_BUDGET_FOR_RETRY_MS;
+
+      if (canRetry) {
+        transientAttempt += 1;
+        logServerAiDiagnostic("warn", {
+          feature: options.feature,
+          provider: runtime.providerName,
+          model,
+          code: lastError.code,
+          attempt: transientAttempt,
+          detail: causeCode ?? (error instanceof Error ? error.name : undefined),
+        });
+        await sleep(Math.min(MAX_RETRY_BACKOFF_MS, 350 * transientAttempt));
         continue;
       }
 
+      logServerAiDiagnostic("error", {
+        feature: options.feature,
+        provider: runtime.providerName,
+        model,
+        code: lastError.code,
+        attempt: transientAttempt,
+        detail: causeCode ?? (error instanceof Error ? error.name : undefined),
+      });
       throw lastError;
     }
   }
-
-  throw (
-    lastError ??
-    new AiServiceError({
-      code: "AI_UPSTREAM_ERROR",
-      message: "AI request failed unexpectedly.",
-    })
-  );
 }
 
 /**
@@ -460,6 +674,17 @@ export async function callStructuredAi<TOutput, TInput = unknown>(
 
   const validated = schema.safeParse(parsedJson);
   if (!validated.success) {
+    const issuePreview = validated.error.issues
+      .slice(0, 3)
+      .map((i) => `${i.path.join(".") || "root"}:${i.code}`)
+      .join(", ");
+    logServerAiDiagnostic("error", {
+      feature: options.feature,
+      provider: raw.usage.providerName,
+      model: raw.usage.model,
+      code: "AI_SCHEMA_VALIDATION_FAILED",
+      detail: issuePreview,
+    });
     throw new AiServiceError({
       code: "AI_SCHEMA_VALIDATION_FAILED",
       message: "AI model JSON output did not match the required schema.",
@@ -472,4 +697,46 @@ export async function callStructuredAi<TOutput, TInput = unknown>(
     usage: raw.usage,
     finishReason: raw.finishReason,
   };
+}
+
+/**
+ * Safe server-only connectivity check verifying live OpenRouter / OpenAI-compatible
+ * credentials and model response without ever exposing secrets.
+ */
+export async function verifyAiProviderConnection(): Promise<
+  | { ok: true; providerName: string; model: string; latencyMs: number }
+  | { ok: false; code: AiErrorCode; upstreamStatus?: number }
+> {
+  const runtime = getAiRuntimeEnv();
+  if (!runtime) {
+    return { ok: false, code: "AI_NOT_CONFIGURED" };
+  }
+
+  try {
+    const res = await callOpenAiCompatibleChat({
+      feature: "customer_chat",
+      messages: [
+        { role: "system", content: "Reply with OK." },
+        { role: "user", content: "ping" },
+      ],
+      temperature: 0,
+      maxTokens: 8,
+      timeoutMs: 10_000,
+    });
+    return {
+      ok: true,
+      providerName: res.usage.providerName,
+      model: res.usage.model,
+      latencyMs: res.usage.latencyMs,
+    };
+  } catch (err) {
+    if (err instanceof AiServiceError) {
+      return {
+        ok: false,
+        code: err.code,
+        upstreamStatus: err.upstreamStatus,
+      };
+    }
+    return { ok: false, code: "AI_UPSTREAM_ERROR" };
+  }
 }

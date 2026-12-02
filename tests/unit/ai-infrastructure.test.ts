@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import {
   AiServiceError,
+  callOpenAiCompatibleChat,
   callStructuredAi,
   checkAiFeatureRateLimit,
   detectPromptInjection,
@@ -301,6 +302,111 @@ describe("AI-01 — Prompt Injection, Sanitization, JSON Parsing & Cost Estimati
       else process.env.AI_MAX_RETRIES = prevRetries;
     }
   });
+
+  it("classifies 401/402/403/404 with ZERO retries, retries transient 503, and downgrades HTTP 400 even when AI_MAX_RETRIES=0", async (t) => {
+    const prevKey = process.env.AI_API_KEY;
+    const prevRetries = process.env.AI_MAX_RETRIES;
+    process.env.AI_API_KEY = "sk-or-v1-unit-test-key-1234567890";
+
+    try {
+      // 1. Non-retryable upstream statuses must fail fast in 1 attempt even with AI_MAX_RETRIES=2
+      process.env.AI_MAX_RETRIES = "2";
+      const nonRetryableCases: Array<{ status: number; expectedCode: string }> = [
+        { status: 401, expectedCode: "AI_AUTH_ERROR" },
+        { status: 402, expectedCode: "AI_INSUFFICIENT_CREDITS" },
+        { status: 403, expectedCode: "AI_PROVIDER_FORBIDDEN" },
+        { status: 404, expectedCode: "AI_MODEL_NOT_FOUND" },
+      ];
+
+      for (const tc of nonRetryableCases) {
+        let attempts = 0;
+        t.mock.method(globalThis, "fetch", async () => {
+          attempts += 1;
+          return new Response(
+            JSON.stringify({ error: { message: `Simulated ${tc.status}` } }),
+            { status: tc.status, headers: { "Content-Type": "application/json" } },
+          );
+        });
+
+        await assert.rejects(
+          () =>
+            callOpenAiCompatibleChat({
+              feature: "customer_chat",
+              messages: [{ role: "user", content: "اشتي مساعد بالبرمجة" }],
+            }),
+          (err: unknown) =>
+            err instanceof AiServiceError && err.code === tc.expectedCode,
+        );
+        assert.equal(
+          attempts,
+          1,
+          `HTTP ${tc.status} (${tc.expectedCode}) must NOT waste retries`,
+        );
+      }
+
+      // 2. Transient 503 succeeds on bounded retry
+      let transientAttempts = 0;
+      t.mock.method(globalThis, "fetch", async () => {
+        transientAttempts += 1;
+        if (transientAttempts === 1) {
+          return new Response(
+            JSON.stringify({ error: { message: "Temporarily overloaded" } }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "تمت الاستجابة بنجاح" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const recovered = await callOpenAiCompatibleChat({
+        feature: "customer_chat",
+        messages: [{ role: "user", content: "مرحباً" }],
+      });
+      assert.equal(transientAttempts, 2);
+      assert.equal(recovered.content, "تمت الاستجابة بنجاح");
+
+      // 3. HTTP 400 response_format downgrade succeeds even when AI_MAX_RETRIES=0
+      process.env.AI_MAX_RETRIES = "0";
+      let jsonModeAttempts = 0;
+      t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+        jsonModeAttempts += 1;
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        if (body.response_format) {
+          return new Response(
+            JSON.stringify({ error: { message: "response_format unsupported" } }),
+            { status: 400, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: '{"ok":true}' }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const downgraded = await callOpenAiCompatibleChat({
+        feature: "customer_chat",
+        messages: [{ role: "user", content: "hi" }],
+        jsonMode: true,
+      });
+      assert.equal(jsonModeAttempts, 2);
+      assert.equal(downgraded.content, '{"ok":true}');
+    } finally {
+      if (prevKey === undefined) delete process.env.AI_API_KEY;
+      else process.env.AI_API_KEY = prevKey;
+      if (prevRetries === undefined) delete process.env.AI_MAX_RETRIES;
+      else process.env.AI_MAX_RETRIES = prevRetries;
+    }
+  });
 });
 
 describe("AI-01 — Rate Limiting & Migration 048 RLS Security Invariants", () => {
@@ -373,15 +479,38 @@ describe("AI-01 — Rate Limiting & Migration 048 RLS Security Invariants", () =
       path.join(PROJECT_ROOT, "src", "features", "ai", "customer", "service.ts"),
       "utf8",
     );
+    const agentOrchestrator = fs.readFileSync(
+      path.join(PROJECT_ROOT, "src", "features", "ai", "customer", "agent-orchestrator.ts"),
+      "utf8",
+    );
+    const responseGenerator = fs.readFileSync(
+      path.join(PROJECT_ROOT, "src", "features", "ai", "customer", "response-generator.ts"),
+      "utf8",
+    );
+    for (const [label, src] of [
+      ["service.ts", customerService],
+      ["agent-orchestrator.ts", agentOrchestrator],
+    ] as const) {
+      assert.equal(
+        src.includes('.from("ai_conversations")'),
+        false,
+        `${label} must not persist chat conversations to Supabase DB`,
+      );
+      assert.equal(
+        src.includes('.from("ai_messages")'),
+        false,
+        `${label} must not persist chat messages to Supabase DB`,
+      );
+    }
     assert.equal(
-      customerService.includes('.from("ai_conversations")'),
+      responseGenerator.includes("AI_API_KEY"),
       false,
-      "Customer assistant must not persist chat conversations to Supabase DB",
+      "response-generator.ts must NEVER expose AI_API_KEY in user-facing responses",
     );
     assert.equal(
-      customerService.includes('.from("ai_messages")'),
+      responseGenerator.includes("سؤال ممتاز حول"),
       false,
-      "Customer assistant must not persist chat messages to Supabase DB",
+      "response-generator.ts must NEVER contain the removed canned fallback template",
     );
   });
 });

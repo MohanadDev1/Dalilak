@@ -17,7 +17,7 @@ export interface AiApiFailure {
 
 export type AiApiResponse<T> = AiApiSuccess<T> | AiApiFailure;
 
-const CLIENT_TIMEOUT_MS = 25_000;
+const CLIENT_TIMEOUT_MS = 35_000;
 
 /**
  * Client-side helper to invoke Dalilak's server-only `/api/ai/*` endpoints.

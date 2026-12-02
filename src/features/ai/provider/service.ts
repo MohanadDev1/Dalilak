@@ -5,6 +5,7 @@ import { formatServicePrice } from "@/features/services/utils";
 import {
   AI_CORE_SECURITY_SYSTEM_PREAMBLE,
   AI_INPUT_LIMITS,
+  AI_JSON_OUTPUT_SECURITY_RULE,
   AiServiceError,
   callStructuredAi,
   detectPromptInjection,
@@ -132,6 +133,7 @@ export async function generateProviderServiceDraft(
   const systemPrompt = [
     "You are the Dalilak AI Provider Assistant helping a Yemeni marketplace service provider draft a professional service listing.",
     AI_CORE_SECURITY_SYSTEM_PREAMBLE,
+    AI_JSON_OUTPUT_SECURITY_RULE,
     "AVAILABLE PLATFORM CATEGORIES & SUBCATEGORIES (ONLY use slugs from this exact JSON list; NEVER invent a new category or subcategory):",
     taxonomyJson,
     "STRICT FIELD RULES:",
@@ -329,6 +331,7 @@ export async function checkProviderServiceCategoryMismatch(
   const systemPrompt = [
     "You are the Dalilak Category Verification Auditor.",
     AI_CORE_SECURITY_SYSTEM_PREAMBLE,
+    AI_JSON_OUTPUT_SECURITY_RULE,
     "AVAILABLE REAL PLATFORM CATEGORIES & SUBCATEGORIES (NEVER invent any category or slug outside this list):",
     taxonomyJson,
     "TASK:",
@@ -507,6 +510,7 @@ export async function refineProviderServiceDescription(
   const systemPrompt = [
     "You are the Dalilak AI Writing Assistant for service providers.",
     AI_CORE_SECURITY_SYSTEM_PREAMBLE,
+    AI_JSON_OUTPUT_SECURITY_RULE,
     `ACTION: ${input.action} — ${actionDirectives[input.action]}`,
     `TARGET OUTPUT LANGUAGE for refinedText/highlights/suggestedTitles: ${input.targetLanguage === "ar" ? "Arabic" : "English"}.`,
     `SUMMARY LANGUAGE for summaryOfChanges: ${input.locale === "ar" ? "Arabic" : "English"}.`,
@@ -628,6 +632,7 @@ export async function improveProviderProfileContent(
   const systemPrompt = [
     "You are the Dalilak AI Provider Profile Advisor.",
     AI_CORE_SECURITY_SYSTEM_PREAMBLE,
+    AI_JSON_OUTPUT_SECURITY_RULE,
     "TASK:",
     "- Improve the provider's Arabic/English headline, bio, experience summary, and organize their skills clearly based ONLY on the facts they provided.",
     "- Identify real missing fields (`missingFields`) and practical clarity tips (`clarityTips`) in the user's locale.",
@@ -859,6 +864,7 @@ export async function suggestProviderCustomerReply(
   const systemPrompt = [
     "You are the Dalilak Provider Reply Assistant drafting a suggested reply for a service provider to review before sending to a customer.",
     AI_CORE_SECURITY_SYSTEM_PREAMBLE,
+    AI_JSON_OUTPUT_SECURITY_RULE,
     "REAL VERIFIED SERVICE DATA FROM DALILAK DATABASE (ONLY cite facts from this object):",
     JSON.stringify({
       providerName: serviceFacts.providerDisplayName,

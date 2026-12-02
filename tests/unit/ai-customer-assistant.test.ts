@@ -15,7 +15,6 @@ import {
   extractAndMergeCustomerSlots,
 } from "@/features/ai/customer/dialog-engine";
 import { classifyCustomerIntentDeterministic } from "@/features/ai/customer/intent-detector";
-import { buildDeterministicGeneralOrProblemReply } from "@/features/ai/customer/response-generator";
 import { EMPTY_CUSTOMER_SLOTS } from "@/features/ai/customer/schemas";
 import { buildServiceSearchCriteria } from "@/features/ai/customer/search-criteria";
 import {
@@ -522,15 +521,7 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
     assert.equal(rec1.nextContext.activeMode, "problem_solving");
     assert.equal(rec1.nextContext.activeSlots.categorySlug, null);
 
-    const reply1 = buildDeterministicGeneralOrProblemReply({
-      message: "عندي مشكلة في البرمجة",
-      analysis: intent1,
-      context: rec1.nextContext,
-      locale: "ar",
-    });
-    assert.ok(reply1.reply.length > 40);
-
-    // Turn 2: "مشكلة في تسجيل الدخول باستخدام Supabase" -> stays PROBLEM_SOLVING, gives real Supabase auth steps!
+    // Turn 2: "مشكلة في تسجيل الدخول باستخدام Supabase" -> stays PROBLEM_SOLVING with ZERO service search!
     const intent2 = classifyCustomerIntentDeterministic({
       message: "مشكلة في تسجيل الدخول باستخدام Supabase",
       previousContext: rec1.nextContext,
@@ -548,14 +539,8 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
       action: "message",
     });
     assert.equal(rec2.shouldRouteToServiceSearch, false);
-    const reply2 = buildDeterministicGeneralOrProblemReply({
-      message: "مشكلة في تسجيل الدخول باستخدام Supabase",
-      analysis: intent2,
-      context: rec2.nextContext,
-      locale: "ar",
-    });
-    assert.ok(reply2.reply.includes("Supabase"));
-    assert.notEqual(reply2.reply, reply1.reply);
+    assert.equal(rec2.nextContext.activeMode, "problem_solving");
+    assert.ok(rec2.nextContext.activeTopic?.includes("Supabase"));
 
     // Turn 3: "أريد مدرس رياضيات" -> TOPIC SHIFT to SERVICE_DISCOVERY (math tutor ONLY!)
     const intent3 = classifyCustomerIntentDeterministic({
@@ -600,42 +585,31 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
     assert.equal(ranked.items[0]?.serviceId, "svc-math-tutor");
   });
 
-  it("Scenario 2: answers general math/physics/tech/career/everyday questions directly with ZERO service search", () => {
+  it("Scenario 2: classifies general math/physics/tech/career/everyday questions with ZERO service search", () => {
     const ctx0 = createInitialConversationContext("sess-scenario-2");
     const generalQuestions = [
-      { q: "اشرح لي قانون نيوتن الثاني", mustInclude: "F = m × a" },
-      { q: "كيف أحسب مساحة المثلث؟", mustInclude: "القاعدة" },
-      { q: "ما الفرق بين React وNext.js؟", mustInclude: "Next.js" },
-      { q: "اشرح لي مفهوم API", mustInclude: "API" },
-      { q: "كيف أكتب سيرة ذاتية؟", mustInclude: "PDF" },
-      { q: "كيف أنظم وقتي؟", mustInclude: "بومودورو" },
-      { q: "ما الفرق بين أنواع الطابعات؟", mustInclude: "الليزر" },
-      { q: "أريد تعلم اللغة الإنجليزية", mustInclude: "الاستماع" },
+      "اشرح لي قانون نيوتن الثاني",
+      "كيف أحسب مساحة المثلث؟",
+      "ما الفرق بين React وNext.js؟",
+      "اشرح لي مفهوم API",
+      "كيف أكتب سيرة ذاتية؟",
+      "كيف أنظم وقتي؟",
+      "ما الفرق بين أنواع الطابعات؟",
+      "أريد تعلم اللغة الإنجليزية",
     ];
 
-    for (const item of generalQuestions) {
+    for (const q of generalQuestions) {
       const intent = classifyCustomerIntentDeterministic({
-        message: item.q,
+        message: q,
         previousContext: ctx0,
         locale: "ar",
       });
       assert.equal(
         intent.intent,
         "GENERAL_QUESTION",
-        `Expected GENERAL_QUESTION for "${item.q}", got ${intent.intent}`,
+        `Expected GENERAL_QUESTION for "${q}", got ${intent.intent}`,
       );
       assert.equal(intent.wantsServiceSearch, false);
-
-      const answer = buildDeterministicGeneralOrProblemReply({
-        message: item.q,
-        analysis: intent,
-        context: ctx0,
-        locale: "ar",
-      });
-      assert.ok(
-        answer.reply.includes(item.mustInclude),
-        `Expected "${item.q}" reply to include "${item.mustInclude}"`,
-      );
     }
   });
 
@@ -998,29 +972,11 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
     const t2 = runTurn("في الحقيقة عندي مشكلة في تسجيل الدخول باستخدام Supabase.");
     assert.equal(t2.intent.intent, "PROBLEM_SOLVING");
     assert.equal(t2.rec.shouldRouteToServiceSearch, false);
-    const t2Reply = buildDeterministicGeneralOrProblemReply({
-      message: "في الحقيقة عندي مشكلة في تسجيل الدخول باستخدام Supabase.",
-      analysis: t2.intent,
-      context: ctx,
-      locale: "ar",
-    });
-    assert.ok(t2Reply.reply.includes("Supabase"));
+    assert.equal(ctx.activeMode, "problem_solving");
 
     const t3 = runTurn("كيف أستطيع إصلاح هذه المشكلة؟");
     assert.equal(t3.rec.shouldRouteToServiceSearch, false);
-    const t3Reply = buildDeterministicGeneralOrProblemReply({
-      message: "كيف أستطيع إصلاح هذه المشكلة؟",
-      analysis: t3.intent,
-      context: ctx,
-      locale: "ar",
-    });
-    assert.ok(t3Reply.reply.includes("Supabase"));
-    assert.notEqual(
-      t3Reply.reply,
-      t2Reply.reply,
-      "Phase 6 Turn 3 follow-up must advance troubleshooting instead of repeating Turn 2 verbatim",
-    );
-    assert.ok(t3Reply.reply.includes("email_not_confirmed"));
+    assert.equal(ctx.activeMode, "problem_solving");
 
     const t4 = runTurn("اترك هذا الموضوع، أريد مدرس رياضيات للثانوية.");
     assert.equal(t4.intent.intent, "SERVICE_DISCOVERY");
@@ -1040,9 +996,10 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
     assert.equal(t7.rec.shouldRouteToServiceSearch, true);
     assert.ok(ctx.activeSlots.keywords.some((k) => k.includes("معماري")));
 
-    // Phase 7 ambiguous & Yemeni colloquial clarifications
+    // Phase 7 ambiguous & Yemeni colloquial clarifications (including "اشتي مساعد بالبرمجة")
     const emptyCtx = createInitialConversationContext("qa-reg-p7");
     for (const amb of [
+      "اشتي مساعد بالبرمجة",
       "اشتي واحد يفهم في الكمبيوتر.",
       "عندي مشروع وأحتاج أحد يصممه لي.",
       "من أفضل واحد عندكم؟",
@@ -1062,20 +1019,14 @@ describe("AI Rebuild — Mandatory Scenarios 1, 2, 4, 5 & 6 (Intent, Topic Shift
       assert.equal(aIntent.wantsServiceSearch, false);
     }
 
-    // Phase 4 UI/UX design improvement is NOT hijacked by login troubleshooting
+    // Phase 4 UI/UX design improvement is classified as PROBLEM_SOLVING (never forces service search)
     const uiIntent = classifyCustomerIntentDeterministic({
       message: "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي.",
       previousContext: emptyCtx,
       locale: "ar",
     });
     assert.equal(uiIntent.intent, "PROBLEM_SOLVING");
-    const uiReply = buildDeterministicGeneralOrProblemReply({
-      message: "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي.",
-      analysis: uiIntent,
-      context: emptyCtx,
-      locale: "ar",
-    });
-    assert.ok(uiReply.reply.includes("UI/UX"));
+    assert.equal(uiIntent.wantsServiceSearch, false);
   });
 
   it("QA Regression Guard (AI-TEST-036): rejects single-token homonym matches like 'محركات البحث' (SEO) when searching 'محركات الطائرات'", () => {

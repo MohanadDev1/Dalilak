@@ -54,7 +54,7 @@ const COMPOUND_SERVICE_REQUEST_PATTERN =
  * rather than dumping random providers or falling into a generic knowledge reply.
  */
 const AMBIGUOUS_CLARIFICATION_PATTERN =
-  /(?:(?:اشتي|اريد|احتاج|ابغي|ابغى)\s+واحد\s+يفهم\s+في\s+(?:الكمبيوتر|التقنيه|الحاسوب)|عندي\s+مشروع\s+واحتاج\s+احد\s+يصممه\s+لي|من\s+افضل\s+(?:واحد|شخص|مقدم)\s+عندكم|احتاج\s+مساعده\s+في\s+شيء?\s+تقني|(?:اريد|احتاج)\s+خدمه\s+مناسبه\s+لميزانيتي|who\s+is\s+(?:your|the)\s+best|need\s+help\s+with\s+something\s+technical|service\s+(?:for|within)\s+my\s+budget)/i;
+  /(?:(?:اشتي|باغي|اريد|احتاج|ابغي|ابغى)\s+مساعد(?:ه|ة)?\s+(?:في\s+|ب)?(?:ال)?برمج(?:ه|ة)|(?:اشتي|باغي|اريد|احتاج|ابغي|ابغى)\s+واحد\s+يفهم\s+في\s+(?:الكمبيوتر|التقنيه|الحاسوب)|عندي\s+مشروع\s+واحتاج\s+احد\s+يصممه\s+لي|من\s+افضل\s+(?:واحد|شخص|مقدم)\s+عندكم|احتاج\s+مساعده\s+في\s+شيء?\s+تقني|(?:اريد|احتاج)\s+خدمه\s+مناسبه\s+لميزانيتي|who\s+is\s+(?:your|the)\s+best|need\s+help\s+with\s+something\s+technical|service\s+(?:for|within)\s+my\s+budget)/i;
 
 /**
  * UI/UX design advice / self-improvement queries (NOT service hiring and NOT login errors!).
@@ -810,12 +810,8 @@ export async function detectCustomerIntent(params: {
     locale,
   });
 
-  // Skip LLM call for empty/trivial greetings or when AI_API_KEY is not configured
-  if (
-    !message.trim() ||
-    !isAiProviderConfigured() ||
-    (deterministic.intent === "CLARIFICATION" && deterministic.confidence >= 0.94)
-  ) {
+  // Skip LLM call ONLY for empty input or when AI_API_KEY is not configured
+  if (!message.trim() || !isAiProviderConfigured()) {
     return { analysis: deterministic, source: "fallback" };
   }
 
@@ -859,6 +855,13 @@ export async function detectCustomerIntent(params: {
     "- OTHER: thanks, farewells, meta chitchat -> should_search_services = false.",
     "TOPIC SHIFT RULE: If the user changes topic or asks for a DIFFERENT service/field than activeDomain/activeTopic, set isTopicChange = true, continuesPreviousTopic = false, and should_use_conversation_context = false.",
     "NEVER invent categorySlug or subcategorySlug outside the platform taxonomy JSON below (return null if none applies or when should_search_services is false).",
+    "ALLOWED ENUM VALUES (MUST use exact English enum tokens, NEVER Arabic translations):",
+    '- required_action: "answer_directly" | "troubleshoot_problem" | "platform_help" | "ask_clarification" | "search_services" | "search_providers" | "compare_providers" | "reset_topic" | "chitchat"',
+    '- helpType: "explanation" | "troubleshooting" | "hire_provider" | "compare_providers" | "platform_support" | "clarify" | "conversation"',
+    '- comparisonFocus: "price" | "rating" | "verified" | "overall" | null',
+    '- deliveryType: "in_person" | "remote" | "both" | null',
+    '- currencyCode: "YER" | "USD" | "SAR" | null',
+    "- needSummary: string | null (NEVER boolean).",
     "AVAILABLE PLATFORM TAXONOMY:",
     taxonomyJson,
     "Return ONLY valid JSON matching: { intent, confidence, topic, domain, extracted_entities: { serviceType, specialty, deliveryType, city, area, maxBudget, currencyCode, providerNameOrSlug, keywords }, missing_information, required_action, should_search_services, should_use_conversation_context, helpType, isTopicChange, continuesPreviousTopic, needsClarification, wantsServiceSearch, comparisonFocus, needSummary, categorySlug, subcategorySlug, subjectOrSpecialty, keywords, deliveryType, city, area, maxBudget, currencyCode, requiresPhysicalLocation, needsSubjectDetail, friendlyAck, reasoning }.",

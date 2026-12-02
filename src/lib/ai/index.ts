@@ -7,6 +7,7 @@ export {
 
 export {
   AI_CORE_SECURITY_SYSTEM_PREAMBLE,
+  AI_JSON_OUTPUT_SECURITY_RULE,
   detectPromptInjection,
   redactAiSecrets,
   sanitizeAiUserInput,
@@ -21,6 +22,7 @@ export {
   extractJsonFromAiOutput,
   isAiProviderConfigured,
   mapAiErrorCodeToStatus,
+  verifyAiProviderConnection,
 } from "./client";
 
 export {

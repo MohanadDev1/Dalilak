@@ -1,29 +1,24 @@
 import "server-only";
 
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
-import { normalizeSearchText } from "@/features/search/utils";
 import {
   AI_INPUT_LIMITS,
   AiServiceError,
   DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
   detectPromptInjection,
+  isAiProviderConfigured,
   sanitizeAiUserInput,
   type AiActorScope,
-  type ToolOutputMessageInput,
 } from "@/lib/ai";
 import type { AuthenticatedAiActor } from "../server/auth-guard";
+import { checkDailyAiBudget } from "../server/usage-logger";
+import { runCustomerLlmAgentTurn } from "./agent-orchestrator";
 import {
   hydrateConversationContext,
   reconcileConversationContext,
 } from "./context-manager";
 import { decideNextCustomerDialogStep } from "./dialog-engine";
-import { detectCustomerIntent } from "./intent-detector";
-import {
-  buildProviderDirectoryReply,
-  buildServiceSearchReply,
-  generateGeneralConversationReply,
-  inferPlatformHelpTopic,
-} from "./response-generator";
+import { buildServiceSearchReply } from "./response-generator";
 import {
   EMPTY_CUSTOMER_SLOTS,
   EMPTY_EXTRACTED_ENTITIES,
@@ -31,13 +26,10 @@ import {
   type CustomerChatResponse,
   type CustomerConversationSummary,
 } from "./schemas";
-import type { IsolatedServiceSearchOutput } from "./service-search";
 import {
   createAiToolTurnBudget,
   executeCustomerAiTool,
-  type CompareProvidersToolOutput,
-  type PlatformHelpOutput,
-  type ProviderSummaryToolItem,
+  type SearchServicesToolOutput,
 } from "./tools";
 
 function resolveActorScope(actor: AuthenticatedAiActor | null): AiActorScope {
@@ -48,25 +40,16 @@ function resolveActorScope(actor: AuthenticatedAiActor | null): AiActorScope {
 }
 
 /**
- * AI Conversation Service (Master Orchestrator — Separated Architecture):
+ * Customer AI Conversation Service (v3.0.0 — LLM-First Native Tool-Calling Architecture):
  *
  *   User Message
  *     -> Authorization, Input Sanitization & Prompt Injection Guard
- *     -> 1. Master System Instructions (v2.0.0) + Intent Router (`detectCustomerIntent`)
- *     -> 2. Context Management Service (`reconcileConversationContext`)
- *     -> 3. Server-Controlled Routing & Tool Registry (`executeCustomerAiTool`):
- *          • Path A (`GENERAL_QUESTION`, `PLATFORM_SUPPORT`, `NEW_TOPIC`, `CLARIFICATION`, `OTHER`):
- *              - For `PLATFORM_SUPPORT`: executes `get_categories` or `get_platform_help` tool cleanly
- *              - ZERO marketplace service search queries, ZERO unrelated provider cards!
- *          • Path B (`PROBLEM_SOLVING` & follow-ups):
- *              - Practical step-by-step troubleshooting, ZERO unsolicited provider cards!
- *          • Path C (`SERVICE_DISCOVERY`, `PROVIDER_DISCOVERY`, or active search `FOLLOW_UP`):
- *              - Progressive 1-question slot controller (`decideNextCustomerDialogStep`)
- *              - When ready: invokes `search_services` or `search_providers` through Backend Tool Registry
- *                with Recommendation Engine ranking and unique `searchId`
- *          • Path D (`SERVICE_COMPARISON`):
- *              - Invokes `compare_providers` tool against real DB records, strictly separating
- *                ratings/review counts from verification status!
+ *     -> Explicit UI actions (`new_topic`, `update_slots`) handled deterministically
+ *     -> For all conversational messages (`action === "message"`):
+ *        1. Verify server LLM configuration (`AI_API_KEY`) & daily USD budget (fail honestly — NEVER mask outages!)
+ *        2. Execute `runCustomerLlmAgentTurn` (OpenRouter / OpenAI-compatible LLM with Master System Instructions v3.0.0
+ *           and native read-only backend tool calling across Dalilak's 7 validated tools)
+ *        3. Enforce strict anti-stale search isolation, zero PII leakage, and zero Postgres transcript storage
  */
 export async function processCustomerAssistantTurn(
   input: CustomerChatRequestInput,
@@ -97,7 +80,7 @@ export async function processCustomerAssistantTurn(
   // Hydrate validated session context (zero Postgres chat storage for Supabase Free Plan)
   const previousContext = hydrateConversationContext(input);
 
-  // Explicit "new_topic" action resets context cleanly without searching
+  // Explicit "new_topic" action resets context cleanly without calling the LLM
   if (input.action === "new_topic") {
     const resetReply =
       input.locale === "ar"
@@ -128,383 +111,161 @@ export async function processCustomerAssistantTurn(
 
   const categories = await getActiveCategoriesWithSubcategories();
 
-  // Stage 1: Intent Router & Structured NLU (skipped only on direct slot-pill removal)
-  const intentOutcome =
-    input.action === "update_slots"
-      ? {
-          analysis: {
-            intent: "SERVICE_DISCOVERY" as const,
-            confidence: 1,
-            topic: previousContext.activeTopic,
-            domain: previousContext.activeDomain,
-            extracted_entities: { ...EMPTY_EXTRACTED_ENTITIES, keywords: [] },
-            missing_information: [],
-            required_action: "search_services" as const,
-            should_search_services: true,
-            should_use_conversation_context: true,
-            helpType: "hire_provider" as const,
-            isTopicChange: false,
-            continuesPreviousTopic: true,
-            needsClarification: false,
-            wantsServiceSearch: true,
-            comparisonFocus: null,
-            needSummary: null,
-            categorySlug: null,
-            subcategorySlug: null,
-            subjectOrSpecialty: null,
-            keywords: [],
-            deliveryType: null,
-            city: null,
-            area: null,
-            maxBudget: null,
-            currencyCode: null,
-            requiresPhysicalLocation: false,
-            needsSubjectDetail: false,
-            friendlyAck: null,
-            reasoning: "User edited active search criteria pill.",
-          },
-          source: "fallback" as const,
-        }
-      : await detectCustomerIntent({
-          message: cleanMessage,
-          previousContext,
-          history: input.history,
-          categories,
-          locale: input.locale,
-          actor,
-        });
-
-  // Stage 2: Context Reconciliation & Anti-Contamination Isolation
-  const reconciled = reconcileConversationContext({
-    previousContext,
-    analysis: intentOutcome.analysis,
-    message: cleanMessage,
-    categories,
-    locale: input.locale,
-    action: input.action,
-    overrideSlots: input.currentSlots,
-  });
-
-  // ROUTE A & B: Non-service conversation (`GENERAL_QUESTION`, `PROBLEM_SOLVING`,
-  // `PLATFORM_SUPPORT`, `NEW_TOPIC`, `CLARIFICATION`, `OTHER`)
-  // STRICT RULE: NEVER run marketplace service search and NEVER emit unrelated provider cards!
-  if (!reconciled.shouldRouteToServiceSearch) {
-    const toolOutputs: ToolOutputMessageInput[] = [];
-    let deterministicPlatformReply: string | null = null;
-
-    if (intentOutcome.analysis.intent === "PLATFORM_SUPPORT") {
-      const norm = normalizeSearchText(cleanMessage);
-      if (/(تصنيفات|اقسام|categories)/i.test(norm)) {
-        const catRes = await executeCustomerAiTool<
-          Array<{
-            slug: string;
-            nameAr: string;
-            nameEn: string;
-            subcategories: Array<{ slug: string; nameAr: string; nameEn: string }>;
-          }>
-        >({
-          toolName: "get_categories",
-          rawInput: { locale: input.locale },
-          actorScope,
-          budget: toolBudget,
-        });
-
-        if (catRes.ok && catRes.data) {
-          toolOutputs.push({
-            toolCallId: "tool_get_categories_1",
-            toolName: "get_categories",
-            output: catRes.data,
-          });
-          const isAr = input.locale === "ar";
-          const catList = catRes.data
-            .map((c) => {
-              const label = isAr ? c.nameAr : c.nameEn;
-              const subs = c.subcategories
-                .slice(0, 4)
-                .map((s) => (isAr ? s.nameAr : s.nameEn))
-                .join(isAr ? "، " : ", ");
-              return `• **${label}**${subs ? `: ${subs}` : ""}`;
-            })
-            .join("\n");
-          deterministicPlatformReply = isAr
-            ? `**التصنيفات النشطة حالياً في منصة دليلك:**\n\n${catList}\n\nأخبرني بأي تخصص منها تريد البحث عنه وسأرشّح لك أفضل الخيارات الحقيقية.`
-            : `**Active categories currently available on Dalilak:**\n\n${catList}\n\nTell me which specialty you need and I'll find real matching providers.`;
-        }
-      } else {
-        const helpTopic = inferPlatformHelpTopic(norm);
-        const helpRes = await executeCustomerAiTool<PlatformHelpOutput>({
-          toolName: "get_platform_help",
-          rawInput: { topic: helpTopic, locale: input.locale },
-          actorScope,
-          budget: toolBudget,
-        });
-        if (helpRes.ok && helpRes.data) {
-          toolOutputs.push({
-            toolCallId: "tool_get_platform_help_1",
-            toolName: "get_platform_help",
-            output: helpRes.data,
-          });
-          deterministicPlatformReply = helpRes.data.answer;
-        }
-      }
-    }
-
-    const generated = await generateGeneralConversationReply({
+  // Direct UI filter-pill edit ("update_slots") refreshes search results cleanly
+  if (input.action === "update_slots") {
+    const reconciled = reconcileConversationContext({
+      previousContext,
+      analysis: {
+        intent: "SERVICE_DISCOVERY",
+        confidence: 1,
+        topic: previousContext.activeTopic,
+        domain: previousContext.activeDomain,
+        extracted_entities: { ...EMPTY_EXTRACTED_ENTITIES, keywords: [] },
+        missing_information: [],
+        required_action: "search_services",
+        should_search_services: true,
+        should_use_conversation_context: true,
+        helpType: "hire_provider",
+        isTopicChange: false,
+        continuesPreviousTopic: true,
+        needsClarification: false,
+        wantsServiceSearch: true,
+        comparisonFocus: null,
+        needSummary: null,
+        categorySlug: null,
+        subcategorySlug: null,
+        subjectOrSpecialty: null,
+        keywords: [],
+        deliveryType: null,
+        city: null,
+        area: null,
+        maxBudget: null,
+        currencyCode: null,
+        requiresPhysicalLocation: false,
+        needsSubjectDetail: false,
+        friendlyAck: null,
+        reasoning: "User edited active search criteria pill.",
+      },
       message: cleanMessage,
-      analysis: intentOutcome.analysis,
-      context: reconciled.nextContext,
-      history: input.history,
-      topicChanged: reconciled.topicChanged,
+      categories,
       locale: input.locale,
-      actor,
-      toolOutputs,
+      action: "update_slots",
+      overrideSlots: input.currentSlots,
     });
 
-    const finalReply =
-      generated.source === "ai"
-        ? generated.reply
-        : (deterministicPlatformReply ?? generated.reply);
-
-    return {
-      conversationId: null,
-      sessionId: reconciled.nextContext.sessionId,
-      intent: intentOutcome.analysis.intent,
-      topicChanged: reconciled.topicChanged,
-      activeTopic: reconciled.nextContext.activeTopic,
-      reply: finalReply,
-      slots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
-      context: reconciled.nextContext,
-      nextQuestionSlot: null,
-      quickOptions: generated.quickOptions,
-      readyToSearch: false,
-      searchId: null,
-      searchCriteriaUsed: null,
-      clearPreviousResults: reconciled.clearPreviousResults,
-      recommendations: null,
-      source:
-        generated.source === "ai" || intentOutcome.source === "ai"
-          ? "ai"
-          : "fallback",
-      instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-      toolsUsed: [...toolBudget.executedTools],
-    };
-  }
-
-  // ROUTE C2: Direct Provider Directory Discovery (`PROVIDER_DISCOVERY` -> `search_providers`)
-  const activeSlots = reconciled.nextContext.activeSlots;
-  if (intentOutcome.analysis.intent === "PROVIDER_DISCOVERY") {
-    const providerQuery =
-      activeSlots.subjectOrSpecialty ??
-      activeSlots.needSummary ??
-      activeSlots.keywords[0] ??
-      "";
-    const provRes = await executeCustomerAiTool<{
-      totalCount: number;
-      providers: ProviderSummaryToolItem[];
-    }>({
-      toolName: "search_providers",
-      rawInput: {
-        query: providerQuery,
-        city: activeSlots.city,
-        verifiedOnly: /(موثق|موثقين|verified)/i.test(cleanMessage),
-        limit: 6,
-      },
-      actorScope,
-      budget: toolBudget,
-    });
-
-    const replyText =
-      provRes.ok && provRes.data
-        ? buildProviderDirectoryReply({
-            providers: provRes.data.providers,
-            locale: input.locale,
-          })
-        : input.locale === "ar"
-          ? "تعذر جلب دليل مقدمي الخدمات حالياً. يرجى المحاولة مرة أخرى."
-          : "Could not load the provider directory right now. Please try again.";
-
-    return {
-      conversationId: null,
-      sessionId: reconciled.nextContext.sessionId,
-      intent: intentOutcome.analysis.intent,
-      topicChanged: reconciled.topicChanged,
-      activeTopic: reconciled.nextContext.activeTopic,
-      reply: replyText,
-      slots: activeSlots,
-      context: {
-        ...reconciled.nextContext,
-        lastAskedSlot: null,
-      },
-      nextQuestionSlot: null,
-      quickOptions: [],
-      readyToSearch: false,
-      searchId: null,
-      searchCriteriaUsed: null,
-      clearPreviousResults: reconciled.clearPreviousResults,
-      recommendations: null,
-      source: intentOutcome.source,
-      instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-      toolsUsed: [...toolBudget.executedTools],
-    };
-  }
-
-  // ROUTE C & D: Service Discovery or Service Comparison
-  const dialogDecision = decideNextCustomerDialogStep({
-    slots: activeSlots,
-    locale: input.locale,
-    friendlyAck: intentOutcome.analysis.friendlyAck,
-  });
-
-  // If comparing providers (or asking pricing follow-up) and user already gave a core need/category, search immediately
-  const shouldExecuteSearchNow =
-    dialogDecision.readyToSearch ||
-    ((intentOutcome.analysis.intent === "SERVICE_COMPARISON" ||
-      intentOutcome.analysis.comparisonFocus === "price") &&
-      Boolean(
-        activeSlots.needSummary ||
-          activeSlots.categorySlug ||
-          activeSlots.keywords.length > 0,
-      ));
-
-  if (!shouldExecuteSearchNow) {
-    const updatedContext = {
-      ...reconciled.nextContext,
-      lastAskedSlot: dialogDecision.nextQuestionSlot,
-    };
-
-    return {
-      conversationId: null,
-      sessionId: updatedContext.sessionId,
-      intent: intentOutcome.analysis.intent,
-      topicChanged: reconciled.topicChanged,
-      activeTopic: updatedContext.activeTopic,
-      reply: dialogDecision.questionText,
-      slots: activeSlots,
-      context: updatedContext,
-      nextQuestionSlot: dialogDecision.nextQuestionSlot,
-      quickOptions: dialogDecision.quickOptions,
-      readyToSearch: false,
-      searchId: null,
-      searchCriteriaUsed: null,
-      clearPreviousResults: reconciled.clearPreviousResults,
-      recommendations: null,
-      source: intentOutcome.source,
-      instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-      toolsUsed: [...toolBudget.executedTools],
-    };
-  }
-
-  // Execute fresh, isolated real-DB tool call (`compare_providers` vs `search_services`)
-  if (intentOutcome.analysis.intent === "SERVICE_COMPARISON") {
-    const compareRes = await executeCustomerAiTool<CompareProvidersToolOutput>({
-      toolName: "compare_providers",
-      rawInput: {
-        slots: activeSlots,
-        focus: intentOutcome.analysis.comparisonFocus ?? "overall",
-        locale: input.locale,
-        limit: 6,
-      },
-      actorScope,
-      budget: toolBudget,
-    });
-
-    if (compareRes.ok && compareRes.data) {
-      const compareReply = buildServiceSearchReply({
-        recommendations: compareRes.data.recommendations,
-        intent: "SERVICE_COMPARISON",
-        comparisonFocus: intentOutcome.analysis.comparisonFocus,
+    if (!reconciled.shouldRouteToServiceSearch) {
+      const promptStep = decideNextCustomerDialogStep({
+        slots: reconciled.nextContext.activeSlots,
         locale: input.locale,
       });
-
-      const finalContext = {
-        ...reconciled.nextContext,
-        activeSearchId: compareRes.data.searchId,
-        activeSearchFingerprint: compareRes.data.criteriaFingerprint,
-        lastAskedSlot: null,
-      };
-
       return {
         conversationId: null,
-        sessionId: finalContext.sessionId,
-        intent: intentOutcome.analysis.intent,
-        topicChanged: reconciled.topicChanged,
-        activeTopic: finalContext.activeTopic,
-        reply: compareReply,
-        slots: activeSlots,
-        context: finalContext,
-        nextQuestionSlot: null,
-        quickOptions: [],
-        readyToSearch: true,
-        searchId: compareRes.data.searchId,
-        searchCriteriaUsed: compareRes.data.criteriaUsed,
+        sessionId: reconciled.nextContext.sessionId,
+        intent: "CLARIFICATION",
+        topicChanged: false,
+        activeTopic: null,
+        reply: promptStep.questionText,
+        slots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
+        context: reconciled.nextContext,
+        nextQuestionSlot: promptStep.nextQuestionSlot,
+        quickOptions: promptStep.quickOptions,
+        readyToSearch: false,
+        searchId: null,
+        searchCriteriaUsed: null,
         clearPreviousResults: true,
-        recommendations: compareRes.data.recommendations,
-        source: intentOutcome.source,
+        recommendations: null,
+        source: "fallback",
         instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-        toolsUsed: [...toolBudget.executedTools],
+        toolsUsed: [],
       };
     }
+
+    const activeSlots = reconciled.nextContext.activeSlots;
+    const searchRes = await executeCustomerAiTool<SearchServicesToolOutput>({
+      toolName: "search_services",
+      rawInput: {
+        slots: activeSlots,
+        locale: input.locale,
+        limit: 8,
+      },
+      actorScope,
+      budget: toolBudget,
+    });
+
+    if (!searchRes.ok || !searchRes.data) {
+      throw new AiServiceError({
+        code: "AI_UPSTREAM_ERROR",
+        message: searchRes.error?.message || "Service search tool failed.",
+      });
+    }
+
+    const searchExecution = searchRes.data;
+    const searchReply = buildServiceSearchReply({
+      recommendations: searchExecution.recommendations,
+      intent: "SERVICE_DISCOVERY",
+      comparisonFocus: null,
+      locale: input.locale,
+    });
+
+    const finalContext = {
+      ...reconciled.nextContext,
+      activeSearchId: searchExecution.searchId,
+      activeSearchFingerprint: searchExecution.criteriaFingerprint,
+      lastAskedSlot: null,
+    };
+
+    return {
+      conversationId: null,
+      sessionId: finalContext.sessionId,
+      intent: "SERVICE_DISCOVERY",
+      topicChanged: false,
+      activeTopic: finalContext.activeTopic,
+      reply: searchReply,
+      slots: activeSlots,
+      context: finalContext,
+      nextQuestionSlot: null,
+      quickOptions: [],
+      readyToSearch: true,
+      searchId: searchExecution.searchId,
+      searchCriteriaUsed: searchExecution.criteriaUsed,
+      clearPreviousResults: true,
+      recommendations: searchExecution.recommendations,
+      source: "fallback",
+      instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+      toolsUsed: [...toolBudget.executedTools],
+    };
   }
 
-  const searchRes = await executeCustomerAiTool<IsolatedServiceSearchOutput>({
-    toolName: "search_services",
-    rawInput: {
-      slots: activeSlots,
-      locale: input.locale,
-      limit: 8,
-    },
-    actorScope,
-    budget: toolBudget,
-  });
-
-  if (!searchRes.ok || !searchRes.data) {
+  // Primary conversational path: strictly LLM-first via OpenRouter + native tool calling.
+  // Fail honestly when unconfigured or over budget — NEVER disguise outages as fake replies!
+  if (!isAiProviderConfigured()) {
+    console.warn(
+      "[dalilak-ai] Customer assistant unavailable: server LLM credentials are not configured.",
+    );
     throw new AiServiceError({
-      code: "AI_UPSTREAM_ERROR",
-      message: searchRes.error?.message || "Service search tool failed.",
+      code: "AI_NOT_CONFIGURED",
+      message: "AI provider is not configured on this server.",
     });
   }
 
-  const searchExecution = searchRes.data;
-  const effectiveIntentForReply =
-    intentOutcome.analysis.comparisonFocus === "price" &&
-    searchExecution.recommendations.items.length >= 2
-      ? "SERVICE_COMPARISON"
-      : intentOutcome.analysis.intent;
+  const budget = await checkDailyAiBudget();
+  if (!budget.withinBudget) {
+    throw new AiServiceError({
+      code: "AI_BUDGET_EXCEEDED",
+      message: "Daily AI budget cap reached.",
+    });
+  }
 
-  const searchReply = buildServiceSearchReply({
-    recommendations: searchExecution.recommendations,
-    intent: effectiveIntentForReply,
-    comparisonFocus: intentOutcome.analysis.comparisonFocus,
+  return runCustomerLlmAgentTurn({
+    message: cleanMessage,
+    previousContext,
+    history: input.history,
+    categories,
     locale: input.locale,
+    actor,
+    actorScope,
+    toolBudget,
   });
-
-  const finalContext = {
-    ...reconciled.nextContext,
-    activeSearchId: searchExecution.searchId,
-    activeSearchFingerprint: searchExecution.criteriaFingerprint,
-    lastAskedSlot: null,
-  };
-
-  return {
-    conversationId: null,
-    sessionId: finalContext.sessionId,
-    intent: intentOutcome.analysis.intent,
-    topicChanged: reconciled.topicChanged,
-    activeTopic: finalContext.activeTopic,
-    reply: searchReply,
-    slots: activeSlots,
-    context: finalContext,
-    nextQuestionSlot: null,
-    quickOptions: [],
-    readyToSearch: true,
-    searchId: searchExecution.searchId,
-    searchCriteriaUsed: searchExecution.criteriaUsed,
-    clearPreviousResults: true,
-    recommendations: searchExecution.recommendations,
-    source: intentOutcome.source,
-    instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-    toolsUsed: [...toolBudget.executedTools],
-  };
 }
 
 /**

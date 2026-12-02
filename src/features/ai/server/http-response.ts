@@ -24,6 +24,26 @@ const USER_FACING_ERROR_MESSAGES: Readonly<
     ar: "لا تملك صلاحية تنفيذ هذا الإجراء الذكي على هذا العنصر.",
     en: "You do not have permission to run this AI action on this item.",
   },
+  AI_AUTH_ERROR: {
+    ar: "المساعد الذكي غير متاح مؤقتاً في الوقت الحالي. يمكنك متابعة تصفح خدمات دليلك بشكل طبيعي أو المحاولة لاحقاً.",
+    en: "The AI assistant is temporarily unavailable right now. You can continue browsing Dalilak normally or try again shortly.",
+  },
+  AI_INSUFFICIENT_CREDITS: {
+    ar: "المساعد الذكي غير متاح مؤقتاً في الوقت الحالي. يمكنك متابعة تصفح خدمات دليلك بشكل طبيعي أو المحاولة لاحقاً.",
+    en: "The AI assistant is temporarily unavailable right now. You can continue browsing Dalilak normally or try again shortly.",
+  },
+  AI_PROVIDER_FORBIDDEN: {
+    ar: "المساعد الذكي غير متاح مؤقتاً في الوقت الحالي. يمكنك متابعة تصفح خدمات دليلك بشكل طبيعي أو المحاولة لاحقاً.",
+    en: "The AI assistant is temporarily unavailable right now. You can continue browsing Dalilak normally or try again shortly.",
+  },
+  AI_MODEL_NOT_FOUND: {
+    ar: "المساعد الذكي غير متاح مؤقتاً في الوقت الحالي. يمكنك متابعة تصفح خدمات دليلك بشكل طبيعي أو المحاولة لاحقاً.",
+    en: "The AI assistant is temporarily unavailable right now. You can continue browsing Dalilak normally or try again shortly.",
+  },
+  AI_BAD_REQUEST: {
+    ar: "تعذر معالجة طلبك حالياً. يرجى إعادة صياغة الرسالة والمحاولة مرة أخرى.",
+    en: "Could not process your request right now. Please rephrase and try again.",
+  },
   AI_RATE_LIMITED: {
     ar: "لقد تجاوزت الحد المسموح للطلبات الذكية مؤقتاً. يرجى المحاولة بعد قليل.",
     en: "You have temporarily reached the AI request limit. Please try again shortly.",

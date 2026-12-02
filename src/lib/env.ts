@@ -273,8 +273,8 @@ const DEFAULT_AI_MODEL = "openai/gpt-4o-mini";
 const DEFAULT_AI_TIMEOUT_MS = 18_000;
 const MIN_AI_TIMEOUT_MS = 3_000;
 const MAX_AI_TIMEOUT_MS = 45_000;
-const DEFAULT_AI_MAX_RETRIES = 1;
-const MAX_AI_MAX_RETRIES = 2;
+const DEFAULT_AI_MAX_RETRIES = 2;
+const MAX_AI_MAX_RETRIES = 3;
 
 export interface AiRuntimeEnvConfig {
   apiKey: string;

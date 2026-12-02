@@ -6,12 +6,17 @@ import {
   INITIAL_SUBCATEGORIES_SEED,
 } from "@/features/categories/constants";
 import { assembleCategoriesWithSubcategories } from "@/features/categories/utils";
+import { runCustomerLlmAgentTurn } from "@/features/ai/customer/agent-orchestrator";
 import {
   createInitialConversationContext,
   reconcileConversationContext,
 } from "@/features/ai/customer/context-manager";
 import { classifyCustomerIntentDeterministic } from "@/features/ai/customer/intent-detector";
-import { buildDeterministicGeneralOrProblemReply } from "@/features/ai/customer/response-generator";
+import {
+  buildUnavailableAssistantReply,
+  sanitizeDalilakRelativeLinks,
+} from "@/features/ai/customer/response-generator";
+import { intentAnalysisAiOutputSchema } from "@/features/ai/customer/schemas";
 import {
   createAiToolTurnBudget,
   DALILAK_AI_TOOL_DEFINITIONS,
@@ -20,9 +25,11 @@ import {
   executeCustomerAiTool,
   MAX_TOTAL_TOOL_CALLS_PER_TURN,
   resolveDalilakPlatformHelp,
+  searchServicesToolInputSchema,
   type PlatformHelpOutput,
 } from "@/features/ai/customer/tools";
 import {
+  AiServiceError,
   buildDalilakAiRequestMessages,
   callOpenAiCompatibleChat,
   DALILAK_MASTER_SYSTEM_INSTRUCTIONS,
@@ -40,7 +47,7 @@ const REAL_CATEGORIES = assembleCategoriesWithSubcategories(
 
 describe("Master System Instructions & API Request Orchestration (Sections 1, 2, 9, 10, 11)", () => {
   it("exports versioned Master System Instructions with deterministic SHA-256 hash and builds proper role-separated payloads", () => {
-    assert.equal(DALILAK_SYSTEM_INSTRUCTIONS_VERSION, "2.0.0");
+    assert.equal(DALILAK_SYSTEM_INSTRUCTIONS_VERSION, "3.0.0");
     assert.match(DALILAK_SYSTEM_INSTRUCTIONS_HASH, /^[0-9a-f]{16}$/);
     assert.ok(DALILAK_MASTER_SYSTEM_INSTRUCTIONS.includes("DALILAK_MASTER_SYSTEM_INSTRUCTIONS"));
     assert.ok(DALILAK_MASTER_SYSTEM_INSTRUCTIONS.includes("SECURITY & GROUNDING RULES"));
@@ -201,7 +208,7 @@ describe("Section 3 & Section 12 — Structured Intent Router & 10 Mandatory Beh
     assert.equal(qMath.should_search_services, false);
     assert.equal(qMath.domain, "education_math");
 
-    // 3. Login problem -> PROBLEM_SOLVING (asks clarifying diagnostic question, ZERO programmers!)
+    // 3. Login problem -> PROBLEM_SOLVING (ZERO marketplace search!)
     const qLogin = classifyCustomerIntentDeterministic({
       message: "عندي مشكلة في تسجيل الدخول.",
       previousContext: emptyCtx,
@@ -210,13 +217,6 @@ describe("Section 3 & Section 12 — Structured Intent Router & 10 Mandatory Beh
     assert.equal(qLogin.intent, "PROBLEM_SOLVING");
     assert.equal(qLogin.should_search_services, false);
     assert.equal(qLogin.required_action, "troubleshoot_problem");
-    const loginReply = buildDeterministicGeneralOrProblemReply({
-      message: "عندي مشكلة في تسجيل الدخول.",
-      analysis: qLogin,
-      context: emptyCtx,
-      locale: "ar",
-    });
-    assert.ok(loginReply.reply.includes("رسالة خطأ"));
 
     // 4. Private tutor request -> SERVICE_DISCOVERY, missing deliveryType
     const qTutor = classifyCustomerIntentDeterministic({
@@ -408,5 +408,245 @@ describe("Section 8 & 11 — Backend Tool Registry, Input Validation, Permission
     // 5. Direct pure helper sanity
     const enHelp = resolveDalilakPlatformHelp("how_to_request_service", "en");
     assert.ok(enHelp.answer.includes("/en/services"));
+
+    // 6. Flat LLM tool arguments AND legacy slots schema both parse cleanly
+    const flatParsed = searchServicesToolInputSchema.safeParse({
+      query: "مدرس رياضيات عن بُعد",
+      categorySlug: "educational-services",
+      deliveryType: "remote",
+      locale: "ar",
+      limit: 6,
+    });
+    assert.equal(flatParsed.success, true);
+
+    // 7. Fault-tolerant intent schema coerces Arabic enum values & boolean needSummary cleanly
+    const coerced = intentAnalysisAiOutputSchema.safeParse({
+      intent: "CLARIFICATION",
+      confidence: 0.85,
+      topic: "مساعدة بالبرمجة",
+      domain: "programming",
+      required_action: "طلب معلومات إضافية",
+      helpType: "توضيح",
+      needSummary: false,
+      should_search_services: false,
+      should_use_conversation_context: false,
+      isTopicChange: false,
+      continuesPreviousTopic: false,
+      needsClarification: true,
+      wantsServiceSearch: false,
+    });
+    assert.equal(coerced.success, true);
+    if (coerced.success) {
+      assert.equal(coerced.data.needSummary, null);
+      assert.equal(coerced.data.required_action, "answer_directly");
+    }
+  });
+});
+
+describe("v3.0.0 — LLM-First Native Tool Calling, Relative Link Sanitizer & Fail-Honestly Guarantees", () => {
+  it("sanitizes hallucinated dalilak domains back to exact relative paths (ORCH-08) and never leaks AI_API_KEY", () => {
+    const raw =
+      "تصفح [الخدمات](https://www.dalilak.com/ar/services) أو [التسجيل](https://dalilak.ye/en/register) أو https://dalilak-ye.vercel.app/ar/providers";
+    const cleaned = sanitizeDalilakRelativeLinks(raw);
+    assert.equal(cleaned.includes("dalilak.com"), false);
+    assert.equal(cleaned.includes("dalilak.ye"), false);
+    assert.equal(cleaned.includes("dalilak-ye.vercel.app"), false);
+    assert.ok(cleaned.includes("/ar/services"));
+    assert.ok(cleaned.includes("/en/register"));
+    assert.ok(cleaned.includes("/ar/providers"));
+
+    const unavailableAr = buildUnavailableAssistantReply("ar");
+    const unavailableEn = buildUnavailableAssistantReply("en");
+    assert.equal(unavailableAr.includes("AI_API_KEY"), false);
+    assert.equal(unavailableEn.includes("AI_API_KEY"), false);
+  });
+
+  it("runs a real native OpenRouter tool-calling loop for platform help and handles Yemeni 'اشتي مساعد بالبرمجة' directly via LLM", async (t) => {
+    const prevKey = process.env.AI_API_KEY;
+    const prevModel = process.env.AI_MODEL;
+    const prevBase = process.env.AI_BASE_URL;
+    const prevRetries = process.env.AI_MAX_RETRIES;
+    process.env.AI_API_KEY = "sk-or-v1-agent-unit-test-key-1234567890";
+    process.env.AI_BASE_URL = "https://openrouter.ai/api/v1";
+    process.env.AI_MODEL = "openai/gpt-4o-mini";
+    process.env.AI_MAX_RETRIES = "0";
+
+    try {
+      // 1. Native tool-calling loop: Round 1 returns tool_call `get_platform_help` -> Round 2 synthesizes answer
+      let round = 0;
+      const seenToolRoles: string[] = [];
+      t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+        round += 1;
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          messages?: Array<{ role: string; name?: string; content?: string | null }>;
+          tools?: unknown[];
+        };
+
+        if (round === 1) {
+          assert.ok(Array.isArray(body.tools) && body.tools.length === 7);
+          return new Response(
+            JSON.stringify({
+              model: "openai/gpt-4o-mini",
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content: null,
+                    tool_calls: [
+                      {
+                        id: "call_help_001",
+                        type: "function",
+                        function: {
+                          name: "get_platform_help",
+                          arguments: JSON.stringify({
+                            topic: "how_to_request_service",
+                            locale: "ar",
+                          }),
+                        },
+                      },
+                    ],
+                  },
+                  finish_reason: "tool_calls",
+                },
+              ],
+              usage: { prompt_tokens: 120, completion_tokens: 25, total_tokens: 145 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+
+        const toolMsg = body.messages?.find((m) => m.role === "tool");
+        if (toolMsg?.name) seenToolRoles.push(toolMsg.name);
+        return new Response(
+          JSON.stringify({
+            model: "openai/gpt-4o-mini",
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content:
+                    "يمكنك طلب خدمة عبر صفحة [الخدمات](https://www.dalilak.com/ar/services) ثم الضغط على «طلب الخدمة».",
+                },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 210, completion_tokens: 45, total_tokens: 255 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+      const helpTurn = await runCustomerLlmAgentTurn({
+        message: "كيف أطلب خدمة في دليلك؟",
+        previousContext: createInitialConversationContext("agent-help-1"),
+        history: [],
+        categories: REAL_CATEGORIES,
+        locale: "ar",
+        actor: null,
+        actorScope: "guest",
+        toolBudget: createAiToolTurnBudget(),
+      });
+
+      assert.equal(round, 2);
+      assert.deepEqual(seenToolRoles, ["get_platform_help"]);
+      assert.equal(helpTurn.source, "ai");
+      assert.equal(helpTurn.intent, "PLATFORM_SUPPORT");
+      assert.equal(helpTurn.recommendations, null);
+      assert.equal(helpTurn.instructionsVersion, "3.0.0");
+      assert.deepEqual(helpTurn.toolsUsed, ["get_platform_help"]);
+      assert.equal(helpTurn.reply.includes("dalilak.com"), false);
+      assert.ok(helpTurn.reply.includes("/ar/services"));
+
+      // 2. Yemeni dialect "اشتي مساعد بالبرمجة" -> real LLM natural reply, ZERO AI_API_KEY leak, ZERO cards
+      t.mock.method(globalThis, "fetch", async () =>
+        new Response(
+          JSON.stringify({
+            model: "openai/gpt-4o-mini",
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content:
+                    "أهلاً بك! يسعدني مساعدتك في البرمجة. هل تريد مني مساعدتك مباشرة في مشكلة برمجية أو كود معين الآن، أم تبحث عن مبرمج محترف عبر منصة دليلك؟",
+                },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 150, completion_tokens: 40, total_tokens: 190 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+      const yemeniTurn = await runCustomerLlmAgentTurn({
+        message: "اشتي مساعد بالبرمجة",
+        previousContext: createInitialConversationContext("agent-yemeni-1"),
+        history: [],
+        categories: REAL_CATEGORIES,
+        locale: "ar",
+        actor: null,
+        actorScope: "guest",
+        toolBudget: createAiToolTurnBudget(),
+      });
+
+      assert.equal(yemeniTurn.source, "ai");
+      assert.equal(yemeniTurn.intent, "CLARIFICATION");
+      assert.equal(yemeniTurn.recommendations, null);
+      assert.equal(yemeniTurn.searchId, null);
+      assert.equal(yemeniTurn.reply.includes("AI_API_KEY"), false);
+      assert.equal(yemeniTurn.reply.includes("سؤال ممتاز حول"), false);
+      assert.ok(yemeniTurn.quickOptions.length === 2);
+
+      // 3. Fail-honestly on HTTP 401 -> throws AI_AUTH_ERROR instead of hiding behind canned fallback
+      t.mock.method(globalThis, "fetch", async () =>
+        new Response(
+          JSON.stringify({ error: { message: "Invalid OpenRouter API key" } }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+      await assert.rejects(
+        () =>
+          runCustomerLlmAgentTurn({
+            message: "اشتي مساعد بالبرمجة",
+            previousContext: createInitialConversationContext("agent-auth-fail"),
+            history: [],
+            categories: REAL_CATEGORIES,
+            locale: "ar",
+            actor: null,
+            actorScope: "guest",
+            toolBudget: createAiToolTurnBudget(),
+          }),
+        (err: unknown) =>
+          err instanceof AiServiceError && err.code === "AI_AUTH_ERROR",
+      );
+
+      // 4. Fail-honestly when AI_API_KEY is missing -> throws AI_NOT_CONFIGURED
+      delete process.env.AI_API_KEY;
+      await assert.rejects(
+        () =>
+          runCustomerLlmAgentTurn({
+            message: "اشتي مساعد بالبرمجة",
+            previousContext: createInitialConversationContext("agent-no-key"),
+            history: [],
+            categories: REAL_CATEGORIES,
+            locale: "ar",
+            actor: null,
+            actorScope: "guest",
+            toolBudget: createAiToolTurnBudget(),
+          }),
+        (err: unknown) =>
+          err instanceof AiServiceError && err.code === "AI_NOT_CONFIGURED",
+      );
+    } finally {
+      if (prevKey === undefined) delete process.env.AI_API_KEY;
+      else process.env.AI_API_KEY = prevKey;
+      if (prevModel === undefined) delete process.env.AI_MODEL;
+      else process.env.AI_MODEL = prevModel;
+      if (prevBase === undefined) delete process.env.AI_BASE_URL;
+      else process.env.AI_BASE_URL = prevBase;
+      if (prevRetries === undefined) delete process.env.AI_MAX_RETRIES;
+      else process.env.AI_MAX_RETRIES = prevRetries;
+    }
   });
 });
