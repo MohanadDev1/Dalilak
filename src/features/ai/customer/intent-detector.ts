@@ -8,13 +8,15 @@ import {
 } from "@/features/ai/provider/taxonomy-matcher";
 import { normalizeSearchText } from "@/features/search/utils";
 import {
-  AI_CORE_SECURITY_SYSTEM_PREAMBLE,
   AiServiceError,
+  buildDalilakAiRequestMessages,
   callStructuredAi,
+  DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
   isAiProviderConfigured,
+  resolveAiProviderCapabilities,
   sanitizeAiUserInput,
-  wrapUntrustedUserContent,
 } from "@/lib/ai";
+import { getAiRuntimeEnv } from "@/lib/env";
 import type { Locale } from "@/types";
 import type { AuthenticatedAiActor } from "../server/auth-guard";
 import { checkDailyAiBudget, recordAiUsageLog } from "../server/usage-logger";
@@ -23,6 +25,7 @@ import {
   type ConversationContextState,
   type CustomerChatRequestInput,
   type CustomerIntentType,
+  type CustomerRequiredAction,
   type IntentAnalysisResult,
 } from "./schemas";
 
@@ -82,6 +85,33 @@ const PROBLEM_SOLVING_PATTERN =
  */
 const GREETING_OR_VAGUE_PATTERN =
   /^(?:(?:السلام\s*عليكم|مرحبا|اهلا|هلا|صباح\s*الخير|مساء\s*الخير|hi|hello|hey|good\s*(?:morning|evening))\s*)*(?:(?:احتاج|اريد|ابغى|ابغي|ممكن|لو\s*سمحت)?\s*(?:مساعده|تساعدني|ساعدني|استفسار|خدمه)|help|i\s*need\s*help|can\s*you\s*help)?[!.\s؟?,،]*$/i;
+
+/**
+ * Explicit standalone topic-reset commands (e.g., "اترك هذا الموضوع", "موضوع جديد").
+ * Multi-clause pivots like "اترك هذا الموضوع، أريد مدرس رياضيات" do NOT match this ^...$ pattern
+ * so they jump directly into the new topic's intent (`SERVICE_DISCOVERY` with `isTopicChange: true`).
+ */
+const NEW_TOPIC_ONLY_PATTERN =
+  /^(?:اترك\s+هذا\s+الموضوع|غير\s+الموضوع|نغير\s+الموضوع|موضوع\s+جديد|ابدا\s+من\s+جديد|نبدا\s+من\s+جديد|انسى?\s+الموضوع|new\s+topic|change\s+topic|start\s+over|reset\s+conversation|forget\s+that)[!.\s؟?,،]*$/i;
+
+/**
+ * Platform-usage and Dalilak-support questions (routed to `PLATFORM_SUPPORT` -> `get_platform_help` / `get_categories`).
+ */
+const PLATFORM_SUPPORT_PATTERN =
+  /(?:كيف\s+(?:اطلب|احجز)\s+خدمه\s+في\s+دليلك|كيف\s+(?:اسجل|اصبح|اعمل)\s+(?:كمقدم|مقدم)\s+خدمه|كيف\s+اضيف\s+(?:خدمه|خدمتي)\s+(?:في\s+)?دليلك|كيف\s+(?:يتم|اعمل|احصل\s+علي)\s+التوثيق\s+(?:في\s+)?دليلك|ما\s+(?:هي|هو)\s+منصه\s+دليلك|كيف\s+تعمل\s+منصه\s+دليلك|ما\s+(?:هي\s+)?التصنيفات\s+(?:المتاحه\s+)?في\s+دليلك|التقييمات\s+في\s+دليلك|الخصوصيه\s+في\s+دليلك|طرق\s+الدفع\s+في\s+دليلك|how\s+(?:do\s+i|to)\s+(?:request|book)\s+a?\s*service\s+on\s+dalilak|how\s+(?:do\s+i|to)\s+(?:become|register\s+as)\s+a?\s*provider|how\s+does\s+(?:dalilak|verification)\s+work|what\s+(?:is|categories\s+are\s+on)\s+dalilak)/i;
+
+/**
+ * Explicit provider directory / profile discovery queries (routed to `PROVIDER_DISCOVERY` -> `search_providers`).
+ */
+const PROVIDER_DISCOVERY_PATTERN =
+  /(?:(?:ابحث\s+عن|ارني|اعرض\s+لي|قائمه|دليل)\s+مقدم(?:ي)?\s+الخدمات|(?:ابحث\s+عن|ملف)\s+مقدم\s+الخدمه\s+\S+|list\s+providers|browse\s+providers|find\s+provider\s+\S+|show\s+me\s+providers)/i;
+
+/**
+ * Contextual price / details follow-up inside an active service/provider search
+ * (e.g., "وماذا عن سعر الساعة؟", "كم السعر؟", "what about hourly rate?").
+ */
+const SERVICE_CONTEXT_FOLLOWUP_PATTERN =
+  /(?:(?:و)?ماذا\s+عن\s+(?:السعر|سعر\s+الساعه|التكلفه|التقييم|الموقع|التوثيق)|كم\s+(?:السعر|سعر\s+الساعه|يكلف|التكلفه)|هل\s+يوجد\s+(?:ارخص|موثق|حضوري|عن\s+بعد)|what\s+about\s+(?:the\s+)?(?:price|hourly\s+rate|cost|rating|location)|how\s+much\s+(?:does\s+it|is\s+the)\s+(?:cost|hourly\s+rate))/i;
 
 /**
  * Politeness, thanks, farewells, and assistant capability meta-questions.
@@ -202,9 +232,15 @@ function isDirectSlotAnswer(
 ): boolean {
   if (
     previousContext.activeMode !== "service_discovery" &&
-    previousContext.activeMode !== "service_comparison"
+    previousContext.activeMode !== "service_comparison" &&
+    previousContext.activeMode !== "provider_discovery"
   ) {
     return false;
+  }
+
+  // Contextual price / rate / verification follow-up (e.g. "وماذا عن سعر الساعة؟")
+  if (SERVICE_CONTEXT_FOLLOWUP_PATTERN.test(norm)) {
+    return true;
   }
 
   // Delivery mode reply
@@ -262,6 +298,126 @@ function isDirectSlotAnswer(
   return false;
 }
 
+function deriveRequiredAction(
+  intent: CustomerIntentType,
+  wantsServiceSearch: boolean,
+): CustomerRequiredAction {
+  switch (intent) {
+    case "GENERAL_QUESTION":
+      return "answer_directly";
+    case "PROBLEM_SOLVING":
+      return "troubleshoot_problem";
+    case "PLATFORM_SUPPORT":
+      return "platform_help";
+    case "SERVICE_DISCOVERY":
+      return "search_services";
+    case "PROVIDER_DISCOVERY":
+      return "search_providers";
+    case "SERVICE_COMPARISON":
+      return "compare_providers";
+    case "NEW_TOPIC":
+      return "reset_topic";
+    case "CLARIFICATION":
+      return "ask_clarification";
+    case "OTHER":
+      return "chitchat";
+    case "FOLLOW_UP":
+      return wantsServiceSearch ? "search_services" : "answer_directly";
+  }
+}
+
+/**
+ * Synchronizes Section 3 structured orchestration fields (`extracted_entities`,
+ * `missing_information`, `required_action`, `should_search_services`,
+ * `should_use_conversation_context`) deterministically on every `IntentAnalysisResult`.
+ */
+export function normalizeStructuredIntentResult(
+  raw: IntentAnalysisResult,
+  rawMessage: string,
+  previousContext: ConversationContextState,
+): IntentAnalysisResult {
+  const delivery =
+    raw.deliveryType ??
+    raw.extracted_entities.deliveryType ??
+    extractDeliveryTypeFromText(rawMessage);
+  const loc = extractCityAndAreaFromText(rawMessage);
+  const city = raw.city ?? raw.extracted_entities.city ?? loc.city;
+  const area = raw.area ?? raw.extracted_entities.area ?? loc.area;
+
+  const shouldSearch =
+    raw.intent === "SERVICE_DISCOVERY" ||
+    raw.intent === "PROVIDER_DISCOVERY" ||
+    raw.intent === "SERVICE_COMPARISON" ||
+    (raw.intent === "FOLLOW_UP" &&
+      (previousContext.activeMode === "service_discovery" ||
+        previousContext.activeMode === "provider_discovery" ||
+        previousContext.activeMode === "service_comparison"));
+
+  const shouldUseContext =
+    !raw.isTopicChange &&
+    raw.intent !== "NEW_TOPIC" &&
+    (raw.continuesPreviousTopic || raw.intent === "FOLLOW_UP");
+
+  const missingInfo = new Set<string>(raw.missing_information);
+  if (raw.intent === "CLARIFICATION") {
+    missingInfo.add("service_or_goal");
+  } else if (raw.intent === "PROBLEM_SOLVING") {
+    missingInfo.add("error_or_context_details");
+  } else if (raw.intent === "SERVICE_DISCOVERY") {
+    if (!delivery && /(مدرس|معلم|استاذ|دروس|tutor)/i.test(normalizeSearchText(rawMessage))) {
+      missingInfo.add("deliveryType");
+    }
+    if (
+      !city &&
+      (delivery === "in_person" ||
+        /(كهربايي|كهربائي|سباك|electrician|plumber)/i.test(normalizeSearchText(rawMessage)))
+    ) {
+      missingInfo.add("city");
+    }
+  }
+
+  const requiredAction =
+    raw.intent === "FOLLOW_UP" && previousContext.activeMode === "problem_solving"
+      ? "troubleshoot_problem"
+      : raw.intent === "FOLLOW_UP" && previousContext.activeMode === "provider_discovery"
+        ? "search_providers"
+        : raw.intent === "FOLLOW_UP" && previousContext.activeMode === "service_comparison"
+          ? "compare_providers"
+          : deriveRequiredAction(raw.intent, shouldSearch);
+
+  const inferredComparisonFocus =
+    raw.comparisonFocus ??
+    (SERVICE_CONTEXT_FOLLOWUP_PATTERN.test(normalizeSearchText(rawMessage)) &&
+    /(?:سعر|تكلفه|ارخص|price|cost|rate)/i.test(normalizeSearchText(rawMessage))
+      ? ("price" as const)
+      : null);
+
+  return intentAnalysisAiOutputSchema.parse({
+    ...raw,
+    comparisonFocus: inferredComparisonFocus,
+    wantsServiceSearch: shouldSearch,
+    should_search_services: shouldSearch,
+    should_use_conversation_context: shouldUseContext,
+    required_action: requiredAction,
+    missing_information: [...missingInfo].slice(0, 8),
+    extracted_entities: {
+      serviceType: raw.extracted_entities.serviceType ?? raw.needSummary ?? null,
+      specialty:
+        raw.extracted_entities.specialty ?? raw.subjectOrSpecialty ?? raw.domain ?? null,
+      deliveryType: delivery ?? null,
+      city: city ?? null,
+      area: area ?? null,
+      maxBudget: raw.maxBudget ?? raw.extracted_entities.maxBudget ?? null,
+      currencyCode: raw.currencyCode ?? raw.extracted_entities.currencyCode ?? null,
+      providerNameOrSlug: raw.extracted_entities.providerNameOrSlug ?? null,
+      keywords:
+        raw.extracted_entities.keywords.length > 0
+          ? raw.extracted_entities.keywords
+          : raw.keywords,
+    },
+  });
+}
+
 /**
  * Deterministic, auditable bilingual NLU classifier.
  * Works standalone (when `AI_API_KEY` is absent) AND serves as a safety verifier
@@ -281,13 +437,52 @@ export function classifyCustomerIntentDeterministic(params: {
   const prevFamily = getDomainFamily(prevDomain);
   const { domain: msgDomain, family: msgFamily } = detectMessageDomain(trimmed);
 
+  const finalize = (rawInput: Record<string, unknown>): IntentAnalysisResult =>
+    normalizeStructuredIntentResult(
+      intentAnalysisAiOutputSchema.parse(rawInput),
+      trimmed,
+      previousContext,
+    );
+
+  // 0. Explicit standalone topic reset ("اترك هذا الموضوع" / "موضوع جديد")
+  if (trimmed && NEW_TOPIC_ONLY_PATTERN.test(norm)) {
+    return finalize({
+      intent: "NEW_TOPIC",
+      confidence: 0.96,
+      topic: null,
+      domain: null,
+      helpType: "conversation",
+      isTopicChange: true,
+      continuesPreviousTopic: false,
+      needsClarification: false,
+      wantsServiceSearch: false,
+      reasoning: "User explicitly requested starting a new topic.",
+    });
+  }
+
+  // 0b. Dalilak platform usage / support questions (routed to get_platform_help / get_categories)
+  if (trimmed && PLATFORM_SUPPORT_PATTERN.test(norm)) {
+    return finalize({
+      intent: "PLATFORM_SUPPORT",
+      confidence: 0.94,
+      topic: trimmed.slice(0, 160),
+      domain: "platform_support",
+      helpType: "platform_support",
+      isTopicChange: prevMode !== "idle" && prevMode !== "platform_support",
+      continuesPreviousTopic: prevMode === "platform_support",
+      needsClarification: false,
+      wantsServiceSearch: false,
+      reasoning: "User asked how to use a Dalilak platform feature or policy.",
+    });
+  }
+
   // 1. Empty, pure greeting, or vague/ambiguous colloquial request needing clarification
   if (
     !trimmed ||
     GREETING_OR_VAGUE_PATTERN.test(norm) ||
     AMBIGUOUS_CLARIFICATION_PATTERN.test(norm)
   ) {
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "CLARIFICATION",
       confidence: 0.94,
       topic: trimmed ? trimmed.slice(0, 140) : null,
@@ -303,7 +498,7 @@ export function classifyCustomerIntentDeterministic(params: {
 
   // 1b. Self-improvement UI/UX design advice (e.g. "أريد تحسين تصميم صفحة تسجيل الدخول في موقعي")
   if (DESIGN_ADVICE_QUESTION_PATTERN.test(norm)) {
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "PROBLEM_SOLVING",
       confidence: 0.92,
       topic: trimmed.slice(0, 160),
@@ -319,7 +514,7 @@ export function classifyCustomerIntentDeterministic(params: {
 
   // 2. Thanks / meta questions about the assistant
   if (OTHER_META_OR_THANKS_PATTERN.test(norm)) {
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "OTHER",
       confidence: 0.92,
       topic: trimmed.slice(0, 120),
@@ -330,6 +525,25 @@ export function classifyCustomerIntentDeterministic(params: {
       needsClarification: false,
       wantsServiceSearch: false,
       reasoning: "Politeness or meta question about assistant capabilities.",
+    });
+  }
+
+  // 2b. Explicit Provider Directory / Provider Profile Discovery
+  if (PROVIDER_DISCOVERY_PATTERN.test(norm)) {
+    return finalize({
+      intent: "PROVIDER_DISCOVERY",
+      confidence: 0.92,
+      topic: trimmed.slice(0, 160),
+      domain: msgDomain ?? "general",
+      helpType: "hire_provider",
+      isTopicChange:
+        prevMode !== "idle" &&
+        prevMode !== "provider_discovery" &&
+        prevMode !== "service_discovery",
+      continuesPreviousTopic: false,
+      needsClarification: false,
+      wantsServiceSearch: true,
+      reasoning: "User explicitly asked to discover or browse provider profiles on Dalilak.",
     });
   }
 
@@ -363,7 +577,7 @@ export function classifyCustomerIntentDeterministic(params: {
         prevMode !== "service_discovery" &&
         prevMode !== "service_comparison");
 
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "SERVICE_COMPARISON",
       confidence: 0.9,
       topic: trimmed.slice(0, 160),
@@ -407,7 +621,7 @@ export function classifyCustomerIntentDeterministic(params: {
         previousContext.activeSearchId !== null &&
         EXPLICIT_SERVICE_HIRING_PATTERN.test(norm));
 
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "SERVICE_DISCOVERY",
       confidence: 0.93,
       topic: trimmed.slice(0, 160),
@@ -422,18 +636,14 @@ export function classifyCustomerIntentDeterministic(params: {
     });
   }
 
-  // 5. Direct follow-up inside an active service_discovery conversation
-  // Example A: "أريد مدرس خصوصي" -> "حضوري" -> "تعز" -> "رياضيات للثانوية"
-  // Example B: "أريد مبرمجاً" -> "أستخدم Next.js"
-  // Example C: "أريد مبرمجاً يساعدني في مشكلة برمجية" -> "مشكلة في تسجيل الدخول باستخدام Supabase"
+  // 5. Direct follow-up inside an active service_discovery / provider_discovery / comparison conversation
   if (isDirectSlotAnswer(trimmed, norm, previousContext)) {
-    // Check if the user switched to a completely different domain (e.g. from math to programming error)
     const switchedToDifferentFamily = Boolean(
       prevFamily && msgFamily && prevFamily !== msgFamily,
     );
 
     if (!switchedToDifferentFamily) {
-      return intentAnalysisAiOutputSchema.parse({
+      return finalize({
         intent: "FOLLOW_UP",
         confidence: 0.9,
         topic: previousContext.activeTopic ?? trimmed.slice(0, 160),
@@ -443,29 +653,30 @@ export function classifyCustomerIntentDeterministic(params: {
         continuesPreviousTopic: true,
         needsClarification: false,
         wantsServiceSearch: true,
+        comparisonFocus: SERVICE_CONTEXT_FOLLOWUP_PATTERN.test(norm) && /(?:سعر|تكلفه|ارخص|price|cost|rate)/i.test(norm)
+          ? "price"
+          : null,
         reasoning:
-          "Follow-up providing slot details or stack context for the active service search.",
+          "Follow-up providing slot details, pricing inquiry, or stack context for the active search.",
       });
     }
   }
 
-  // 6. Problem solving / debugging / troubleshooting (check BEFORE general questions
-  // so "كيف أصلح..." / "كيف أحل المشكلة؟" / "لا أستطيع تسجيل الدخول، ماذا أفعل؟"
-  // are accurately classified as PROBLEM_SOLVING!)
+  // 6. Problem solving / debugging / troubleshooting
   if (hasProblemSolvingCue) {
     const isTopicChange =
       prevMode === "service_discovery" ||
+      prevMode === "provider_discovery" ||
       prevMode === "service_comparison" ||
       Boolean(prevFamily && msgFamily && prevFamily !== msgFamily);
 
-    // If user refers back to "هذه المشكلة" inside an active problem_solving thread, keep the active topic!
     const isBackReference =
       prevMode === "problem_solving" &&
       /(?:هذه\s+المشكله|نفس\s+المشكله|المشكله\s+هذه|المشكله\b|this\s+(?:problem|issue|error))/i.test(
         norm,
       );
 
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: isBackReference ? "FOLLOW_UP" : "PROBLEM_SOLVING",
       confidence: 0.92,
       topic: isBackReference
@@ -484,14 +695,14 @@ export function classifyCustomerIntentDeterministic(params: {
   }
 
   // 7. General knowledge / educational / conceptual / career / everyday questions
-  // NEVER triggers service search!
   if (hasGeneralQuestionCue || isSelfLearningEnglish) {
     const isTopicChange =
       prevMode === "service_discovery" ||
+      prevMode === "provider_discovery" ||
       prevMode === "service_comparison" ||
       Boolean(prevFamily && msgFamily && prevFamily !== msgFamily);
 
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "GENERAL_QUESTION",
       confidence: 0.91,
       topic: trimmed.slice(0, 160),
@@ -508,8 +719,12 @@ export function classifyCustomerIntentDeterministic(params: {
     });
   }
 
-  // 8. Follow-up inside an ongoing general or problem_solving discussion
-  if (prevMode === "problem_solving" || prevMode === "general") {
+  // 8. Follow-up inside an ongoing general, platform_support, or problem_solving discussion
+  if (
+    prevMode === "problem_solving" ||
+    prevMode === "general" ||
+    prevMode === "platform_support"
+  ) {
     const isTopicChange = Boolean(
       prevFamily && msgFamily && prevFamily !== msgFamily,
     );
@@ -517,7 +732,7 @@ export function classifyCustomerIntentDeterministic(params: {
       ? "GENERAL_QUESTION"
       : "FOLLOW_UP";
 
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: nextIntent,
       confidence: 0.8,
       topic: isTopicChange
@@ -527,7 +742,9 @@ export function classifyCustomerIntentDeterministic(params: {
       helpType:
         prevMode === "problem_solving" && !isTopicChange
           ? "troubleshooting"
-          : "explanation",
+          : prevMode === "platform_support" && !isTopicChange
+            ? "platform_support"
+            : "explanation",
       isTopicChange,
       continuesPreviousTopic: !isTopicChange,
       needsClarification: false,
@@ -539,7 +756,7 @@ export function classifyCustomerIntentDeterministic(params: {
 
   // 9. Short/unclear input without any active topic -> ask clarifying question rather than dumping random services!
   if (trimmed.length < 4) {
-    return intentAnalysisAiOutputSchema.parse({
+    return finalize({
       intent: "CLARIFICATION",
       confidence: 0.75,
       topic: null,
@@ -554,7 +771,7 @@ export function classifyCustomerIntentDeterministic(params: {
   }
 
   // 10. Default safe classification for arbitrary open-ended questions -> GENERAL_QUESTION (never force-search!)
-  return intentAnalysisAiOutputSchema.parse({
+  return finalize({
     intent: "GENERAL_QUESTION",
     confidence: 0.72,
     topic: trimmed.slice(0, 160),
@@ -620,59 +837,66 @@ export async function detectCustomerIntent(params: {
       })),
   );
 
-  const systemPrompt = [
-    "You are the Intent Detection & Understanding Engine for Dalilak AI Assistant — a general-purpose multi-domain conversational assistant that ALSO helps users find real service providers on the Dalilak marketplace.",
-    AI_CORE_SECURITY_SYSTEM_PREAMBLE,
-    "CRITICAL RULES:",
-    "1. Distinguish strictly between:",
-    "   - GENERAL_QUESTION: knowledge, science, math, coding concepts, career advice, everyday questions (wantsServiceSearch MUST be false).",
-    "   - PROBLEM_SOLVING: user has a coding bug, login error, math problem, or practical issue and wants troubleshooting help (wantsServiceSearch MUST be false unless they explicitly asked to hire a provider!).",
-    "   - SERVICE_DISCOVERY: user explicitly wants to find/hire a service or provider (tutor, programmer, designer, architect, electrician, etc.) -> wantsServiceSearch = true.",
-    "   - SERVICE_COMPARISON: user wants to compare platform providers/services -> wantsServiceSearch = true.",
-    "   - FOLLOW_UP: user continues the CURRENT active thread (if activeMode is service_discovery and user gives delivery/city/subject/tech stack -> wantsServiceSearch = true; if activeMode is problem_solving or general -> wantsServiceSearch = false).",
-    "   - CLARIFICATION: message is too vague or greeting-only -> wantsServiceSearch = false.",
-    "   - OTHER: thanks, meta questions, chitchat -> wantsServiceSearch = false.",
-    "2. TOPIC SHIFT DETECTION: If the user changes topic or asks for a DIFFERENT service/field than activeDomain/activeTopic (e.g. programming -> login error -> math tutor, or designer -> electrician), set isTopicChange = true and continuesPreviousTopic = false!",
-    "3. NEVER invent categorySlug or subcategorySlug outside the platform taxonomy JSON below (return null if none applies or when wantsServiceSearch is false).",
+  const runtime = getAiRuntimeEnv();
+  const capabilities = runtime
+    ? resolveAiProviderCapabilities({
+        providerName: runtime.providerName,
+        model: runtime.model,
+      })
+    : undefined;
+
+  const taskDirective = [
+    "INTENT TAXONOMY (choose exactly one):",
+    "- GENERAL_QUESTION: knowledge, science, math, coding concepts, career advice, everyday questions (should_search_services MUST be false).",
+    "- PROBLEM_SOLVING: user has a coding bug, login error, math problem, or practical issue and wants troubleshooting help (should_search_services MUST be false unless they explicitly asked to hire a provider).",
+    "- PLATFORM_SUPPORT: question about using Dalilak itself (requesting a service, registering as provider, verification, reviews, categories, privacy) -> should_search_services = false.",
+    "- SERVICE_DISCOVERY: user explicitly wants to find/hire a service -> should_search_services = true.",
+    "- PROVIDER_DISCOVERY: user explicitly wants to search or browse provider profiles -> should_search_services = true.",
+    "- SERVICE_COMPARISON: user wants to compare platform providers/services -> should_search_services = true.",
+    "- FOLLOW_UP: user continues the CURRENT active thread (set should_use_conversation_context = true).",
+    "- NEW_TOPIC: user explicitly asks to drop the current topic and start fresh (set isTopicChange = true, should_use_conversation_context = false).",
+    "- CLARIFICATION: message is too vague or greeting-only -> should_search_services = false.",
+    "- OTHER: thanks, farewells, meta chitchat -> should_search_services = false.",
+    "TOPIC SHIFT RULE: If the user changes topic or asks for a DIFFERENT service/field than activeDomain/activeTopic, set isTopicChange = true, continuesPreviousTopic = false, and should_use_conversation_context = false.",
+    "NEVER invent categorySlug or subcategorySlug outside the platform taxonomy JSON below (return null if none applies or when should_search_services is false).",
     "AVAILABLE PLATFORM TAXONOMY:",
     taxonomyJson,
-    "Return ONLY valid JSON matching: { intent, confidence, topic, domain, helpType, isTopicChange, continuesPreviousTopic, needsClarification, wantsServiceSearch, comparisonFocus, needSummary, categorySlug, subcategorySlug, subjectOrSpecialty, keywords, deliveryType, city, area, maxBudget, currencyCode, requiresPhysicalLocation, needsSubjectDetail, friendlyAck, reasoning }.",
+    "Return ONLY valid JSON matching: { intent, confidence, topic, domain, extracted_entities: { serviceType, specialty, deliveryType, city, area, maxBudget, currencyCode, providerNameOrSlug, keywords }, missing_information, required_action, should_search_services, should_use_conversation_context, helpType, isTopicChange, continuesPreviousTopic, needsClarification, wantsServiceSearch, comparisonFocus, needSummary, categorySlug, subcategorySlug, subjectOrSpecialty, keywords, deliveryType, city, area, maxBudget, currencyCode, requiresPhysicalLocation, needsSubjectDetail, friendlyAck, reasoning }.",
   ].join("\n\n");
 
-  const compactHistory = history
-    .slice(-4)
-    .map((h) => `${h.role}: ${sanitizeAiUserInput(h.content, 220)}`)
-    .join("\n");
+  const contextSummary = JSON.stringify({
+    locale,
+    activeMode: previousContext.activeMode,
+    activeIntent: previousContext.activeIntent,
+    activeTopic: previousContext.activeTopic,
+    activeDomain: previousContext.activeDomain,
+    lastAskedSlot: previousContext.lastAskedSlot,
+    activeSlots: previousContext.activeSlots,
+  });
 
-  const userPrompt = [
-    `Locale: ${locale}`,
-    `Previous context: ${JSON.stringify({
-      activeMode: previousContext.activeMode,
-      activeIntent: previousContext.activeIntent,
-      activeTopic: previousContext.activeTopic,
-      activeDomain: previousContext.activeDomain,
-      lastAskedSlot: previousContext.lastAskedSlot,
-      activeSlots: previousContext.activeSlots,
-    })}`,
-    compactHistory
-      ? wrapUntrustedUserContent("recent_turns", compactHistory)
-      : "",
-    wrapUntrustedUserContent("user_message", message),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const messagesForModel = buildDalilakAiRequestMessages({
+    mode: "intent_routing",
+    locale,
+    userMessage: message,
+    contextSummary,
+    useContext: true,
+    recentHistory: history.slice(-4).map((h) => ({
+      role: h.role,
+      content: sanitizeAiUserInput(h.content, 240),
+    })),
+    taskDirective,
+    capabilities,
+  });
 
   try {
     const completion = await callStructuredAi(
       {
         feature: "customer_chat",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
+        messages: messagesForModel,
         temperature: 0.1,
-        maxTokens: 650,
+        maxTokens: 750,
         locale,
+        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
       },
       intentAnalysisAiOutputSchema,
     );
@@ -684,7 +908,11 @@ export async function detectCustomerIntent(params: {
       status: "success",
       locale,
       usage: completion.usage,
-      metadata: { stage: "intent_detection", intent: completion.data.intent },
+      metadata: {
+        stage: "intent_detection",
+        intent: completion.data.intent,
+        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+      },
     });
 
     const aiData = { ...completion.data };
@@ -699,26 +927,7 @@ export async function detectCustomerIntent(params: {
       aiData.subcategorySlug = verified.subcategory?.slug ?? null;
     }
 
-    // Grounding invariant 2: Non-service intents MUST NEVER trigger service search
-    if (
-      aiData.intent === "GENERAL_QUESTION" ||
-      aiData.intent === "PROBLEM_SOLVING" ||
-      aiData.intent === "CLARIFICATION" ||
-      aiData.intent === "OTHER"
-    ) {
-      aiData.wantsServiceSearch = false;
-    } else if (
-      aiData.intent === "SERVICE_DISCOVERY" ||
-      aiData.intent === "SERVICE_COMPARISON"
-    ) {
-      aiData.wantsServiceSearch = true;
-    } else if (aiData.intent === "FOLLOW_UP") {
-      aiData.wantsServiceSearch =
-        previousContext.activeMode === "service_discovery" ||
-        previousContext.activeMode === "service_comparison";
-    }
-
-    // Grounding invariant 3: Enforce deterministic topic-shift detection when domains diverge
+    // Grounding invariant 2: Enforce deterministic topic-shift detection when domains diverge
     if (deterministic.isTopicChange && !aiData.isTopicChange) {
       const prevFam = getDomainFamily(previousContext.activeDomain);
       const nextFam = getDomainFamily(aiData.domain ?? deterministic.domain);
@@ -728,7 +937,14 @@ export async function detectCustomerIntent(params: {
       }
     }
 
-    return { analysis: aiData, source: "ai" };
+    // Grounding invariant 3: Normalize & cross-validate all Section 3 fields server-side
+    const normalized = normalizeStructuredIntentResult(
+      aiData,
+      message,
+      previousContext,
+    );
+
+    return { analysis: normalized, source: "ai" };
   } catch (err) {
     await recordAiUsageLog({
       userId: actor?.userId ?? null,

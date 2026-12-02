@@ -35,9 +35,49 @@ export type AiErrorCode =
   | "AI_INVALID_JSON"
   | "AI_SCHEMA_VALIDATION_FAILED";
 
+export type AiChatMessageRole =
+  | "system"
+  | "developer"
+  | "user"
+  | "assistant"
+  | "tool";
+
+export interface AiToolCallRequest {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
+
+export interface AiToolFunctionDefinition {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
 export interface AiChatMessage {
-  role: "system" | "user" | "assistant";
+  role: AiChatMessageRole;
   content: string;
+  /** Optional tool/function name (required for `role: "tool"` on OpenAI-compatible APIs). */
+  name?: string;
+  /** Tool call identifier linking a `role: "tool"` output to its assistant tool_call. */
+  toolCallId?: string;
+  /** Optional tool calls requested by an assistant message. */
+  toolCalls?: readonly AiToolCallRequest[];
+}
+
+export interface AiProviderCapabilities {
+  providerName: string;
+  model: string;
+  instructionRole: "system" | "developer";
+  supportsJsonObjectFormat: boolean;
+  supportsToolCalling: boolean;
+  supportsToolRole: boolean;
 }
 
 export interface AiUsageMetrics {
@@ -60,12 +100,18 @@ export interface AiCompletionOptions {
   timeoutMs?: number;
   /** Optional model override (defaults to `AI_MODEL` env variable). */
   modelOverride?: string;
+  /** Optional OpenAI-compatible function tool definitions (only sent when model supports tools). */
+  tools?: readonly AiToolFunctionDefinition[];
+  toolChoice?: "auto" | "none" | { type: "function"; function: { name: string } };
+  /** Version tag of the centralized system instructions used for traceability/testing. */
+  instructionsVersion?: string;
 }
 
 export interface AiRawCompletionResult {
   content: string;
   usage: AiUsageMetrics;
   finishReason: string | null;
+  toolCalls?: readonly AiToolCallRequest[];
 }
 
 export interface AiStructuredCompletionResult<T> {

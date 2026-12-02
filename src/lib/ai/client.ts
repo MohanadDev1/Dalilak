@@ -5,11 +5,14 @@ import type { ZodType, ZodTypeDef } from "zod";
 import { getAiRuntimeEnv, isAiEnvConfigured } from "@/lib/env";
 import { estimateTokenCostUsd } from "./config";
 import { redactAiSecrets } from "./security";
+import { resolveAiProviderCapabilities } from "./system-instructions";
 import type {
+  AiChatMessage,
   AiCompletionOptions,
   AiErrorCode,
   AiRawCompletionResult,
   AiStructuredCompletionResult,
+  AiToolCallRequest,
   AiUsageMetrics,
 } from "./types";
 
@@ -73,6 +76,14 @@ interface OpenAiChatCompletionResponse {
     finish_reason?: string | null;
     message?: {
       content?: string | Array<{ type?: string; text?: string }> | null;
+      tool_calls?: Array<{
+        id?: string;
+        type?: string;
+        function?: {
+          name?: string;
+          arguments?: string;
+        };
+      }>;
     };
   }>;
   usage?: {
@@ -84,6 +95,25 @@ interface OpenAiChatCompletionResponse {
     message?: string;
     code?: string | number;
   };
+}
+
+function serializeChatMessage(
+  msg: AiChatMessage,
+  downgradeDeveloperRole: boolean,
+): Record<string, unknown> {
+  const role =
+    downgradeDeveloperRole && msg.role === "developer" ? "system" : msg.role;
+  const serialized: Record<string, unknown> = {
+    role,
+    content: msg.content,
+  };
+  if (msg.role === "tool") {
+    if (msg.toolCallId) serialized.tool_call_id = msg.toolCallId;
+    if (msg.name) serialized.name = msg.name;
+  } else if (msg.role === "assistant" && msg.toolCalls && msg.toolCalls.length > 0) {
+    serialized.tool_calls = msg.toolCalls;
+  }
+  return serialized;
 }
 
 function extractMessageContent(
@@ -178,20 +208,44 @@ export async function callOpenAiCompatibleChat(
     headers["X-Title"] = runtime.appTitle;
   }
 
-  const buildPayload = (includeResponseFormat: boolean) => ({
+  const capabilities = resolveAiProviderCapabilities({
+    providerName: runtime.providerName,
     model,
-    messages: options.messages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    })),
+  });
+
+  const buildPayload = (
+    includeResponseFormat: boolean,
+    downgradeDeveloperRole: boolean,
+    includeTools: boolean,
+  ) => ({
+    model,
+    messages: options.messages.map((m) =>
+      serializeChatMessage(m, downgradeDeveloperRole),
+    ),
     temperature: options.temperature ?? 0.2,
     max_tokens: options.maxTokens ?? 1100,
-    ...(includeResponseFormat && options.jsonMode
+    ...(includeResponseFormat &&
+    options.jsonMode &&
+    capabilities.supportsJsonObjectFormat
       ? { response_format: { type: "json_object" } }
+      : {}),
+    ...(includeTools &&
+    options.tools &&
+    options.tools.length > 0 &&
+    capabilities.supportsToolCalling
+      ? {
+          tools: options.tools,
+          ...(options.toolChoice ? { tool_choice: options.toolChoice } : {}),
+        }
       : {}),
   });
 
-  let useResponseFormat = Boolean(options.jsonMode);
+  let useResponseFormat =
+    Boolean(options.jsonMode) && capabilities.supportsJsonObjectFormat;
+  let downgradeDeveloperRole = capabilities.instructionRole !== "developer";
+  let useTools =
+    Boolean(options.tools && options.tools.length > 0) &&
+    capabilities.supportsToolCalling;
   let lastError: AiServiceError | null = null;
 
   for (let attempt = 0; attempt <= runtime.maxRetries; attempt += 1) {
@@ -199,7 +253,9 @@ export async function callOpenAiCompatibleChat(
       const response = await fetch(endpoint, {
         method: "POST",
         headers,
-        body: JSON.stringify(buildPayload(useResponseFormat)),
+        body: JSON.stringify(
+          buildPayload(useResponseFormat, downgradeDeveloperRole, useTools),
+        ),
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -207,11 +263,26 @@ export async function callOpenAiCompatibleChat(
       const latencyMs = Math.max(1, Date.now() - startedAt);
 
       if (!response.ok) {
-        // Some models/providers reject `response_format: { type: "json_object" }` with 400.
-        // Retry once without `response_format` while keeping strict JSON prompting + Zod validation.
-        if (response.status === 400 && useResponseFormat) {
-          useResponseFormat = false;
-          continue;
+        // Feature-capability graceful degradation on HTTP 400:
+        // 1. Some models reject `response_format: { type: "json_object" }`.
+        // 2. Some gateways reject `role: "developer"` (retry with `role: "system"`).
+        // 3. Some open-weight models reject `tools` definitions.
+        if (response.status === 400) {
+          if (useResponseFormat) {
+            useResponseFormat = false;
+            continue;
+          }
+          if (
+            !downgradeDeveloperRole &&
+            options.messages.some((m) => m.role === "developer")
+          ) {
+            downgradeDeveloperRole = true;
+            continue;
+          }
+          if (useTools) {
+            useTools = false;
+            continue;
+          }
         }
 
         const retryAfterHeader = Number(response.headers.get("retry-after"));
@@ -265,7 +336,24 @@ export async function callOpenAiCompatibleChat(
 
       const firstChoice = payload.choices?.[0];
       const content = extractMessageContent(firstChoice?.message?.content).trim();
-      if (!content) {
+      const rawToolCalls = firstChoice?.message?.tool_calls;
+      const toolCalls: AiToolCallRequest[] = Array.isArray(rawToolCalls)
+        ? rawToolCalls
+            .filter(
+              (tc): tc is { id: string; type?: string; function: { name: string; arguments?: string } } =>
+                Boolean(tc?.id && tc?.function?.name),
+            )
+            .map((tc) => ({
+              id: tc.id,
+              type: "function" as const,
+              function: {
+                name: tc.function.name,
+                arguments: tc.function.arguments ?? "{}",
+              },
+            }))
+        : [];
+
+      if (!content && toolCalls.length === 0) {
         throw new AiServiceError({
           code: "AI_INVALID_JSON",
           message: "AI upstream returned an empty completion.",
@@ -297,6 +385,7 @@ export async function callOpenAiCompatibleChat(
         content,
         usage,
         finishReason: firstChoice?.finish_reason ?? null,
+        ...(toolCalls.length > 0 ? { toolCalls } : {}),
       };
     } catch (error) {
       if (error instanceof AiServiceError) {

@@ -224,27 +224,33 @@ export function reconcileConversationContext(params: {
   const hadPreviousSearch = Boolean(
     previousContext.activeSearchId ||
       previousContext.activeMode === "service_discovery" ||
+      previousContext.activeMode === "provider_discovery" ||
       previousContext.activeMode === "service_comparison",
   );
 
-  // Path A: Non-service intent (GENERAL_QUESTION, PROBLEM_SOLVING, OTHER, CLARIFICATION)
+  // Path A: Non-service intent (GENERAL_QUESTION, PROBLEM_SOLVING, PLATFORM_SUPPORT, NEW_TOPIC, OTHER, CLARIFICATION)
   if (!analysis.wantsServiceSearch) {
     let nextMode: ConversationTopicMode = previousContext.activeMode;
     if (analysis.intent === "GENERAL_QUESTION") {
       nextMode = "general";
     } else if (analysis.intent === "PROBLEM_SOLVING") {
       nextMode = "problem_solving";
+    } else if (analysis.intent === "PLATFORM_SUPPORT") {
+      nextMode = "platform_support";
+    } else if (analysis.intent === "NEW_TOPIC" || analysis.intent === "CLARIFICATION") {
+      nextMode = "idle";
     } else if (analysis.intent === "FOLLOW_UP") {
       nextMode =
         previousContext.activeMode === "problem_solving"
           ? "problem_solving"
-          : "general";
-    } else if (analysis.intent === "CLARIFICATION") {
-      nextMode = "idle";
+          : previousContext.activeMode === "platform_support"
+            ? "platform_support"
+            : "general";
     } else if (analysis.intent === "OTHER") {
       nextMode =
         previousContext.activeMode === "problem_solving" ||
-        previousContext.activeMode === "general"
+        previousContext.activeMode === "general" ||
+        previousContext.activeMode === "platform_support"
           ? previousContext.activeMode
           : "general";
     }
@@ -284,10 +290,11 @@ export function reconcileConversationContext(params: {
     };
   }
 
-  // Path B: Service discovery / comparison (or active service follow-up)
+  // Path B: Service discovery / provider discovery / comparison (or active service follow-up)
   const isNewServiceSearch =
     analysis.isTopicChange ||
     (previousContext.activeMode !== "service_discovery" &&
+      previousContext.activeMode !== "provider_discovery" &&
       previousContext.activeMode !== "service_comparison");
 
   const aiSlotPatch: Partial<CustomerSearchSlots> = {
@@ -320,7 +327,9 @@ export function reconcileConversationContext(params: {
   const nextMode: ConversationTopicMode =
     analysis.intent === "SERVICE_COMPARISON"
       ? "service_comparison"
-      : "service_discovery";
+      : analysis.intent === "PROVIDER_DISCOVERY"
+        ? "provider_discovery"
+        : "service_discovery";
 
   const nextTopic =
     mergedSlots.needSummary ??

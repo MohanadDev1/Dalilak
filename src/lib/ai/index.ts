@@ -29,15 +29,31 @@ export {
   type CheckAiRateLimitInput,
 } from "./rate-limit";
 
+export {
+  buildDalilakAiRequestMessages,
+  DALILAK_MASTER_SYSTEM_INSTRUCTIONS,
+  DALILAK_SYSTEM_INSTRUCTIONS_HASH,
+  DALILAK_SYSTEM_INSTRUCTIONS_RELEASE_DATE,
+  DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+  resolveAiProviderCapabilities,
+  type BuildDalilakRequestMessagesInput,
+  type DalilakPromptMode,
+  type ToolOutputMessageInput,
+} from "./system-instructions";
+
 export type {
   AiActorScope,
   AiCallStatus,
   AiChatMessage,
+  AiChatMessageRole,
   AiClientErrorPayload,
   AiCompletionOptions,
   AiErrorCode,
   AiFeatureName,
+  AiProviderCapabilities,
   AiRawCompletionResult,
   AiStructuredCompletionResult,
+  AiToolCallRequest,
+  AiToolFunctionDefinition,
   AiUsageMetrics,
 } from "./types";

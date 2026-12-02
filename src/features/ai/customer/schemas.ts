@@ -10,8 +10,11 @@ export const CUSTOMER_INTENT_TYPES = [
   "GENERAL_QUESTION",
   "PROBLEM_SOLVING",
   "SERVICE_DISCOVERY",
+  "PROVIDER_DISCOVERY",
   "SERVICE_COMPARISON",
+  "PLATFORM_SUPPORT",
   "FOLLOW_UP",
+  "NEW_TOPIC",
   "CLARIFICATION",
   "OTHER",
 ] as const;
@@ -23,12 +26,77 @@ export const CONVERSATION_TOPIC_MODES = [
   "idle",
   "general",
   "problem_solving",
+  "platform_support",
   "service_discovery",
+  "provider_discovery",
   "service_comparison",
 ] as const;
 
 export const conversationTopicModeSchema = z.enum(CONVERSATION_TOPIC_MODES);
 export type ConversationTopicMode = z.infer<typeof conversationTopicModeSchema>;
+
+export const CUSTOMER_REQUIRED_ACTIONS = [
+  "answer_directly",
+  "troubleshoot_problem",
+  "platform_help",
+  "ask_clarification",
+  "search_services",
+  "search_providers",
+  "compare_providers",
+  "reset_topic",
+  "chitchat",
+] as const;
+
+export const customerRequiredActionSchema = z.enum(CUSTOMER_REQUIRED_ACTIONS);
+export type CustomerRequiredAction = z.infer<typeof customerRequiredActionSchema>;
+
+export const extractedIntentEntitiesSchema = z.object({
+  serviceType: z.string().trim().max(160).nullish().transform((v) => v ?? null),
+  specialty: z.string().trim().max(160).nullish().transform((v) => v ?? null),
+  deliveryType: z
+    .enum(["in_person", "remote", "both"])
+    .nullish()
+    .transform((v) => v ?? null),
+  city: z.string().trim().max(80).nullish().transform((v) => v ?? null),
+  area: z.string().trim().max(100).nullish().transform((v) => v ?? null),
+  maxBudget: z
+    .number()
+    .min(0)
+    .max(999_999_999)
+    .nullish()
+    .transform((v) => v ?? null),
+  currencyCode: z
+    .enum(["YER", "USD", "SAR"])
+    .nullish()
+    .transform((v) => v ?? null),
+  providerNameOrSlug: z
+    .string()
+    .trim()
+    .max(120)
+    .nullish()
+    .transform((v) => v ?? null),
+  keywords: z
+    .array(z.string().trim().min(1).max(60))
+    .max(12)
+    .nullish()
+    .transform((v) => v ?? []),
+});
+
+export type ExtractedIntentEntities = z.infer<
+  typeof extractedIntentEntitiesSchema
+>;
+
+export const EMPTY_EXTRACTED_ENTITIES: ExtractedIntentEntities = {
+  serviceType: null,
+  specialty: null,
+  deliveryType: null,
+  city: null,
+  area: null,
+  maxBudget: null,
+  currencyCode: null,
+  providerNameOrSlug: null,
+  keywords: [],
+};
 
 export const customerSlotQuestionKeySchema = z.enum([
   "need",
@@ -120,42 +188,85 @@ export const customerChatRequestSchema = z.object({
 export type CustomerChatRequestInput = z.infer<typeof customerChatRequestSchema>;
 
 export const intentAnalysisAiOutputSchema = z.object({
-  intent: customerIntentTypeSchema.default("CLARIFICATION"),
-  confidence: z.number().min(0).max(1).default(0.75),
-  topic: z.string().trim().max(180).nullable().default(null),
-  domain: z.string().trim().max(64).nullable().default(null),
+  intent: customerIntentTypeSchema.nullish().transform((v) => v ?? "CLARIFICATION"),
+  confidence: z.number().min(0).max(1).nullish().transform((v) => v ?? 0.75),
+  topic: z.string().trim().max(180).nullish().transform((v) => v ?? null),
+  domain: z.string().trim().max(64).nullish().transform((v) => v ?? null),
+  extracted_entities: extractedIntentEntitiesSchema
+    .nullish()
+    .transform((v) => v ?? { ...EMPTY_EXTRACTED_ENTITIES, keywords: [] }),
+  missing_information: z
+    .array(z.string().trim().min(1).max(60))
+    .max(8)
+    .nullish()
+    .transform((v) => v ?? []),
+  required_action: customerRequiredActionSchema
+    .nullish()
+    .transform((v) => v ?? "answer_directly"),
+  should_search_services: z.boolean().nullish().transform((v) => v ?? false),
+  should_use_conversation_context: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
   helpType: z
     .enum([
       "explanation",
       "troubleshooting",
       "hire_provider",
       "compare_providers",
+      "platform_support",
       "clarify",
       "conversation",
     ])
-    .default("conversation"),
-  isTopicChange: z.boolean().default(false),
-  continuesPreviousTopic: z.boolean().default(false),
-  needsClarification: z.boolean().default(false),
-  wantsServiceSearch: z.boolean().default(false),
+    .nullish()
+    .transform((v) => v ?? "conversation"),
+  isTopicChange: z.boolean().nullish().transform((v) => v ?? false),
+  continuesPreviousTopic: z.boolean().nullish().transform((v) => v ?? false),
+  needsClarification: z.boolean().nullish().transform((v) => v ?? false),
+  wantsServiceSearch: z.boolean().nullish().transform((v) => v ?? false),
   comparisonFocus: z
     .enum(["price", "rating", "verified", "overall"])
-    .nullable()
-    .default(null),
-  needSummary: z.string().trim().max(240).nullable().default(null),
-  categorySlug: z.string().trim().max(120).nullable().default(null),
-  subcategorySlug: z.string().trim().max(120).nullable().default(null),
-  subjectOrSpecialty: z.string().trim().max(160).nullable().default(null),
-  keywords: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
-  deliveryType: z.enum(["in_person", "remote", "both"]).nullable().default(null),
-  city: z.string().trim().max(80).nullable().default(null),
-  area: z.string().trim().max(100).nullable().default(null),
-  maxBudget: z.number().min(0).max(999_999_999).nullable().default(null),
-  currencyCode: z.enum(["YER", "USD", "SAR"]).nullable().default(null),
-  requiresPhysicalLocation: z.boolean().default(false),
-  needsSubjectDetail: z.boolean().default(false),
-  friendlyAck: z.string().trim().max(260).nullable().default(null),
-  reasoning: z.string().trim().max(260).default(""),
+    .nullish()
+    .transform((v) => v ?? null),
+  needSummary: z.string().trim().max(240).nullish().transform((v) => v ?? null),
+  categorySlug: z.string().trim().max(120).nullish().transform((v) => v ?? null),
+  subcategorySlug: z
+    .string()
+    .trim()
+    .max(120)
+    .nullish()
+    .transform((v) => v ?? null),
+  subjectOrSpecialty: z
+    .string()
+    .trim()
+    .max(160)
+    .nullish()
+    .transform((v) => v ?? null),
+  keywords: z
+    .array(z.string().trim().min(1).max(60))
+    .max(10)
+    .nullish()
+    .transform((v) => v ?? []),
+  deliveryType: z
+    .enum(["in_person", "remote", "both"])
+    .nullish()
+    .transform((v) => v ?? null),
+  city: z.string().trim().max(80).nullish().transform((v) => v ?? null),
+  area: z.string().trim().max(100).nullish().transform((v) => v ?? null),
+  maxBudget: z
+    .number()
+    .min(0)
+    .max(999_999_999)
+    .nullish()
+    .transform((v) => v ?? null),
+  currencyCode: z
+    .enum(["YER", "USD", "SAR"])
+    .nullish()
+    .transform((v) => v ?? null),
+  requiresPhysicalLocation: z.boolean().nullish().transform((v) => v ?? false),
+  needsSubjectDetail: z.boolean().nullish().transform((v) => v ?? false),
+  friendlyAck: z.string().trim().max(260).nullish().transform((v) => v ?? null),
+  reasoning: z.string().trim().max(260).nullish().transform((v) => v ?? ""),
 });
 
 export type IntentAnalysisResult = z.infer<typeof intentAnalysisAiOutputSchema>;
@@ -186,6 +297,10 @@ export interface CustomerChatResponse {
   clearPreviousResults: boolean;
   recommendations: RecommendationEngineResult | null;
   source: "ai" | "fallback";
+  /** Version of Master System Instructions active during this turn. */
+  instructionsVersion?: string;
+  /** Backend tools executed by the server orchestrator during this turn (never raw SQL). */
+  toolsUsed?: string[];
 }
 
 export interface CustomerConversationSummary {

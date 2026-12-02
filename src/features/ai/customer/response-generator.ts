@@ -3,13 +3,16 @@ import "server-only";
 import type { RecommendationEngineResult } from "@/features/ai/recommendations/types";
 import { normalizeSearchText } from "@/features/search/utils";
 import {
-  AI_CORE_SECURITY_SYSTEM_PREAMBLE,
   AiServiceError,
+  buildDalilakAiRequestMessages,
   callOpenAiCompatibleChat,
+  DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
   isAiProviderConfigured,
+  resolveAiProviderCapabilities,
   sanitizeAiUserInput,
-  wrapUntrustedUserContent,
+  type ToolOutputMessageInput,
 } from "@/lib/ai";
+import { getAiRuntimeEnv } from "@/lib/env";
 import type { Locale } from "@/types";
 import type { AuthenticatedAiActor } from "../server/auth-guard";
 import { checkDailyAiBudget, recordAiUsageLog } from "../server/usage-logger";
@@ -20,11 +23,45 @@ import type {
   CustomerQuickOption,
   IntentAnalysisResult,
 } from "./schemas";
+import {
+  resolveDalilakPlatformHelp,
+  type PlatformHelpTopic,
+  type ProviderSummaryToolItem,
+} from "./tools";
 
 interface GeneratedReplyResult {
   reply: string;
   quickOptions: CustomerQuickOption[];
   source: "ai" | "fallback";
+}
+
+/**
+ * Infers the most relevant Dalilak platform help topic for `get_platform_help`.
+ */
+export function inferPlatformHelpTopic(message: string): PlatformHelpTopic {
+  const norm = normalizeSearchText(message);
+  if (/(اطلب\s+خدمه|احجز\s+خدمه|request\s+a?\s*service|book\s+a?\s*service)/i.test(norm)) {
+    return "how_to_request_service";
+  }
+  if (/(اسجل\s+كمقدم|اصبح\s+مقدم|مقدم\s+خدمه|اضيف\s+خدمت|become\s+a?\s*provider|register\s+as\s+a?\s*provider)/i.test(norm)) {
+    return "become_provider";
+  }
+  if (/(التوثيق|موثق|verification|verified)/i.test(norm)) {
+    return "verification";
+  }
+  if (/(التقييم|التقييمات|مراجعات|review|rating)/i.test(norm)) {
+    return "reviews_ratings";
+  }
+  if (/(تسجيل\s+الدخول|حساب|كلمه\s+المرور|login|sign\s*in|account)/i.test(norm)) {
+    return "account_login";
+  }
+  if (/(الدفع|طرق\s+الدفع|الاسعار|payment|pricing)/i.test(norm)) {
+    return "pricing_payment";
+  }
+  if (/(الخصوصيه|البيانات|privacy)/i.test(norm)) {
+    return "privacy_ai";
+  }
+  return "general";
 }
 
 /**
@@ -52,6 +89,26 @@ export function buildDeterministicGeneralOrProblemReply(params: {
       ? normalizeSearchText(`${message} ${context.activeTopic}`)
       : rawNorm;
   const isAr = locale === "ar";
+
+  // 0. Explicit New Topic Reset
+  if (analysis.intent === "NEW_TOPIC") {
+    return {
+      reply: isAr
+        ? "تم بدء موضوع جديد ومسح معايير البحث السابقة! تفضّل بطرح سؤالك في أي مجال أو أخبرني بالخدمة التي تبحث عنها في دليلك."
+        : "Started a fresh topic and cleared previous search criteria! Ask me anything or tell me what service you're looking for on Dalilak.",
+      quickOptions: [],
+    };
+  }
+
+  // 0b. Dalilak Platform Support (strictly grounded in real Dalilak features)
+  if (analysis.intent === "PLATFORM_SUPPORT") {
+    const topic = inferPlatformHelpTopic(message);
+    const help = resolveDalilakPlatformHelp(topic, locale);
+    return {
+      reply: help.answer,
+      quickOptions: [],
+    };
+  }
 
   // 1. Tailored Clarifications for Greeting & Ambiguous / Colloquial Requests
   if (analysis.intent === "CLARIFICATION") {
@@ -228,20 +285,25 @@ export function buildDeterministicGeneralOrProblemReply(params: {
     };
   }
 
-  // 4c. Login / Auth troubleshooting (distinguishes end-user account login vs Supabase/developer auth!)
+  // 4c. Login / Auth troubleshooting (distinguishes end-user / platform login vs developer/Supabase auth!)
   if (/(تسجيل\s*الدخول|لا\s*استطيع.*الدخول|مصادقه|login|sign\s*in|auth|كلمه\s*المرور)/i.test(norm)) {
     const mentionsSupabase = /supabase/i.test(norm);
+    const mentionsDevStack =
+      mentionsSupabase ||
+      /(next|react|firebase|laravel|node|express|django|api|jwt|oauth|rls|middleware|كود|برمج|خادم|تطوير)/i.test(
+        norm,
+      );
     const isEndUserAccountHelp =
-      !mentionsSupabase &&
-      /(حسابي|لا\s*استطيع\s+تسجيل\s+الدخول|ما\s*اقدر\s+اسجل|my\s+account|can'?t\s+log\s*in\s+to\s+my\s+account)/i.test(
+      !mentionsDevStack &&
+      /(حسابي|لا\s*استطيع\s+تسجيل\s+الدخول|ما\s*اقدر\s+اسجل|عندي\s+مشكله\s+في\s+تسجيل\s+الدخول|my\s+account|can'?t\s+log\s*in|problem\s+logging\s+in|login\s+problem)/i.test(
         norm,
       );
 
     if (isEndUserAccountHelp) {
       return {
         reply: isAr
-          ? "لحل مشكلة **تسجيل الدخول إلى حسابك**، جرّب هذه الخطوات السريعة:\n\n1. **التحقق من البريد وكلمة المرور:** تأكد من عدم وجود مسافات إضافية أو أحرف كبيرة بالخطأ (تحقق من زر `Caps Lock` ولغة لوحة المفاتيح).\n2. **إعادة تعيين كلمة المرور:** استخدم خيار **«نسيت كلمة المرور؟»** لإرسال رابط أو رمز استعادة إلى بريدك الإلكتروني (وتفقد مجلد الرسائل غير المرغوب فيها **Spam**).\n3. **تأكيد تفعيل الحساب:** إذا كان الحساب جديداً، تأكد من فتح رسالة التفعيل التي وصلت إلى بريدك.\n4. **الكوكيز والمتصفح:** جرّب تسجيل الدخول في نافذة التصفح الخفي (Incognito) أو امسح ملفات الكوكيز للموقع.\n\nما الرسالة التي تظهر لك عند محاولة الدخول؟"
-          : "To resolve trouble **signing in to your account**, try these steps:\n\n1. **Double-check email & password:** Watch for extra spaces, wrong keyboard layout, or `Caps Lock`.\n2. **Reset your password:** Click **Forgot Password** and check both your Inbox and **Spam** folder for the reset code/link.\n3. **Verify email confirmation:** For new accounts, make sure you confirmed your email address first.\n4. **Clear cookies / try Incognito:** Stale session cookies can block login redirects.\n\nWhat exact message appears when you try to sign in?",
+          ? "هل تظهر لك **رسالة خطأ معينة** أم أن **صفحة تسجيل الدخول لا تستجيب**؟ (وهل المشكلة في حسابك داخل منصة دليلك أم في موقع/تطبيق آخر؟)\n\n**خطوات سريعة يمكنك تجربتها الآن:**\n1. **التحقق من البريد وكلمة المرور:** تأكد من عدم وجود مسافات إضافية أو تفعيل زر `Caps Lock`.\n2. **إعادة تعيين كلمة المرور:** استخدم خيار **«نسيت كلمة المرور؟»** وتفقّد صندوق الوارد ومجلد **Spam** لرمز التحقق.\n3. **تأكيد تفعيل الحساب والكوكيز:** تأكد من تفعيل البريد للحسابات الجديدة، وجرّب الدخول من نافذة التصفح الخفي (Incognito).\n\nشاركني نص الرسالة التي تظهر لك لنحلها معاً مباشرة."
+          : "Are you seeing a **specific error message**, or is **the login page not responding**? (And is this for your Dalilak account or a separate app/project?)\n\n**Quick checks you can try right now:**\n1. **Double-check email & password:** Watch for extra spaces, wrong keyboard layout, or `Caps Lock`.\n2. **Reset your password:** Click **Forgot Password** and check both Inbox and **Spam** for the verification code.\n3. **Email confirmation & cookies:** Confirm your email if it's a new account, or try an Incognito window to rule out stale cookies.\n\nShare the exact message you see so we can solve it directly.",
         quickOptions: [],
       };
     }
@@ -263,10 +325,10 @@ export function buildDeterministicGeneralOrProblemReply(params: {
       reply: isAr
         ? mentionsSupabase
           ? "لحل مشكلة تسجيل الدخول باستخدام **Supabase**، افحص هذه النقاط بالترتيب:\n\n1. **متغيرات البيئة:** تأكد من تطابق `NEXT_PUBLIC_SUPABASE_URL` و`NEXT_PUBLIC_SUPABASE_ANON_KEY` مع نفس المشروع في لوحة Supabase.\n2. **تأكيد البريد الإلكتروني ورسالة الخطأ الفعلية:** اطبع `error.message` و`error.code` من `supabase.auth.signInWithPassword()` — هل الخطأ `Email not confirmed` أم `Invalid login credentials`؟\n3. **الكوكيز والـ Middleware (مع Next.js):** تأكد من استخدام `@supabase/ssr` وتحديث الجلسة داخل `middleware.ts` مع تمرير الكوكيز (`cookies.setAll`) حتى لا تختفي الجلسة بعد إعادة التوجيه.\n4. **روابط إعادة التوجيه (Redirect URLs):** أضف `http://localhost:3000/**` ودومين الإنتاج في إعدادات **Authentication → URL Configuration**.\n5. **سياسات RLS وحالة الحساب:** إذا كان الدخول ينجح ثم يفشل جلب ملف المستخدم، راجع سياسة `SELECT` على جدول `profiles` وتأكد أن الحساب نشط.\n\nما رسالة الخطأ الدقيقة التي تظهر لك في الكونسول أو Network؟"
-          : "لحل مشكلة **تسجيل الدخول** خطوة بخطوة، تحقق مما يلي:\n\n1. **رسالة الخطأ وكود الاستجابة:** افتح Developer Tools → تبويب **Network** وراجع طلب تسجيل الدخول (هل يرجع `400` بيانات خاطئة، `401` غير مصرح، `403` محظور، أم `500` خطأ خادم؟).\n2. **الجلسة والكوكيز (Cookies / JWT):** تأكد من إعداد `HttpOnly` / `SameSite` و`Secure` بشكل مناسب للبيئة (مثلاً `Secure: true` لا يعمل على `http://` غير المحلي).\n3. **حالة الحساب وتأكيد البريد:** تحقق من أن البريد مفعّل والحساب غير موقوف، وأن مطابقة البريد لا تتأثر بالأحرف الكبيرة/الصغيرة أو المسافات.\n4. **التشفير والمقارنة:** تأكد أن كلمة المرور تُقارن بدالة التحقق (`bcrypt.compare` أو مزود المصادقة) وليس كنص خام.\n\nهل يمكنك مشاركة رسالة الخطأ أو التقنية التي تستخدمها (مثل Next.js / Supabase / Firebase / Laravel) لأساعدك بشكل أدق؟"
+          : "هل تظهر لك رسالة خطأ معينة أم أن تسجيل الدخول لا يستجيب؟\n\nولمساعدتك فوراً، إليك أبرز نقاط الفحص خطوة بخطوة:\n1. **إن كانت المشكلة في حسابك بموقع أو منصة دليلك:** تأكد من البريد الإلكتروني وكلمة المرور، جرّب «نسيت كلمة المرور؟» وتفقد مجلد Spam، أو جرّب نافذة التصفح الخفي.\n2. **إن كانت المشكلة في مشروع برمجي تطوّره:** افتح تبويب **Network** في المتصفح وتحقّق من كود الاستجابة (`400` بيانات خاطئة، `401` غير مصرح، `403` محظور، `500` خطأ خادم)، وتأكد من إعدادات الكوكيز (`HttpOnly` / `SameSite` / `Secure`) وحالة تفعيل البريد.\n\nشاركني رسالة الخطأ الظاهرة أو هل المشكلة في حسابك في دليلك أم في كود مشروعك لأرشدك للحل المباشر!"
         : mentionsSupabase
           ? "To troubleshoot a **Supabase login issue**, check these steps in order:\n\n1. **Environment variables:** Verify `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` point to the exact project.\n2. **Inspect the real auth error:** Log `error.code` and `error.message` from `signInWithPassword()` (e.g., `email_not_confirmed` vs `invalid_credentials`).\n3. **SSR cookies & middleware:** In Next.js, make sure `@supabase/ssr` refreshes cookies inside `middleware.ts` so the session survives redirects.\n4. **Allowed Redirect URLs:** Add your local and production URLs under **Authentication → URL Configuration**.\n5. **Post-login RLS checks:** If auth succeeds but profile fetch fails, verify `profiles` `SELECT` RLS policies.\n\nWhat exact error message or HTTP status code are you seeing?"
-          : "To debug a **login issue**, check these key areas:\n\n1. **Network response & status code:** Inspect the login request in browser DevTools (`400` invalid payload, `401` invalid credentials/expired token, `403` forbidden/account status, `500` server exception).\n2. **Session/Cookie flags:** Verify `SameSite`, `Secure`, `Path`, and domain settings so session cookies are persisted.\n3. **Credential verification & account state:** Confirm email normalization, password hashing comparison, and email-verification flags.\n4. **CORS / Redirect loop:** Check middleware redirects so authenticated routes don't bounce back to `/login`.\n\nShare the exact error message and stack you're using (e.g. Next.js, Supabase, Node, Laravel) and we can narrow it down!",
+          : "Do you see a specific error message, or is the login button/form not responding?\n\nQuick troubleshooting steps:\n1. **If signing in to your Dalilak/user account:** Double-check email & password, try **Forgot Password** (check Spam), or test in an incognito window.\n2. **If debugging login in a software project:** Check browser DevTools → **Network** (`400`, `401`, `403`, `500`), verify session cookie flags (`SameSite`, `Secure`, `Path`), and confirm email verification status.\n\nShare the exact error message or whether this is your account or a dev project so we can pinpoint the fix!",
       quickOptions: [],
     };
   }
@@ -520,14 +582,24 @@ export async function generateGeneralConversationReply(params: {
   topicChanged: boolean;
   locale: Locale;
   actor: AuthenticatedAiActor | null;
+  toolOutputs?: readonly ToolOutputMessageInput[];
 }): Promise<GeneratedReplyResult> {
-  const { message, analysis, context, history, topicChanged, locale, actor } =
-    params;
+  const {
+    message,
+    analysis,
+    context,
+    history,
+    topicChanged,
+    locale,
+    actor,
+    toolOutputs,
+  } = params;
 
-  // Use live cloud LLM when configured & within daily budget (except trivial greetings)
+  // Use live cloud LLM when configured & within daily budget (except trivial greetings/resets)
   if (
     isAiProviderConfigured() &&
     analysis.intent !== "CLARIFICATION" &&
+    analysis.intent !== "NEW_TOPIC" &&
     message.trim().length > 0
   ) {
     const budget = await checkDailyAiBudget();
@@ -537,38 +609,30 @@ export async function generateGeneralConversationReply(params: {
         topicChanged,
         6,
       );
+      const runtime = getAiRuntimeEnv();
+      const capabilities = runtime
+        ? resolveAiProviderCapabilities({
+            providerName: runtime.providerName,
+            model: runtime.model,
+          })
+        : undefined;
 
-      const systemPrompt = [
-        "You are Dalilak AI Assistant — an intelligent, helpful, friendly multi-domain assistant supporting both Arabic (clear Modern Standard Arabic) and English.",
-        AI_CORE_SECURITY_SYSTEM_PREAMBLE,
-        "BEHAVIOR GUIDELINES:",
-        "- Answer the user's question directly, accurately, and clearly (conceptual explanations, step-by-step debugging/troubleshooting, math/science explanations, career guidance, everyday advice).",
-        "- For technical or coding problems, provide concrete diagnostic steps and ask for the exact error/code when helpful.",
-        "- Match the user's language (Arabic if they wrote Arabic, English if English) and keep formatting crisp with short paragraphs or bullet points.",
-        "- NEVER try to sell a service or push Dalilak providers unless the user explicitly asks to find/hire a provider.",
-        "- NEVER invent Dalilak providers, prices, ratings, or claim you executed actions you did not execute.",
-        "- If you are uncertain about a fact, say so honestly instead of fabricating.",
-      ].join("\n");
-
-      const messagesForModel = [
-        { role: "system" as const, content: systemPrompt },
-        ...(context.conversationSummary && !topicChanged
-          ? [
-              {
-                role: "system" as const,
-                content: `Compact context summary: ${context.conversationSummary}`,
-              },
-            ]
-          : []),
-        ...relevantHistory.map((h) => ({
+      const messagesForModel = buildDalilakAiRequestMessages({
+        mode:
+          toolOutputs && toolOutputs.length > 0
+            ? "tool_grounded_response"
+            : "general_conversation",
+        locale,
+        userMessage: message,
+        contextSummary: context.conversationSummary,
+        useContext: !topicChanged && analysis.should_use_conversation_context,
+        recentHistory: relevantHistory.map((h) => ({
           role: h.role,
           content: sanitizeAiUserInput(h.content, 600),
         })),
-        {
-          role: "user" as const,
-          content: wrapUntrustedUserContent("user_message", message),
-        },
-      ];
+        toolOutputs,
+        capabilities,
+      });
 
       try {
         const completion = await callOpenAiCompatibleChat({
@@ -578,6 +642,7 @@ export async function generateGeneralConversationReply(params: {
           maxTokens: 900,
           jsonMode: false,
           locale,
+          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
         });
 
         await recordAiUsageLog({
@@ -587,7 +652,11 @@ export async function generateGeneralConversationReply(params: {
           status: "success",
           locale,
           usage: completion.usage,
-          metadata: { stage: "response_generation", intent: analysis.intent },
+          metadata: {
+            stage: "response_generation",
+            intent: analysis.intent,
+            instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+          },
         });
 
         return {
@@ -608,6 +677,7 @@ export async function generateGeneralConversationReply(params: {
           usage: err instanceof AiServiceError ? err.usage : undefined,
           metadata: {
             stage: "response_generation",
+            instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
             fallbackReason:
               err instanceof AiServiceError ? err.code : "UPSTREAM_ERROR",
           },
@@ -628,6 +698,48 @@ export async function generateGeneralConversationReply(params: {
     quickOptions: fallback.quickOptions,
     source: "fallback",
   };
+}
+
+/**
+ * Formats strictly grounded public provider directory results (`search_providers` tool).
+ */
+export function buildProviderDirectoryReply(params: {
+  providers: readonly ProviderSummaryToolItem[];
+  locale: Locale;
+}): string {
+  const { providers, locale } = params;
+  const isAr = locale === "ar";
+
+  if (providers.length === 0) {
+    return isAr
+      ? "لا يوجد حالياً مقدمو خدمات منشورون يطابقون معايير هذا البحث في منصة دليلك. يمكنك توسيع البحث أو تصفح دليل مقدمي الخدمات (`/ar/providers`)."
+      : "No published service providers currently match this search on Dalilak. Try broadening your query or browsing `/en/providers`.";
+  }
+
+  const lines = providers.slice(0, 6).map((p, idx) => {
+    const headline = isAr
+      ? p.headlineAr || p.primarySpecialization || ""
+      : p.headlineEn || p.primarySpecialization || p.headlineAr || "";
+    const verified = p.isVerified
+      ? isAr
+        ? "موثّق"
+        : "Verified"
+      : isAr
+        ? "غير موثّق"
+        : "Unverified";
+    const ratingStr =
+      p.rating !== null && p.reviewCount > 0
+        ? `${p.rating.toFixed(1)} (${p.reviewCount})`
+        : isAr
+          ? "بدون تقييمات بعد"
+          : "No reviews yet";
+    const cityStr = p.city ? ` | ${p.city}` : "";
+    return `${idx + 1}. **${p.displayName}** (${verified})${headline ? ` — ${headline}` : ""}\n   • ${isAr ? "التقييم" : "Rating"}: ${ratingStr}${cityStr} | ${isAr ? "الخدمات المنشورة" : "Services"}: ${p.publishedServicesCount}`;
+  });
+
+  return isAr
+    ? `إليك مقدمي الخدمات المنشورين المطابقين من قاعدة بيانات دليلك:\n\n${lines.join("\n")}`
+    : `Here are the matching published providers from Dalilak:\n\n${lines.join("\n")}`;
 }
 
 /**
@@ -654,13 +766,17 @@ export function buildServiceSearchReply(params: {
     );
   }
 
-  // Structured real-data comparison when user asked `SERVICE_COMPARISON`
-  if (intent === "SERVICE_COMPARISON" && items.length >= 2) {
+  // Structured real-data comparison or price follow-up summary (strictly DB-grounded!)
+  if (
+    (intent === "SERVICE_COMPARISON" && items.length >= 2) ||
+    (comparisonFocus === "price" && items.length >= 1)
+  ) {
     const compared = items.slice(0, 4).map((item, idx) => {
       const title = isAr ? item.titleAr : item.titleEn || item.titleAr;
+      const unitSuffix = item.pricingUnit ? ` / ${item.pricingUnit}` : "";
       const priceStr =
         item.priceAmount !== null
-          ? `${item.priceAmount.toLocaleString(isAr ? "ar-YE" : "en-US")} ${item.currencyCode}`
+          ? `${item.priceAmount.toLocaleString(isAr ? "ar-YE" : "en-US")} ${item.currencyCode}${unitSuffix}`
           : isAr
             ? "حسب الاتفاق"
             : "Custom quote";
