@@ -6,6 +6,7 @@ import {
   Compass,
   ExternalLink,
   FolderKanban,
+  Heart,
   Home,
   Inbox,
   Landmark,
@@ -264,6 +265,20 @@ export function MobileNavigationDrawer({
               >
                 <Inbox className="size-4 shrink-0" />
                 <span>{tNav("myRequests")}</span>
+              </Link>
+
+              <Link
+                href={ROUTES.customer.favorites}
+                onClick={onClose}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors",
+                  pathname.startsWith(ROUTES.customer.favorites)
+                    ? "bg-primary/10 text-primary font-semibold"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <Heart className="size-4 shrink-0" />
+                <span>{tNav("favorites")}</span>
               </Link>
 
               <Link

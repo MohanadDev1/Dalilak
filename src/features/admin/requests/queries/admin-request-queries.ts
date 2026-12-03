@@ -35,6 +35,8 @@ export interface ValidatedAdminRequestListQuery {
     | "pending"
     | "accepted"
     | "in_progress"
+    | "delivered"
+    | "revision_requested"
     | "completed"
     | "rejected"
     | "cancelled";
@@ -299,6 +301,9 @@ async function fallbackQueryAdminRequestsList(
     pending: allItems.filter((i) => i.status === "pending").length,
     accepted: allItems.filter((i) => i.status === "accepted").length,
     inProgress: allItems.filter((i) => i.status === "in_progress").length,
+    delivered: allItems.filter((i) => i.status === "delivered").length,
+    revisionRequested: allItems.filter((i) => i.status === "revision_requested")
+      .length,
     completed: allItems.filter((i) => i.status === "completed").length,
     rejected: allItems.filter((i) => i.status === "rejected").length,
     cancelled: allItems.filter((i) => i.status === "cancelled").length,

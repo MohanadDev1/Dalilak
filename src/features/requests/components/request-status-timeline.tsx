@@ -49,6 +49,8 @@ export function RequestStatusTimeline({
     accepted: tReq("statusAccepted"),
     rejected: tReq("statusRejected"),
     in_progress: tReq("statusInProgress"),
+    delivered: tReq("statusDelivered"),
+    revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     cancelled: tReq("statusCancelled"),
   };

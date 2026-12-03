@@ -47,6 +47,8 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Heading, Text } from "@/components/ui/typography";
+import { ProviderFavoriteButton } from "@/features/favorites/components/provider-favorite-button";
+import type { FavoriteBatchContext } from "@/features/favorites/types";
 import { formatServicePrice } from "@/features/services/utils";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -63,6 +65,7 @@ import {
 
 export interface PublicProviderProfileProps {
   profile: PublicProviderProfileViewModel;
+  favoriteContext?: FavoriteBatchContext;
   locale: Locale;
 }
 
@@ -77,6 +80,7 @@ const LONG_BIO_THRESHOLD = 420;
 
 export function PublicProviderProfile({
   profile,
+  favoriteContext,
   locale,
 }: PublicProviderProfileProps) {
   const tProvider = useTranslations("ProviderProfile");
@@ -236,6 +240,25 @@ export function PublicProviderProfile({
                 <span>{categoryName}</span>
               </Link>
             </Button>
+          )}
+
+          {profile.isPublished && !profile.isOwnerPreview && (
+            <ProviderFavoriteButton
+              providerId={profile.id}
+              providerName={profile.displayName}
+              initialIsFavorited={Boolean(
+                favoriteContext?.favoriteIds.includes(profile.id),
+              )}
+              isAuthenticated={Boolean(favoriteContext?.isAuthenticated)}
+              currentUserId={favoriteContext?.currentUserId ?? null}
+              isOwnProfile={
+                profile.isOwnerPreview ||
+                (Boolean(favoriteContext?.ownProviderId) &&
+                  favoriteContext?.ownProviderId === profile.id)
+              }
+              locale={locale}
+              variant="button"
+            />
           )}
 
           <Button

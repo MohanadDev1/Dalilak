@@ -9,7 +9,6 @@ import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
-import { createNotification } from "@/features/notifications/server/create-notification";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -27,25 +26,31 @@ import {
   RECEIPT_SIGNED_URL_TTL_SECONDS,
 } from "../constants";
 import {
+  approveFinancialAgreementSchema,
+  proposeFinancialAgreementSchema,
   reviewPaymentReceiptSchema,
-  updateRequestPaymentTermsSchema,
   uploadPaymentReceiptFieldsSchema,
   validateReceiptFileMetadata,
 } from "../schemas";
 import type {
   AllowedReceiptMimeType,
+  ApproveFinancialAgreementInput,
+  ConfigurablePaymentTimingOption,
+  FinancialAgreementStatus,
   PaymentAuditActionType,
   PaymentCurrencyCode,
   PaymentReceiptAuditLogItem,
   PaymentReceiptItem,
   PaymentReceiptStatus,
   PaymentTimingOption,
+  ProposeFinancialAgreementInput,
   ProviderPaymentMethodItem,
   ProviderPaymentMethodType,
   RequestPaymentCoordinationData,
   ReviewPaymentReceiptInput,
   UpdateRequestPaymentTermsInput,
 } from "../types";
+import { evaluateRequestPaymentGate } from "../lib/payment-gates";
 import {
   deriveOverallPaymentStatus,
   verifyReceiptFileMagicBytes,
@@ -61,6 +66,12 @@ interface RawRequestPaymentRow {
   agreed_currency: PaymentCurrencyCode | null;
   payment_timing: PaymentTimingOption | null;
   payment_terms_note: string | null;
+  upfront_required_amount?: number | string | null;
+  agreement_status?: FinancialAgreementStatus | null;
+  agreement_version?: number | null;
+  agreement_is_free?: boolean | null;
+  agreement_proposed_at?: string | null;
+  agreement_approved_at?: string | null;
 }
 
 interface RawPaymentReceiptRow {
@@ -70,6 +81,7 @@ interface RawPaymentReceiptRow {
   provider_id: string;
   payment_method_id: string | null;
   uploaded_by: string;
+  agreement_version?: number | null;
   transferred_amount: number | string;
   currency_code: PaymentCurrencyCode;
   transfer_channel_name: string;
@@ -148,8 +160,34 @@ function revalidatePaymentRequestRoutes(requestId: string): void {
 const ELIGIBLE_PAYMENT_REQUEST_STATUSES = new Set([
   "accepted",
   "in_progress",
+  "delivered",
+  "revision_requested",
   "completed",
 ]);
+
+const UPLOADABLE_PAYMENT_REQUEST_STATUSES = new Set([
+  "accepted",
+  "in_progress",
+  "delivered",
+  "revision_requested",
+]);
+
+function isMissingColumnOrRpcError(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST202" ||
+    error.code === "42883" ||
+    Boolean(error.message?.includes("Could not find the function"))
+  );
+}
+
+function normalizeAgreementStatus(raw: unknown): FinancialAgreementStatus {
+  if (raw === "proposed" || raw === "approved") return raw;
+  return "not_set";
+}
 
 /**
  * Resolves whether the current authenticated user is an authorized participant
@@ -167,12 +205,23 @@ async function verifyRequestPaymentParticipant(
   requestRow: RawRequestPaymentRow | null;
   providerUserId: string | null;
 }> {
-  const { data: reqData } = await getRequestsTable(supabase)
+  const extendedRes = await getRequestsTable(supabase)
     .select(
-      "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note",
+      "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note, upfront_required_amount, agreement_status, agreement_version, agreement_is_free, agreement_proposed_at, agreement_approved_at",
     )
     .eq("id", requestId)
     .maybeSingle();
+
+  let reqData: unknown = extendedRes.data;
+  if (extendedRes.error && isMissingColumnOrRpcError(extendedRes.error)) {
+    const legacyRes = await getRequestsTable(supabase)
+      .select(
+        "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note",
+      )
+      .eq("id", requestId)
+      .maybeSingle();
+    reqData = legacyRes.data;
+  }
 
   if (!reqData) {
     return {
@@ -417,18 +466,58 @@ export async function getRequestPaymentCoordinationData(
       }
     }
 
+    const agreedAmount =
+      req.agreed_amount !== null && req.agreed_amount !== undefined
+        ? Number(req.agreed_amount)
+        : null;
+    const agreedCurrency: PaymentCurrencyCode = req.agreed_currency ?? "YER";
+    const paymentTiming: PaymentTimingOption =
+      req.payment_timing ?? "agreed_with_provider";
+    const upfrontRequiredAmount =
+      req.upfront_required_amount !== null &&
+      req.upfront_required_amount !== undefined
+        ? Number(req.upfront_required_amount)
+        : 0;
+    const agreementStatus = normalizeAgreementStatus(req.agreement_status);
+    const agreementVersion =
+      typeof req.agreement_version === "number" ? req.agreement_version : 0;
+    const agreementIsFree = Boolean(req.agreement_is_free);
+
+    const paymentGate = evaluateRequestPaymentGate({
+      requestId: req.id,
+      agreedAmount,
+      agreedCurrency,
+      paymentTiming,
+      upfrontRequiredAmount,
+      agreementStatus,
+      agreementVersion,
+      agreementIsFree,
+      receipts: rawReceipts.map((r) => ({
+        requestId: r.request_id,
+        status: r.status,
+        transferredAmount: r.transferred_amount,
+        currencyCode: r.currency_code,
+        agreementVersion: r.agreement_version ?? null,
+      })),
+    });
+
     return {
       requestId: req.id,
       overallPaymentStatus: deriveOverallPaymentStatus(receipts),
       terms: {
-        agreedAmount:
-          req.agreed_amount !== null && req.agreed_amount !== undefined
-            ? Number(req.agreed_amount)
-            : null,
-        agreedCurrency: req.agreed_currency ?? "YER",
-        paymentTiming: req.payment_timing ?? "agreed_with_provider",
+        agreedAmount,
+        agreedCurrency,
+        paymentTiming,
+        upfrontRequiredAmount: paymentGate.upfrontRequiredAmount,
+        agreementStatus,
+        agreementVersion,
+        agreementIsFree,
+        agreementProposedAt: req.agreement_proposed_at ?? null,
+        agreementApprovedAt: req.agreement_approved_at ?? null,
+        agreementLocked: paymentGate.agreementLocked,
         paymentTermsNote: req.payment_terms_note ?? null,
       },
+      paymentGate,
       availableMethods,
       receipts,
       auditLogs,
@@ -443,12 +532,13 @@ export async function getRequestPaymentCoordinationData(
 }
 
 /**
- * Server Action: Assigned provider configures or updates the agreed payment amount,
- * timing (upfront, partial installments, upon completion, or as agreed), and notes
- * on an accepted/active service request — strictly decoupled from `service_requests.status`.
+ * Server Action: Assigned provider proposes the financial agreement terms
+ * via atomic `propose_request_financial_agreement` RPC.
+ *
+ * Strictly locked once the customer approves OR once any confirmed receipt exists.
  */
-export async function updateRequestPaymentTermsAction(
-  rawInput: UpdateRequestPaymentTermsInput,
+export async function proposeRequestFinancialAgreementAction(
+  rawInput: ProposeFinancialAgreementInput,
   localeInput?: Locale,
 ): Promise<ActionResult<RequestPaymentCoordinationData>> {
   const locale = resolveSafeLocale(localeInput);
@@ -473,57 +563,100 @@ export async function updateRequestPaymentTermsAction(
     return auth.result;
   }
 
-  const parsed = updateRequestPaymentTermsSchema.safeParse(rawInput);
+  const parsed = proposeFinancialAgreementSchema.safeParse(rawInput);
   if (!parsed.success) {
+    const issueMsg = parsed.error.issues[0]?.message;
+    const localizedMessage =
+      issueMsg === "INVALID_DEPOSIT_AMOUNT"
+        ? tPay("feedback.invalidDepositError")
+        : issueMsg === "AGREED_AMOUNT_REQUIRED"
+          ? tPay("feedback.invalidAmountError")
+          : issueMsg === "FREE_SERVICE_EXPLICIT_FLAG_REQUIRED"
+            ? tPay("feedback.freeServiceConfirmRequired")
+            : tPay("feedback.validationError");
+
     return {
       success: false,
       error: {
-        code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
-        message: tPay("feedback.validationError"),
+        code:
+          issueMsg === "INVALID_DEPOSIT_AMOUNT"
+            ? PAYMENT_ERROR_CODES.INVALID_DEPOSIT_AMOUNT
+            : PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: localizedMessage,
       },
     };
   }
 
   const values = parsed.data;
   const supabase = await createSupabaseServerClient();
-  const access = await verifyRequestPaymentParticipant(
-    supabase,
-    values.requestId,
-    auth.user.id,
+
+  const { error: rpcError } = await supabase.rpc(
+    "propose_request_financial_agreement",
+    {
+      p_request_id: values.requestId,
+      p_payment_timing: values.paymentTiming,
+      p_agreed_amount: values.paymentTiming === "free_service" ? 0 : values.agreedAmount,
+      p_agreed_currency: values.agreedCurrency,
+      p_upfront_required_amount:
+        values.paymentTiming === "partial_deposit"
+          ? values.upfrontRequiredAmount
+          : values.paymentTiming === "upfront_full"
+            ? (values.agreedAmount ?? 0)
+            : 0,
+      p_payment_terms_note: values.paymentTermsNote ?? null,
+      p_is_free: values.paymentTiming === "free_service" && values.isFree === true,
+    },
   );
 
-  if (!access.isAssignedProvider || !access.requestRow) {
-    return {
-      success: false,
-      error: {
-        code: PAYMENT_ERROR_CODES.FORBIDDEN,
-        message: tPay("feedback.onlyProviderCanUpdateTerms"),
-      },
-    };
-  }
+  if (rpcError) {
+    if (isMissingColumnOrRpcError(rpcError)) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.MIGRATION_REQUIRED,
+          message: tPay("feedback.migrationRequired"),
+        },
+      };
+    }
 
-  const normalizedStatus = normalizeRequestStatus(access.requestRow.status);
-  if (!ELIGIBLE_PAYMENT_REQUEST_STATUSES.has(normalizedStatus)) {
-    return {
-      success: false,
-      error: {
-        code: PAYMENT_ERROR_CODES.REQUEST_NOT_ELIGIBLE,
-        message: tPay("feedback.termsRequireAcceptedRequest"),
-      },
-    };
-  }
+    const msg = rpcError.message ?? "";
+    if (msg.includes("AGREEMENT_ALREADY_APPROVED")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.AGREEMENT_ALREADY_APPROVED,
+          message: tPay("feedback.agreementAlreadyLockedError"),
+        },
+      };
+    }
+    if (msg.includes("CONFIRMED_RECEIPT_EXISTS")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.CONFIRMED_RECEIPT_EXISTS,
+          message: tPay("feedback.agreementConfirmedReceiptLockedError"),
+        },
+      };
+    }
+    if (msg.includes("INVALID_DEPOSIT_AMOUNT")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.INVALID_DEPOSIT_AMOUNT,
+          message: tPay("feedback.invalidDepositError"),
+        },
+      };
+    }
+    if (msg.includes("FORBIDDEN")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.FORBIDDEN,
+          message: tPay("feedback.onlyProviderCanUpdateTerms"),
+        },
+      };
+    }
 
-  const { error: updateError } = await getRequestsTable(supabase)
-    .update({
-      agreed_amount: values.agreedAmount,
-      agreed_currency: values.agreedCurrency,
-      payment_timing: values.paymentTiming,
-      payment_terms_note: values.paymentTermsNote,
-    })
-    .eq("id", values.requestId)
-    .eq("provider_id", access.requestRow.provider_id);
-
-  if (updateError) {
     return {
       success: false,
       error: {
@@ -531,22 +664,6 @@ export async function updateRequestPaymentTermsAction(
         message: tPay("feedback.termsSaveError"),
       },
     };
-  }
-
-  // Notify customer that payment terms / amount agreement was updated
-  try {
-    await createNotification(
-      {
-        recipient_id: access.requestRow.customer_id,
-        type: "payment_terms_updated",
-        title: tPay("notifications.termsUpdatedTitle"),
-        message: tPay("notifications.termsUpdatedMessage"),
-        related_entity_id: values.requestId,
-      },
-      locale,
-    );
-  } catch {
-    // Non-fatal
   }
 
   revalidatePaymentRequestRoutes(values.requestId);
@@ -565,6 +682,153 @@ export async function updateRequestPaymentTermsAction(
     success: true,
     data: refreshed,
   };
+}
+
+/**
+ * Server Action: Customer owner explicitly approves the proposed financial
+ * agreement version via atomic `approve_request_financial_agreement` RPC.
+ */
+export async function approveRequestFinancialAgreementAction(
+  rawInput: ApproveFinancialAgreementInput,
+  localeInput?: Locale,
+): Promise<ActionResult<RequestPaymentCoordinationData>> {
+  const locale = resolveSafeLocale(localeInput);
+  const tPay = await getTranslations({ locale, namespace: "Payments" });
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tPay("feedback.genericError"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    locale,
+    PAYMENT_ERROR_CODES.UNAUTHORIZED,
+    tPay("feedback.unauthorizedError"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  const parsed = approveFinancialAgreementSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: tPay("feedback.validationError"),
+      },
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error: rpcError } = await supabase.rpc(
+    "approve_request_financial_agreement",
+    {
+      p_request_id: parsed.data.requestId,
+      p_expected_version: parsed.data.expectedVersion,
+    },
+  );
+
+  if (rpcError) {
+    if (isMissingColumnOrRpcError(rpcError)) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.MIGRATION_REQUIRED,
+          message: tPay("feedback.migrationRequired"),
+        },
+      };
+    }
+
+    const msg = rpcError.message ?? "";
+    if (msg.includes("AGREEMENT_VERSION_MISMATCH")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.AGREEMENT_VERSION_MISMATCH,
+          message: tPay("feedback.agreementVersionMismatchError"),
+        },
+      };
+    }
+    if (msg.includes("AGREEMENT_ALREADY_APPROVED")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.AGREEMENT_ALREADY_APPROVED,
+          message: tPay("feedback.agreementAlreadyApprovedError"),
+        },
+      };
+    }
+    if (msg.includes("FORBIDDEN")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.FORBIDDEN,
+          message: tPay("feedback.onlyCustomerCanApproveAgreement"),
+        },
+      };
+    }
+
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.SAVE_FAILED,
+        message: tPay("feedback.agreementApproveError"),
+      },
+    };
+  }
+
+  revalidatePaymentRequestRoutes(parsed.data.requestId);
+  const refreshed = await getRequestPaymentCoordinationData(parsed.data.requestId);
+  if (!refreshed) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.SAVE_FAILED,
+        message: tPay("feedback.genericError"),
+      },
+    };
+  }
+
+  return {
+    success: true,
+    data: refreshed,
+  };
+}
+
+/**
+ * Legacy-compatible wrapper delegating strictly to `proposeRequestFinancialAgreementAction`.
+ * Never executes a direct `.update()` on `service_requests`.
+ */
+export async function updateRequestPaymentTermsAction(
+  rawInput: UpdateRequestPaymentTermsInput,
+  localeInput?: Locale,
+): Promise<ActionResult<RequestPaymentCoordinationData>> {
+  const mappedTiming: ConfigurablePaymentTimingOption =
+    rawInput.paymentTiming === "upfront_full" ||
+    rawInput.paymentTiming === "partial_deposit" ||
+    rawInput.paymentTiming === "upon_completion" ||
+    rawInput.paymentTiming === "free_service"
+      ? rawInput.paymentTiming
+      : "upfront_full";
+
+  return proposeRequestFinancialAgreementAction(
+    {
+      requestId: rawInput.requestId,
+      agreedAmount: rawInput.agreedAmount,
+      agreedCurrency: rawInput.agreedCurrency,
+      paymentTiming: mappedTiming,
+      upfrontRequiredAmount: rawInput.upfrontRequiredAmount ?? 0,
+      isFree: rawInput.isFree ?? mappedTiming === "free_service",
+      paymentTermsNote: rawInput.paymentTermsNote ?? null,
+    },
+    localeInput,
+  );
 }
 
 /**
@@ -693,12 +957,35 @@ export async function uploadPaymentReceiptAction(
   }
 
   const normalizedStatus = normalizeRequestStatus(access.requestRow.status);
-  if (!ELIGIBLE_PAYMENT_REQUEST_STATUSES.has(normalizedStatus)) {
+  if (!UPLOADABLE_PAYMENT_REQUEST_STATUSES.has(normalizedStatus)) {
     return {
       success: false,
       error: {
         code: PAYMENT_ERROR_CODES.REQUEST_NOT_ELIGIBLE,
         message: tPay("feedback.uploadRequiresAcceptedRequest"),
+      },
+    };
+  }
+
+  const agreementStatus = normalizeAgreementStatus(
+    access.requestRow.agreement_status,
+  );
+  if (agreementStatus !== "approved") {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.AGREEMENT_NOT_APPROVED,
+        message: tPay("feedback.uploadRequiresApprovedAgreement"),
+      },
+    };
+  }
+
+  if (access.requestRow.agreement_is_free === true) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.FREE_SERVICE_NO_RECEIPT,
+        message: tPay("feedback.freeServiceNoReceiptError"),
       },
     };
   }
@@ -736,6 +1023,11 @@ export async function uploadPaymentReceiptAction(
       provider_id: access.requestRow.provider_id,
       payment_method_id: values.paymentMethodId,
       uploaded_by: user.id,
+      agreement_version:
+        typeof access.requestRow.agreement_version === "number" &&
+        access.requestRow.agreement_version > 0
+          ? access.requestRow.agreement_version
+          : null,
       transferred_amount: values.transferredAmount,
       currency_code: values.currencyCode,
       transfer_channel_name: values.transferChannelName,
@@ -755,11 +1047,22 @@ export async function uploadPaymentReceiptAction(
       await safeRemoveStoragePaths(supabase, PAYMENT_RECEIPTS_BUCKET, [
         storagePath,
       ]);
+      const isDuplicateRef =
+        insertError.code === "23505" ||
+        Boolean(
+          insertError.message?.includes(
+            "idx_payment_receipts_unique_active_transfer_ref",
+          ),
+        );
       return {
         success: false,
         error: {
-          code: PAYMENT_ERROR_CODES.SAVE_FAILED,
-          message: tPay("feedback.uploadFailedError"),
+          code: isDuplicateRef
+            ? PAYMENT_ERROR_CODES.DUPLICATE_TRANSFER_REFERENCE
+            : PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: isDuplicateRef
+            ? tPay("feedback.duplicateTransferReferenceError")
+            : tPay("feedback.uploadFailedError"),
         },
       };
     }
@@ -901,21 +1204,43 @@ export async function reviewPaymentReceiptAction(
     };
   }
 
-  const { data: updated, error: updateError } = await getReceiptsTable(supabase)
-    .update({
-      status: values.decision,
-      reviewed_by: user.id,
-      reviewed_at: new Date().toISOString(),
-      rejection_reason:
-        values.decision === "rejected" ? values.rejectionReason : null,
-      provider_review_note: values.providerReviewNote,
-    })
-    .eq("id", receipt.id)
-    .eq("status", "pending_review")
-    .select("id")
-    .maybeSingle();
+  const { error: rpcError } = await supabase.rpc("review_payment_receipt_atomic", {
+    p_receipt_id: receipt.id,
+    p_decision: values.decision,
+    p_rejection_reason:
+      values.decision === "rejected" ? values.rejectionReason : null,
+    p_provider_review_note: values.providerReviewNote,
+  });
 
-  if (updateError || !updated) {
+  if (rpcError) {
+    if (isMissingColumnOrRpcError(rpcError)) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.MIGRATION_REQUIRED,
+          message: tPay("feedback.migrationRequired"),
+        },
+      };
+    }
+    const msg = rpcError.message ?? "";
+    if (msg.includes("RECEIPT_ALREADY_REVIEWED")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.ALREADY_REVIEWED,
+          message: tPay("feedback.alreadyReviewedError"),
+        },
+      };
+    }
+    if (msg.includes("FORBIDDEN")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.FORBIDDEN,
+          message: tPay("feedback.onlyProviderCanReview"),
+        },
+      };
+    }
     return {
       success: false,
       error: {
@@ -942,6 +1267,9 @@ export async function reviewPaymentReceiptAction(
     data: refreshed,
   };
 }
+
+const PAYMENT_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Server Action: Generates a short-lived (5-minute) private Signed URL to preview
@@ -971,6 +1299,18 @@ export async function getPaymentReceiptSignedUrlAction(
     };
   }
 
+  const normalizedReceiptId =
+    typeof receiptId === "string" ? receiptId.trim() : "";
+  if (!PAYMENT_UUID_REGEX.test(normalizedReceiptId)) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: tPay("feedback.receiptNotFound"),
+      },
+    };
+  }
+
   const user = await getCurrentAuthUser();
   if (!user) {
     return {
@@ -987,7 +1327,7 @@ export async function getPaymentReceiptSignedUrlAction(
     .select(
       "id, request_id, receipt_storage_path, receipt_mime_type, receipt_file_name",
     )
-    .eq("id", receiptId.trim())
+    .eq("id", normalizedReceiptId)
     .maybeSingle();
 
   if (!rawReceipt) {

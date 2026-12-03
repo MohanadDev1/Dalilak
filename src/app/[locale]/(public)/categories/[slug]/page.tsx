@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
+import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { CategoryDetailView } from "@/features/categories/components/category-detail-view";
 import { getActiveCategoryDetailBySlug } from "@/features/categories/queries";
 import { resolveLocalizedCategoryText } from "@/features/categories/utils";
+import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
@@ -77,9 +79,22 @@ export default async function CategoryDetailPage({
     notFound();
   }
 
+  const favoriteContext = await getFavoriteProviderIds(
+    detail.providers.map((provider) => provider.id),
+  );
+
   return (
-    <Container as="div" className="py-5 sm:py-8 lg:py-10">
-      <CategoryDetailView detail={detail} locale={resolvedLocale} />
-    </Container>
+    <ScopedIntlProvider
+      locale={resolvedLocale}
+      namespaces={["Categories", "ProviderProfile", "Services", "Favorites"]}
+    >
+      <Container as="div" className="py-5 sm:py-8 lg:py-10">
+        <CategoryDetailView
+          detail={detail}
+          favoriteContext={favoriteContext}
+          locale={resolvedLocale}
+        />
+      </Container>
+    </ScopedIntlProvider>
   );
 }

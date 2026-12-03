@@ -5,6 +5,7 @@ import {
   Briefcase,
   ExternalLink,
   FolderKanban,
+  Heart,
   Inbox,
   Landmark,
   LayoutDashboard,
@@ -171,6 +172,16 @@ export function UserMenu({
             <Link href="/customer/requests" className="flex items-center gap-2">
               <Inbox className="size-4 text-muted-foreground" />
               <span>{tNav("myRequests")}</span>
+            </Link>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link
+              href={ROUTES.customer.favorites}
+              className="flex items-center gap-2"
+            >
+              <Heart className="size-4 text-muted-foreground" />
+              <span>{tNav("favorites")}</span>
             </Link>
           </DropdownMenuItem>
 

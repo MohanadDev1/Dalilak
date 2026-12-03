@@ -117,7 +117,9 @@ const nextConfig: NextConfig = {
       "@radix-ui/react-separator",
     ],
     serverActions: {
-      bodySizeLimit: "6mb",
+      // Matches WP-01 cumulative delivery upload cap (25 MB + multipart overhead) for Node/self-hosted runtimes.
+      // Note: Vercel Serverless Functions still enforce a 4.5 MB platform HTTP request body cap.
+      bodySizeLimit: "26mb",
     },
   },
   async headers() {

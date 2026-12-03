@@ -10,10 +10,18 @@ import {
 } from "@/features/authentication/queries";
 import { getRequestPaymentCoordinationData } from "@/features/payments/actions/payment-receipt-actions";
 import type {
+  FinancialAgreementStatus,
   OverallRequestPaymentStatus,
+  PaymentCurrencyCode,
   PaymentReceiptStatus,
+  PaymentTimingOption,
 } from "@/features/payments/types";
 import { deriveOverallPaymentStatus } from "@/features/payments/utils";
+import {
+  getOrderChatInitialData,
+  getOrderChatUnreadCountsMap,
+} from "../chat/actions";
+import { getRequestDeliveriesData } from "../delivery/actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -66,6 +74,17 @@ interface RawServiceRequestRow {
   status: string;
   created_at: string;
   updated_at: string;
+  agreed_amount?: number | string | null;
+  agreed_currency?: PaymentCurrencyCode | null;
+  payment_timing?: PaymentTimingOption | null;
+  upfront_required_amount?: number | string | null;
+  agreement_status?: FinancialAgreementStatus | null;
+  agreement_version?: number | null;
+  agreement_is_free?: boolean | null;
+  agreement_approved_at?: string | null;
+  completed_at?: string | null;
+  completed_by?: string | null;
+  current_delivery_id?: string | null;
 }
 
 function getServiceRequestsTable(supabase: SupabaseClient<Database>) {
@@ -188,27 +207,33 @@ async function enrichServiceRequests(
   const providerIds = Array.from(new Set(rows.map((r) => r.provider_id)));
   const customerIds = Array.from(new Set(rows.map((r) => r.customer_id)));
 
-  const [servicesRes, providersRes, customersPublicRes, receiptsRes] =
-    await Promise.all([
-      supabase
-        .from("services")
-        .select(
-          "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, cover_image_url",
-        )
-        .in("id", serviceIds),
-      supabase
-        .from("provider_profiles")
-        .select("id, slug, display_name, headline_ar, headline_en, user_id")
-        .in("id", providerIds),
-      supabase
-        .from("public_profiles")
-        .select("id, full_name, avatar_url, city, area")
-        .in("id", customerIds),
-      supabase
-        .from("payment_receipts")
-        .select("request_id, status, created_at")
-        .in("request_id", requestIds),
-    ]);
+  const [
+    servicesRes,
+    providersRes,
+    customersPublicRes,
+    receiptsRes,
+    unreadChatMap,
+  ] = await Promise.all([
+    supabase
+      .from("services")
+      .select(
+        "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, cover_image_url",
+      )
+      .in("id", serviceIds),
+    supabase
+      .from("provider_profiles")
+      .select("id, slug, display_name, headline_ar, headline_en, user_id")
+      .in("id", providerIds),
+    supabase
+      .from("public_profiles")
+      .select("id, full_name, avatar_url, city, area")
+      .in("id", customerIds),
+    supabase
+      .from("payment_receipts")
+      .select("request_id, status, created_at")
+      .in("request_id", requestIds),
+    getOrderChatUnreadCountsMap(supabase, requestIds),
+  ]);
 
   const receiptsByRequestId = new Map<
     string,
@@ -394,10 +419,29 @@ async function enrichServiceRequests(
       status: normalizeRequestStatus(row.status),
       created_at: row.created_at,
       updated_at: row.updated_at,
+      agreed_amount:
+        row.agreed_amount !== null && row.agreed_amount !== undefined
+          ? Number(row.agreed_amount)
+          : null,
+      agreed_currency: row.agreed_currency ?? undefined,
+      payment_timing: row.payment_timing ?? undefined,
+      upfront_required_amount:
+        row.upfront_required_amount !== null &&
+        row.upfront_required_amount !== undefined
+          ? Number(row.upfront_required_amount)
+          : undefined,
+      agreement_status: row.agreement_status ?? undefined,
+      agreement_version: row.agreement_version ?? undefined,
+      agreement_is_free: row.agreement_is_free ?? undefined,
+      agreement_approved_at: row.agreement_approved_at ?? null,
+      completed_at: row.completed_at ?? null,
+      completed_by: row.completed_by ?? null,
+      current_delivery_id: row.current_delivery_id ?? null,
       service: serviceMap.get(row.service_id) ?? null,
       provider: providerSummary,
       customer: customerSummary,
       payment_status: paymentStatus,
+      unread_chat_count: unreadChatMap.get(row.id) ?? 0,
     };
   });
 }
@@ -882,6 +926,8 @@ async function fetchRequestStatusCounts(
     pendingRes,
     acceptedRes,
     inProgressRes,
+    deliveredRes,
+    revisionRequestedRes,
     completedRes,
     rejectedRes,
     cancelledRes,
@@ -901,6 +947,14 @@ async function fetchRequestStatusCounts(
     getServiceRequestsTable(supabase)
       .select("id", { count: "exact", head: true })
       .eq(filterColumn, filterValue)
+      .eq("status", "delivered"),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
+      .eq("status", "revision_requested"),
+    getServiceRequestsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq(filterColumn, filterValue)
       .eq("status", "completed"),
     getServiceRequestsTable(supabase)
       .select("id", { count: "exact", head: true })
@@ -917,6 +971,12 @@ async function fetchRequestStatusCounts(
     typeof acceptedRes.count === "number" ? acceptedRes.count : 0;
   const in_progress =
     typeof inProgressRes.count === "number" ? inProgressRes.count : 0;
+  const delivered =
+    typeof deliveredRes.count === "number" ? deliveredRes.count : 0;
+  const revision_requested =
+    typeof revisionRequestedRes.count === "number"
+      ? revisionRequestedRes.count
+      : 0;
   const completed =
     typeof completedRes.count === "number" ? completedRes.count : 0;
   const rejected =
@@ -925,10 +985,20 @@ async function fetchRequestStatusCounts(
     typeof cancelledRes.count === "number" ? cancelledRes.count : 0;
 
   return {
-    all: pending + accepted + in_progress + completed + rejected + cancelled,
+    all:
+      pending +
+      accepted +
+      in_progress +
+      delivered +
+      revision_requested +
+      completed +
+      rejected +
+      cancelled,
     pending,
     accepted,
     in_progress,
+    delivered,
+    revision_requested,
     completed,
     rejected,
     cancelled,
@@ -947,6 +1017,8 @@ export async function getPaginatedCustomerRequests(
     pending: 0,
     accepted: 0,
     in_progress: 0,
+    delivered: 0,
+    revision_requested: 0,
     completed: 0,
     rejected: 0,
     cancelled: 0,
@@ -1055,6 +1127,8 @@ export async function getPaginatedProviderRequests(
     pending: 0,
     accepted: 0,
     in_progress: 0,
+    delivered: 0,
+    revision_requested: 0,
     completed: 0,
     rejected: 0,
     cancelled: 0,
@@ -1203,15 +1277,23 @@ export async function getCustomerRequestById(
     }
 
     const typedRow = row as RawServiceRequestRow;
-    const [enrichedList, history, paymentCoordination, review] =
-      await Promise.all([
-        enrichServiceRequests(supabase, [typedRow], {
-          includeCounterpartContact: true,
-        }),
-        fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
-        getRequestPaymentCoordinationData(typedRow.id),
-        fetchRequestReview(supabase, typedRow.id),
-      ]);
+    const [
+      enrichedList,
+      history,
+      paymentCoordination,
+      deliveriesData,
+      chatData,
+      review,
+    ] = await Promise.all([
+      enrichServiceRequests(supabase, [typedRow], {
+        includeCounterpartContact: true,
+      }),
+      fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
+      getRequestPaymentCoordinationData(typedRow.id),
+      getRequestDeliveriesData(typedRow.id),
+      getOrderChatInitialData(typedRow.id),
+      fetchRequestReview(supabase, typedRow.id),
+    ]);
 
     const enriched = enrichedList[0];
     if (!enriched) {
@@ -1222,6 +1304,8 @@ export async function getCustomerRequestById(
       ...enriched,
       status_history: history,
       payment_coordination: paymentCoordination,
+      deliveries_data: deliveriesData,
+      chat_data: chatData,
       review,
     };
   } catch {
@@ -1268,15 +1352,23 @@ export async function getProviderRequestById(
     }
 
     const typedRow = row as RawServiceRequestRow;
-    const [enrichedList, history, paymentCoordination, review] =
-      await Promise.all([
-        enrichServiceRequests(supabase, [typedRow], {
-          includeCounterpartContact: true,
-        }),
-        fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
-        getRequestPaymentCoordinationData(typedRow.id),
-        fetchRequestReview(supabase, typedRow.id),
-      ]);
+    const [
+      enrichedList,
+      history,
+      paymentCoordination,
+      deliveriesData,
+      chatData,
+      review,
+    ] = await Promise.all([
+      enrichServiceRequests(supabase, [typedRow], {
+        includeCounterpartContact: true,
+      }),
+      fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
+      getRequestPaymentCoordinationData(typedRow.id),
+      getRequestDeliveriesData(typedRow.id),
+      getOrderChatInitialData(typedRow.id),
+      fetchRequestReview(supabase, typedRow.id),
+    ]);
 
     const enriched = enrichedList[0];
     if (!enriched) {
@@ -1287,6 +1379,8 @@ export async function getProviderRequestById(
       ...enriched,
       status_history: history,
       payment_coordination: paymentCoordination,
+      deliveries_data: deliveriesData,
+      chat_data: chatData,
       review,
     };
   } catch {

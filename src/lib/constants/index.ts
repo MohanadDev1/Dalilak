@@ -43,7 +43,7 @@ export const ROUTES = {
     dashboard: "/customer/dashboard",
     account: "/account",
     requests: "/customer/requests",
-    favorites: "/account/favorites",
+    favorites: "/customer/favorites",
     profile: "/profile",
     profileEdit: "/profile/edit",
   },

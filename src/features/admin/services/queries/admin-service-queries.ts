@@ -43,7 +43,13 @@ function isMissingRpcError(
   );
 }
 
-const ACTIVE_REQUEST_STATUSES = new Set(["pending", "accepted", "in_progress"]);
+const ACTIVE_REQUEST_STATUSES = new Set([
+  "pending",
+  "accepted",
+  "in_progress",
+  "delivered",
+  "revision_requested",
+]);
 
 /**
  * Fallback query executed ONLY when migration 041 (`admin_list_services`)

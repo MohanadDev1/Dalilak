@@ -1,5 +1,6 @@
 import type {
   AllowedReceiptMimeType,
+  ConfigurablePaymentTimingOption,
   PaymentCurrencyCode,
   PaymentTimingOption,
   ProviderPaymentMethodType,
@@ -56,8 +57,16 @@ export const PAYMENT_TIMING_OPTIONS = [
   "upfront_full",
   "partial_deposit",
   "upon_completion",
+  "free_service",
   "not_required_yet",
 ] as const satisfies readonly PaymentTimingOption[];
+
+export const CONFIGURABLE_PAYMENT_TIMING_OPTIONS = [
+  "upfront_full",
+  "partial_deposit",
+  "upon_completion",
+  "free_service",
+] as const satisfies readonly ConfigurablePaymentTimingOption[];
 
 export const PAYMENT_ERROR_CODES = {
   SUPABASE_NOT_CONFIGURED: "PAYMENT_SUPABASE_NOT_CONFIGURED",
@@ -72,4 +81,13 @@ export const PAYMENT_ERROR_CODES = {
   UPLOAD_FAILED: "PAYMENT_UPLOAD_FAILED",
   ALREADY_REVIEWED: "PAYMENT_RECEIPT_ALREADY_REVIEWED",
   SAVE_FAILED: "PAYMENT_SAVE_FAILED",
+  AGREEMENT_ALREADY_APPROVED: "PAYMENT_AGREEMENT_ALREADY_APPROVED",
+  AGREEMENT_NOT_PROPOSED: "PAYMENT_AGREEMENT_NOT_PROPOSED",
+  AGREEMENT_NOT_APPROVED: "PAYMENT_AGREEMENT_NOT_APPROVED",
+  AGREEMENT_VERSION_MISMATCH: "PAYMENT_AGREEMENT_VERSION_MISMATCH",
+  CONFIRMED_RECEIPT_EXISTS: "PAYMENT_CONFIRMED_RECEIPT_EXISTS",
+  INVALID_DEPOSIT_AMOUNT: "PAYMENT_INVALID_DEPOSIT_AMOUNT",
+  DUPLICATE_TRANSFER_REFERENCE: "PAYMENT_DUPLICATE_TRANSFER_REFERENCE",
+  FREE_SERVICE_NO_RECEIPT: "PAYMENT_FREE_SERVICE_NO_RECEIPT",
+  MIGRATION_REQUIRED: "PAYMENT_MIGRATION_REQUIRED",
 } as const;

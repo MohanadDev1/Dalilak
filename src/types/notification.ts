@@ -10,6 +10,9 @@ export type NotificationEventType =
   | "request_accepted"
   | "request_rejected"
   | "request_in_progress"
+  | "request_delivered"
+  | "delivery_revision_requested"
+  | "delivery_confirmed"
   | "request_completed"
   | "request_cancelled"
   | "request_auto_cancelled"
@@ -18,6 +21,9 @@ export type NotificationEventType =
   | "payment_confirmed"
   | "payment_rejected"
   | "payment_terms_updated"
+  | "agreement_approved"
+  | "order_message_for_customer"
+  | "order_message_for_provider"
   | "review_received"
   | "verification_updated"
   | "system_announcement";
@@ -71,10 +77,21 @@ export function resolveNotificationHref(
 
   const id = encodeURIComponent(notification.related_entity_id);
 
+  if (notification.type === "order_message_for_provider") {
+    return `/provider/requests/${id}#order-chat-panel`;
+  }
+
+  if (notification.type === "order_message_for_customer") {
+    return `/customer/requests/${id}#order-chat-panel`;
+  }
+
   if (
     notification.type === "request_received" ||
     notification.type === "request_cancelled" ||
     notification.type === "payment_receipt_uploaded" ||
+    notification.type === "agreement_approved" ||
+    notification.type === "delivery_revision_requested" ||
+    notification.type === "delivery_confirmed" ||
     notification.type === "review_received"
   ) {
     return `/provider/requests/${id}`;

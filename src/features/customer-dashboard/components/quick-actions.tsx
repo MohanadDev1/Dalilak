@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Compass,
+  Heart,
   Inbox,
   Search,
   Sparkles,
@@ -76,6 +77,13 @@ export function QuickActions({
       title: tDash("quickActions.myRequestsTitle"),
       description: tDash("quickActions.myRequestsDesc"),
       icon: Inbox,
+    },
+    {
+      key: "favorites",
+      href: ROUTES.customer.favorites,
+      title: tDash("quickActions.favoritesTitle"),
+      description: tDash("quickActions.favoritesDesc"),
+      icon: Heart,
     },
     {
       key: "editProfile",

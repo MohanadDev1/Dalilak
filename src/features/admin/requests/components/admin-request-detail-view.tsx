@@ -71,6 +71,10 @@ function getStatusBadgeVariant(
       return "info";
     case "in_progress":
       return "default";
+    case "delivered":
+      return "info";
+    case "revision_requested":
+      return "warning";
     case "completed":
       return "success";
     case "rejected":
@@ -651,6 +655,68 @@ export function AdminRequestDetailView({
               )}
             </CardContent>
           </Card>
+
+          {/* Read-Only Work Deliveries Oversight (WP-01 — Admins never complete orders) */}
+          {detail.deliveries && detail.deliveries.length > 0 ? (
+            <Card className="border border-border/80">
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between gap-2 text-base">
+                  <span>{t("detail.deliveriesSectionTitle")}</span>
+                  <Badge variant="outline" className="font-mono text-xs">
+                    {detail.deliveries.length}
+                  </Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {detail.deliveries.map((del) => (
+                  <div
+                    key={del.id}
+                    className="rounded-lg border border-border/75 bg-muted/20 p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary" className="font-mono text-[11px]">
+                          v{del.versionNumber}
+                        </Badge>
+                        <Badge variant="outline" className="text-[11px]">
+                          {del.reviewStatus}
+                        </Badge>
+                      </div>
+                      <span className="text-muted-foreground">
+                        {formatDateTime(del.createdAt, locale)}
+                      </span>
+                    </div>
+                    <p className="text-foreground whitespace-pre-line break-words">
+                      {del.summary}
+                    </p>
+                    {del.completionProofNote ? (
+                      <p className="rounded bg-background/70 p-2 text-muted-foreground whitespace-pre-line">
+                        {del.completionProofNote}
+                      </p>
+                    ) : null}
+                    {del.files.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {del.files.map((f) => (
+                          <Badge
+                            key={f.id}
+                            variant="outline"
+                            className="font-mono text-[10px]"
+                          >
+                            {f.fileName}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                    {del.customerFeedback ? (
+                      <p className="rounded border border-warning/35 bg-warning-subtle/50 p-2 text-foreground">
+                        {del.customerFeedback}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
 
           {/* Permission-Scoped Admin Audit Trail */}
           {detail.canReadAudit ? (

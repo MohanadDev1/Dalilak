@@ -108,8 +108,9 @@ export function AdminForceCancelDialog({
           <Alert variant="destructive">
             <AlertTriangle className="size-4" aria-hidden="true" />
             <AlertTitle>{t("forceCancel.warningTitle")}</AlertTitle>
-            <AlertDescription>
-              {t("forceCancel.warningDescription")}
+            <AlertDescription className="space-y-1.5">
+              <p>{t("forceCancel.warningDescription")}</p>
+              <p className="font-medium">{t("forceCancel.chatDeletionWarning")}</p>
             </AlertDescription>
           </Alert>
 

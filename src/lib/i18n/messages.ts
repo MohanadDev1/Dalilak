@@ -10,6 +10,7 @@ export const BASE_CLIENT_NAMESPACES = [
   "Navigation",
   "Errors",
   "Pagination",
+  "Favorites",
 ] as const;
 
 export const AUTH_ROUTE_NAMESPACES = [

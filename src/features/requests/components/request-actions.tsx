@@ -5,6 +5,8 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
+  Lock,
+  PackageCheck,
   PlayCircle,
   ShieldAlert,
   ThumbsUp,
@@ -16,9 +18,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Text } from "@/components/ui/typography";
+import { formatTransferAmount } from "@/features/payments/utils";
 import { useRouter } from "@/lib/i18n/navigation";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import type { Locale } from "@/types";
+import type { RequestPaymentGateSnapshot } from "@/types/payment";
 import {
   getAllowedStatusTransitions,
   isTerminalRequestStatus,
@@ -27,13 +31,17 @@ import {
   type RequestStatus,
 } from "@/types/request-status";
 import type { ServiceRequest } from "@/types/service-request";
-import { updateRequestStatusAction } from "../actions/request-status-actions";
+import {
+  startProviderRequestProgressAction,
+  updateRequestStatusAction,
+} from "../actions/request-status-actions";
 
 export interface RequestActionsProps {
   requestId: string;
   currentStatus: RequestStatus;
   role: RequestActorRole;
   locale?: Locale;
+  paymentGate?: RequestPaymentGateSnapshot | null;
   onStatusUpdated?: (updated: ServiceRequest) => void;
 }
 
@@ -42,6 +50,7 @@ export function RequestActions({
   currentStatus,
   role,
   locale = "ar",
+  paymentGate,
   onStatusUpdated,
 }: RequestActionsProps) {
   const tReq = useTranslations("Requests");
@@ -71,8 +80,54 @@ export function RequestActions({
     accepted: tReq("statusAccepted"),
     rejected: tReq("statusRejected"),
     in_progress: tReq("statusInProgress"),
+    delivered: tReq("statusDelivered"),
+    revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     cancelled: tReq("statusCancelled"),
+  };
+
+  const canStartExecution =
+    status === "revision_requested" ||
+    Boolean(paymentGate?.canStartExecution);
+
+  const startGateBlockerText = React.useMemo(() => {
+    if (status !== "accepted" || !paymentGate || paymentGate.canStartExecution) {
+      return null;
+    }
+    switch (paymentGate.startBlockReason) {
+      case "agreement_not_configured":
+      case "missing_agreed_amount":
+        return tReq("paymentGate.agreementNotConfigured");
+      case "agreement_pending_customer_approval":
+        return tReq("paymentGate.agreementPendingApproval");
+      case "deposit_payment_required":
+        return paymentGate.remainingBeforeStart && paymentGate.remainingBeforeStart > 0
+          ? tReq("paymentGate.depositRequiredWithAmount", {
+              amount: formatTransferAmount(
+                paymentGate.remainingBeforeStart,
+                paymentGate.agreedCurrency,
+                locale,
+              ),
+            })
+          : tReq("paymentGate.depositRequired");
+      default:
+        return paymentGate.remainingBeforeStart && paymentGate.remainingBeforeStart > 0
+          ? tReq("paymentGate.upfrontRequiredWithAmount", {
+              amount: formatTransferAmount(
+                paymentGate.remainingBeforeStart,
+                paymentGate.agreedCurrency,
+                locale,
+              ),
+            })
+          : tReq("paymentGate.upfrontRequired");
+    }
+  }, [status, paymentGate, tReq, locale]);
+
+  const scrollToDeliveryPanel = () => {
+    const el = document.getElementById("request-delivery-panel");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
   const updateLockRef = React.useRef(false);
@@ -85,11 +140,14 @@ export function RequestActions({
     setIsUpdating(true);
 
     try {
-      const result = await updateRequestStatusAction(
-        { request_id: requestId, new_status: targetStatus },
-        locale,
-        role,
-      );
+      const result =
+        targetStatus === "in_progress" && role === "provider"
+          ? await startProviderRequestProgressAction(requestId, locale)
+          : await updateRequestStatusAction(
+              { request_id: requestId, new_status: targetStatus },
+              locale,
+              role,
+            );
 
       if (!result.success) {
         setErrorMessage(
@@ -178,6 +236,13 @@ export function RequestActions({
                       ? tReq("confirmRejectDesc")
                       : tReq("confirmCompleteDesc")}
                 </p>
+                {(confirmingTarget === "cancelled" ||
+                  confirmingTarget === "rejected" ||
+                  confirmingTarget === "completed") && (
+                  <p className="text-[11px] font-medium text-warning-subtle-foreground leading-relaxed pt-0.5">
+                    {tReq("chat.closeDeletesChatWarning")}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -246,10 +311,21 @@ export function RequestActions({
             )}
 
             {role === "provider" && status === "accepted" && (
-              <>
+              <div className="space-y-2.5">
+                {startGateBlockerText && (
+                  <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-3 text-xs leading-relaxed text-foreground">
+                    <Lock
+                      className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
+                      aria-hidden="true"
+                    />
+                    <span>{startGateBlockerText}</span>
+                  </div>
+                )}
+
                 <Button
                   type="button"
                   isLoading={isUpdating}
+                  disabled={isUpdating || !canStartExecution}
                   onClick={() => executeTransition("in_progress")}
                   className="w-full min-h-11 gap-2"
                 >
@@ -258,31 +334,44 @@ export function RequestActions({
                   )}
                   <span>{tReq("startProgress")}</span>
                 </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isUpdating}
-                  onClick={() => setConfirmingTarget("completed")}
-                  className="w-full min-h-11 gap-2 border-success/40 text-success-subtle-foreground hover:border-success/60 hover:bg-success-subtle hover:text-success-subtle-foreground"
-                >
-                  <CheckCircle2 className="size-4" aria-hidden="true" />
-                  <span>{tReq("markCompleted")}</span>
-                </Button>
-              </>
+              </div>
             )}
 
             {role === "provider" && status === "in_progress" && (
               <Button
                 type="button"
+                variant="brand"
+                onClick={scrollToDeliveryPanel}
+                className="w-full min-h-11 gap-2"
+              >
+                <PackageCheck className="size-4" aria-hidden="true" />
+                <span>{tReq("delivery.goToSubmitDeliveryButton")}</span>
+              </Button>
+            )}
+
+            {role === "provider" && status === "revision_requested" && (
+              <Button
+                type="button"
                 isLoading={isUpdating}
-                onClick={() => setConfirmingTarget("completed")}
+                onClick={() => executeTransition("in_progress")}
                 className="w-full min-h-11 gap-2"
               >
                 {!isUpdating && (
-                  <CheckCircle2 className="size-4" aria-hidden="true" />
+                  <PlayCircle className="size-4" aria-hidden="true" />
                 )}
-                <span>{tReq("markCompleted")}</span>
+                <span>{tReq("delivery.resumeWorkButton")}</span>
+              </Button>
+            )}
+
+            {role === "customer" && status === "delivered" && (
+              <Button
+                type="button"
+                variant="brand"
+                onClick={scrollToDeliveryPanel}
+                className="w-full min-h-11 gap-2"
+              >
+                <PackageCheck className="size-4" aria-hidden="true" />
+                <span>{tReq("delivery.goToReviewDeliveryButton")}</span>
               </Button>
             )}
 

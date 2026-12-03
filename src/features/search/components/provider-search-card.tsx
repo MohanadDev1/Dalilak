@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { ProviderFavoriteButton } from "@/features/favorites/components/provider-favorite-button";
+import type { ProviderCardFavoriteState } from "@/features/providers/components/provider-card";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -26,6 +28,7 @@ export interface ProviderSearchCardProps {
   provider: SearchProviderResultItem;
   locale: Locale;
   className?: string;
+  favoriteState?: ProviderCardFavoriteState;
 }
 
 /**
@@ -37,6 +40,7 @@ export function ProviderSearchCard({
   provider,
   locale,
   className,
+  favoriteState,
 }: ProviderSearchCardProps) {
   const tProvider = useTranslations("ProviderProfile");
   const tSearch = useTranslations("Search");
@@ -145,6 +149,20 @@ export function ProviderSearchCard({
                 </div>
               )}
             </div>
+
+            {favoriteState && (
+              <ProviderFavoriteButton
+                providerId={provider.id}
+                providerName={provider.displayName}
+                initialIsFavorited={favoriteState.isFavorited}
+                isAuthenticated={favoriteState.isAuthenticated}
+                currentUserId={favoriteState.currentUserId}
+                isOwnProfile={favoriteState.isOwnProfile}
+                locale={locale}
+                variant="icon"
+                onFavoriteChange={favoriteState.onFavoriteChange}
+              />
+            )}
           </div>
 
           {/* Headline */}

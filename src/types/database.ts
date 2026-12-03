@@ -499,6 +499,7 @@ export type Database = {
       };
       payment_receipts: {
         Row: {
+          agreement_version: number | null;
           created_at: string;
           currency_code: string;
           customer_id: string;
@@ -525,6 +526,7 @@ export type Database = {
           uploaded_by: string;
         };
         Insert: {
+          agreement_version?: number | null;
           created_at?: string;
           currency_code?: string;
           customer_id: string;
@@ -551,6 +553,7 @@ export type Database = {
           uploaded_by: string;
         };
         Update: {
+          agreement_version?: number | null;
           created_at?: string;
           currency_code?: string;
           customer_id?: string;
@@ -998,6 +1001,39 @@ export type Database = {
           },
         ];
       };
+      provider_favorites: {
+        Row: {
+          created_at: string;
+          provider_id: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          provider_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          provider_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_provider_favorites_provider";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "provider_profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_provider_favorites_user";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       qualifications: {
         Row: {
           created_at: string;
@@ -1192,11 +1228,225 @@ export type Database = {
           },
         ];
       };
+      request_deliveries: {
+        Row: {
+          completion_proof_note: string | null;
+          created_at: string;
+          customer_feedback: string | null;
+          delivery_mode: string;
+          external_links: Json;
+          id: string;
+          provider_id: string;
+          request_id: string;
+          review_status: string;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          submitted_by: string;
+          summary: string;
+          updated_at: string;
+          version_number: number;
+        };
+        Insert: {
+          completion_proof_note?: string | null;
+          created_at?: string;
+          customer_feedback?: string | null;
+          delivery_mode: string;
+          external_links?: Json;
+          id?: string;
+          provider_id: string;
+          request_id: string;
+          review_status?: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          submitted_by: string;
+          summary: string;
+          updated_at?: string;
+          version_number: number;
+        };
+        Update: {
+          completion_proof_note?: string | null;
+          created_at?: string;
+          customer_feedback?: string | null;
+          delivery_mode?: string;
+          external_links?: Json;
+          id?: string;
+          provider_id?: string;
+          request_id?: string;
+          review_status?: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          submitted_by?: string;
+          summary?: string;
+          updated_at?: string;
+          version_number?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_deliveries_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      request_delivery_files: {
+        Row: {
+          created_at: string;
+          delivery_id: string;
+          file_name: string;
+          file_size: number;
+          id: string;
+          mime_type: string;
+          request_id: string;
+          sha256_hex: string | null;
+          storage_path: string;
+          uploaded_by: string;
+        };
+        Insert: {
+          created_at?: string;
+          delivery_id: string;
+          file_name: string;
+          file_size: number;
+          id?: string;
+          mime_type: string;
+          request_id: string;
+          sha256_hex?: string | null;
+          storage_path: string;
+          uploaded_by: string;
+        };
+        Update: {
+          created_at?: string;
+          delivery_id?: string;
+          file_name?: string;
+          file_size?: number;
+          id?: string;
+          mime_type?: string;
+          request_id?: string;
+          sha256_hex?: string | null;
+          storage_path?: string;
+          uploaded_by?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_delivery_files_delivery";
+            columns: ["delivery_id"];
+            isOneToOne: false;
+            referencedRelation: "request_deliveries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_request_delivery_files_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      request_chat_read_states: {
+        Row: {
+          last_read_at: string;
+          last_read_message_id: string | null;
+          request_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          last_read_at?: string;
+          last_read_message_id?: string | null;
+          request_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          last_read_at?: string;
+          last_read_message_id?: string | null;
+          request_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_chat_read_states_last_message";
+            columns: ["last_read_message_id"];
+            isOneToOne: false;
+            referencedRelation: "request_messages";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_request_chat_read_states_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_request_chat_read_states_user";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      request_messages: {
+        Row: {
+          body: string;
+          client_message_id: string | null;
+          created_at: string;
+          id: string;
+          request_id: string;
+          sender_id: string;
+        };
+        Insert: {
+          body: string;
+          client_message_id?: string | null;
+          created_at?: string;
+          id?: string;
+          request_id: string;
+          sender_id: string;
+        };
+        Update: {
+          body?: string;
+          client_message_id?: string | null;
+          created_at?: string;
+          id?: string;
+          request_id?: string;
+          sender_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_messages_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fk_request_messages_sender";
+            columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       service_requests: {
         Row: {
           agreed_amount: number | null;
           agreed_currency: string;
+          agreement_approved_at: string | null;
+          agreement_approved_by: string | null;
+          agreement_is_free: boolean;
+          agreement_proposed_at: string | null;
+          agreement_proposed_by: string | null;
+          agreement_status: string;
+          agreement_version: number;
+          completed_at: string | null;
+          completed_by: string | null;
           created_at: string;
+          current_delivery_id: string | null;
           customer_id: string;
           delivery_type: string;
           description: string;
@@ -1208,11 +1458,22 @@ export type Database = {
           service_id: string;
           status: string;
           updated_at: string;
+          upfront_required_amount: number;
         };
         Insert: {
           agreed_amount?: number | null;
           agreed_currency?: string;
+          agreement_approved_at?: string | null;
+          agreement_approved_by?: string | null;
+          agreement_is_free?: boolean;
+          agreement_proposed_at?: string | null;
+          agreement_proposed_by?: string | null;
+          agreement_status?: string;
+          agreement_version?: number;
+          completed_at?: string | null;
+          completed_by?: string | null;
           created_at?: string;
+          current_delivery_id?: string | null;
           customer_id: string;
           delivery_type?: string;
           description: string;
@@ -1224,11 +1485,22 @@ export type Database = {
           service_id: string;
           status?: string;
           updated_at?: string;
+          upfront_required_amount?: number;
         };
         Update: {
           agreed_amount?: number | null;
           agreed_currency?: string;
+          agreement_approved_at?: string | null;
+          agreement_approved_by?: string | null;
+          agreement_is_free?: boolean;
+          agreement_proposed_at?: string | null;
+          agreement_proposed_by?: string | null;
+          agreement_status?: string;
+          agreement_version?: number;
+          completed_at?: string | null;
+          completed_by?: string | null;
           created_at?: string;
+          current_delivery_id?: string | null;
           customer_id?: string;
           delivery_type?: string;
           description?: string;
@@ -1240,6 +1512,7 @@ export type Database = {
           service_id?: string;
           status?: string;
           updated_at?: string;
+          upfront_required_amount?: number;
         };
         Relationships: [
           {
@@ -1966,6 +2239,58 @@ export type Database = {
       };
       show_limit: { Args: never; Returns: number };
       show_trgm: { Args: { "": string }; Returns: string[] };
+      approve_request_financial_agreement: {
+        Args: { p_expected_version: number; p_request_id: string };
+        Returns: Json;
+      };
+      compute_request_payment_gate: {
+        Args: { p_request_id: string };
+        Returns: Json;
+      };
+      confirm_request_delivery_and_complete: {
+        Args: { p_expected_delivery_id: string; p_request_id: string };
+        Returns: Json;
+      };
+      propose_request_financial_agreement: {
+        Args: {
+          p_agreed_amount: number | null;
+          p_agreed_currency: string;
+          p_is_free?: boolean;
+          p_payment_terms_note?: string | null;
+          p_payment_timing: string;
+          p_request_id: string;
+          p_upfront_required_amount?: number;
+        };
+        Returns: Json;
+      };
+      request_delivery_revision: {
+        Args: { p_delivery_id: string; p_reason: string; p_request_id: string };
+        Returns: Json;
+      };
+      review_payment_receipt_atomic: {
+        Args: {
+          p_decision: string;
+          p_provider_review_note?: string | null;
+          p_receipt_id: string;
+          p_rejection_reason?: string | null;
+        };
+        Returns: Json;
+      };
+      start_service_request_execution: {
+        Args: { p_request_id: string };
+        Returns: Json;
+      };
+      submit_request_delivery: {
+        Args: {
+          p_completion_proof_note?: string | null;
+          p_delivery_mode: string;
+          p_external_links?: Json;
+          p_files?: Json;
+          p_request_id: string;
+          p_summary: string;
+        };
+        Returns: Json;
+      };
       verify_or_increment_otp_attempt: {
         Args: { p_challenge_id: string; p_code_hash: string };
         Returns: {
@@ -1974,6 +2299,42 @@ export type Database = {
           max_attempts: number;
           status: string;
         }[];
+      };
+      get_order_chat_unread_counts: {
+        Args: {
+          p_request_ids: string[];
+        };
+        Returns: {
+          request_id: string;
+          unread_count: number;
+        }[];
+      };
+      is_active_request_chat_participant: {
+        Args: {
+          p_request_id: string;
+        };
+        Returns: boolean;
+      };
+      is_open_order_chat_status: {
+        Args: {
+          p_status: string;
+        };
+        Returns: boolean;
+      };
+      mark_order_chat_read: {
+        Args: {
+          p_last_read_message_id?: string | null;
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      send_order_chat_message: {
+        Args: {
+          p_body: string;
+          p_client_message_id?: string | null;
+          p_request_id: string;
+        };
+        Returns: Json;
       };
     };
     Enums: {
@@ -2167,7 +2528,10 @@ export type ServiceRequestStatus =
   | "pending"
   | "accepted"
   | "declined"
+  | "rejected"
   | "in_progress"
+  | "delivered"
+  | "revision_requested"
   | "completed"
   | "cancelled";
 
@@ -2217,6 +2581,7 @@ export interface PublicProfileViewRow {
 export type CategoryRow = Tables<"categories">;
 export type SubcategoryRow = Tables<"subcategories">;
 export type ProviderProfileRow = Tables<"provider_profiles">;
+export type ProviderFavoriteRow = Tables<"provider_favorites">;
 export type QualificationRow = Tables<"qualifications">;
 
 /**
@@ -2240,6 +2605,10 @@ export type ServiceRow = Tables<"services">;
 export type PortfolioItemRow = Tables<"portfolio_items">;
 export type ReviewRow = Tables<"reviews">;
 export type ServiceRequestRow = Tables<"service_requests">;
+export type RequestDeliveryRow = Tables<"request_deliveries">;
+export type RequestDeliveryFileRow = Tables<"request_delivery_files">;
+export type RequestMessageRow = Tables<"request_messages">;
+export type RequestChatReadStateRow = Tables<"request_chat_read_states">;
 export type RequestStatusHistoryRow = Tables<"request_status_history">;
 export type NotificationRow = Tables<"notifications">;
 export type ProviderPaymentMethodRow = Tables<"provider_payment_methods">;

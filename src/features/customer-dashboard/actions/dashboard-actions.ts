@@ -129,7 +129,12 @@ export async function getCustomerDashboardDataAction(
       totalRequests: statusCounts.all,
       pendingRequests: statusCounts.pending,
       acceptedRequests: statusCounts.accepted,
-      inProgressRequests: statusCounts.in_progress,
+      inProgressRequests:
+        statusCounts.in_progress +
+        statusCounts.delivered +
+        statusCounts.revision_requested,
+      deliveredRequests: statusCounts.delivered,
+      revisionRequestedRequests: statusCounts.revision_requested,
       completedRequests: statusCounts.completed,
       rejectedRequests: statusCounts.rejected,
       cancelledRequests: statusCounts.cancelled,

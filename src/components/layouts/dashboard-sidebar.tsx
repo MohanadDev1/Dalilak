@@ -8,6 +8,7 @@ import {
   Compass,
   ExternalLink,
   FolderKanban,
+  Heart,
   Inbox,
   Landmark,
   LayoutDashboard,
@@ -113,6 +114,11 @@ export function DashboardSidebar({
       href: "/customer/requests",
       label: tNav("myRequests"),
       icon: Inbox,
+    },
+    {
+      href: ROUTES.customer.favorites,
+      label: tNav("favorites"),
+      icon: Heart,
     },
     {
       href: ROUTES.profile.root,

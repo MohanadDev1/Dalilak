@@ -11,6 +11,7 @@ import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloatingAiChatbotWidget } from "@/features/ai/customer/components/floating-ai-chatbot-widget";
 import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
+import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
 import { CallToAction } from "@/features/home/components/call-to-action";
 import { CategorySection } from "@/features/home/components/category-section";
@@ -56,6 +57,9 @@ export async function generateMetadata({
 
 async function HomeDynamicSections({ locale }: { locale: Locale }) {
   const landingData = await getHomeLandingDataAction();
+  const favoriteContext = await getFavoriteProviderIds(
+    landingData.featuredProviders.map((provider) => provider.id),
+  );
 
   return (
     <>
@@ -88,6 +92,7 @@ async function HomeDynamicSections({ locale }: { locale: Locale }) {
       >
         <FeaturedProviders
           providers={landingData.featuredProviders}
+          favoriteContext={favoriteContext}
           locale={locale}
         />
       </RefreshableSectionBoundary>

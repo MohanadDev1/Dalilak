@@ -224,7 +224,12 @@ export async function getProviderDashboardDataAction(
       totalServicesCount: allServices.length,
       pendingRequestsCount: statusCounts.pending,
       acceptedRequestsCount: statusCounts.accepted,
-      inProgressRequestsCount: statusCounts.in_progress,
+      inProgressRequestsCount:
+        statusCounts.in_progress +
+        statusCounts.delivered +
+        statusCounts.revision_requested,
+      deliveredRequestsCount: statusCounts.delivered,
+      revisionRequestedRequestsCount: statusCounts.revision_requested,
       completedRequestsCount: statusCounts.completed,
       totalRequestsCount: statusCounts.all,
       publishedPortfolioCount,

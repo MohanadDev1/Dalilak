@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   ALLOWED_RECEIPT_MIME_TYPES,
+  CONFIGURABLE_PAYMENT_TIMING_OPTIONS,
   MAX_RECEIPT_FILE_BYTES,
   PAYMENT_CURRENCIES,
   PAYMENT_ERROR_CODES,
@@ -45,11 +46,13 @@ export const updateRequestPaymentTermsSchema = z.object({
   requestId: z.string().trim().regex(UUID_REGEX),
   agreedAmount: z
     .number()
-    .positive()
+    .min(0)
     .max(999_999_999)
     .nullable(),
   agreedCurrency: z.enum(PAYMENT_CURRENCIES),
   paymentTiming: z.enum(PAYMENT_TIMING_OPTIONS),
+  upfrontRequiredAmount: z.number().min(0).max(999_999_999).optional(),
+  isFree: z.boolean().optional(),
   paymentTermsNote: z
     .string()
     .trim()
@@ -57,6 +60,70 @@ export const updateRequestPaymentTermsSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+});
+
+export const proposeFinancialAgreementSchema = z
+  .object({
+    requestId: z.string().trim().regex(UUID_REGEX),
+    agreedAmount: z.number().finite().min(0).max(999_999_999).nullable(),
+    agreedCurrency: z.enum(PAYMENT_CURRENCIES),
+    paymentTiming: z.enum(CONFIGURABLE_PAYMENT_TIMING_OPTIONS),
+    upfrontRequiredAmount: z.number().finite().min(0).max(999_999_999).default(0),
+    isFree: z.boolean().default(false),
+    paymentTermsNote: z
+      .string()
+      .trim()
+      .max(600)
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  })
+  .superRefine((val, ctx) => {
+    if (val.paymentTiming === "free_service") {
+      if (!val.isFree) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["isFree"],
+          message: "FREE_SERVICE_EXPLICIT_FLAG_REQUIRED",
+        });
+      }
+      return;
+    }
+
+    if (val.isFree) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["isFree"],
+        message: "PAID_MODEL_CANNOT_BE_FREE",
+      });
+    }
+
+    if (val.agreedAmount === null || val.agreedAmount <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["agreedAmount"],
+        message: "AGREED_AMOUNT_REQUIRED",
+      });
+      return;
+    }
+
+    if (val.paymentTiming === "partial_deposit") {
+      if (
+        val.upfrontRequiredAmount <= 0 ||
+        val.upfrontRequiredAmount >= val.agreedAmount
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["upfrontRequiredAmount"],
+          message: "INVALID_DEPOSIT_AMOUNT",
+        });
+      }
+    }
+  });
+
+export const approveFinancialAgreementSchema = z.object({
+  requestId: z.string().trim().regex(UUID_REGEX),
+  expectedVersion: z.number().int().min(1),
 });
 
 export const uploadPaymentReceiptFieldsSchema = z.object({

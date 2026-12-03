@@ -20,6 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import type { FavoriteBatchContext } from "@/features/favorites/types";
 import { ServiceCard } from "@/features/services/components/service-card";
 import { ROUTES } from "@/lib/constants";
 import { Link, useRouter } from "@/lib/i18n/navigation";
@@ -78,6 +79,7 @@ const SearchSortDropdown = dynamic(
 
 export interface UnifiedSearchViewProps {
   searchModel: MarketplaceSearchViewModel;
+  favoriteContext?: FavoriteBatchContext;
   locale: Locale;
 }
 
@@ -93,11 +95,16 @@ export interface UnifiedSearchViewProps {
  */
 export function UnifiedSearchView({
   searchModel,
+  favoriteContext,
   locale,
 }: UnifiedSearchViewProps) {
   const tSearch = useTranslations("Search");
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
+  const favoriteSet = React.useMemo(
+    () => new Set(favoriteContext?.favoriteIds ?? []),
+    [favoriteContext?.favoriteIds],
+  );
 
   const {
     criteria,
@@ -770,6 +777,18 @@ export function UnifiedSearchView({
                                       <ProviderSearchCard
                                         provider={provider}
                                         locale={locale}
+                                        favoriteState={{
+                                          isFavorited: favoriteSet.has(provider.id),
+                                          isAuthenticated: Boolean(
+                                            favoriteContext?.isAuthenticated,
+                                          ),
+                                          currentUserId:
+                                            favoriteContext?.currentUserId ?? null,
+                                          isOwnProfile:
+                                            Boolean(favoriteContext?.ownProviderId) &&
+                                            favoriteContext?.ownProviderId ===
+                                              provider.id,
+                                        }}
                                       />
                                     </div>
                                   ))}
@@ -887,6 +906,18 @@ export function UnifiedSearchView({
                                   <ProviderSearchCard
                                     provider={provider}
                                     locale={locale}
+                                    favoriteState={{
+                                      isFavorited: favoriteSet.has(provider.id),
+                                      isAuthenticated: Boolean(
+                                        favoriteContext?.isAuthenticated,
+                                      ),
+                                      currentUserId:
+                                        favoriteContext?.currentUserId ?? null,
+                                      isOwnProfile:
+                                        Boolean(favoriteContext?.ownProviderId) &&
+                                        favoriteContext?.ownProviderId ===
+                                          provider.id,
+                                    }}
                                   />
                                 </div>
                               ))}

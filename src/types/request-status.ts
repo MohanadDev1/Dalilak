@@ -1,8 +1,9 @@
 /**
- * Request Status & History Types (Task T-019).
+ * Request Status & History Types (Task T-019 + WP-01 Secure Order Lifecycle).
  *
- * Defines the service request status lifecycle, role-scoped transition rules,
- * and immutable status history audit trail records.
+ * Defines the explicit 8-state service order lifecycle, strict role-scoped
+ * transition rules (providers can NEVER self-complete orders), and immutable
+ * status history audit trail records.
  */
 
 export type RequestStatus =
@@ -10,6 +11,8 @@ export type RequestStatus =
   | "accepted"
   | "rejected"
   | "in_progress"
+  | "delivered"
+  | "revision_requested"
   | "completed"
   | "cancelled";
 
@@ -21,15 +24,30 @@ export type RequestStatusHistoryActorType =
   | "admin"
   | "system";
 
-export type RequestStatusHistoryReasonCode = "auto_cancelled_unaccepted";
+export type RequestStatusHistoryReasonCode =
+  | "auto_cancelled_unaccepted"
+  | "admin_force_cancelled"
+  | "delivery_submitted"
+  | "revision_requested"
+  | "customer_confirmed_delivery";
 
 export const ALL_REQUEST_STATUSES: readonly RequestStatus[] = [
   "pending",
   "accepted",
   "in_progress",
+  "delivered",
+  "revision_requested",
   "completed",
   "rejected",
   "cancelled",
+] as const;
+
+export const ACTIVE_REQUEST_STATUSES: readonly RequestStatus[] = [
+  "pending",
+  "accepted",
+  "in_progress",
+  "delivered",
+  "revision_requested",
 ] as const;
 
 export const TERMINAL_REQUEST_STATUSES: readonly RequestStatus[] = [
@@ -65,7 +83,15 @@ export interface UpdateRequestStatusInput {
 }
 
 /**
- * Role-scoped transition matrix for the service request lifecycle.
+ * Role-scoped transition matrix for the WP-01 secure service order lifecycle.
+ *
+ * Critical Security Invariants:
+ * - Providers can NEVER transition directly to `completed` (not from `accepted`,
+ *   not from `in_progress`, not from `delivered`, not from `revision_requested`).
+ * - Only the customer owner can confirm delivery (`delivered -> completed`) or
+ *   request revisions (`delivered -> revision_requested`).
+ * - All post-acceptance transitions are additionally enforced by PostgreSQL
+ *   triggers, RLS policies, and atomic `SECURITY DEFINER` RPCs.
  */
 export const CUSTOMER_STATUS_TRANSITIONS: Readonly<
   Record<RequestStatus, readonly RequestStatus[]>
@@ -74,6 +100,8 @@ export const CUSTOMER_STATUS_TRANSITIONS: Readonly<
   accepted: [],
   rejected: [],
   in_progress: [],
+  delivered: ["revision_requested", "completed"],
+  revision_requested: [],
   completed: [],
   cancelled: [],
 } as const;
@@ -82,8 +110,10 @@ export const PROVIDER_STATUS_TRANSITIONS: Readonly<
   Record<RequestStatus, readonly RequestStatus[]>
 > = {
   pending: ["accepted", "rejected"],
-  accepted: ["in_progress", "completed"],
-  in_progress: ["completed"],
+  accepted: ["in_progress"],
+  in_progress: ["delivered"],
+  delivered: [],
+  revision_requested: ["in_progress"],
   rejected: [],
   completed: [],
   cancelled: [],

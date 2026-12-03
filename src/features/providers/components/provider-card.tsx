@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { ProviderFavoriteButton } from "@/features/favorites/components/provider-favorite-button";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -23,10 +24,19 @@ import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { PublicProviderProfileViewModel } from "../types";
 
+export interface ProviderCardFavoriteState {
+  isFavorited: boolean;
+  isAuthenticated: boolean;
+  currentUserId?: string | null;
+  isOwnProfile?: boolean;
+  onFavoriteChange?: (providerId: string, isFavorited: boolean) => void;
+}
+
 export interface ProviderCardProps {
   provider: PublicProviderProfileViewModel;
   locale: Locale;
   className?: string;
+  favoriteState?: ProviderCardFavoriteState;
 }
 
 /**
@@ -38,6 +48,7 @@ export function ProviderCard({
   provider,
   locale,
   className,
+  favoriteState,
 }: ProviderCardProps) {
   const tProvider = useTranslations("ProviderProfile");
 
@@ -65,8 +76,8 @@ export function ProviderCard({
     provider.reviewCount > 0;
 
   return (
-    <CardHoverSurface className={cn("h-full", className)}>
-      <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
+    <CardHoverSurface className={cn("h-full w-full min-w-0", className)}>
+      <Card className="relative h-full w-full min-w-0 flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
         {/* Subtle luminous emerald top rim on hover */}
         <div
           aria-hidden="true"
@@ -83,9 +94,9 @@ export function ProviderCard({
           }}
         />
 
-        <CardContent className="relative z-10 p-3.5 sm:p-5 lg:p-6 space-y-2.5 sm:space-y-4">
+        <CardContent className="relative z-10 p-3 sm:p-5 lg:p-6 space-y-2.5 sm:space-y-4">
           {/* Header Row: Hexagonal Specialist Avatar Frame, Name, Verification, Specialization */}
-          <div className="flex items-start gap-3 sm:gap-4">
+          <div className="flex items-start gap-2.5 sm:gap-4 min-w-0">
             <HexAvatarFrame
               size="md"
               verified={provider.verificationStatus === "verified"}
@@ -107,11 +118,11 @@ export function ProviderCard({
             </HexAvatarFrame>
 
             <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 <Heading
                   variant="subsection"
                   as="h2"
-                  className="text-sm sm:text-base font-semibold truncate"
+                  className="text-sm sm:text-base font-semibold truncate max-w-full"
                 >
                   <Link
                     href={`${ROUTES.providers}/${provider.slug}`}
@@ -124,20 +135,20 @@ export function ProviderCard({
                 {provider.verificationStatus === "verified" && (
                   <Badge
                     variant="success"
-                    className="px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] gap-1"
+                    className="max-w-full px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] gap-1"
                   >
-                    <CheckCircle2 className="size-3" aria-hidden="true" />
-                    <span>{tProvider("status.verified")}</span>
+                    <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{tProvider("status.verified")}</span>
                   </Badge>
                 )}
               </div>
 
               {/* Main Specialty & Category */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5 min-w-0">
                 {provider.primarySpecialization && (
                   <Text
                     variant="muted"
-                    className="text-[11px] sm:text-xs truncate font-medium"
+                    className="text-[11px] sm:text-xs truncate font-medium max-w-full"
                   >
                     {provider.primarySpecialization}
                   </Text>
@@ -145,17 +156,31 @@ export function ProviderCard({
                 {categoryName && (
                   <Badge
                     variant="outline"
-                    className="border-brand/25 bg-brand-subtle/50 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] gap-1 font-normal text-brand-text"
+                    className="max-w-full border-brand/25 bg-brand-subtle/50 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] gap-1 font-normal text-brand-text"
                   >
                     <CategoryIcon
                       iconName={provider.primaryCategory?.slug}
-                      className="size-2.5 sm:size-3 text-brand"
+                      className="size-2.5 sm:size-3 text-brand shrink-0"
                     />
-                    <span>{categoryName}</span>
+                    <span className="truncate">{categoryName}</span>
                   </Badge>
                 )}
               </div>
             </div>
+
+            {favoriteState && (
+              <ProviderFavoriteButton
+                providerId={provider.id}
+                providerName={provider.displayName}
+                initialIsFavorited={favoriteState.isFavorited}
+                isAuthenticated={favoriteState.isAuthenticated}
+                currentUserId={favoriteState.currentUserId}
+                isOwnProfile={favoriteState.isOwnProfile}
+                locale={locale}
+                variant="icon"
+                onFavoriteChange={favoriteState.onFavoriteChange}
+              />
+            )}
           </div>
 
           {/* Professional Headline */}
@@ -245,7 +270,7 @@ export function ProviderCard({
         </CardContent>
 
         {/* Card Footer: Availability Status & Comfortable Profile Link */}
-        <div className="relative z-10 px-3.5 sm:px-5 lg:px-6 py-2.5 sm:py-3.5 border-t border-border/70 bg-surface/35 flex items-center justify-between gap-2">
+        <div className="relative z-10 px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3.5 border-t border-border/70 bg-surface/35 flex flex-wrap items-center justify-between gap-2">
           <Badge
             variant={provider.isAvailable ? "brand" : "outline"}
             className="text-[10px] sm:text-[11px] font-medium"

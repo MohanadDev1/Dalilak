@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Container } from "@/components/layout/container";
 import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { UnifiedSearchView } from "@/features/search/components/unified-search-view";
 import { executeMarketplaceSearch } from "@/features/search/queries";
 import { rawSearchUrlParamsSchema } from "@/features/search/schemas";
@@ -120,17 +121,32 @@ export default async function SearchPage({
     page: parsed.page ? Number(parsed.page) : undefined,
   });
 
+  const favoriteContext = await getFavoriteProviderIds(
+    searchModel.providers.map((provider) => provider.id),
+  );
+
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
-      namespaces={["Ai", "Search", "Services", "ProviderProfile", "Categories"]}
+      namespaces={[
+        "Ai",
+        "Search",
+        "Services",
+        "ProviderProfile",
+        "Categories",
+        "Favorites",
+      ]}
     >
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
         <RefreshableSectionBoundary
           componentName="UnifiedSearchView"
           sectionKey="searchResults"
         >
-          <UnifiedSearchView searchModel={searchModel} locale={resolvedLocale} />
+          <UnifiedSearchView
+            searchModel={searchModel}
+            favoriteContext={favoriteContext}
+            locale={resolvedLocale}
+          />
         </RefreshableSectionBoundary>
       </Container>
     </ScopedIntlProvider>

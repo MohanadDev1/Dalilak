@@ -67,6 +67,8 @@ export interface ProviderDashboardStatistics {
   pendingRequestsCount: number;
   acceptedRequestsCount: number;
   inProgressRequestsCount: number;
+  deliveredRequestsCount?: number;
+  revisionRequestedRequestsCount?: number;
   completedRequestsCount: number;
   totalRequestsCount: number;
   publishedPortfolioCount: number;
@@ -177,6 +179,8 @@ export function calculateProviderDashboardStats(
     pendingRequestsCount: 0,
     acceptedRequestsCount: 0,
     inProgressRequestsCount: 0,
+    deliveredRequestsCount: 0,
+    revisionRequestedRequestsCount: 0,
     completedRequestsCount: 0,
     totalRequestsCount: requests.length,
     publishedPortfolioCount,
@@ -193,6 +197,15 @@ export function calculateProviderDashboardStats(
         break;
       case "in_progress":
         stats.inProgressRequestsCount += 1;
+        break;
+      case "delivered":
+        stats.inProgressRequestsCount += 1;
+        stats.deliveredRequestsCount = (stats.deliveredRequestsCount ?? 0) + 1;
+        break;
+      case "revision_requested":
+        stats.inProgressRequestsCount += 1;
+        stats.revisionRequestedRequestsCount =
+          (stats.revisionRequestedRequestsCount ?? 0) + 1;
         break;
       case "completed":
         stats.completedRequestsCount += 1;

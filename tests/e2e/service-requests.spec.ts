@@ -69,14 +69,14 @@ test.describe("Service requests — customer (read-only checks)", () => {
   });
 });
 
-test.describe("Core journey — request → provider status updates → notification → review", () => {
-  // This scenario CREATES a service request and a review in the connected
-  // database. It is therefore opt-in and needs: customer + provider accounts,
+test.describe("Core journey — WP-01 secure order, agreement, delivery & review", () => {
+  // This scenario CREATES a service request, delivery, and review in the connected
+  // staging database. It is opt-in and needs: customer + provider accounts,
   // E2E_ALLOW_WRITES=1, and E2E_SERVICE_ID = a published service owned by the
   // provider account (and not by the customer account).
   test.describe.configure({ mode: "serial" });
 
-  test("customer requests, provider completes, customer is notified and reviews", async ({
+  test("customer requests, agrees terms, provider delivers, customer confirms receipt & reviews", async ({
     browser,
   }) => {
     requireWriteAccess();
@@ -96,7 +96,7 @@ test.describe("Core journey — request → provider status updates → notifica
     const provider = await providerContext.newPage();
 
     try {
-      // 5–6. Customer signs in, completes details, reviews summary, and submits a request.
+      // 1. Customer signs in, completes details, reviews summary, and submits a request.
       await loginAs(customer, "customer");
       await customer.goto(`/en/customer/requests/new?serviceId=${serviceId}`);
       await customer
@@ -118,7 +118,7 @@ test.describe("Core journey — request → provider status updates → notifica
         customer.locator('[data-confirmation-view-details="true"]'),
       ).toBeVisible();
 
-      // 7. Provider receives the request.
+      // 2. Provider receives and accepts the request.
       await loginAs(provider, "provider");
       await provider.goto("/en/provider/requests");
       const incoming = provider
@@ -129,38 +129,85 @@ test.describe("Core journey — request → provider status updates → notifica
       });
       await incoming.first().click();
       await expect(provider).toHaveURL(/\/provider\/requests\/[^/]+$/);
+      const requestId = provider.url().split("/").pop() ?? "";
 
-      // 8. Provider moves the request through its lifecycle.
-      for (const action of [
-        "Accept Request",
-        "Start Work (In Progress)",
-        "Mark as Completed",
-      ]) {
-        await provider.getByRole("button", { name: action }).click();
-        const confirm = provider.getByRole("button", { name: "Confirm" });
-        if (await confirm.isVisible().catch(() => false)) {
-          await confirm.click();
-        }
-        await provider.waitForLoadState("networkidle");
-      }
-      await expect(provider.getByText("Completed").first()).toBeVisible();
+      await provider.getByRole("button", { name: "Accept Request" }).click();
+      await provider.waitForLoadState("networkidle");
 
-      // 9. Customer receives a notification and sees the final status.
-      await customer.goto("/en/customer/requests");
-      await customer.getByText(marker).first().click();
+      // WP-01 Security Invariant: Provider NEVER has a direct "Mark as Completed" button.
+      await expect(
+        provider.getByRole("button", { name: "Mark as Completed" }),
+      ).toHaveCount(0);
+
+      // 3. Provider proposes an explicit free_service financial agreement for E2E verification.
+      await provider
+        .getByRole("button", { name: "Propose / Edit Agreement" })
+        .click();
+      await provider.locator("#terms-timing").click();
+      await provider
+        .getByRole("option", { name: "Free service (explicitly agreed)" })
+        .click();
+      await provider.locator('input[type="checkbox"]').check();
+      await provider
+        .getByRole("button", { name: "Propose Agreement for Client Approval" })
+        .click();
+      await provider.waitForLoadState("networkidle");
+
+      // 4. Customer approves and locks the financial agreement.
+      await customer.goto(`/en/customer/requests/${requestId}`);
+      await customer
+        .getByRole("button", { name: "Approve & Lock Financial Agreement" })
+        .click();
+      await customer.waitForLoadState("networkidle");
+
+      // 5. Provider starts execution and submits a valid in-person proof delivery.
+      await provider.reload();
+      await provider
+        .getByRole("button", { name: "Start Work (In Progress)" })
+        .click();
+      await provider.waitForLoadState("networkidle");
+
+      await provider.locator("#delivery-mode").click();
+      await provider
+        .getByRole("option", {
+          name: "In-Person / Consultation / Tutoring Proof",
+        })
+        .click();
+      await provider
+        .locator("#delivery-summary")
+        .fill(`${marker} completed full delivery summary for client review.`);
+      await provider
+        .locator("#delivery-proof-note")
+        .fill(`${marker} verified completion handover note with client.`);
+      await provider
+        .getByRole("button", { name: "Submit Delivery for Client Review" })
+        .click();
+      await provider.waitForLoadState("networkidle");
+      await expect(provider.getByText("Delivered").first()).toBeVisible();
+
+      // 6. Customer reviews delivery, confirms receipt, and completes the order.
+      await customer.reload();
+      await expect(customer.getByText("Delivered").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await customer
+        .getByRole("button", { name: "Confirm Receipt & Complete Order" })
+        .click();
+      await customer
+        .getByRole("button", { name: "Yes, Confirm Receipt & Complete" })
+        .click();
+      await customer.waitForLoadState("networkidle");
       await expect(customer.getByText("Completed").first()).toBeVisible({
         timeout: 30_000,
       });
+
+      // 7. Customer verifies notification menu and submits verified review.
       await customer.getByRole("button", { name: "Open notifications" }).click();
       await expect(
         customer.getByRole("dialog").or(customer.getByRole("menu")).first(),
       ).toBeVisible();
 
-      // 10. Customer reviews the completed service from the provider profile.
-      await customer
-        .locator("a[href*='/providers/']")
-        .first()
-        .click();
+      await customer.locator("a[href*='/providers/']").first().click();
       await customer.getByRole("button", { name: "Write a Review" }).click();
       await customer.getByRole("radio", { name: /^5 /i }).click();
       await customer.locator("#review-comment").fill(`${marker} great work.`);

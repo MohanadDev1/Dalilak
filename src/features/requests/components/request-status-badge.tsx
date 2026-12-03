@@ -3,7 +3,9 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  PackageCheck,
   PlayCircle,
+  RotateCcw,
   ThumbsUp,
   XCircle,
 } from "lucide-react";
@@ -46,6 +48,16 @@ const STATUS_STYLE_MAP: Readonly<
       "border-primary/40 bg-primary-subtle text-primary text-primary",
     icon: PlayCircle,
   },
+  delivered: {
+    className:
+      "border-brand/45 bg-brand-subtle text-brand-text",
+    icon: PackageCheck,
+  },
+  revision_requested: {
+    className:
+      "border-warning/50 bg-warning-subtle text-warning-subtle-foreground",
+    icon: RotateCcw,
+  },
   completed: {
     className:
       "border-success/40 bg-success-subtle text-success-subtle-foreground",
@@ -78,6 +90,8 @@ export function RequestStatusBadge({
     accepted: tReq("statusAccepted"),
     rejected: tReq("statusRejected"),
     in_progress: tReq("statusInProgress"),
+    delivered: tReq("statusDelivered"),
+    revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     cancelled: tReq("statusCancelled"),
   };

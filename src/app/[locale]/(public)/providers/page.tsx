@@ -5,6 +5,7 @@ import { Container } from "@/components/layout/container";
 import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { PublicProvidersDirectory } from "@/features/providers/components/public-providers-directory";
 import { getPublishedProvidersDirectory } from "@/features/providers/queries";
 import { ROUTES } from "@/lib/constants";
@@ -74,10 +75,14 @@ export default async function ProvidersDirectoryPage({
     getActiveCategoriesWithSubcategories(),
   ]);
 
+  const favoriteContext = await getFavoriteProviderIds(
+    directoryData.providers.map((provider) => provider.id),
+  );
+
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
-      namespaces={["ProviderProfile", "Search"]}
+      namespaces={["ProviderProfile", "Search", "Favorites"]}
     >
       <Container as="div" className="py-5 sm:py-8 lg:py-10">
         <RefreshableSectionBoundary
@@ -87,6 +92,7 @@ export default async function ProvidersDirectoryPage({
           <PublicProvidersDirectory
             initialData={directoryData}
             categories={categories}
+            favoriteContext={favoriteContext}
             locale={resolvedLocale}
           />
         </RefreshableSectionBoundary>

@@ -45,6 +45,8 @@ export interface CustomerRequestStatistics {
   pendingRequests: number;
   acceptedRequests: number;
   inProgressRequests: number;
+  deliveredRequests?: number;
+  revisionRequestedRequests?: number;
   completedRequests: number;
   rejectedRequests: number;
   cancelledRequests: number;
@@ -119,6 +121,8 @@ export function calculateCustomerRequestStats(
     pendingRequests: 0,
     acceptedRequests: 0,
     inProgressRequests: 0,
+    deliveredRequests: 0,
+    revisionRequestedRequests: 0,
     completedRequests: 0,
     rejectedRequests: 0,
     cancelledRequests: 0,
@@ -135,6 +139,15 @@ export function calculateCustomerRequestStats(
         break;
       case "in_progress":
         stats.inProgressRequests += 1;
+        break;
+      case "delivered":
+        stats.inProgressRequests += 1;
+        stats.deliveredRequests = (stats.deliveredRequests ?? 0) + 1;
+        break;
+      case "revision_requested":
+        stats.inProgressRequests += 1;
+        stats.revisionRequestedRequests =
+          (stats.revisionRequestedRequests ?? 0) + 1;
         break;
       case "completed":
         stats.completedRequests += 1;

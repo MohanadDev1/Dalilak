@@ -129,6 +129,12 @@ export function LoginForm({
         description: tAuth("redirectNotice.requestServiceDesc"),
       };
     }
+    if (effectiveReason === "favorite_provider") {
+      return {
+        title: tAuth("redirectNotice.favoriteProviderTitle"),
+        description: tAuth("redirectNotice.favoriteProviderDesc"),
+      };
+    }
     if (effectiveReason === "provider_action") {
       return {
         title: tAuth("redirectNotice.providerActionTitle"),

@@ -1,9 +1,13 @@
 import type {
+  FinancialAgreementStatus,
   OverallRequestPaymentStatus,
   PaymentReceiptStatus,
   PaymentTimingOption,
 } from "@/features/payments/types";
 import type {
+  DeliveryExternalLink,
+  DeliveryMode,
+  DeliveryReviewStatus,
   ProviderDeliveryPreference,
   ProviderVerificationStatus,
   ServicePricingModel,
@@ -14,6 +18,8 @@ export type AdminRequestStatus =
   | "pending"
   | "accepted"
   | "in_progress"
+  | "delivered"
+  | "revision_requested"
   | "completed"
   | "rejected"
   | "cancelled";
@@ -39,6 +45,8 @@ export interface AdminRequestStats {
   pending: number;
   accepted: number;
   inProgress: number;
+  delivered: number;
+  revisionRequested: number;
   completed: number;
   rejected: number;
   cancelled: number;
@@ -167,9 +175,38 @@ export interface AdminRequestPaymentInfo {
   agreedAmount: number | null;
   agreedCurrency: string;
   paymentTiming: PaymentTimingOption;
+  upfrontRequiredAmount?: number;
+  agreementStatus?: FinancialAgreementStatus;
+  agreementVersion?: number;
+  agreementIsFree?: boolean;
+  agreementApprovedAt?: string | null;
   paymentTermsNote: string | null;
   overallStatus: OverallRequestPaymentStatus;
   receipts: AdminRequestPaymentReceipt[];
+}
+
+export interface AdminRequestDeliveryFile {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  createdAt: string;
+}
+
+export interface AdminRequestDeliverySummary {
+  id: string;
+  versionNumber: number;
+  deliveryMode: DeliveryMode;
+  summary: string;
+  completionProofNote: string | null;
+  externalLinks: DeliveryExternalLink[];
+  reviewStatus: DeliveryReviewStatus;
+  customerFeedback: string | null;
+  submittedByName: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  files: AdminRequestDeliveryFile[];
 }
 
 export interface AdminRequestHistoryEntry {
@@ -213,6 +250,7 @@ export interface AdminRequestDetail {
   provider: AdminRequestProviderSummary;
   service: AdminRequestServiceSummary;
   payment: AdminRequestPaymentInfo;
+  deliveries?: AdminRequestDeliverySummary[];
   history: AdminRequestHistoryEntry[];
   canReadAudit: boolean;
   auditLogs: AdminRequestAuditEntry[];

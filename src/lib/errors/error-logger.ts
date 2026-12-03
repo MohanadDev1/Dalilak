@@ -13,7 +13,7 @@ const MAX_MESSAGE_LENGTH = 500;
 const MAX_STACK_LENGTH = 1_500;
 
 export const SENSITIVE_KEY_PATTERN =
-  /(pass(word|phrase)?|otp|pin|token|secret|key|auth(orization)?|cookie|session|receipt|iban|account[_-]?num|card|cvv|email|phone|mobile|whatsapp|supabase)/i;
+  /(pass(word|phrase)?|otp|pin|token|secret|key|auth(orization)?|cookie|session|receipt|iban|account[_-]?num|card|cvv|email|phone|mobile|whatsapp|supabase|signed[_-]?url|storage[_-]?path|delivery[_-]?file|message[_-]?body|chat[_-]?body|chat[_-]?message|p_body)/i;
 
 const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
   pattern: RegExp;
@@ -28,6 +28,12 @@ const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
   {
     pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
     replacement: "Bearer [REDACTED]",
+  },
+  // Private Supabase signed Storage URLs for receipts and delivery files
+  {
+    pattern:
+      /\/storage\/v1\/object\/sign\/(?:payment-receipts|request-deliveries)\/[^\s"'&]+/gi,
+    replacement: "/storage/v1/object/sign/[REDACTED_PRIVATE_OBJECT]",
   },
   // Email addresses
   {

@@ -134,7 +134,8 @@
     "roleBadge": {
       "customer": "Customer",
       "provider": "Provider"
-    }
+    },
+    "favorites": "Favorites"
   },
   "Authentication": {
     "signInTitle": "Sign in to your account",
@@ -209,7 +210,9 @@
       "adminAccessTitle": "Administrator Access Required",
       "adminAccessDesc": "Please sign in with an authorized administrator account to access the admin console.",
       "authRequiredTitle": "Sign in required to continue",
-      "authRequiredDesc": "This action requires a Dalilak account. Sign in below or continue as a guest to explore the marketplace."
+      "authRequiredDesc": "This action requires a Dalilak account. Sign in below or continue as a guest to explore the marketplace.",
+      "favoriteProviderTitle": "Sign in to save providers to your favorites",
+      "favoriteProviderDesc": "Once signed in, you will return directly to your previous page so you can save providers and access them from any device."
     },
     "otp": {
       "passwordTab": "Password",
@@ -1570,6 +1573,8 @@
     "statusRejected": "Rejected",
     "statusDeclined": "Rejected",
     "statusInProgress": "In Progress",
+    "statusDelivered": "Delivered",
+    "statusRevisionRequested": "Revision Requested",
     "statusCompleted": "Completed",
     "statusCancelled": "Cancelled",
     "summaryCardTitle": "Request Summary",
@@ -1656,6 +1661,7 @@
       "statusUpdated": "Request status updated successfully.",
       "requestCancelled": "Your service request has been cancelled.",
       "invalidTransitionError": "This status change is not permitted for the current request state.",
+      "onlyCustomerCanCompleteError": "Providers cannot mark orders completed directly. An order completes only after work is delivered, payment is satisfied, and the customer confirms receipt.",
       "notFoundError": "Service request not found or access denied.",
       "selfRequestError": "You cannot request a service from your own provider profile.",
       "duplicateRequestError": "You recently submitted this request. Please wait for the provider to respond.",
@@ -1733,22 +1739,176 @@
       "jumpToActionsButton": "Jump to Actions",
       "nextStepCustomerPending": "Your request is awaiting the provider's review. You will receive a notification when the status changes, and you can still cancel while pending.",
       "nextStepCustomerAccepted": "Your request was accepted! You can now contact the provider and coordinate payment details on this page.",
-      "nextStepCustomerInProgress": "Work is currently in progress. Follow updates and payment coordination on this page.",
-      "nextStepCustomerCompleted": "This service is completed. You can now share a verified review of your experience below.",
+      "nextStepCustomerInProgress": "Work is currently in progress. You will be notified once the provider submits delivery for your review.",
+      "nextStepCustomerDelivered": "The provider submitted work delivery! Inspect the deliverables below to confirm receipt and complete the order, or request revisions.",
+      "nextStepCustomerRevisionRequested": "Your revision notes were sent to the provider. They will resume work and submit an updated delivery version.",
+      "nextStepCustomerCompleted": "You confirmed delivery receipt and this order is completed. You can now leave a verified review below.",
       "nextStepProviderPending": "A new client request is awaiting your decision. Review the requirements below, then accept or decline.",
-      "nextStepProviderAccepted": "Request accepted — contact channels and payment coordination are unlocked. Start progress when you begin work.",
-      "nextStepProviderInProgress": "This request is in progress. Mark it as completed once the service has been delivered.",
-      "nextStepProviderCompleted": "This request is marked completed. The client's verified review will appear here once submitted.",
+      "nextStepProviderAccepted": "Request accepted. Propose the financial agreement below; once approved by the client and any required upfront transfer is confirmed, you can start execution.",
+      "nextStepProviderInProgress": "Work is in progress. Submit your verified delivery in the Delivery panel below so the client can review and confirm receipt.",
+      "nextStepProviderDelivered": "Delivery submitted and awaiting the client's review and receipt confirmation (or revision request).",
+      "nextStepProviderRevisionRequested": "The client requested revisions on the latest delivery. Review their notes below, resume work, and submit a new delivery version.",
+      "nextStepProviderCompleted": "The client confirmed receipt and completed this order. Their verified review will appear here once submitted.",
       "cardCueProviderPending": "Awaiting your review & decision",
-      "cardCueCustomerAccepted": "Accepted — contact & payment open",
+      "cardCueProviderRevision": "Revisions requested by client",
+      "cardCueCustomerAccepted": "Accepted — financial agreement & contact open",
+      "cardCueCustomerDelivered": "Delivered — review & confirm receipt",
       "cardCueCustomerCompleted": "Completed — ready for your review",
       "closedBannerAutoCancelled": "This request expired and was automatically cancelled because the provider did not accept it within the waiting period. You can submit a new request anytime.",
       "closedBannerAutoCancelledDays": "This request expired and was automatically cancelled because the provider did not accept it within the {days}-day waiting period. You can submit a new request anytime."
     },
+    "paymentGate": {
+      "agreementNotConfigured": "Propose and finalize the financial agreement (agreed price and payment model) before starting execution.",
+      "agreementPendingApproval": "Awaiting the client's approval of the proposed financial agreement before starting execution.",
+      "depositRequired": "The agreed upfront deposit must be transferred and confirmed before starting execution.",
+      "depositRequiredWithAmount": "Remaining required deposit ({amount}) must be confirmed before starting execution.",
+      "upfrontRequired": "The agreed upfront payment must be transferred and confirmed before starting execution.",
+      "upfrontRequiredWithAmount": "Remaining required upfront payment ({amount}) must be confirmed before starting execution."
+    },
+    "delivery": {
+      "panelTitle": "Work Delivery & Receipt Confirmation",
+      "panelSubtitle": "Immutable versioned delivery log with private storage and explicit client confirmation.",
+      "versionsCountBadge": "{count} delivery version(s)",
+      "versionLabel": "Version v{version}",
+      "historyHeading": "Delivery Version History",
+      "goToSubmitDeliveryButton": "Submit Work Delivery",
+      "goToReviewDeliveryButton": "Review Delivery & Confirm Receipt",
+      "submitFormTitle": "Submit Work Delivery (Version v{version})",
+      "submitFormDesc": "Provide a clear summary of completed work along with files, HTTPS links, or in-person completion proof. Orders complete only after client confirmation.",
+      "modeLabel": "Delivery Type",
+      "modes": {
+        "digital_files": "Digital Files (designs, documents, archives)",
+        "external_links": "Secure External Links (HTTPS)",
+        "in_person_proof": "In-Person / Consultation / Tutoring Proof",
+        "mixed": "Mixed Delivery (files + links + proof note)"
+      },
+      "reviewStatuses": {
+        "pending_review": "Awaiting Client Review",
+        "revision_requested": "Revision Requested",
+        "accepted": "Receipt Confirmed"
+      },
+      "summaryLabel": "Summary of Completed Work (Required)",
+      "summaryPlaceholder": "Clearly describe what was completed and delivered, plus any helpful usage or review notes...",
+      "proofNoteLabel": "Completion Proof / In-Person Handover Details",
+      "proofNotePlaceholder": "e.g. On-site maintenance completed today and verified working with the client present...",
+      "filesLabel": "Private Delivery Files",
+      "quotaRemaining": "Remaining request quota: {remaining}",
+      "chooseFilesButton": "Select Delivery Files",
+      "allowedFilesHint": "Allowed formats: JPG, PNG, WebP, PDF, DOCX, XLSX, PPTX, TXT, ZIP (max 10 MB/file, 5 files/version, 25 MB total per request). Executables and HTML/SVG are blocked. Note: MIME & magic-byte validation is not an antivirus scanner.",
+      "externalLinksLabel": "External Delivery Links (HTTPS Only)",
+      "linkLabelPlaceholder": "Link label (e.g. Figma file)",
+      "addLinkButton": "Add",
+      "submitDeliveryButton": "Submit Delivery for Client Review",
+      "attachedFilesLabel": "Attached Files",
+      "openFileButton": "Open / Download",
+      "customerReviewTitle": "Delivery v{version} Is Ready for Your Review",
+      "customerReviewDesc": "Inspect the delivery summary and files carefully, then confirm receipt to complete the order or request revisions with a clear reason.",
+      "confirmReceiptButton": "Confirm Receipt & Complete Order",
+      "requestRevisionButton": "Request Revisions",
+      "completeBlockedByPaymentTitle": "Order Completion Protected by Payment Gate",
+      "completeBlockedByRemaining": "You must pay and have the remaining balance ({amount}) confirmed in the Payment section below before completing this order.",
+      "completeBlockedByAgreement": "Order completion requires an approved financial agreement and satisfied payment terms.",
+      "confirmReceiptDialogTitle": "Confirm delivery receipt and finalize this order?",
+      "confirmReceiptDialogDesc": "Confirming receipt permanently marks this order as Completed and unlocks your one-time verified review.",
+      "confirmReceiptFinalButton": "Yes, Confirm Receipt & Complete",
+      "revisionReasonLabel": "Requested Revisions (Required)",
+      "revisionReasonPlaceholder": "Explain specifically what needs to be revised or corrected before you confirm receipt...",
+      "submitRevisionButton": "Send Revision Request",
+      "providerRevisionBannerTitle": "Client Requested Revisions on Latest Delivery",
+      "resumeWorkButton": "Resume Work on Revisions",
+      "customerRevisionFeedbackLabel": "Client Revision Notes",
+      "emptyCustomerNotice": "No work delivery has been submitted yet. All delivery versions and files will appear here once submitted.",
+      "emptyProviderNotice": "No delivery versions submitted yet. Use the form above to submit your first verified delivery.",
+      "feedback": {
+        "validationError": "Please review all required delivery fields.",
+        "summaryRequired": "Please enter a clear summary of completed work (at least 10 characters).",
+        "artifactRequired": "Attach at least one file, valid HTTPS link, or in-person completion proof (10+ chars) matching the selected delivery mode.",
+        "invalidExternalLink": "External delivery links must be valid public HTTPS URLs only.",
+        "tooManyFiles": "You can attach at most 5 files per delivery version.",
+        "fileTooLarge": "One or more files exceed the 10 MB per-file limit.",
+        "invalidFileType": "Unsupported file type or mismatched binary signature. Executables, HTML, and SVG files are strictly blocked.",
+        "requestQuotaExceeded": "Total delivery files for this request cannot exceed 25 MB.",
+        "onlyProviderCanDeliver": "Only the assigned provider can submit work deliveries.",
+        "mustBeInProgress": "Deliveries can only be submitted while the order is In Progress.",
+        "agreementRequiredBeforeDelivery": "The customer must approve the financial agreement before submitting a delivery.",
+        "uploadFailed": "Failed to upload delivery files to private storage. No orphan files were left behind; please try again.",
+        "submitFailed": "Unable to save this delivery right now. Please try again.",
+        "submittedSuccess": "Work delivery submitted and the client has been notified for review.",
+        "resumedSuccess": "Work resumed — you can now submit an updated delivery version.",
+        "revisionReasonRequired": "Please enter a clear revision reason (at least 5 characters).",
+        "revisionSubmitFailed": "Unable to submit your revision request right now.",
+        "revisionRequestedSuccess": "Revision request sent and the provider has been notified.",
+        "onlyCustomerCanReviewDelivery": "Only the client who owns this order can review deliveries or request revisions.",
+        "onlyCustomerCanConfirmDelivery": "Only the client who owns this order can confirm receipt and complete the order.",
+        "staleVersionError": "A newer delivery version exists. Refresh the page to review the latest submission.",
+        "fullPaymentRequiredToComplete": "Order cannot be completed until the full agreed payment amount is confirmed.",
+        "alreadyCompleted": "This order has already been completed.",
+        "confirmFailed": "Unable to confirm receipt and complete the order right now.",
+        "confirmedCompletedSuccess": "Delivery receipt confirmed and order completed! You can now submit a verified review.",
+        "fileNotFound": "The requested delivery file was not found.",
+        "filePreviewFailed": "Unable to generate a temporary signed link for this delivery file.",
+        "migrationRequired": "Database migration (049) must be applied to enable secure deliveries and financial agreements."
+      }
+    },
     "actorSystem": "System (Automatic)",
     "actorAdmin": "Platform Admin",
     "timelineAutoCancelledReason": "Automatically cancelled by the system because the provider did not accept the request within the configured waiting period.",
-    "timelineAutoCancelledReasonDays": "Automatically cancelled by the system because the provider did not accept the request within the {days}-day waiting period."
+    "timelineAutoCancelledReasonDays": "Automatically cancelled by the system because the provider did not accept the request within the {days}-day waiting period.",
+    "chat": {
+      "panelTitle": "Temporary Order Chat",
+      "cardButton": "Order Chat",
+      "unreadBadge": "{count} unread",
+      "counterpartyProvider": "With provider: {name} • {service}",
+      "counterpartyCustomer": "With customer: {name} • {service}",
+      "ephemeralNoticeTitle": "Private temporary chat scoped to this order only",
+      "ephemeralNoticeDesc": "All messages are permanently deleted from the live database as soon as this order closes (completed, rejected, or cancelled). Do not rely on chat in place of formal financial agreements, deliveries, or payment proofs. Infrastructure database backups follow provider retention policies.",
+      "closeDeletesChatWarning": "Important: Closing this order will permanently delete all temporary chat messages. Order records, financial agreements, payment receipts, and deliveries remain preserved.",
+      "closedTitle": "Temporary chat closed & messages permanently deleted",
+      "closedDescription": "Because this order has reached a final status, its private chat has been closed and all messages were permanently deleted.",
+      "closedRightsPreservedNote": "Your order summary, financial agreement, payment receipts, formal deliveries, and verified review remain preserved.",
+      "capacityNearWarning": "This chat is approaching its {max}-message limit. {remaining} messages remaining before new messages are paused.",
+      "capacityReachedNotice": "This order chat has reached its maximum capacity ({max} messages). Active messages are never silently deleted; please continue formal steps in the Delivery and Payment sections.",
+      "messagesListAriaLabel": "Temporary order chat messages",
+      "loadOlderButton": "Load older messages",
+      "loadingOlder": "Loading older messages...",
+      "emptyTitle": "Start coordinating on this order",
+      "emptyDescription": "Clarify scope, timing, and questions directly with the other party. This chat is text-only and permanently deleted when the order closes.",
+      "jumpToLatest": "New messages",
+      "composerPlaceholder": "Type a text message... (Press Enter to send, Shift+Enter for a new line)",
+      "composerAriaLabel": "Order chat message input",
+      "sendButton": "Send",
+      "textOnlyHint": "Text-only chat — file uploads are disabled here (use the Delivery or Payment sections for official files).",
+      "retryButton": "Retry",
+      "dismissFailedAria": "Dismiss failed message",
+      "connection": {
+        "live": "Live",
+        "connecting": "Connecting...",
+        "reconnecting": "Reconnecting & syncing...",
+        "closed": "Closed & deleted",
+        "unavailable": "Unavailable"
+      },
+      "deliveryState": {
+        "sending": "Sending...",
+        "sent": "Sent",
+        "seen": "Seen",
+        "failed": "Failed to send"
+      },
+      "feedback": {
+        "emptyMessage": "Please enter a message before sending.",
+        "messageTooLong": "Your message exceeds the maximum length of 2,000 characters.",
+        "invalidMessage": "Invalid message content.",
+        "rateLimited": "You are sending messages too quickly. Please wait a few seconds and try again.",
+        "limitReached": "This order chat has reached the maximum capacity of 500 messages.",
+        "chatClosed": "This order is closed and its temporary chat has been permanently deleted.",
+        "forbidden": "You are not authorized to access this order chat.",
+        "unauthenticated": "Please sign in to continue.",
+        "accountSuspended": "Your account is not active and cannot use order chat.",
+        "notFound": "Service request not found.",
+        "unavailable": "Order chat is not yet enabled on the database.",
+        "sendFailed": "Failed to send message. You can safely retry without duplicating it.",
+        "genericError": "Could not load order chat right now. Please try again."
+      }
+    }
   },
   "Notifications": {
     "title": "Notifications",
@@ -1842,7 +2002,9 @@
       "myRequestsTitle": "My Service Requests",
       "myRequestsDesc": "View and manage all your submitted requests",
       "editProfileTitle": "Edit My Profile",
-      "editProfileDesc": "Update your contact info, location, and bio"
+      "editProfileDesc": "Update your contact info, location, and bio",
+      "favoritesTitle": "Saved Providers",
+      "favoritesDesc": "Quickly revisit providers you saved to your favorites"
     },
     "recentNotifications": {
       "title": "Recent Notifications",
@@ -3073,9 +3235,15 @@
     "timing": {
       "agreed_with_provider": "As agreed between both parties",
       "upfront_full": "Full advance payment before starting",
-      "partial_deposit": "Multiple installments / partial deposit & balance on delivery",
-      "upon_completion": "Payment upon service completion",
+      "partial_deposit": "Upfront deposit & remaining balance on delivery",
+      "upon_completion": "Payment upon completion (mutual agreement)",
+      "free_service": "Free service (explicitly agreed)",
       "not_required_yet": "Payment schedule not finalized yet"
+    },
+    "agreementStatuses": {
+      "not_set": "Not Configured",
+      "proposed": "Awaiting Client Approval",
+      "approved": "Approved & Locked"
     },
     "providerMethods": {
       "pageTitle": "Local Transfer & Receiving Payment Methods",
@@ -3115,7 +3283,7 @@
     "requestPanel": {
       "title": "Local Transfer Payment & Receipt Verification",
       "subtitle": "Direct bank or remittance transfer to the specialist with in-platform receipt documentation.",
-      "independentTrackNotice": "Payment status is tracked independently from service execution. Uploading a receipt does not automatically verify payment, and confirming payment does not automatically complete the service.",
+      "independentTrackNotice": "Important Notice: Dalilak coordinates and documents direct local transfers only — it is NOT an online payment gateway, bank guarantee, or Escrow service. Uploading a receipt does not automatically verify payment, and confirming payment never auto-completes an order.",
       "pendingCustomerTitle": "Transfer Details Unlock After Request Acceptance",
       "pendingCustomerDesc": "Once the specialist accepts your request and both parties align on scope, amount, and payment timing, available transfer accounts and receipt upload will appear here.",
       "pendingProviderTitle": "Awaiting Request Acceptance First",
@@ -3129,17 +3297,28 @@
       "statusConfirmedDesc": "The specialist confirmed receiving your transfer. Service execution continues independently until completion."
     },
     "terms": {
-      "sectionTitle": "Agreed Amount & Payment Schedule",
-      "configureButton": "Set Amount & Timing",
-      "agreedAmountLabel": "Agreed / Reference Amount",
+      "sectionTitle": "Financial Agreement & Payment Gates",
+      "configureButton": "Propose / Edit Agreement",
+      "lockedLabel": "Terms Locked",
+      "agreedAmountLabel": "Total Agreed Amount",
+      "upfrontRequiredLabel": "Required Before Starting",
+      "remainingBalanceLabel": "Remaining Balance",
       "amountByAgreement": "Determined by mutual agreement",
-      "timingLabel": "Payment Schedule",
+      "timingLabel": "Payment Model & Schedule",
       "confirmedTotalLabel": "Total Confirmed Transfers",
-      "agreedAmountInputLabel": "Agreed Amount (leave blank if undecided)",
+      "agreedAmountInputLabel": "Total Agreed Amount",
       "agreedAmountPlaceholder": "e.g. 50000",
-      "noteInputLabel": "Payment Breakdown or Installment Notes (Optional)",
+      "depositAmountInputLabel": "Required Upfront Deposit Before Starting",
+      "depositAmountPlaceholder": "Must be > 0 and strictly less than total",
+      "freeServiceConfirmCheckbox": "I explicitly confirm this service is free of charge (0 amount) by mutual agreement.",
+      "noteInputLabel": "Agreement Notes or Milestone Breakdown (Optional)",
       "notePlaceholder": "e.g. 50% deposit before starting and 50% upon final delivery.",
-      "saveButton": "Save Payment Terms"
+      "saveButton": "Save Payment Terms",
+      "proposeAgreementButton": "Propose Agreement for Client Approval",
+      "customerApprovalTitle": "Proposed Financial Agreement Awaiting Your Approval",
+      "customerApprovalDesc": "Review the total amount, currency, payment schedule, and upfront deposit carefully. Once approved, financial terms are permanently locked.",
+      "approveAgreementButton": "Approve & Lock Financial Agreement",
+      "mismatchedCurrencyWarning": "Notice: One or more confirmed receipts use a different currency than the agreed currency and are excluded from payment gates."
     },
     "customerMethods": {
       "title": "Specialist's Available Transfer Methods",
@@ -3265,7 +3444,21 @@
       "reviewSaveError": "Unable to save review decision right now.",
       "receiptConfirmedSuccess": "Payment receipt confirmed.",
       "receiptRejectedSuccess": "Receipt rejected and reason shared with the client so they can upload a new receipt.",
-      "previewFailedError": "Unable to generate private receipt preview right now."
+      "previewFailedError": "Unable to generate private receipt preview right now.",
+      "agreementProposedSuccess": "Financial agreement proposed and sent to the client for approval.",
+      "agreementApprovedSuccess": "Financial agreement approved and locked.",
+      "agreementAlreadyLockedError": "This financial agreement is already approved and locked against changes.",
+      "agreementConfirmedReceiptLockedError": "Financial terms cannot be changed after a transfer receipt has been confirmed.",
+      "agreementAlreadyApprovedError": "This financial agreement has already been approved.",
+      "agreementVersionMismatchError": "The provider updated the proposed terms. Refresh and review the latest proposal before approving.",
+      "onlyCustomerCanApproveAgreement": "Only the client who owns this request can approve the financial agreement.",
+      "agreementApproveError": "Unable to approve the financial agreement right now.",
+      "invalidDepositError": "Partial deposit must be greater than 0 and strictly less than the total agreed amount.",
+      "freeServiceConfirmRequired": "Please check the explicit confirmation box for a free service agreement.",
+      "uploadRequiresApprovedAgreement": "The client must approve the financial agreement before uploading transfer receipts.",
+      "freeServiceNoReceiptError": "Transfer receipts are not required for approved free services.",
+      "duplicateTransferReferenceError": "This transfer reference number is already used in an active or confirmed receipt for this provider and channel.",
+      "migrationRequired": "Database migration (049) must be applied to enable WP-01 payment gates and financial agreements."
     }
   },
   "AdminServices": {
@@ -3452,6 +3645,8 @@
       "pending": "Pending",
       "accepted": "Accepted",
       "in_progress": "In Progress",
+      "delivered": "Delivered",
+      "revision_requested": "Revision Requested",
       "completed": "Completed",
       "rejected": "Rejected",
       "cancelled": "Cancelled"
@@ -3472,6 +3667,7 @@
       "upfront_full": "Full Payment Upfront",
       "partial_deposit": "Partial Deposit",
       "upon_completion": "Upon Completion",
+      "free_service": "Free Service (Explicit Agreement)",
       "not_required_yet": "Not Required Yet"
     },
     "deliveryTypes": {
@@ -3548,7 +3744,8 @@
       "reasonLabel": "Mandatory Intervention Reason",
       "reasonPlaceholder": "Clearly document the reason for cancelling this request (at least 5 characters)...",
       "auditAndNotifyHint": "This reason will be preserved in request_status_history, admin_activity_logs, and notifications sent to both parties.",
-      "confirmButton": "Confirm Force Cancel"
+      "confirmButton": "Confirm Force Cancel",
+      "chatDeletionWarning": "Additional warning: Administrative cancellation permanently deletes the temporary order chat messages within the same transaction while preserving order records, status history, payments, and deliveries."
     },
     "detail": {
       "pageTitle": "Service Request Inspection",
@@ -3584,6 +3781,7 @@
       "reasonCodeAutoCancel": "System Auto-Cancel",
       "actorByLabel": "Performed by",
       "auditSectionTitle": "Administrative Audit Trail",
+      "deliveriesSectionTitle": "Work Delivery Versions (Read-Only)",
       "auditEmpty": "No administrative interventions recorded for this request.",
       "customerCardTitle": "Customer",
       "inspectAccount": "Inspect Account",
@@ -4739,6 +4937,56 @@
       "expandLabel": "Open assistant in full page",
       "buttonTooltip": "AI Chatbot",
       "verifiedLabel": "Verified"
+    }
+  },
+  "Favorites": {
+    "redirectingToSignIn": "Redirecting to sign in so you can save this provider...",
+    "actions": {
+      "save": "Save",
+      "saved": "Saved"
+    },
+    "tooltips": {
+      "save": "Add to favorites",
+      "remove": "Remove from favorites",
+      "signInToSave": "Sign in to save this provider to your favorites"
+    },
+    "aria": {
+      "addProvider": "Add {name} to favorites",
+      "removeProvider": "Remove {name} from favorites",
+      "signInToSave": "Sign in to add {name} to favorites"
+    },
+    "page": {
+      "title": "Saved Providers",
+      "subtitle": "Your personal saved list for quick access to trusted service providers across any device.",
+      "countBadge": "{count} saved",
+      "exploreProvidersCta": "Browse Providers",
+      "unavailableTitle": "Favorites Not Yet Enabled",
+      "retryButton": "Retry"
+    },
+    "empty": {
+      "title": "Your saved list is empty",
+      "description": "You haven't saved any providers yet. Tap the heart icon on any provider card or public profile to keep them handy without searching again.",
+      "browseProvidersCta": "Explore Providers",
+      "searchCta": "Search Marketplace"
+    },
+    "unavailableCard": {
+      "badge": "Unavailable",
+      "title": "Provider currently unavailable",
+      "description": "This provider profile is no longer publicly available. You can remove this entry from your saved list at any time.",
+      "savedOn": "Saved on {date}",
+      "removeButton": "Remove from Favorites"
+    },
+    "feedback": {
+      "unauthenticated": "Please sign in to manage your saved providers.",
+      "invalidProvider": "Invalid provider identifier.",
+      "selfFavoriteNotAllowed": "You cannot add your own provider profile to favorites.",
+      "providerUnavailable": "This provider profile is currently unavailable to save.",
+      "limitReached": "You have reached the maximum limit of 500 saved providers.",
+      "rateLimited": "Too many favorite requests in a short time. Please wait a moment.",
+      "unavailable": "Provider favorites are not yet enabled in the database.",
+      "saveFailed": "Could not save this provider right now. Please try again.",
+      "removeFailed": "Could not remove this provider right now. Please try again.",
+      "loadFailed": "Could not load your saved providers right now. Please try again."
     }
   }
 }

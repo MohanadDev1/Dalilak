@@ -74,6 +74,10 @@ function getStatusBadgeVariant(
       return "info";
     case "in_progress":
       return "default";
+    case "delivered":
+      return "info";
+    case "revision_requested":
+      return "warning";
     case "completed":
       return "success";
     case "rejected":
@@ -256,6 +260,16 @@ export function AdminRequestsDirectory({
       key: "in_progress",
       count: data.stats.inProgress,
       accent: "text-primary",
+    },
+    {
+      key: "delivered",
+      count: data.stats.delivered,
+      accent: "text-brand-text",
+    },
+    {
+      key: "revision_requested",
+      count: data.stats.revisionRequested,
+      accent: "text-warning-subtle-foreground",
     },
     {
       key: "completed",
@@ -530,6 +544,12 @@ export function AdminRequestsDirectory({
                 </SelectItem>
                 <SelectItem value="in_progress">
                   {t("statuses.in_progress")}
+                </SelectItem>
+                <SelectItem value="delivered">
+                  {t("statuses.delivered")}
+                </SelectItem>
+                <SelectItem value="revision_requested">
+                  {t("statuses.revision_requested")}
                 </SelectItem>
                 <SelectItem value="completed">
                   {t("statuses.completed")}

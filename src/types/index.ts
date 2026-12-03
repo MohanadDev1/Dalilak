@@ -87,12 +87,17 @@ export type {
   CategoryRow,
   SubcategoryRow,
   ProviderProfileRow,
+  ProviderFavoriteRow,
   QualificationRow,
   PublicQualificationViewRow,
   ServiceRow,
   PortfolioItemRow,
   ReviewRow,
   ServiceRequestRow,
+  RequestDeliveryRow,
+  RequestDeliveryFileRow,
+  RequestMessageRow,
+  RequestChatReadStateRow,
   RequestStatusHistoryRow,
   NotificationRow,
   ProviderPaymentMethodRow,
@@ -185,4 +190,28 @@ export type {
   ResolvedProviderContactInfo,
   ProviderContactIdentity,
 } from "./provider-contact";
+
+export type {
+  DeliveryMode,
+  DeliveryReviewStatus,
+  AllowedDeliveryMimeType,
+  DeliveryExternalLink,
+  RequestDeliveryFileItem,
+  RequestDeliveryItem,
+  RequestDeliveriesData,
+  RequestRevisionInput,
+  ConfirmDeliveryInput,
+} from "./delivery";
+
+export type {
+  OrderChatConnectionStatus,
+  OrderChatDeliveryState,
+  OrderChatMessage,
+  OrderChatReadState,
+  OrderChatCursor,
+  OrderChatInitialData,
+  OrderChatPageResult,
+  SendOrderChatMessageInput,
+  SendOrderChatMessageResult,
+} from "./chat";
 

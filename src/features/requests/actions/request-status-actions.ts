@@ -203,6 +203,28 @@ export async function updateRequestStatusAction(
 
   // 3. Validate status transition server-side
   const currentStatus = normalizeRequestStatus(existingRequest.status);
+
+  // WP-01 Security Invariant: Direct table status updates are strictly restricted
+  // to initial `pending` responses (`accepted`, `rejected`, `cancelled`).
+  // All post-acceptance transitions MUST execute through atomic SECURITY DEFINER RPCs
+  // (`start_service_request_execution`, `submit_request_delivery`,
+  // `request_delivery_revision`, `confirm_request_delivery_and_complete`).
+  if (
+    currentStatus !== "pending" ||
+    !["accepted", "rejected", "cancelled"].includes(targetStatus)
+  ) {
+    return {
+      success: false,
+      error: {
+        code: "REQUEST_INVALID_STATUS_TRANSITION",
+        message:
+          targetStatus === "completed"
+            ? tReq("feedback.onlyCustomerCanCompleteError")
+            : tReq("feedback.invalidTransitionError"),
+      },
+    };
+  }
+
   if (!canTransitionRequestStatus(currentStatus, targetStatus, actorRole)) {
     return {
       success: false,
@@ -309,31 +331,149 @@ export async function rejectProviderRequestAction(
 }
 
 /**
- * Provider Action: Mark an accepted request as in-progress (`accepted` -> `in_progress`).
+ * Provider Action: Start execution (`accepted -> in_progress` gated by approved
+ * financial agreement + upfront/deposit payment) OR resume execution after a
+ * customer revision request (`revision_requested -> in_progress`).
+ * Executes strictly via atomic `start_service_request_execution` RPC.
  */
 export async function startProviderRequestProgressAction(
   requestId: string,
   localeInput?: Locale,
 ): Promise<ActionResult<ServiceRequest>> {
-  return updateRequestStatusAction(
-    { request_id: requestId, new_status: "in_progress" },
-    localeInput,
-    "provider",
+  const locale = resolveSafeLocale(localeInput);
+  const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: REQUEST_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tReq("feedback.genericError"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    locale,
+    REQUEST_ERROR_CODES.UNAUTHORIZED,
+    tReq("feedback.unauthorizedError"),
   );
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  const trimmedId = requestId?.trim();
+  if (!trimmedId) {
+    return {
+      success: false,
+      error: {
+        code: REQUEST_ERROR_CODES.VALIDATION_ERROR,
+        message: tReq("feedback.invalidTransitionError"),
+      },
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error: rpcError } = await supabase.rpc(
+    "start_service_request_execution",
+    {
+      p_request_id: trimmedId,
+    },
+  );
+
+  if (rpcError) {
+    const msg = rpcError.message ?? "";
+    if (
+      rpcError.code === "PGRST202" ||
+      rpcError.code === "42883" ||
+      msg.includes("Could not find the function")
+    ) {
+      return {
+        success: false,
+        error: {
+          code: "MIGRATION_REQUIRED",
+          message: tReq("delivery.feedback.migrationRequired"),
+        },
+      };
+    }
+
+    if (msg.includes("PAYMENT_GATE_BLOCKED:")) {
+      const reason = msg.split("PAYMENT_GATE_BLOCKED:")[1]?.trim() ?? "";
+      const gateMessage =
+        reason.startsWith("agreement_not_configured") ||
+        reason.startsWith("missing_agreed_amount")
+          ? tReq("paymentGate.agreementNotConfigured")
+          : reason.startsWith("agreement_pending_customer_approval")
+            ? tReq("paymentGate.agreementPendingApproval")
+            : reason.startsWith("deposit_payment_required")
+              ? tReq("paymentGate.depositRequired")
+              : tReq("paymentGate.upfrontRequired");
+
+      return {
+        success: false,
+        error: {
+          code: "PAYMENT_GATE_BLOCKED",
+          message: gateMessage,
+        },
+      };
+    }
+
+    if (msg.includes("FORBIDDEN")) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.notFoundError"),
+        },
+      };
+    }
+
+    return {
+      success: false,
+      error: {
+        code: "REQUEST_INVALID_STATUS_TRANSITION",
+        message: tReq("feedback.invalidTransitionError"),
+      },
+    };
+  }
+
+  revalidateStatusRoutes(trimmedId);
+  const enriched = await getProviderRequestById(trimmedId);
+  if (!enriched) {
+    return {
+      success: false,
+      error: {
+        code: REQUEST_ERROR_CODES.SAVE_FAILED,
+        message: tReq("feedback.genericError"),
+      },
+    };
+  }
+
+  return {
+    success: true,
+    data: enriched,
+  };
 }
 
 /**
- * Provider Action: Mark an eligible request as completed (`accepted` | `in_progress` -> `completed`).
+ * WP-01 Security Lock: Providers are NEVER permitted to mark orders completed
+ * directly. Only the customer owner can confirm delivery receipt and complete
+ * an order via `confirmDeliveryAndCompleteAction`.
  */
 export async function completeProviderRequestAction(
-  requestId: string,
+  _requestId: string,
   localeInput?: Locale,
 ): Promise<ActionResult<ServiceRequest>> {
-  return updateRequestStatusAction(
-    { request_id: requestId, new_status: "completed" },
-    localeInput,
-    "provider",
-  );
+  const locale = resolveSafeLocale(localeInput);
+  const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  return {
+    success: false,
+    error: {
+      code: "PROVIDER_CANNOT_COMPLETE_ORDER",
+      message: tReq("feedback.onlyCustomerCanCompleteError"),
+    },
+  };
 }
 
 /**

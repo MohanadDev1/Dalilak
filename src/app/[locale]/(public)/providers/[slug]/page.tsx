@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Container } from "@/components/layout/container";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
+import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { PublicProviderProfile } from "@/features/providers/components/public-provider-profile";
 import { getPublicProviderProfileBySlug } from "@/features/providers/queries";
 import { ROUTES } from "@/lib/constants";
@@ -76,6 +77,10 @@ export default async function PublicProviderProfilePage({
     notFound();
   }
 
+  const favoriteContext = await getFavoriteProviderIds(
+    profile.isPublished && !profile.isOwnerPreview ? [profile.id] : [],
+  );
+
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
@@ -87,10 +92,15 @@ export default async function PublicProviderProfilePage({
         "ContactActions",
         "Requests",
         "Reviews",
+        "Favorites",
       ]}
     >
       <Container as="div" className="py-10">
-        <PublicProviderProfile profile={profile} locale={resolvedLocale} />
+        <PublicProviderProfile
+          profile={profile}
+          favoriteContext={favoriteContext}
+          locale={resolvedLocale}
+        />
       </Container>
     </ScopedIntlProvider>
   );

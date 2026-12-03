@@ -15,7 +15,25 @@ export type PaymentTimingOption =
   | "upfront_full"
   | "partial_deposit"
   | "upon_completion"
+  | "free_service"
   | "not_required_yet";
+
+export type ConfigurablePaymentTimingOption =
+  | "upfront_full"
+  | "partial_deposit"
+  | "upon_completion"
+  | "free_service";
+
+export type FinancialAgreementStatus = "not_set" | "proposed" | "approved";
+
+export type PaymentGateBlockReason =
+  | "agreement_not_configured"
+  | "agreement_pending_customer_approval"
+  | "missing_agreed_amount"
+  | "invalid_deposit_configuration"
+  | "upfront_payment_required"
+  | "deposit_payment_required"
+  | "full_payment_required";
 
 export type PaymentReceiptStatus =
   | "pending_review"
@@ -75,7 +93,49 @@ export interface RequestPaymentTerms {
   agreedAmount: number | null;
   agreedCurrency: PaymentCurrencyCode;
   paymentTiming: PaymentTimingOption;
+  upfrontRequiredAmount: number;
+  agreementStatus: FinancialAgreementStatus;
+  agreementVersion: number;
+  agreementIsFree: boolean;
+  agreementProposedAt: string | null;
+  agreementApprovedAt: string | null;
+  agreementLocked: boolean;
   paymentTermsNote: string | null;
+}
+
+export interface RequestPaymentGateSnapshot {
+  agreementStatus: FinancialAgreementStatus;
+  agreementVersion: number;
+  agreementIsFree: boolean;
+  agreementLocked: boolean;
+  paymentTiming: PaymentTimingOption;
+  agreedCurrency: PaymentCurrencyCode;
+  totalAgreedAmount: number | null;
+  upfrontRequiredAmount: number;
+  confirmedAmount: number;
+  pendingReviewAmount: number;
+  remainingAmount: number | null;
+  remainingBeforeStart: number | null;
+  mismatchedCurrencyConfirmedCount: number;
+  canStartExecution: boolean;
+  startBlockReason: PaymentGateBlockReason | null;
+  canCompleteOrder: boolean;
+  completeBlockReason: PaymentGateBlockReason | null;
+}
+
+export interface ProposeFinancialAgreementInput {
+  requestId: string;
+  agreedAmount: number | null;
+  agreedCurrency: PaymentCurrencyCode;
+  paymentTiming: ConfigurablePaymentTimingOption;
+  upfrontRequiredAmount?: number;
+  isFree?: boolean;
+  paymentTermsNote?: string | null;
+}
+
+export interface ApproveFinancialAgreementInput {
+  requestId: string;
+  expectedVersion: number;
 }
 
 export interface UpdateRequestPaymentTermsInput {
@@ -83,6 +143,8 @@ export interface UpdateRequestPaymentTermsInput {
   agreedAmount: number | null;
   agreedCurrency: PaymentCurrencyCode;
   paymentTiming: PaymentTimingOption;
+  upfrontRequiredAmount?: number;
+  isFree?: boolean;
   paymentTermsNote?: string | null;
 }
 
@@ -134,6 +196,7 @@ export interface RequestPaymentCoordinationData {
   requestId: string;
   overallPaymentStatus: OverallRequestPaymentStatus;
   terms: RequestPaymentTerms;
+  paymentGate: RequestPaymentGateSnapshot;
   availableMethods: readonly ProviderPaymentMethodItem[];
   receipts: readonly PaymentReceiptItem[];
   auditLogs: readonly PaymentReceiptAuditLogItem[];

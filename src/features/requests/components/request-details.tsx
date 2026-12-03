@@ -22,7 +22,11 @@ import { Heading } from "@/components/ui/typography";
 import { CustomerReplyAssistant } from "@/features/ai/provider/components/customer-reply-assistant";
 import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
 import { RequestPaymentPanel } from "@/features/payments/components/request-payment-panel";
-import type { OverallRequestPaymentStatus } from "@/features/payments/types";
+import type {
+  OverallRequestPaymentStatus,
+  RequestPaymentCoordinationData,
+  RequestPaymentGateSnapshot,
+} from "@/features/payments/types";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { formatProfileDate } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -33,6 +37,8 @@ import {
   type RequestActorRole,
 } from "@/types/request-status";
 import type { ServiceRequest } from "@/types/service-request";
+import { OrderChatPanel } from "../chat/components/order-chat-panel";
+import { RequestDeliveryPanel } from "../delivery/components/request-delivery-panel";
 import { RequestActions } from "./request-actions";
 import { RequestContactSummary } from "./request-contact-summary";
 import { RequestLifecycleBanner } from "./request-lifecycle-banner";
@@ -59,6 +65,10 @@ export function RequestDetails({
         initialRequest.payment_status ??
         "not_uploaded",
     );
+  const [livePaymentGate, setLivePaymentGate] =
+    React.useState<RequestPaymentGateSnapshot | null>(
+      initialRequest.payment_coordination?.paymentGate ?? null,
+    );
 
   React.useEffect(() => {
     setRequest(initialRequest);
@@ -66,6 +76,9 @@ export function RequestDetails({
       initialRequest.payment_coordination?.overallPaymentStatus ??
         initialRequest.payment_status ??
         "not_uploaded",
+    );
+    setLivePaymentGate(
+      initialRequest.payment_coordination?.paymentGate ?? null,
     );
   }, [initialRequest]);
 
@@ -132,6 +145,16 @@ export function RequestDetails({
 
   const BackIcon = locale === "ar" ? ArrowRight : ArrowLeft;
 
+  const counterpartyName =
+    role === "customer"
+      ? request.provider?.display_name ?? tReq("providerLabel")
+      : request.customer?.full_name ?? tReq("customerLabel");
+
+  const counterpartyAvatar =
+    role === "customer"
+      ? request.provider?.avatar_url
+      : request.customer?.avatar_url;
+
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6">
       {/* Top Navigation & Header */}
@@ -157,6 +180,8 @@ export function RequestDetails({
               <RequestStatusBadge status={status} />
               {(status === "accepted" ||
                 status === "in_progress" ||
+                status === "delivered" ||
+                status === "revision_requested" ||
                 status === "completed") && (
                 <PaymentStatusBadge status={livePaymentStatus} />
               )}
@@ -204,6 +229,7 @@ export function RequestDetails({
               currentStatus={status}
               role={role}
               locale={locale}
+              paymentGate={livePaymentGate}
               onStatusUpdated={(updated) => setRequest(updated)}
             />
           </RefreshableSectionBoundary>
@@ -328,6 +354,29 @@ export function RequestDetails({
             />
           </div>
 
+          {/* Private Ephemeral Real-Time Order Chat (WP-02) */}
+          <RefreshableSectionBoundary
+            componentName="OrderChatPanel"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <OrderChatPanel
+              requestId={request.id}
+              requestStatus={status}
+              role={role}
+              serviceTitle={serviceTitle}
+              counterpartyName={counterpartyName}
+              counterpartyAvatar={counterpartyAvatar}
+              initialData={request.chat_data}
+              locale={locale}
+              onOrderClosed={(nextStatus) => {
+                if (nextStatus) {
+                  setRequest((prev) => ({ ...prev, status: nextStatus }));
+                }
+              }}
+            />
+          </RefreshableSectionBoundary>
+
           {/* AI Provider Customer Reply Assistant (provider-only, grounded in real service data) */}
           {role === "provider" && (
             <RefreshableSectionBoundary
@@ -344,7 +393,26 @@ export function RequestDetails({
             </RefreshableSectionBoundary>
           )}
 
-          {/* Local Bank & Remittance Payment Coordination & Receipt Verification (T-050) */}
+          {/* Work Delivery, Revision & Customer Receipt Confirmation (WP-01) */}
+          <RefreshableSectionBoundary
+            componentName="RequestDeliveryPanel"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <RequestDeliveryPanel
+              requestId={request.id}
+              requestStatus={status}
+              role={role}
+              locale={locale}
+              initialData={request.deliveries_data}
+              paymentGate={livePaymentGate}
+              onStatusChanged={(nextStatus) =>
+                setRequest((prev) => ({ ...prev, status: nextStatus }))
+              }
+            />
+          </RefreshableSectionBoundary>
+
+          {/* Local Bank & Remittance Payment Coordination & Receipt Verification (T-050 + WP-01) */}
           <RefreshableSectionBoundary
             componentName="RequestPaymentPanel"
             sectionKey="paymentPanel"
@@ -369,6 +437,12 @@ export function RequestDetails({
               onPaymentStatusChange={(nextStatus) =>
                 setLivePaymentStatus(nextStatus)
               }
+              onCoordinationDataChange={(
+                nextData: RequestPaymentCoordinationData,
+              ) => {
+                setLivePaymentStatus(nextData.overallPaymentStatus);
+                setLivePaymentGate(nextData.paymentGate);
+              }}
             />
           </RefreshableSectionBoundary>
 

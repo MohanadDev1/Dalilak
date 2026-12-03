@@ -63,6 +63,7 @@ export function isGuestOnlyAuthRoutePath(
 
 export type AuthRedirectReason =
   | "request_service"
+  | "favorite_provider"
   | "provider_action"
   | "admin_access"
   | "auth_required";
@@ -76,6 +77,9 @@ export function resolveAuthRedirectReason(
 ): AuthRedirectReason {
   if (pathnameWithoutLocale.startsWith("/customer/requests/new")) {
     return "request_service";
+  }
+  if (pathnameWithoutLocale.startsWith("/customer/favorites")) {
+    return "favorite_provider";
   }
   if (
     pathnameWithoutLocale.startsWith("/provider") ||

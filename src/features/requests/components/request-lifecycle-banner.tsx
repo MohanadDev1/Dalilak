@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Info,
+  PackageCheck,
   PlayCircle,
   ThumbsUp,
   XCircle,
@@ -40,6 +41,7 @@ const ACTIVE_LIFECYCLE_STEPS: readonly {
   { status: "pending", icon: Clock },
   { status: "accepted", icon: ThumbsUp },
   { status: "in_progress", icon: PlayCircle },
+  { status: "delivered", icon: PackageCheck },
   { status: "completed", icon: CheckCircle2 },
 ] as const;
 
@@ -47,7 +49,9 @@ const ACTIVE_STEP_INDEX: Partial<Record<RequestStatus, number>> = {
   pending: 0,
   accepted: 1,
   in_progress: 2,
-  completed: 3,
+  delivered: 3,
+  revision_requested: 3,
+  completed: 4,
 };
 
 /**
@@ -75,6 +79,8 @@ export function RequestLifecycleBanner({
     pending: tReq("statusPending"),
     accepted: tReq("statusAccepted"),
     in_progress: tReq("statusInProgress"),
+    delivered: tReq("statusDelivered"),
+    revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     rejected: tReq("statusRejected"),
     cancelled: tReq("statusCancelled"),
@@ -99,6 +105,12 @@ export function RequestLifecycleBanner({
       if (status === "in_progress") {
         return tReq("journey.nextStepCustomerInProgress");
       }
+      if (status === "delivered") {
+        return tReq("journey.nextStepCustomerDelivered");
+      }
+      if (status === "revision_requested") {
+        return tReq("journey.nextStepCustomerRevisionRequested");
+      }
       return tReq("journey.nextStepCustomerCompleted");
     }
 
@@ -106,6 +118,12 @@ export function RequestLifecycleBanner({
     if (status === "accepted") return tReq("journey.nextStepProviderAccepted");
     if (status === "in_progress") {
       return tReq("journey.nextStepProviderInProgress");
+    }
+    if (status === "delivered") {
+      return tReq("journey.nextStepProviderDelivered");
+    }
+    if (status === "revision_requested") {
+      return tReq("journey.nextStepProviderRevisionRequested");
     }
     return tReq("journey.nextStepProviderCompleted");
   })();
@@ -135,7 +153,7 @@ export function RequestLifecycleBanner({
       <CardContent className="p-4 sm:p-5 space-y-4">
         {!isClosed ? (
           <nav aria-label={tReq("journey.lifecycleAriaLabel")}>
-            <ol className="grid grid-cols-4 gap-1.5 sm:gap-3">
+            <ol className="grid grid-cols-5 gap-1 sm:gap-2">
               {ACTIVE_LIFECYCLE_STEPS.map((step, index) => {
                 const isDone =
                   index < currentStepIdx || status === "completed";

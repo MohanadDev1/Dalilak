@@ -63,23 +63,24 @@ import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import type { RequestActorRole, RequestStatus } from "@/types/request-status";
 import {
+  approveRequestFinancialAgreementAction,
   getPaymentReceiptSignedUrlAction,
+  proposeRequestFinancialAgreementAction,
   reviewPaymentReceiptAction,
-  updateRequestPaymentTermsAction,
   uploadPaymentReceiptAction,
 } from "../actions/payment-receipt-actions";
 import {
   ALLOWED_RECEIPT_MIME_TYPES,
+  CONFIGURABLE_PAYMENT_TIMING_OPTIONS,
   PAYMENT_CURRENCIES,
   PAYMENT_ERROR_CODES,
-  PAYMENT_TIMING_OPTIONS,
 } from "../constants";
 import { validateReceiptFileMetadata } from "../schemas";
 import type {
   AllowedReceiptMimeType,
+  ConfigurablePaymentTimingOption,
   OverallRequestPaymentStatus,
   PaymentCurrencyCode,
-  PaymentTimingOption,
   ProviderPaymentMethodType,
   RequestPaymentCoordinationData,
 } from "../types";
@@ -102,6 +103,7 @@ export interface RequestPaymentPanelProps {
     displayLabel: string;
   } | null;
   onPaymentStatusChange?: (status: OverallRequestPaymentStatus) => void;
+  onCoordinationDataChange?: (data: RequestPaymentCoordinationData) => void;
 }
 
 function getChannelIcon(methodType: ProviderPaymentMethodType) {
@@ -142,7 +144,33 @@ const EMPTY_FALLBACK = (requestId: string): RequestPaymentCoordinationData => ({
     agreedAmount: null,
     agreedCurrency: "YER",
     paymentTiming: "agreed_with_provider",
+    upfrontRequiredAmount: 0,
+    agreementStatus: "not_set",
+    agreementVersion: 0,
+    agreementIsFree: false,
+    agreementProposedAt: null,
+    agreementApprovedAt: null,
+    agreementLocked: false,
     paymentTermsNote: null,
+  },
+  paymentGate: {
+    agreementStatus: "not_set",
+    agreementVersion: 0,
+    agreementIsFree: false,
+    agreementLocked: false,
+    paymentTiming: "agreed_with_provider",
+    agreedCurrency: "YER",
+    totalAgreedAmount: null,
+    upfrontRequiredAmount: 0,
+    confirmedAmount: 0,
+    pendingReviewAmount: 0,
+    remainingAmount: null,
+    remainingBeforeStart: 0,
+    mismatchedCurrencyConfirmedCount: 0,
+    canStartExecution: false,
+    startBlockReason: "agreement_not_configured",
+    canCompleteOrder: false,
+    completeBlockReason: "agreement_not_configured",
   },
   availableMethods: [],
   receipts: [],
@@ -162,6 +190,7 @@ export function RequestPaymentPanel({
   customerDefaultName,
   serviceReferencePrice,
   onPaymentStatusChange,
+  onCoordinationDataChange,
 }: RequestPaymentPanelProps) {
   const tPay = useTranslations("Payments");
   const router = useRouter();
@@ -179,7 +208,18 @@ export function RequestPaymentPanel({
   const isEligibleRequestStatus =
     requestStatus === "accepted" ||
     requestStatus === "in_progress" ||
+    requestStatus === "delivered" ||
+    requestStatus === "revision_requested" ||
     requestStatus === "completed";
+
+  const canUploadReceiptNow =
+    role === "customer" &&
+    (requestStatus === "accepted" ||
+      requestStatus === "in_progress" ||
+      requestStatus === "delivered" ||
+      requestStatus === "revision_requested") &&
+    data.terms.agreementStatus === "approved" &&
+    !data.terms.agreementIsFree;
 
   // Copy-to-clipboard feedback (with mobile fallback when navigator.clipboard is unavailable)
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
@@ -218,7 +258,7 @@ export function RequestPaymentPanel({
     }
   };
 
-  // Provider payment terms editor state
+  // Provider financial agreement proposal state
   const [isEditingTerms, setIsEditingTerms] = React.useState(false);
   const [agreedAmountInput, setAgreedAmountInput] = React.useState<string>(() =>
     data.terms.agreedAmount !== null
@@ -230,18 +270,34 @@ export function RequestPaymentPanel({
   const [agreedCurrencyInput, setAgreedCurrencyInput] =
     React.useState<PaymentCurrencyCode>(data.terms.agreedCurrency);
   const [paymentTimingInput, setPaymentTimingInput] =
-    React.useState<PaymentTimingOption>(data.terms.paymentTiming);
+    React.useState<ConfigurablePaymentTimingOption>(() =>
+      data.terms.paymentTiming === "upfront_full" ||
+      data.terms.paymentTiming === "partial_deposit" ||
+      data.terms.paymentTiming === "upon_completion" ||
+      data.terms.paymentTiming === "free_service"
+        ? data.terms.paymentTiming
+        : "upfront_full",
+    );
+  const [upfrontAmountInput, setUpfrontAmountInput] = React.useState<string>(
+    () =>
+      data.terms.upfrontRequiredAmount > 0
+        ? String(data.terms.upfrontRequiredAmount)
+        : "",
+  );
+  const [isFreeConfirmed, setIsFreeConfirmed] = React.useState<boolean>(
+    data.terms.agreementIsFree,
+  );
   const [paymentTermsNoteInput, setPaymentTermsNoteInput] =
     React.useState<string>(data.terms.paymentTermsNote ?? "");
   const [isSavingTerms, setIsSavingTerms] = React.useState(false);
+  const [isApprovingAgreement, setIsApprovingAgreement] = React.useState(false);
   const [termsSuccessMsg, setTermsSuccessMsg] = React.useState<string | null>(
     null,
   );
 
   // Customer receipt upload form state
   const [isUploadFormOpen, setIsUploadFormOpen] = React.useState<boolean>(
-    role === "customer" &&
-      isEligibleRequestStatus &&
+    canUploadReceiptNow &&
       (data.receipts.length === 0 || data.overallPaymentStatus === "rejected"),
   );
   const [selectedMethodId, setSelectedMethodId] = React.useState<string>("");
@@ -350,6 +406,7 @@ export function RequestPaymentPanel({
   const applyUpdatedData = (nextData: RequestPaymentCoordinationData) => {
     setData(nextData);
     onPaymentStatusChange?.(nextData.overallPaymentStatus);
+    onCoordinationDataChange?.(nextData);
     router.refresh();
   };
 
@@ -359,13 +416,16 @@ export function RequestPaymentPanel({
     setTermsAmountError(null);
     setTermsSuccessMsg(null);
 
-    const parsedAmount = agreedAmountInput.trim()
-      ? Number(agreedAmountInput.trim())
-      : null;
+    const isFree = paymentTimingInput === "free_service";
+    const parsedAmount = isFree
+      ? 0
+      : agreedAmountInput.trim()
+        ? Number(agreedAmountInput.trim())
+        : null;
 
     if (
-      parsedAmount !== null &&
-      (!Number.isFinite(parsedAmount) || parsedAmount <= 0)
+      !isFree &&
+      (parsedAmount === null || !Number.isFinite(parsedAmount) || parsedAmount <= 0)
     ) {
       setTermsAmountError(tPay("feedback.invalidAmountError"));
       focusFirstInvalidField(termsFormRef.current, ["terms-amount"], {
@@ -374,15 +434,39 @@ export function RequestPaymentPanel({
       return;
     }
 
+    if (isFree && !isFreeConfirmed) {
+      setTermsAmountError(tPay("feedback.freeServiceConfirmRequired"));
+      return;
+    }
+
+    const parsedUpfront =
+      paymentTimingInput === "partial_deposit"
+        ? Number(upfrontAmountInput.trim())
+        : paymentTimingInput === "upfront_full"
+          ? (parsedAmount ?? 0)
+          : 0;
+
+    if (
+      paymentTimingInput === "partial_deposit" &&
+      (!Number.isFinite(parsedUpfront) ||
+        parsedUpfront <= 0 ||
+        (parsedAmount !== null && parsedUpfront >= parsedAmount))
+    ) {
+      setTermsAmountError(tPay("feedback.invalidDepositError"));
+      return;
+    }
+
     if (isSavingTerms) return;
     setIsSavingTerms(true);
     try {
-      const result = await updateRequestPaymentTermsAction(
+      const result = await proposeRequestFinancialAgreementAction(
         {
           requestId,
           agreedAmount: parsedAmount,
           agreedCurrency: agreedCurrencyInput,
           paymentTiming: paymentTimingInput,
+          upfrontRequiredAmount: parsedUpfront,
+          isFree: isFree && isFreeConfirmed,
           paymentTermsNote: paymentTermsNoteInput.trim() || null,
         },
         locale,
@@ -399,7 +483,7 @@ export function RequestPaymentPanel({
 
       applyUpdatedData(result.data);
       setIsEditingTerms(false);
-      setTermsSuccessMsg(tPay("feedback.termsSavedSuccess"));
+      setTermsSuccessMsg(tPay("feedback.agreementProposedSuccess"));
     } catch (err) {
       logFrontendError(err, {
         boundaryLevel: "async",
@@ -408,6 +492,42 @@ export function RequestPaymentPanel({
       setErrorMessage(resolveUserFacingErrorMessage(err, locale));
     } finally {
       setIsSavingTerms(false);
+    }
+  };
+
+  const handleApproveAgreement = async () => {
+    if (isApprovingAgreement) return;
+    setErrorMessage(null);
+    setTermsSuccessMsg(null);
+    setIsApprovingAgreement(true);
+    try {
+      const result = await approveRequestFinancialAgreementAction(
+        {
+          requestId,
+          expectedVersion: data.terms.agreementVersion,
+        },
+        locale,
+      );
+
+      if (!result.success) {
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
+        return;
+      }
+
+      applyUpdatedData(result.data);
+      setTermsSuccessMsg(tPay("feedback.agreementApprovedSuccess"));
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestPaymentPanel.approveAgreement",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
+    } finally {
+      setIsApprovingAgreement(false);
     }
   };
 
@@ -786,10 +906,10 @@ export function RequestPaymentPanel({
         {/* Case C: Accepted / In-Progress / Completed Request */}
         {isEligibleRequestStatus && (
           <>
-            {/* 1. Payment Agreement & Timing Box */}
-            <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3">
+            {/* 1. Financial Agreement & Payment Gate Summary Box (WP-01) */}
+            <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Settings2
                     className="size-4 text-brand shrink-0"
                     aria-hidden="true"
@@ -797,42 +917,71 @@ export function RequestPaymentPanel({
                   <span className="text-xs font-bold text-foreground">
                     {tPay("terms.sectionTitle")}
                   </span>
+                  <Badge
+                    variant="outline"
+                    className={
+                      data.terms.agreementStatus === "approved"
+                        ? "border-success/40 bg-success-subtle text-success-subtle-foreground text-[10px]"
+                        : data.terms.agreementStatus === "proposed"
+                          ? "border-warning/45 bg-warning-subtle text-warning-subtle-foreground text-[10px]"
+                          : "border-border bg-muted/60 text-muted-foreground text-[10px]"
+                    }
+                  >
+                    {tPay(`agreementStatuses.${data.terms.agreementStatus}`)}
+                  </Badge>
+                  {data.terms.agreementVersion > 0 && (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      v{data.terms.agreementVersion}
+                    </span>
+                  )}
                 </div>
 
-                {role === "provider" && requestStatus !== "completed" && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsEditingTerms((v) => !v)}
-                    className="min-h-11 sm:min-h-8 gap-1.5 px-3 text-xs"
-                  >
-                    <Edit3 className="size-3.5" aria-hidden="true" />
-                    <span>
-                      {isEditingTerms
-                        ? tPay("common.cancel")
-                        : tPay("terms.configureButton")}
-                    </span>
-                  </Button>
+                {role === "provider" &&
+                  (requestStatus === "accepted" ||
+                    requestStatus === "in_progress") &&
+                  !data.terms.agreementLocked && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingTerms((v) => !v)}
+                      className="min-h-11 sm:min-h-8 gap-1.5 px-3 text-xs"
+                    >
+                      <Edit3 className="size-3.5" aria-hidden="true" />
+                      <span>
+                        {isEditingTerms
+                          ? tPay("common.cancel")
+                          : tPay("terms.configureButton")}
+                      </span>
+                    </Button>
+                  )}
+
+                {data.terms.agreementLocked && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <Lock className="size-3" aria-hidden="true" />
+                    <span>{tPay("terms.lockedLabel")}</span>
+                  </span>
                 )}
               </div>
 
               {!isEditingTerms ? (
-                <div className="space-y-2.5 text-xs">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-3 text-xs">
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 space-y-0.5">
                       <span className="text-[11px] text-muted-foreground block">
                         {tPay("terms.agreedAmountLabel")}
                       </span>
                       <span className="font-mono font-bold text-sm text-foreground">
-                        {data.terms.agreedAmount !== null
-                          ? formatTransferAmount(
-                              data.terms.agreedAmount,
-                              data.terms.agreedCurrency,
-                              locale,
-                            )
-                          : serviceReferencePrice?.displayLabel ||
-                            tPay("terms.amountByAgreement")}
+                        {data.terms.agreementIsFree
+                          ? tPay("timing.free_service")
+                          : data.terms.agreedAmount !== null
+                            ? formatTransferAmount(
+                                data.terms.agreedAmount,
+                                data.terms.agreedCurrency,
+                                locale,
+                              )
+                            : serviceReferencePrice?.displayLabel ||
+                              tPay("terms.amountByAgreement")}
                       </span>
                     </div>
 
@@ -844,7 +993,74 @@ export function RequestPaymentPanel({
                         {tPay(`timing.${data.terms.paymentTiming}`)}
                       </span>
                     </div>
+
+                    <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 space-y-0.5">
+                      <span className="text-[11px] text-muted-foreground block">
+                        {tPay("terms.upfrontRequiredLabel")}
+                      </span>
+                      <span className="font-mono font-bold text-sm text-foreground">
+                        {formatTransferAmount(
+                          data.paymentGate.upfrontRequiredAmount,
+                          data.terms.agreedCurrency,
+                          locale,
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 space-y-0.5">
+                      <span className="text-[11px] text-muted-foreground block">
+                        {tPay("terms.remainingBalanceLabel")}
+                      </span>
+                      <span className="font-mono font-bold text-sm text-foreground">
+                        {data.paymentGate.remainingAmount !== null
+                          ? formatTransferAmount(
+                              data.paymentGate.remainingAmount,
+                              data.terms.agreedCurrency,
+                              locale,
+                            )
+                          : "—"}
+                      </span>
+                    </div>
                   </div>
+
+                  {/* Customer Explicit Agreement Approval CTA */}
+                  {role === "customer" &&
+                    data.terms.agreementStatus === "proposed" &&
+                    (requestStatus === "accepted" ||
+                      requestStatus === "in_progress") && (
+                      <div
+                        data-approve-agreement-banner="true"
+                        className="rounded-xl border border-brand/40 bg-brand-subtle/40 p-3.5 space-y-2.5"
+                      >
+                        <p className="text-xs font-semibold text-foreground">
+                          {tPay("terms.customerApprovalTitle")}
+                        </p>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {tPay("terms.customerApprovalDesc")}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="brand"
+                          size="sm"
+                          isLoading={isApprovingAgreement}
+                          onClick={handleApproveAgreement}
+                          className="w-full sm:w-auto min-h-10 gap-1.5"
+                        >
+                          <CheckCircle2 className="size-4" aria-hidden="true" />
+                          <span>{tPay("terms.approveAgreementButton")}</span>
+                        </Button>
+                      </div>
+                    )}
+
+                  {data.paymentGate.mismatchedCurrencyConfirmedCount > 0 && (
+                    <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-2.5 text-xs text-foreground">
+                      <AlertTriangle
+                        className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{tPay("terms.mismatchedCurrencyWarning")}</span>
+                    </div>
+                  )}
 
                   {confirmedEntries.length > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/35 bg-success-subtle/60 px-3 py-2 text-xs">
@@ -874,72 +1090,20 @@ export function RequestPaymentPanel({
                   noValidate
                   className="space-y-3 pt-1"
                 >
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label htmlFor="terms-amount" className="text-xs">
-                        {tPay("terms.agreedAmountInputLabel")}
-                      </Label>
-                      <Input
-                        id="terms-amount"
-                        type="number"
-                        min={1}
-                        step="any"
-                        dir="ltr"
-                        value={agreedAmountInput}
-                        onChange={(e) => {
-                          setAgreedAmountInput(e.target.value);
-                          if (termsAmountError) setTermsAmountError(null);
-                        }}
-                        placeholder={tPay("terms.agreedAmountPlaceholder")}
-                        disabled={isSavingTerms}
-                        aria-invalid={Boolean(termsAmountError)}
-                        aria-describedby={
-                          termsAmountError ? "terms-amount-error" : undefined
-                        }
-                      />
-                      <FormFieldError
-                        id="terms-amount-error"
-                        message={termsAmountError}
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor="terms-currency" className="text-xs">
-                        {tPay("providerMethods.currencyLabel")}
-                      </Label>
-                      <Select
-                        value={agreedCurrencyInput}
-                        onValueChange={(value) =>
-                          setAgreedCurrencyInput(value as PaymentCurrencyCode)
-                        }
-                        disabled={isSavingTerms}
-                      >
-                        <SelectTrigger
-                          id="terms-currency"
-                          className="min-h-11 sm:min-h-10"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PAYMENT_CURRENCIES.map((cur) => (
-                            <SelectItem key={cur} value={cur}>
-                              {tPay(`currencies.${cur}`)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
                   <div className="space-y-1">
                     <Label htmlFor="terms-timing" className="text-xs">
                       {tPay("terms.timingLabel")}
                     </Label>
                     <Select
                       value={paymentTimingInput}
-                      onValueChange={(value) =>
-                        setPaymentTimingInput(value as PaymentTimingOption)
-                      }
+                      onValueChange={(value) => {
+                        const next = value as ConfigurablePaymentTimingOption;
+                        setPaymentTimingInput(next);
+                        if (next !== "free_service") {
+                          setIsFreeConfirmed(false);
+                        }
+                        if (termsAmountError) setTermsAmountError(null);
+                      }}
                       disabled={isSavingTerms}
                     >
                       <SelectTrigger
@@ -949,7 +1113,7 @@ export function RequestPaymentPanel({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {PAYMENT_TIMING_OPTIONS.map((opt) => (
+                        {CONFIGURABLE_PAYMENT_TIMING_OPTIONS.map((opt) => (
                           <SelectItem key={opt} value={opt}>
                             {tPay(`timing.${opt}`)}
                           </SelectItem>
@@ -957,6 +1121,105 @@ export function RequestPaymentPanel({
                       </SelectContent>
                     </Select>
                   </div>
+
+                  {paymentTimingInput !== "free_service" ? (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label htmlFor="terms-amount" className="text-xs">
+                            {tPay("terms.agreedAmountInputLabel")}
+                          </Label>
+                          <Input
+                            id="terms-amount"
+                            type="number"
+                            min={1}
+                            step="any"
+                            dir="ltr"
+                            value={agreedAmountInput}
+                            onChange={(e) => {
+                              setAgreedAmountInput(e.target.value);
+                              if (termsAmountError) setTermsAmountError(null);
+                            }}
+                            placeholder={tPay("terms.agreedAmountPlaceholder")}
+                            disabled={isSavingTerms}
+                            aria-invalid={Boolean(termsAmountError)}
+                            aria-describedby={
+                              termsAmountError ? "terms-amount-error" : undefined
+                            }
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label htmlFor="terms-currency" className="text-xs">
+                            {tPay("providerMethods.currencyLabel")}
+                          </Label>
+                          <Select
+                            value={agreedCurrencyInput}
+                            onValueChange={(value) =>
+                              setAgreedCurrencyInput(value as PaymentCurrencyCode)
+                            }
+                            disabled={isSavingTerms}
+                          >
+                            <SelectTrigger
+                              id="terms-currency"
+                              className="min-h-11 sm:min-h-10"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {PAYMENT_CURRENCIES.map((cur) => (
+                                <SelectItem key={cur} value={cur}>
+                                  {tPay(`currencies.${cur}`)}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      {paymentTimingInput === "partial_deposit" && (
+                        <div className="space-y-1">
+                          <Label htmlFor="terms-upfront" className="text-xs">
+                            {tPay("terms.depositAmountInputLabel")}
+                          </Label>
+                          <Input
+                            id="terms-upfront"
+                            type="number"
+                            min={1}
+                            step="any"
+                            dir="ltr"
+                            value={upfrontAmountInput}
+                            onChange={(e) => {
+                              setUpfrontAmountInput(e.target.value);
+                              if (termsAmountError) setTermsAmountError(null);
+                            }}
+                            placeholder={tPay("terms.depositAmountPlaceholder")}
+                            disabled={isSavingTerms}
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <label className="flex items-start gap-2 rounded-lg border border-border/70 bg-surface/60 p-3 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isFreeConfirmed}
+                        onChange={(e) => {
+                          setIsFreeConfirmed(e.target.checked);
+                          if (termsAmountError) setTermsAmountError(null);
+                        }}
+                        className="mt-0.5 size-4"
+                      />
+                      <span className="leading-relaxed text-foreground">
+                        {tPay("terms.freeServiceConfirmCheckbox")}
+                      </span>
+                    </label>
+                  )}
+
+                  <FormFieldError
+                    id="terms-amount-error"
+                    message={termsAmountError}
+                  />
 
                   <div className="space-y-1">
                     <Label htmlFor="terms-note" className="text-xs">
@@ -990,7 +1253,7 @@ export function RequestPaymentPanel({
                       isLoading={isSavingTerms}
                       className="w-full sm:w-auto min-h-11 sm:min-h-9"
                     >
-                      {tPay("terms.saveButton")}
+                      {tPay("terms.proposeAgreementButton")}
                     </Button>
                   </div>
                 </form>
@@ -1278,7 +1541,17 @@ export function RequestPaymentPanel({
               )}
 
             {/* 4. Customer «رفع إشعار التحويل» Action & Form */}
-            {role === "customer" && (
+            {role === "customer" &&
+              requestStatus !== "completed" &&
+              !data.terms.agreementIsFree &&
+              data.terms.agreementStatus !== "approved" && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-border bg-card/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
+                  <Lock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>{tPay("feedback.uploadRequiresApprovedAgreement")}</span>
+                </div>
+              )}
+
+            {canUploadReceiptNow && (
               <div className="space-y-3">
                 {!isUploadFormOpen ? (
                   <Button

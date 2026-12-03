@@ -28,6 +28,8 @@ export interface RequestContactSummaryProps {
 const ACTIVE_COORDINATION_STATUSES = new Set([
   "accepted",
   "in_progress",
+  "delivered",
+  "revision_requested",
   "completed",
 ]);
 

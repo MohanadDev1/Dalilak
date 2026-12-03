@@ -5,6 +5,7 @@ import {
   Calendar,
   Globe,
   MapPin,
+  MessageSquare,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -21,6 +22,7 @@ import { Link } from "@/lib/i18n/navigation";
 import type { Locale, ServicePricingModel } from "@/types";
 import type { RequestActorRole } from "@/types/request-status";
 import type { ServiceRequest } from "@/types/service-request";
+import { isOrderChatOpenStatus } from "../chat/schemas";
 import { RequestStatusBadge } from "./request-status-badge";
 
 export interface RequestCardProps {
@@ -87,13 +89,21 @@ export function RequestCard({
       : `/provider/requests/${request.id}`;
 
   const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
+  const isChatOpen = isOrderChatOpenStatus(request.status);
+  const unreadChatCount = isChatOpen ? Math.max(0, request.unread_chat_count ?? 0) : 0;
 
   const contextualCue = (() => {
     if (role === "provider" && request.status === "pending") {
       return tReq("journey.cardCueProviderPending");
     }
+    if (role === "provider" && request.status === "revision_requested") {
+      return tReq("journey.cardCueProviderRevision");
+    }
     if (role === "customer" && request.status === "accepted") {
       return tReq("journey.cardCueCustomerAccepted");
+    }
+    if (role === "customer" && request.status === "delivered") {
+      return tReq("journey.cardCueCustomerDelivered");
     }
     if (role === "customer" && request.status === "completed") {
       return tReq("journey.cardCueCustomerCompleted");
@@ -141,6 +151,8 @@ export function RequestCard({
             <RequestStatusBadge status={request.status} />
             {(request.status === "accepted" ||
               request.status === "in_progress" ||
+              request.status === "delivered" ||
+              request.status === "revision_requested" ||
               request.status === "completed") &&
               request.payment_status && (
                 <PaymentStatusBadge status={request.payment_status} />
@@ -208,12 +220,36 @@ export function RequestCard({
             </div>
           </div>
 
-          <Button asChild variant="outline" size="sm" className="min-h-9 gap-1.5">
-            <Link href={detailsHref}>
-              <span>{tReq("viewDetails")}</span>
-              <ForwardIcon className="size-3.5" aria-hidden="true" />
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isChatOpen && (
+              <Button
+                asChild
+                variant={unreadChatCount > 0 ? "default" : "ghost"}
+                size="sm"
+                className="min-h-9 gap-1.5"
+              >
+                <Link href={`${detailsHref}#order-chat-panel`}>
+                  <MessageSquare className="size-3.5" aria-hidden="true" />
+                  <span>{tReq("chat.cardButton")}</span>
+                  {unreadChatCount > 0 && (
+                    <Badge
+                      variant="secondary"
+                      className="h-5 px-1.5 text-[10px] font-bold"
+                    >
+                      {unreadChatCount}
+                    </Badge>
+                  )}
+                </Link>
+              </Button>
+            )}
+
+            <Button asChild variant="outline" size="sm" className="min-h-9 gap-1.5">
+              <Link href={detailsHref}>
+                <span>{tReq("viewDetails")}</span>
+                <ForwardIcon className="size-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

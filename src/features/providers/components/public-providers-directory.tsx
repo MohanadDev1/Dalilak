@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/pagination";
 import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import type { FavoriteBatchContext } from "@/features/favorites/types";
 import { SearchBar } from "@/features/search/components/search-bar";
 import type { SearchSuggestionChip } from "@/features/search/types";
 import { buildSearchHref } from "@/features/search/utils";
@@ -42,6 +43,7 @@ import { ProviderCard } from "./provider-card";
 export interface PublicProvidersDirectoryProps {
   initialData: PublishedProvidersDirectoryData;
   categories?: readonly CategoryWithSubcategories[];
+  favoriteContext?: FavoriteBatchContext;
   locale: Locale;
 }
 
@@ -77,11 +79,16 @@ function buildProvidersUrl({
 export function PublicProvidersDirectory({
   initialData,
   categories,
+  favoriteContext,
   locale,
 }: PublicProvidersDirectoryProps) {
   const tProvider = useTranslations("ProviderProfile");
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
+  const favoriteSet = React.useMemo(
+    () => new Set(favoriteContext?.favoriteIds ?? []),
+    [favoriteContext?.favoriteIds],
+  );
 
   const { providers, totalCount, page, pageSize, totalPages, query } =
     initialData;
@@ -370,8 +377,19 @@ export function PublicProvidersDirectory({
               className="grid gap-3.5 sm:gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3"
             >
               {providers.map((provider) => (
-                <StaggerItem key={provider.id}>
-                  <ProviderCard provider={provider} locale={locale} />
+                <StaggerItem key={provider.id} className="min-w-0">
+                  <ProviderCard
+                    provider={provider}
+                    locale={locale}
+                    favoriteState={{
+                      isFavorited: favoriteSet.has(provider.id),
+                      isAuthenticated: Boolean(favoriteContext?.isAuthenticated),
+                      currentUserId: favoriteContext?.currentUserId ?? null,
+                      isOwnProfile:
+                        Boolean(favoriteContext?.ownProviderId) &&
+                        favoriteContext?.ownProviderId === provider.id,
+                    }}
+                  />
                 </StaggerItem>
               ))}
             </StaggerContainer>

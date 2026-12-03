@@ -1,7 +1,7 @@
 # الوثيقة الهندسية والتقنية الشاملة لمشروع «دليلك» (Dalilak)
 
 > **ملف الوثيقة:** `DALILAK_COMPLETE_PROJECT_DOSSIER.md`
-> **تاريخ التحديث الشامل:** `2026-12-02` *(تحديث كامل وشامل لإصدار `2026-11-29` ليعكس جميع التغييرات عبر 15 Commit متتالياً حتى `HEAD = 7c61f34`)*
+> **تاريخ التحديث الشامل:** `2026-12-03` *(محدّث ليشمل ترقية الذكاء الاصطناعي الحقيقي `v3.0.0` عند `5935d10`، وحزمة `WP-01` (الهجرة `049`)، وحزمة `WP-02` الدردشة المؤقتة الفورية (الهجرة `050`)، وحزمة `WP-03` مفضلة مقدمي الخدمات (الهجرة `051`)، والتدقيق الأمني المستقل `WP-04` وهجرة التحصين `052` — مكتملة ومُختبرة عبر `279/279` اختبار وحدة وبناء إنتاج نظيف واختبارات Playwright للقراءة فقط والتجاوب `320px`–`1440px`، وقد طُبّقت الهجرات `049`–`052` حياً على Supabase `ocokitggghbaienhgqgs` بتفويض صريح من المالك بتاريخ `2026-12-03` وتم رفع التعديلات إلى `origin/main`)*
 > **الجهة المستفيدة:** مراجعة برمجية وهندسية وأمنية شاملة (مستقلة بالكامل عن أي سياق محادثة سابقة)
 > **نطاق الفحص:** فحص قراءة فقط (Read-Only) للشيفرة المصدرية، ملفات التهيئة، الهجرات SQL، الترجمات، الاختبارات، ومخرجات البناء المحلية داخل مستودع العمل (`npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run build`). **لم يتم تعديل أي شيفرة مصدرية أو إعدادات أو قاعدة بيانات؛ اقتصر التعديل على تحديث ملف هذه الوثيقة فقط.**
 > **سياسة الأسرار:** خالية تماماً من أي مفاتيح API أو كلمات مرور أو رموز جلسات أو بيانات مستخدمين حقيقية.
@@ -366,8 +366,10 @@ DALILAK_WEB/
 | 7 | `qualifications` | `id`, `provider_id`, `verified_by`, `title`, `institution_name`, `credential_type`, `issue_year`, `document_storage_path`, `document_file_name`, `verification_status`, `verified_at`, **`rejection_reason`** (`040`) | محجوبة بالكامل عن `anon` (تُعرض عبر `public_qualifications` فقط)، وتدار إدارياً بـ `providers:verify` (`040`) | الشهادات والمؤهلات المهنية ومستنداتها |
 | 8 | `portfolio_items` | `id`, `provider_id`, `title`, `description`, `image_url`, `is_published` | `provider_id -> provider_profiles(id)` (`CASCADE`) | معرض أعمال مقدم الخدمة |
 | 9 | `reviews` | `id`, `customer_id`, `provider_id`, `service_request_id` (`UNIQUE`), `rating` (`1..5`), `comment` (`5..2000`), `is_visible`, **`moderated_by`, `moderated_at`, `moderation_reason`** (`044`) | Trigger `check_review_eligibility` + Trigger `guard_review_moderation_columns` يمنع الإداري من تعديل النص/النجوم (`044`) | تقييمات العملاء المرتبطة بالطلبات |
-| 10 | `service_requests` | `id`, `customer_id`, `provider_id`, `service_id`, `description`, `location`, `delivery_type`, `status`, `agreed_amount`, `agreed_currency`, `payment_timing`, `payment_terms_note` | Triggers للأهلية ومنع الطلب الذاتي وآلة الحالات (تشمل الإلغاء التلقائي والإلغاء الإداري القسري `042`) | طلبات الخدمة بين العميل ومقدم الخدمة |
-| 11 | `request_status_history` | `id`, `request_id`, `previous_status`, `new_status`, `changed_by`, `actor_type` (`customer`\|`provider`\|`admin`\|`system`), `reason_code` (`auto_cancelled_unaccepted`\|`admin_force_cancelled`), `reason`, `metadata jsonb`, `created_at` | Append-Only بـ Trigger `prevent_request_status_history_mutation`، وسياسة SELECT موحّدة بلا تكرار (`043`) | سجل تاريخي غير قابل للتعديل لحالات الطلب |
+| 10 | `service_requests` | `id`, `customer_id`, `provider_id`, `service_id`, `description`, `location`, `delivery_type`, `status` (8 حالات منذ `049`: تشمل `delivered` و`revision_requested`), `agreed_amount`, `agreed_currency`, `payment_timing` (تشمل `free_service`), **`upfront_required_amount`, `agreement_status`, `agreement_version`, `agreement_is_free`, `agreement_proposed_at/by`, `agreement_approved_at/by`, `completed_at/by`, `current_delivery_id`** (`049`) | حظر تام للإكمال الذاتي من مقدم الخدمة أو التعديل الأحادي للاتفاق المالي؛ كل الانتقالات بعد `pending` محصورة بـ RPCs ذرية مقفلة بـ `FOR UPDATE` (`049`) | طلبات الخدمة والاتفاق المالي ودورة الحياة المؤمّنة |
+| 11 | `request_status_history` | `id`, `request_id`, `previous_status`, `new_status` (تشمل `delivered` و`revision_requested`), `changed_by`, `actor_type`, `reason_code` (`auto_cancelled_unaccepted`\|`admin_force_cancelled`\|`delivery_submitted`\|`revision_requested`\|`customer_confirmed_delivery`), `reason`, `metadata jsonb`, `created_at` | Append-Only بـ Trigger `prevent_request_status_history_mutation` | سجل تاريخي غير قابل للتعديل لحالات الطلب والتسليم |
+| 11ب | **`request_deliveries`** *(الهجرة `049` — WP-01)* | `id`, `request_id`, `provider_id`, `submitted_by`, `version_number` (`UNIQUE(request_id, version_number)`), `delivery_mode` (`digital_files`\|`external_links`\|`in_person_proof`\|`mixed`), `summary`, `completion_proof_note`, `external_links jsonb`, `review_status` (`pending_review`\|`revision_requested`\|`accepted`), `customer_feedback`, `reviewed_by`, `reviewed_at` | غير قابل للتعديل أو الحذف (`guard_request_deliveries_integrity`)؛ الكتابة محصورة بالـ RPCs فقط؛ القراءة لأطراف الطلب و`requests:read` | إصدارات تسليم الأعمال الموثّقة ومراجعات العميل |
+| 11ج | **`request_delivery_files`** *(الهجرة `049` — WP-01)* | `id`, `delivery_id`, `request_id`, `uploaded_by`, `storage_path` (`UNIQUE` — لا يُكشف للعميل), `file_name`, `mime_type` (قائمة سماح بلا HTML/SVG/EXE), `file_size` (`<= 10 MB`), `sha256_hex` | غير قابل للتعديل أو الحذف؛ الكتابة محصورة بـ `submit_request_delivery`؛ القراءة لأطراف الطلب و`requests:read` | بيانات ملفات التسليم المحفوظة في حاوية `request-deliveries` الخاصة |
 | 12 | `notifications` | `id`, `recipient_id`, `type` (تشمل الطلبات، المدفوعات، التقييمات، التوثيق `verification_updated`، الإلغاء التلقائي، والإعلانات الجماعية `system_announcement`), `title`, `message`, `related_entity_id`, `is_read`, `created_at` | حُرم `INSERT` المباشر على `anon`/`authenticated`؛ مشغّلات ثنائية اللغة منذ `037` | الإشعارات الداخلية للمستخدمين |
 | 13 | `admin_roles` | `id`, `user_id` (**`UNIQUE` منذ `038`**), `role` (`admin`\|`super_admin`\|`support_admin`), `permissions text[]`, `is_active`, `notes`, `assigned_by` | RLS وTrigger `guard_admin_role_assignment` يقصران الكتابة على `super_admin` فقط ويمنعان تعديل النفس أو تعطيل آخر `super_admin` (`038`, `045`) | صلاحيات وأدوار المدراء الدقيقة |
 | 14 | `admin_audit_logs` | `id`, `admin_id`, `target_user_id`, `action_type`, `previous_status`, `new_status`, `reason`, `created_at` | غير قابل للتعديل/الحذف (`039`) ويُنسخ تلقائياً إلى `admin_activity_logs` | سجل تدقيق إجراءات المستخدمين التاريخي |
@@ -394,7 +396,8 @@ DALILAK_WEB/
 | `service-images` | عامة (`public = true`) | `5 MB` | JPEG/PNG/WebP | قراءة عامة؛ كتابة/تعديل للمالك وحذف للمالك أو المدير النشط. |
 | `portfolio` | عامة (`public = true`) | `5 MB` | JPEG/PNG/WebP | قراءة عامة؛ كتابة/تعديل للمالك وحذف للمالك أو المدير النشط. |
 | `provider-documents` | **خاصة (`public = false`)** | `5 MB` | PDF/JPEG/PNG/WebP | قراءة حصرية للمالك أو المدير المخوّل (`can_read_admin_providers()`) عبر Signed URLs؛ كتابة للمالك النشط فقط. |
-| `payment-receipts` | **خاصة (`public = false`)** | `5 MB` | PDF/JPEG/PNG/WebP | قراءة حصرية لأطراف الطلب أو الإدارة المخوّلة (`can_read_admin_payments()`) عبر Signed URL (5 دقائق)؛ رفع للعميل النشط فقط. |
+| `payment-receipts` | **خاصة (`public = false`)** | `5 MB` | PDF/JPEG/PNG/WebP | قراءة حصرية لأطراف الطلب أو الإدارة المخوّلة (`can_read_admin_payments()`) عبر Signed URL (5 دقائق)؛ رفع للعميل النشط في الحالات النشطة بعد القبول (`accepted`, `in_progress`, `delivered`, `revision_requested`). |
+| `request-deliveries` *(الهجرة `049`)* | **خاصة (`public = false`)** | `10 MB` (`25 MB`/طلب) | JPEG/PNG/WebP/PDF/ZIP/TXT/DOCX/XLSX/PPTX | قراءة حصرية لأطراف الطلب أو `can_read_admin_requests()` عبر Signed URL (5 دقائق)؛ رفع لمقدم الخدمة المعين فقط في `in_progress`/`revision_requested` مع فحص Magic Bytes ومنع HTML/SVG/EXE. |
 
 ### 6.3 الفهارس والمشغّلات والدوال وسياسات RLS
 - **الفهارس (110 فهرساً مُعرّفاً عبر الهجرات):** تشمل فهارس B-Tree لجميع المفاتيح الأجنبية، فهارس جزئية، فهارس التصفية الإدارية (`041`, `044`, `048`)، و**6 فهارس `pg_trgm` GIN** على وثائق البحث المطبّعة (`033`).
@@ -425,6 +428,7 @@ DALILAK_WEB/
 | 37 | `20261201000046_admin_audit_locations_announcements_settings.sql` | `system_announcements`، إدارة المواقع الذرية، مركز التدقيق، Dry-Run وفحص صحة المخطط (`WP-10`) |
 | 38 | `20261201000047_admin_payments_rls_and_public_operations.sql` | تضييق RLS المدفوعات على `can_read_admin_payments()` وإتاحة قراءة `operations_policy` عاماً بأمان (`WP-08`) |
 | 39 | `20261202000048_ai_ecosystem.sql` | إنشاء `public.ai_usage_logs` (رقمية بلا نصوص محادثات) وRPC `get_recommendation_signals` (`AI-01`/`AI-04`) |
+| 40 | `20261203000049_wp01_order_lifecycle_payment_gates_delivery.sql` | **حزمة WP-01 (جاهزة ولم تُطبّق على الإنتاج بعد بانتظار التفويض):** آلة الحالات من 8 حالات، الاتفاق المالي المقفل، بوابات الدفع الدقيقة (`compute_request_payment_gate`)، منع تكرار مراجع الحوالة، جدولا `request_deliveries` و`request_delivery_files`، حاوية `request-deliveries` الخاصة، و7 RPCs ذرية مقفلة بـ `FOR UPDATE` (انظر `DALILAK_WP01_ORDER_DELIVERY_PAYMENT_REPORT.md`) |
 
 ---
 
@@ -736,3 +740,65 @@ DALILAK_WEB/
 3. **تصحيح تصنيف الخدمتين المتداخلتين في قاعدة البيانات الحية** عبر لوحة `/admin/services` لتحسين دقة التصفح التقليدي والبحث معاً.
 4. **تشغيل `npm audit --omit=dev`** وإضافة فحص Lighthouse حي على `https://dalilak-ye.vercel.app` ومراجعة تقليص حزم `/workspace/profile` و`/provider/services/new` بالتحميل الديناميكي للوحات AI.
 5. **تحديث وثائق مجلد `docs/` الأقدم** (`PRODUCTION_CHECKLIST.md`, `DATABASE_SCHEMA.md`, `ARCHITECTURE.md`, `ERD.md`, `PROJECT_CONTEXT.md`, `TECH_STACK.md`, `TESTING.md`) لتعكس لوحة الإدارة الكاملة (`WP-01..10`) ومنظومة الذكاء الاصطناعي (`AI-01..05`)، وتجهيز بيئة Staging لتشغيل اختبارات Playwright الكتابية الكاملة.
+
+---
+
+## 16. ملحق التحديثات الهندسية الأخيرة (AI v3.0.0 + WP-01 + WP-02 — `2026-12-03`) `[مؤكد من الكود]`
+
+### 16.1 ترقية منظومة الذكاء الاصطناعي الحقيقية (`v3.0.0` — `HEAD = 5935d10`)
+- إعادة هندسة محرك المساعد ليعتمد على نموذج اللغة الحقيقي عبر OpenRouter (`AI_API_KEY` خادمياً فقط) مع فهم طبيعي للهجة اليمنية وإزالة القوالب الثابتة وتسريب تفاصيل الإعدادات التقنية.
+
+### 16.2 حزمة العمل `WP-01` — دورة حياة الطلبات الآمنة، بوابات الدفع، وإدارة التسليم (`Migration 049`)
+- آلة حالات صريحة من **8 حالات** (`pending`, `accepted`, `in_progress`, `delivered`, `revision_requested`, `completed`, `rejected`, `cancelled`) مع قفل تام ضد إكمال الطلب دون اتفاق مالي معتمد، تغطية بوابات الدفع المحلي، تسليم عمل موثّق (`request_deliveries` + `request_delivery_files` في حاوية خاصة `request-deliveries`)، وموافقة صريحة من العميل عبر RPCs ذرية مرتّبة الأقفال (`service_requests FOR UPDATE` أولاً).
+- التقرير التفصيلي: `DALILAK_WP01_ORDER_DELIVERY_PAYMENT_REPORT.md` وسكربت التحقق العازل: `scripts/verify-wp01-rls.sql`.
+
+### 16.3 حزمة العمل `WP-02` — الدردشة المؤقتة الفورية الآمنة للطلب (`Migration 050`)
+- **المخطط قليل الاستهلاك (`supabase/migrations/20261203000050_wp02_ephemeral_order_chat.sql`):**
+  - جدول `public.request_messages` (مرتبط مباشرة بـ `service_requests(id)` مع `REPLICA IDENTITY DEFAULT` وفهرس ترقيم المؤشر `(request_id, created_at DESC, id DESC)` وفهرس منع التكرار `uq_request_messages_idempotency` على `(request_id, sender_id, client_message_id)`).
+  - جدول `public.request_chat_read_states` (حالة القراءة الخاصة بكل طرف على حدة دون إمكانية تعديل صف الطرف الآخر).
+  - توسيع `chk_notifications_type` بنوعَي `'order_message_for_customer'` و`'order_message_for_provider'` مع دمج الإشعارات غير المقروءة (Coalescing) وعدم نسخ أي حرف من نص الرسالة داخل `public.notifications`.
+- **الخصوصية وRLS الصارم:**
+  - الدردشة نصية فقط ومقصورة حصراً على العميل ومقدم الخدمة المعين للطلب عبر `is_active_request_chat_participant(request_id)` **دون أي تجاوز قراءة شامل للمدراء** (لا يمكن للإدارة قراءة رسائل الطلبات الخاصة، ولا توجد واجهة دردشة في `/admin/requests/*`).
+  - منع الزوار (`anon`) والأطراف الثالثة والحسابات الموقوفة (`is_account_active`) وتزوير `sender_id` والتعديل (`UPDATE`) والحذف المباشر من العميل.
+- **الحذف النهائي الذري عند إغلاق الطلب (`trg_service_requests_purge_ephemeral_chat`):**
+  - تنفيذ `DELETE` فعلي (Hard Delete لا Soft Delete) لكافة صفوف `request_messages` و`request_chat_read_states` داخل **نفس معاملة قاعدة البيانات** فور وصول الطلب إلى أي حالة نهائية (`completed`, `rejected`, `cancelled` بما يشمل إلغاء العميل ورفض مقدم الخدمة والإلغاء التلقائي والإلغاء الإداري القسري)، مع قفل `service_requests FOR UPDATE` في `send_order_chat_message` لمنع سباق الإرسال المتزامن مع الإغلاق ومنع Deadlocks مع `WP-01`.
+  - الإبقاء الكامل على بيانات الطلب والاتفاق المالي والإيصالات والتسليمات وسجل الحالات والتقييمات دون مساس.
+- **البث الفوري والحدود والواجهة (`src/features/requests/chat/*`):**
+  - نشر `public.request_messages` و`public.request_chat_read_states` في `supabase_realtime` مع تطبيق RLS لكل مشترك، ومزامنة تلقائية بعد انقطاع الاتصال، وتصفير فوري لذاكرة المتصفح عند الإغلاق دون استخدام `localStorage`/`sessionStorage`/`dangerouslySetInnerHTML`.
+  - حدود الاستهلاك: حد أقصى `2000` حرف للرسالة، `30` رسالة/صفحة بترقيم المؤشر، سقف `500` رسالة للطلب النشط (مع تنبيه عند `450` وعدم حذف الرسائل النشطة صمتاً)، وتحديد معدل موزع عبر Upstash Redis (`6/10s`, `25/60s`, `40/60s`) + حاجز SQL (`10/10s`).
+  - تحذيرات صريحة بالحذف النهائي للدردشة داخل كافة مربعات تأكيد إغلاق الطلب (تأكيد الاستلام، إلغاء العميل، رفض مقدم الخدمة، الإلغاء الإداري القسري) + الإفصاح عن سياسة النسخ الاحتياطية لمزود قاعدة البيانات.
+- **نتائج بوابة الجودة المحلية بعد `WP-01` + `WP-02`:**
+  - `npm run typecheck`: ناجح (`0` أخطاء) | `npm run lint`: ناجح (`0` أخطاء/تحذيرات) | `npm run test:unit`: **`252/252` ناجح (`66` مجموعة)** | `npm run build` النظيف: ناجح (`93/93` صفحة ثابتة + كافة المسارات الديناميكية وAPI) | Playwright E2E للقراءة فقط (`E2E_ALLOW_WRITES=0`): **`34` ناجح، `26` متخطى (اختبارات الكتابة/المصادقة)، `0` فاشل**.
+  - التقرير التفصيلي: `DALILAK_WP02_EPHEMERAL_CHAT_REPORT.md` وسكربت التحقق العازل: `scripts/verify-wp02-chat-rls.sql`.
+
+### 16.4 حزمة العمل `WP-03` — مفضلة مقدمي الخدمات الآمنة وقائمة الحفظ الشخصية (`Migration 051`)
+- **المخطط والعلاقات (`supabase/migrations/20261203000051_wp03_provider_favorites.sql`):**
+  - جدول `public.provider_favorites` بمفتاح أساسي مركّب `(user_id, provider_id)` وعلاقتَي `ON DELETE CASCADE` مع `profiles(id)` و`provider_profiles(id)`، وفهرس ترتيب زمني `(user_id, created_at DESC, provider_id)` وفهرس FK على `(provider_id)` دون أي تكرار لبيانات مقدمي الخدمات.
+- **الخصوصية وRLS الصارمة:**
+  - `SELECT` و`INSERT` و`DELETE` للمستخدم النشط (`is_account_active`) على سجلاته الخاصة فقط (`user_id = auth.uid()`)، مع إلغاء ومنع `UPDATE` و`anon` بالكامل، ومنع تفضيل مقدم خدمة غير منشور أو موقوف (`is_published = true AND app_private.is_account_active(pp.user_id)`)، ومنع تفضيل الملف المهني الذاتي (`pp.user_id <> auth.uid()`)، و**صفر تجاوز قراءة شامل للمدراء** و**صفر إشعارات أو كشف لقائمة المفضّلين لمقدم الخدمة**.
+- **العمليات الخادمية وعزل الـ Cache (`src/features/favorites/*`):**
+  - عمليتان صريحتان Idempotent عبر عميل الجلسة العادي بـ RLS (بلا `service_role` وبلا Toggle أعمى): `addProviderFavoriteAction` (`upsert` بـ `ignoreDuplicates: true`) و`removeProviderFavoriteAction` مع تحديد معدل موزع.
+  - جلب حالة المفضلة بدفعة واحدة لصفحة العرض الحالية فقط (`getFavoriteProviderIds` — صفر استعلام للزوار، صفر N+1، وصفر إدخال للبيانات الشخصية داخل `unstable_cache`).
+  - معالجة آمنة لمقدمي الخدمات الذين أصبحوا غير منشورين/موقوفين عبر تغذية البطاقات بعميل `createSupabasePublicClient()` (الذي يعرض عنصراً محايداً قابلاً للإزالة دون كشف أي بيانات خاصة أو إسقاط بقية القائمة).
+- **واجهات المستخدم والتنقل:**
+  - مكون `ProviderFavoriteButton` الموحّد مدمج في: بطاقات `ProviderCard` (دليل مقدمي الخدمات، الرئيسية، وصفحة المفضلة)، بطاقات `ProviderSearchCard` في البحث، قسم مقدمي الخدمات في `/categories/[slug]`، والملف المهني العام `/providers/[slug]` (ودون إضافة زر قلب للخدمات الفردية `ServiceCard`).
+  - صفحة محمية `/[locale]/customer/favorites` (مع `loading.tsx` وPagination وحالة فارغة وإعادة استخدام `ProviderCard`) وروابط تنقل في `UserMenu` و`DashboardSidebar` و`MobileNavigationDrawer` و`QuickActions`، وتوجيه آمن للزوار نحو `/login?reason=favorite_provider&next=...` محمي ضد Open Redirect.
+- **نتائج بوابة الجودة الشاملة بعد `WP-01` + `WP-02` + `WP-03`:**
+  - `npm run typecheck`: ناجح (`0` أخطاء) | `npm run lint`: ناجح (`0` أخطاء/تحذيرات) | `npm run test:unit`: **`262/262` ناجح (`70` مجموعة)** | `npm run build` النظيف: ناجح (`95/95` صفحة ثابتة + كافة المسارات الديناميكية وAPI) | Playwright E2E للقراءة فقط (`E2E_ALLOW_WRITES=0`): **`104` ناجح، `12` متخطى، `0` فاشل** عبر `favorites`, `auth`, `provider-discovery`, `customer-dashboard`, `service-details`, `security`.
+  - التقرير التفصيلي: `DALILAK_WP03_PROVIDER_FAVORITES_REPORT.md` وسكربت التحقق العازل: `scripts/verify-wp03-favorites-rls.sql`.
+
+### 16.5 حزمة العمل `WP-04` — التدقيق الأمني المستقل والتكامل ومنع الانحدار (`Migration 052`)
+- **التقرير النهائي المعتمد:** `DALILAK_WP04_SECURITY_INTEGRATION_FINAL_AUDIT.md` — **الحكم النهائي: `PARTIAL PASS`** (نجاح تام محلياً وجاهزية كاملة لـ `Staging`، بانتظار التنفيذ الحي للهجرات `049`–`052` على Staging وتفويض المالك قبل الإنتاج).
+- **أبرز الإصلاحات المنفَّذة في هجرة التحصين التراكمية `20261203000052_wp04_audit_hardening_and_status_sync.sql` والتطبيق:**
+  - `AUDIT-01` (`P1`): مزامنة `public.get_request_counterpart_profile` مع `'delivered'` و`'revision_requested'` وتثبيت `SET search_path = public, pg_catalog`.
+  - `AUDIT-02` (`P1`): مزامنة `admin_list_services` و`admin_get_service_detail` و`admin_delete_service` لاحتساب `'delivered'` و`'revision_requested'` كطلبات نشطة.
+  - `AUDIT-03` (`P1`): تحقق `submit_request_delivery` من الحجم والنوع الحقيقيين في `storage.objects.metadata` لمنع تزوير الحجم والملفات الناقصة (`0 byte`) وتكرار المسارات، وحماية ملفات التسليم المثبّتة من الحذف في Storage حتى من المدراء.
+  - `AUDIT-04` (`P1`): فرض بادئة `<request_id>/<customer_id>/` وحظر التجاوز على `receipt_storage_path` وإلغاء استثناء المدير على إدراج وحذف `payment_receipts`.
+  - `AUDIT-05` (`P1`): رفع `serverActions.bodySizeLimit` في `next.config.ts` إلى `"26mb"` لمواءمة حصة `25 MB` محلياً مع توثيق قيد Vercel Serverless البالغ `4.5 MB`.
+  - `AUDIT-06` (`P2`): استعادة صلاحية `providers:read` في `provider_payment_methods_select_authorized`.
+  - `AUDIT-07` (`P2`): تثبيت `search_path` على `is_open_order_chat_status`، وتوسيع تنقيح Sentry/Logs ليشمل روابط التخزين الموقّعة ومفاتيح الدردشة، وإضافة فحص UUID وخيار `{ download }` لملفات التسليم غير القابلة للمعاينة المباشرة.
+  - `AUDIT-08` (`P2`): إصلاح انحدار التجاوز الأفقي (`11px` عند `320px`) في `ProviderCard` وشبكات الدليل والرئيسية (`min-w-0`).
+- **نتائج بوابة الجودة النهائية بعد `WP-04`:**
+  - `npm run typecheck`: ناجح (`0` أخطاء) | `npm run lint`: ناجح (`0` أخطاء/تحذيرات) | `npm run test:unit`: **`279/279` ناجح (`73` مجموعة، `0` فشل، `0` متخطى)** | `npm run build` النظيف: ناجح (`95/95` صفحة ثابتة، `103 kB` shared First Load JS، `195 kB` Middleware) | `npm audit --omit=dev`: `3` تنبيهات متعدية سابقة (`0` حرج، `2` عالي، `1` متوسط — صفر حزم جديدة) | فحص الأسرار: نظيف (`0` تسريبات).
+  - سكربت التحقق المتكامل للتسع هويات: `scripts/verify-wp04-integrated-db-audit.sql` | مجموعة اختبارات التجاوب (`320px`–`1440px`) والرحلة المتكاملة (27 خطوة Staging Opt-In): `tests/e2e/wp04-integrated-journey.spec.ts`.
+  - **تحديث تطبيق الهجرات والرفع (`2026-12-03` بتفويض المالك الصريح):** تم تطبيق الهجرات الأربع بالترتيب الصارم (`049` → `050` → `051` → `052`) حياً على قاعدة بيانات Supabase (`ocokitggghbaienhgqgs`) والتحقق من إنشاء الجداول الخمسة مع `RLS=true` وحاوية `request-deliveries (public=false)` وإعادة تحميل PostgREST Schema Cache (`NOTIFY pgrst, 'reload schema'`).

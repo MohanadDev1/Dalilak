@@ -75,6 +75,8 @@ export const adminRequestListFilterSchema = z.object({
       "pending",
       "accepted",
       "in_progress",
+      "delivered",
+      "revision_requested",
       "completed",
       "rejected",
       "cancelled",
@@ -132,6 +134,8 @@ export function normalizeAdminRequestStatus(
     .toLowerCase();
   if (s === "accepted") return "accepted";
   if (s === "in_progress") return "in_progress";
+  if (s === "delivered") return "delivered";
+  if (s === "revision_requested") return "revision_requested";
   if (s === "completed") return "completed";
   if (s === "rejected" || s === "declined") return "rejected";
   if (s === "cancelled") return "cancelled";
@@ -149,7 +153,9 @@ export function canAdminForceCancelStatus(
   return (
     normalized === "pending" ||
     normalized === "accepted" ||
-    normalized === "in_progress"
+    normalized === "in_progress" ||
+    normalized === "delivered" ||
+    normalized === "revision_requested"
   );
 }
 
@@ -311,6 +317,7 @@ function parsePaymentTiming(value: unknown): PaymentTimingOption {
     value === "upfront_full" ||
     value === "partial_deposit" ||
     value === "upon_completion" ||
+    value === "free_service" ||
     value === "not_required_yet"
   ) {
     return value;
@@ -498,6 +505,8 @@ export function parseAdminRequestListRpcPayload(
       pending: asNumber(statsRec?.pending, 0),
       accepted: asNumber(statsRec?.accepted, 0),
       inProgress: asNumber(statsRec?.in_progress, 0),
+      delivered: asNumber(statsRec?.delivered, 0),
+      revisionRequested: asNumber(statsRec?.revision_requested, 0),
       completed: asNumber(statsRec?.completed, 0),
       rejected: asNumber(statsRec?.rejected, 0),
       cancelled: asNumber(statsRec?.cancelled, 0),
@@ -648,10 +657,77 @@ export function parseAdminRequestDetailRpcPayload(
       agreedAmount: asNullableNumber(paymentRec?.agreed_amount),
       agreedCurrency: asString(paymentRec?.agreed_currency, "YER"),
       paymentTiming: parsePaymentTiming(paymentRec?.payment_timing),
+      upfrontRequiredAmount: asNumber(paymentRec?.upfront_required_amount, 0),
+      agreementStatus:
+        paymentRec?.agreement_status === "proposed" ||
+        paymentRec?.agreement_status === "approved"
+          ? paymentRec.agreement_status
+          : "not_set",
+      agreementVersion: asNumber(paymentRec?.agreement_version, 0),
+      agreementIsFree: asBoolean(paymentRec?.agreement_is_free, false),
+      agreementApprovedAt: asNullableString(paymentRec?.agreement_approved_at),
       paymentTermsNote: asNullableString(paymentRec?.payment_terms_note),
       overallStatus: parseOverallPaymentStatus(paymentRec?.overall_status),
       receipts,
     },
+    deliveries: Array.isArray(rec.deliveries)
+      ? rec.deliveries
+          .map(asRecord)
+          .filter(
+            (d): d is Record<string, unknown> =>
+              d !== null && typeof d.id === "string",
+          )
+          .map((d) => ({
+            id: asString(d.id),
+            versionNumber: asNumber(d.version_number, 1),
+            deliveryMode:
+              d.delivery_mode === "digital_files" ||
+              d.delivery_mode === "external_links" ||
+              d.delivery_mode === "in_person_proof" ||
+              d.delivery_mode === "mixed"
+                ? d.delivery_mode
+                : "mixed",
+            summary: asString(d.summary),
+            completionProofNote: asNullableString(d.completion_proof_note),
+            externalLinks: Array.isArray(d.external_links)
+              ? d.external_links
+                  .map(asRecord)
+                  .filter(
+                    (l): l is Record<string, unknown> =>
+                      l !== null && typeof l.url === "string",
+                  )
+                  .map((l) => ({
+                    label: asString(l.label, asString(l.url)),
+                    url: asString(l.url),
+                  }))
+              : [],
+            reviewStatus:
+              d.review_status === "revision_requested" ||
+              d.review_status === "accepted"
+                ? d.review_status
+                : "pending_review",
+            customerFeedback: asNullableString(d.customer_feedback),
+            submittedByName: asNullableString(d.submitted_by_name),
+            reviewedByName: asNullableString(d.reviewed_by_name),
+            reviewedAt: asNullableString(d.reviewed_at),
+            createdAt: asString(d.created_at),
+            files: Array.isArray(d.files)
+              ? d.files
+                  .map(asRecord)
+                  .filter(
+                    (f): f is Record<string, unknown> =>
+                      f !== null && typeof f.id === "string",
+                  )
+                  .map((f) => ({
+                    id: asString(f.id),
+                    fileName: asString(f.file_name),
+                    mimeType: asString(f.mime_type),
+                    fileSize: asNumber(f.file_size, 0),
+                    createdAt: asString(f.created_at),
+                  }))
+              : [],
+          }))
+      : [],
     history,
     canReadAudit: asBoolean(rec.can_read_audit, false),
     auditLogs,

@@ -1,5 +1,10 @@
+import type { OrderChatInitialData } from "./chat";
+import type { RequestDeliveriesData } from "./delivery";
 import type {
+  FinancialAgreementStatus,
   OverallRequestPaymentStatus,
+  PaymentCurrencyCode,
+  PaymentTimingOption,
   RequestPaymentCoordinationData,
 } from "./payment";
 import type { RequestStatus, RequestStatusHistoryItem } from "./request-status";
@@ -69,6 +74,17 @@ export interface ServiceRequest {
   status: ServiceRequestStatus;
   created_at: string;
   updated_at: string;
+  agreed_amount?: number | null;
+  agreed_currency?: PaymentCurrencyCode;
+  payment_timing?: PaymentTimingOption;
+  upfront_required_amount?: number;
+  agreement_status?: FinancialAgreementStatus;
+  agreement_version?: number;
+  agreement_is_free?: boolean;
+  agreement_approved_at?: string | null;
+  completed_at?: string | null;
+  completed_by?: string | null;
+  current_delivery_id?: string | null;
 
   service?: ServiceRequestServiceSummary | null;
   provider?: ServiceRequestProviderSummary | null;
@@ -76,6 +92,9 @@ export interface ServiceRequest {
   status_history?: RequestStatusHistoryItem[];
   payment_status?: OverallRequestPaymentStatus;
   payment_coordination?: RequestPaymentCoordinationData | null;
+  deliveries_data?: RequestDeliveriesData | null;
+  chat_data?: OrderChatInitialData | null;
+  unread_chat_count?: number;
   review?: Review | null;
 }
 

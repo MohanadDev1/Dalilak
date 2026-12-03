@@ -10,8 +10,11 @@ import {
   ExternalLink,
   FileCheck2,
   Inbox,
+  MessageSquare,
+  PackageCheck,
   PlayCircle,
   Receipt,
+  RotateCcw,
   ShieldCheck,
   Star,
   ThumbsUp,
@@ -55,9 +58,25 @@ function getNotificationVisualConfig(type: string) {
         icon: PlayCircle,
         iconBg: "bg-primary-subtle text-primary text-primary",
       };
+    case "request_delivered":
+      return {
+        icon: PackageCheck,
+        iconBg: "bg-brand-subtle text-brand-text",
+      };
+    case "delivery_revision_requested":
+      return {
+        icon: RotateCcw,
+        iconBg: "bg-warning-subtle text-warning-subtle-foreground",
+      };
+    case "delivery_confirmed":
     case "request_completed":
       return {
         icon: CheckCircle2,
+        iconBg: "bg-success-subtle text-success-subtle-foreground",
+      };
+    case "agreement_approved":
+      return {
+        icon: FileCheck2,
         iconBg: "bg-success-subtle text-success-subtle-foreground",
       };
     case "request_rejected":
@@ -90,6 +109,12 @@ function getNotificationVisualConfig(type: string) {
       return {
         icon: XCircle,
         iconBg: "bg-destructive-subtle text-destructive-subtle-foreground",
+      };
+    case "order_message_for_customer":
+    case "order_message_for_provider":
+      return {
+        icon: MessageSquare,
+        iconBg: "bg-primary/10 text-primary",
       };
     case "review_received":
       return {

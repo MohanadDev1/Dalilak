@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Heading, Text } from "@/components/ui/typography";
+import type { FavoriteBatchContext } from "@/features/favorites/types";
 import { ProviderCard } from "@/features/providers/components/provider-card";
 import type { PublicProviderProfileViewModel } from "@/features/providers/types";
 import { ROUTES } from "@/lib/constants";
@@ -20,6 +21,7 @@ import { HomeSectionStage } from "./home-scroll-choreography";
 
 export interface FeaturedProvidersProps {
   providers: readonly PublicProviderProfileViewModel[];
+  favoriteContext?: FavoriteBatchContext;
   locale: Locale;
 }
 
@@ -34,10 +36,12 @@ export interface FeaturedProvidersProps {
  */
 export async function FeaturedProviders({
   providers,
+  favoriteContext,
   locale,
 }: FeaturedProvidersProps) {
   const tHome = await getTranslations({ locale, namespace: "Home" });
   const isRtl = locale === "ar";
+  const favoriteSet = new Set(favoriteContext?.favoriteIds ?? []);
 
   return (
     <HomeSectionStage
@@ -143,9 +147,20 @@ export async function FeaturedProviders({
               <div
                 key={provider.id}
                 data-gsap-card=""
-                className="motion-reduce-visible h-full"
+                className="motion-reduce-visible h-full min-w-0"
               >
-                <ProviderCard provider={provider} locale={locale} />
+                <ProviderCard
+                  provider={provider}
+                  locale={locale}
+                  favoriteState={{
+                    isFavorited: favoriteSet.has(provider.id),
+                    isAuthenticated: Boolean(favoriteContext?.isAuthenticated),
+                    currentUserId: favoriteContext?.currentUserId ?? null,
+                    isOwnProfile:
+                      Boolean(favoriteContext?.ownProviderId) &&
+                      favoriteContext?.ownProviderId === provider.id,
+                  }}
+                />
               </div>
             ))}
           </div>

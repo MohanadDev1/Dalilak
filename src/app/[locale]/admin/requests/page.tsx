@@ -52,6 +52,8 @@ function normalizeStatus(raw?: string): AdminRequestStatusFilter {
     raw === "pending" ||
     raw === "accepted" ||
     raw === "in_progress" ||
+    raw === "delivered" ||
+    raw === "revision_requested" ||
     raw === "completed" ||
     raw === "rejected" ||
     raw === "cancelled"

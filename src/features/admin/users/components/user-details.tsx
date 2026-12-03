@@ -122,7 +122,14 @@ function getRequestStatusBadgeVariant(
   if (status === "cancelled" || status === "rejected" || status === "expired") {
     return "destructive";
   }
-  if (status === "accepted" || status === "in_progress") return "info";
+  if (
+    status === "accepted" ||
+    status === "in_progress" ||
+    status === "delivered"
+  ) {
+    return "info";
+  }
+  if (status === "revision_requested") return "warning";
   return "secondary";
 }
 

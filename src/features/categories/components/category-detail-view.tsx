@@ -22,6 +22,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Heading, Text } from "@/components/ui/typography";
 import { PaginationNav } from "@/components/shared/pagination-nav";
+import { ProviderFavoriteButton } from "@/features/favorites/components/provider-favorite-button";
+import type { FavoriteBatchContext } from "@/features/favorites/types";
 import { ServiceCard } from "@/features/services/components/service-card";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
@@ -35,6 +37,7 @@ import { SubcategoryList } from "./subcategory-list";
 
 export interface CategoryDetailViewProps {
   detail: CategoryDetailViewModel;
+  favoriteContext?: FavoriteBatchContext;
   locale: Locale;
 }
 
@@ -46,10 +49,12 @@ export interface CategoryDetailViewProps {
  */
 export function CategoryDetailView({
   detail,
+  favoriteContext,
   locale,
 }: CategoryDetailViewProps) {
   const tCat = useTranslations("Categories");
   const tProvider = useTranslations("ProviderProfile");
+  const favoriteSet = new Set(favoriteContext?.favoriteIds ?? []);
 
   const { category, allCategories, providers, services } = detail;
   const totalServices = detail.totalServices ?? services.length;
@@ -439,6 +444,22 @@ export function CategoryDetailView({
                               </Text>
                             )}
                           </div>
+
+                          <ProviderFavoriteButton
+                            providerId={provider.id}
+                            providerName={provider.displayName}
+                            initialIsFavorited={favoriteSet.has(provider.id)}
+                            isAuthenticated={Boolean(
+                              favoriteContext?.isAuthenticated,
+                            )}
+                            currentUserId={favoriteContext?.currentUserId ?? null}
+                            isOwnProfile={
+                              Boolean(favoriteContext?.ownProviderId) &&
+                              favoriteContext?.ownProviderId === provider.id
+                            }
+                            locale={locale}
+                            variant="icon"
+                          />
                         </div>
 
                         {headline && (
