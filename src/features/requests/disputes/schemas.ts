@@ -1,20 +1,39 @@
 import { z } from "zod";
 
 import {
+  ALL_DISPUTE_REASON_CATEGORIES,
   DISPUTE_MAX_SUMMARY_LENGTH,
+  DISPUTE_MIN_APPEAL_LENGTH,
+  DISPUTE_MIN_RESPONSE_LENGTH,
   DISPUTE_MIN_SUMMARY_LENGTH,
-  DISPUTE_REASON_CATEGORIES,
 } from "./constants";
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export const openRequestDisputeSchema = z.object({
-  requestId: z.string().trim().regex(UUID_REGEX),
-  reasonCategory: z.enum(DISPUTE_REASON_CATEGORIES),
+  requestId: z.string().trim().uuid(),
+  reasonCategory: z.enum(ALL_DISPUTE_REASON_CATEGORIES),
   summary: z
     .string()
     .trim()
-    .min(DISPUTE_MIN_SUMMARY_LENGTH, "DISPUTE_SUMMARY_TOO_SHORT")
-    .max(DISPUTE_MAX_SUMMARY_LENGTH, "DISPUTE_SUMMARY_TOO_LONG"),
+    .min(DISPUTE_MIN_SUMMARY_LENGTH)
+    .max(DISPUTE_MAX_SUMMARY_LENGTH),
+});
+
+export const submitDisputeResponseSchema = z.object({
+  disputeId: z.string().trim().uuid(),
+  requestId: z.string().trim().uuid(),
+  message: z
+    .string()
+    .trim()
+    .min(DISPUTE_MIN_RESPONSE_LENGTH)
+    .max(DISPUTE_MAX_SUMMARY_LENGTH),
+});
+
+export const requestDisputeAppealSchema = z.object({
+  disputeId: z.string().trim().uuid(),
+  requestId: z.string().trim().uuid(),
+  appealReason: z
+    .string()
+    .trim()
+    .min(DISPUTE_MIN_APPEAL_LENGTH)
+    .max(DISPUTE_MAX_SUMMARY_LENGTH),
 });

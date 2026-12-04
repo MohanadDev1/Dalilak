@@ -119,14 +119,38 @@ function getNotificationVisualConfig(type: string) {
       };
     case "dispute_opened_for_customer":
     case "dispute_opened_for_provider":
+    case "dispute_queue_alert_for_admin":
       return {
         icon: ShieldAlert,
         iconBg: "bg-destructive-subtle text-destructive-subtle-foreground",
       };
     case "dispute_resolved_for_customer":
     case "dispute_resolved_for_provider":
+    case "dispute_response_for_customer":
+    case "dispute_response_for_provider":
+    case "dispute_appeal_for_customer":
+    case "dispute_appeal_for_provider":
+    case "safety_report_updated":
       return {
         icon: ShieldCheck,
+        iconBg: "bg-info-subtle text-info-subtle-foreground",
+      };
+    case "deadline_reminder_for_customer":
+    case "deadline_reminder_for_provider":
+      return {
+        icon: Clock,
+        iconBg: "bg-warning-subtle text-warning-subtle-foreground",
+      };
+    case "deadline_overdue_for_customer":
+    case "deadline_overdue_for_provider":
+      return {
+        icon: ShieldAlert,
+        iconBg: "bg-destructive-subtle text-destructive-subtle-foreground",
+      };
+    case "deadline_extension_for_customer":
+    case "deadline_extension_for_provider":
+      return {
+        icon: Clock,
         iconBg: "bg-info-subtle text-info-subtle-foreground",
       };
     case "review_received":

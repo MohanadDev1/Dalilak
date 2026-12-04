@@ -48,6 +48,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Heading, Text } from "@/components/ui/typography";
 import { ProviderFavoriteButton } from "@/features/favorites/components/provider-favorite-button";
+import { SafetyReportDialog } from "@/features/safety-reports/components/safety-report-dialog";
 import type { FavoriteBatchContext } from "@/features/favorites/types";
 import { formatServicePrice } from "@/features/services/utils";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
@@ -279,6 +280,14 @@ export function PublicProviderProfile({
                 : tProvider("publicProfile.shareProfile")}
             </span>
           </Button>
+
+          {profile.isPublished && !profile.isOwnerPreview && (
+            <SafetyReportDialog
+              targetType="provider_profile"
+              targetId={profile.id}
+              locale={locale}
+            />
+          )}
 
           {profile.isOwnerPreview && (
             <Button asChild size="sm" variant="brand">

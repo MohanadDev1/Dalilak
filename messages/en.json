@@ -2014,43 +2014,203 @@
       }
     },
     "dispute": {
-      "statusBadgeOpen": "Open Dispute — Under Review",
-      "activeHoldTitle": "Order Under Administrative Review (Completion Paused)",
-      "activeHoldDesc": "Order completion is paused and an evidence-preservation hold is active pending formal review and audited administrative resolution.",
-      "evidenceHoldOnlyTitle": "Evidence-Preservation Hold Active",
-      "evidenceHoldOnlyDesc": "Administration kept an evidence-preservation hold on this transaction. All receipts, deliveries, and status history remain intact.",
+      "statusBadgeOpen": "Under Review",
+      "activeHoldTitle": "Order Under Administrative Review (Active Dispute)",
+      "activeHoldDesc": "Final completion and applicable participant timers are paused while all payment, delivery, and communication evidence is preserved for review.",
+      "evidenceHoldOnlyTitle": "Evidence Preservation Hold Active",
+      "evidenceHoldOnlyDesc": "Case evidence and order records remain preserved during the authorized post-closure retention and appeal window.",
       "resolutionNoteLabel": "Administrative Resolution Note",
       "assistanceCardTitle": "Request Administrative Assistance / Open Dispute",
       "assistanceCardDesc": "If delivery or payment cannot be resolved directly, request platform administrative assistance to preserve evidence and review the order.",
       "requestAssistanceButton": "Request Administrative Assistance",
       "formTitle": "Submit Administrative Assistance Request",
       "formSubtitle": "Opening a request pauses order completion, activates an evidence-preservation hold, and notifies the other party.",
-      "categoryLabel": "Issue Category",
-      "summaryLabel": "Issue Details (at least 10 characters)",
-      "summaryPlaceholder": "Describe the issue clearly including dates or discrepancies so administration can review...",
+      "categoryLabel": "Issue category",
+      "summaryLabel": "Describe the issue clearly",
+      "summaryPlaceholder": "Explain what was agreed, what happened, and what resolution you seek...",
       "submitAssistanceButton": "Submit Assistance Request",
       "categories": {
-        "delivery_quality": "Delivery quality or mismatch",
-        "non_delivery": "Service not delivered as agreed",
-        "payment_disagreement": "Payment or transfer disagreement",
+        "delivery_quality": "Delivery quality concern",
+        "non_delivery": "Non-delivery of service",
+        "payment_disagreement": "Payment disagreement",
         "unresponsive_party": "Unresponsive counterparty",
-        "other": "Other issue"
+        "other": "Other",
+        "incomplete_delivery": "Incomplete delivery",
+        "delivery_mismatch": "Delivery does not match agreement",
+        "payment_not_received": "Agreed payment not received",
+        "payment_evidence_disagreement": "Payment evidence disagreement",
+        "unjustified_delay": "Unjustified delay",
+        "unauthorized_cancellation": "Unauthorized cancellation",
+        "fraud_or_impersonation": "Fraud or impersonation",
+        "abusive_conduct": "Abusive conduct"
       },
       "statuses": {
+        "submitted": "Submitted",
         "open": "Open",
+        "awaiting_response": "Awaiting Response",
         "under_review": "Under Review",
-        "resolved_resume": "Resolved — Normal Workflow Resumed",
-        "resolved_cancelled": "Resolved — Admin Cancelled",
-        "resolved_completed": "Resolved — Audited Exceptional Completion",
-        "dismissed": "Dismissed"
+        "awaiting_evidence": "Awaiting Evidence",
+        "resolved": "Resolved",
+        "resolved_resume": "Resolved — Resumed",
+        "resolved_cancelled": "Resolved — Cancelled",
+        "resolved_completed": "Resolved — Completed",
+        "dismissed": "Dismissed",
+        "appealed": "Under Appeal Review"
       },
       "feedback": {
-        "summaryRequired": "Please describe the issue clearly (at least 10 characters).",
-        "migrationRequired": "Database migration (055) must be applied to enable administrative disputes.",
+        "summaryRequired": "Please provide a clear description of at least 10 characters.",
+        "migrationRequired": "This feature requires database migration 057 to be applied.",
         "alreadyOpen": "An active administrative dispute is already open for this order.",
         "requestNotEligible": "Administrative assistance can only be opened on active post-acceptance orders.",
         "openFailed": "Could not open an administrative assistance request right now.",
-        "openedSuccess": "Administrative assistance request submitted and evidence-preservation hold activated."
+        "openedSuccess": "Dispute case opened. Order completion and applicable timers are paused pending review.",
+        "alreadyOpenError": "An active dispute already exists for this order. Please add responses or evidence to the existing case.",
+        "notEligibleError": "This order is not currently eligible for opening a dispute.",
+        "openFailedError": "Unable to open the dispute case right now. Please try again.",
+        "responseRequired": "Please enter a response of at least 5 characters.",
+        "responseSuccess": "Your response has been added to the case.",
+        "responseFailedError": "Unable to submit your response right now.",
+        "evidenceInvalidError": "Invalid file, unsupported format, or exceeds the 10MB limit.",
+        "evidenceUploadFailedError": "Unable to upload evidence to private storage.",
+        "evidenceUploadedSuccess": "Private evidence attached to the case successfully.",
+        "evidenceLimitError": "Maximum number of evidence files reached for this case.",
+        "appealReasonRequired": "Please enter a clear appeal reason of at least 15 characters.",
+        "appealWindowExpired": "The appeal window for this decision has expired.",
+        "appealAlreadySubmitted": "An appeal has already been submitted for this case.",
+        "appealFailedError": "Unable to submit your appeal right now.",
+        "appealSubmittedSuccess": "Appeal submitted for independent administrative review."
+      },
+      "contextualPrompt": "Having an issue with delivery, execution, or payment?",
+      "openTriggerButton": "I have an issue with this order",
+      "requestInterventionLabel": "Request administrative intervention",
+      "guideToggle": "How does dispute review work?",
+      "guideTitle": "Guide to Opening a Transaction Dispute",
+      "guideWhen": "When to open: Non-delivery, incomplete or mismatched delivery, payment disagreement, or unjustified delay after attempting resolution.",
+      "guideEvidence": "Helpful evidence: Local transfer receipts, screenshots of agreed terms or deliverables, and supporting PDF/image files.",
+      "guideNext": "What happens next: Order completion and applicable stage timers are paused, and original payment, delivery, and order messages are preserved for impartial review.",
+      "guideNoAutoPenalty": "Fairness guarantee: Opening a dispute or selecting a category is never treated as a proven violation and never triggers automatic penalties. You may respond or appeal within the configured window.",
+      "categoryDisclaimer": "Selecting a category helps triage your case and is never treated as a proven finding prior to evidence review.",
+      "cancelButton": "Cancel",
+      "submitButton": "Submit Dispute Case",
+      "caseTimelineTitle": "Case Responses & Decision History",
+      "evidenceListTitle": "Attached Private Evidence",
+      "downloadEvidence": "Secure Download",
+      "addResponseLabel": "Add a response or clarification",
+      "addResponsePlaceholder": "Write your response visible to the counterparty and reviewing administrator...",
+      "submitResponseButton": "Submit Response",
+      "attachEvidenceLabel": "Attach additional private evidence",
+      "evidenceDescPlaceholder": "Short description of evidence (optional)",
+      "evidenceFormatHint": "Allowed: JPG, PNG, WebP, PDF, TXT (max 10MB)",
+      "uploadEvidenceButton": "Upload Evidence",
+      "appealEligibleHint": "You may request an independent administrative review (appeal) of this decision within the appeal window.",
+      "requestAppealButton": "Request Appeal",
+      "appealReasonLabel": "Reason for appeal",
+      "appealReasonPlaceholder": "Explain clearly why you are requesting a review of this decision...",
+      "submitAppealButton": "Submit Appeal",
+      "roles": {
+        "customer": "Customer",
+        "provider": "Service Provider",
+        "admin": "Administrator",
+        "system": "System"
+      },
+      "appealStatuses": {
+        "none": "No appeal",
+        "pending": "Appeal pending independent review",
+        "upheld": "Original decision upheld on appeal",
+        "overturned": "Original decision overturned — reopened for review"
+      }
+    },
+    "deadlines": {
+      "ariaLabel": "Current request stage timer",
+      "syncing": "Syncing server time...",
+      "remainingPrefix": "Time remaining:",
+      "overdueBy": "Overdue by {duration}",
+      "pausedSummary": "Timer paused — preserved remaining time: {duration}",
+      "exactDeadlineLabel": "Deadline",
+      "originalDeadlineLabel": "Original deadline",
+      "extensionsUsedLabel": "Extensions used: {used} of {max}",
+      "pausedDisputeNote": "Participant deadlines are paused while an active dispute is open and will resume under the documented resolution policy. Administrative handling targets remain active.",
+      "overduePendingNote": "This request exceeded the provider response window and may be automatically cancelled under platform pending-request policy.",
+      "overdueActiveSafeguardNote": "This stage is past its deadline. Orders are never auto-completed and no funds are confiscated solely due to elapsed time — you may request a counterparty-approved extension, request a revision, or open a dispute.",
+      "status": {
+        "active": "Active timer",
+        "approaching": "Deadline approaching",
+        "overdue": "Overdue",
+        "paused": "Paused (Dispute)"
+      },
+      "units": {
+        "days": "{count}d",
+        "hours": "{count}h",
+        "minutes": "{count}m",
+        "seconds": "{count}s"
+      },
+      "stages": {
+        "provider_response": "Provider Response Window",
+        "customer_payment": "Agreed Payment Window",
+        "provider_payment_review": "Provider Payment Review Target",
+        "service_execution": "Agreed Service Execution Window",
+        "delivery_review": "Customer Delivery Review Window",
+        "revision_delivery": "Revision Delivery Window"
+      },
+      "nextAction": {
+        "providerResponseProvider": "Next action: Accept or reject this request before the deadline.",
+        "providerResponseCustomer": "Waiting for the service provider to respond.",
+        "customerPaymentCustomer": "Next action: Complete the agreed local transfer and upload payment proof.",
+        "customerPaymentProvider": "Waiting for the customer to complete the agreed transfer.",
+        "paymentReviewProvider": "Next action: Review the uploaded receipt and confirm or reject it with a reason.",
+        "paymentReviewCustomer": "Waiting for the provider to review your uploaded payment receipt.",
+        "executionProvider": "Next action: Complete the work and submit the completion request with delivery evidence.",
+        "executionCustomer": "Service is currently in progress within the agreed execution window.",
+        "deliveryReviewCustomer": "Next action: Review the delivery evidence and confirm completion or request a revision.",
+        "deliveryReviewProvider": "Delivered — awaiting customer review and confirmation.",
+        "revisionProvider": "Next action: Complete the requested revisions and submit the updated deliverable.",
+        "revisionCustomer": "Waiting for the provider to deliver the requested revisions."
+      },
+      "extensions": {
+        "title": "Stage Deadline Extension",
+        "description": "All deadline extensions require explicit counterparty approval. Unilateral or unlimited extensions are blocked.",
+        "requestButton": "Request Extension",
+        "pendingHeading": "Extension Request Pending Approval",
+        "hoursUnit": "hours",
+        "previousDeadline": "Previous deadline",
+        "proposedDeadline": "Proposed deadline",
+        "reviewNoteLabel": "Review note (optional)",
+        "reviewNotePlaceholder": "Add an optional note explaining your decision...",
+        "approveButton": "Approve Extension",
+        "rejectButton": "Reject Extension",
+        "awaitingCounterpartyApproval": "Awaiting counterparty approval for this extension request.",
+        "hoursLabel": "Additional hours requested",
+        "hoursMaxHint": "Maximum per extension: {max} hours",
+        "hoursBoundsError": "Extension hours must be a whole number between 1 and {max}.",
+        "reasonLabel": "Reason for extension",
+        "reasonPlaceholder": "Clearly explain why additional time is needed...",
+        "reasonMinError": "Please provide a clear reason of at least 5 characters.",
+        "cancelButton": "Cancel",
+        "submitButton": "Submit Extension Request",
+        "requestedSuccess": "Extension request submitted and awaiting counterparty approval.",
+        "approvedSuccess": "Extension approved and stage deadline updated.",
+        "rejectedSuccess": "Extension request rejected; current deadline remains unchanged.",
+        "historyTitle": "Extension History",
+        "reviewNotePrefix": "Review note",
+        "status": {
+          "pending_approval": "Pending Approval",
+          "approved": "Approved",
+          "rejected": "Rejected",
+          "cancelled": "Cancelled"
+        }
+      },
+      "feedback": {
+        "invalidExtensionInput": "Invalid extension input. Please verify the requested hours and reason.",
+        "migrationRequired": "Stage timers require database migration 056 to be applied.",
+        "disputeHoldActive": "Deadlines cannot be modified or extended while an active dispute hold is in effect.",
+        "extensionLimitReached": "The maximum number of extensions for this request has been reached.",
+        "extensionAlreadyPending": "An extension request is already pending counterparty review.",
+        "stageNotExtendable": "Extensions are not permitted for the current stage or role.",
+        "requestExtensionFailed": "Unable to submit extension request right now. Please try again.",
+        "selfApprovalForbidden": "You cannot approve your own extension request — counterparty approval is required.",
+        "extensionAlreadyReviewed": "This extension request has already been reviewed.",
+        "stageChanged": "The request stage changed after this extension was requested.",
+        "respondExtensionFailed": "Unable to process your response to this extension request."
       }
     }
   },
@@ -2282,7 +2442,8 @@
       "roles": "Admins & Roles",
       "locations": "Locations & Cities",
       "announcements": "Announcements",
-      "auditLogs": "Audit Center"
+      "auditLogs": "Audit Center",
+      "disputes": "Disputes & Safety Reports"
     },
     "stats": {
       "totalUsers": "Total Users",
@@ -2364,7 +2525,8 @@
       "announcementsTitle": "System Announcements",
       "announcementsDesc": "Send bilingual announcements to all users, providers, or a specific account.",
       "auditLogsTitle": "Audit Log Center",
-      "auditLogsDesc": "Inspect, filter, and safely export immutable administrative audit trails."
+      "auditLogsDesc": "Inspect, filter, and safely export immutable administrative audit trails.",
+      "disputesDesc": "Manage transaction dispute cases, general safety reports, and formal appeals with granular RBAC."
     },
     "roles": {
       "admin": "Admin",
@@ -3504,7 +3666,13 @@
       "customerApprovalTitle": "Proposed Financial Agreement Awaiting Your Approval",
       "customerApprovalDesc": "Review the total amount, currency, payment schedule, and upfront deposit carefully. Once approved, financial terms are permanently locked.",
       "approveAgreementButton": "Approve & Lock Financial Agreement",
-      "mismatchedCurrencyWarning": "Notice: One or more confirmed receipts use a different currency than the agreed currency and are excluded from payment gates."
+      "mismatchedCurrencyWarning": "Notice: One or more confirmed receipts use a different currency than the agreed currency and are excluded from payment gates.",
+      "executionDurationLabel": "Agreed Execution Duration",
+      "executionDurationHoursValue": "{hours} hours",
+      "executionDurationInputLabel": "Agreed Execution Duration in Hours (optional)",
+      "executionDurationPlaceholder": "e.g., 72 hours (3 days)",
+      "executionDurationHint": "The execution timer starts only when the order legitimately enters In Progress after agreement and payment gates are satisfied.",
+      "executionDurationInvalidError": "Execution duration must be a whole number between 1 and 4320 hours."
     },
     "customerMethods": {
       "title": "Specialist's Available Transfer Methods",
@@ -3925,19 +4093,32 @@
       "keepEvidenceHoldCheckbox": "Keep the evidence-preservation hold active after closing this dispute.",
       "confirmResolutionButton": "Confirm Resolution",
       "categories": {
-        "delivery_quality": "Delivery Quality",
-        "non_delivery": "Non-Delivery",
-        "payment_disagreement": "Payment Disagreement",
-        "unresponsive_party": "Unresponsive Party",
-        "other": "Other"
+        "delivery_quality": "Delivery quality concern",
+        "non_delivery": "Non-delivery of service",
+        "payment_disagreement": "Payment disagreement",
+        "unresponsive_party": "Unresponsive counterparty",
+        "other": "Other",
+        "incomplete_delivery": "Incomplete delivery",
+        "delivery_mismatch": "Delivery does not match agreement",
+        "payment_not_received": "Agreed payment not received",
+        "payment_evidence_disagreement": "Payment evidence disagreement",
+        "unjustified_delay": "Unjustified delay",
+        "unauthorized_cancellation": "Unauthorized cancellation",
+        "fraud_or_impersonation": "Fraud or impersonation",
+        "abusive_conduct": "Abusive conduct"
       },
       "statuses": {
         "open": "Open",
         "under_review": "Under Review",
         "resolved_resume": "Resolved — Resumed",
         "resolved_cancelled": "Resolved — Cancelled",
-        "resolved_completed": "Resolved — Exceptional Complete",
-        "dismissed": "Dismissed"
+        "resolved_completed": "Resolved — Completed",
+        "dismissed": "Dismissed",
+        "submitted": "Submitted",
+        "awaiting_response": "Awaiting Response",
+        "awaiting_evidence": "Awaiting Evidence",
+        "resolved": "Resolved",
+        "appealed": "Under Appeal Review"
       }
     },
     "deliveryTypes": {
@@ -4332,6 +4513,27 @@
       "pendingApprovalBadge": "Configured in vercel.json (03:00 UTC Daily)",
       "description": "A daily Vercel-compatible cron schedule is configured in vercel.json alongside CRON_SECRET to cancel expired pending requests safely at 03:00 UTC (06:00 AM Yemen time):",
       "note": "Invokes GET /api/cron/cancel-expired-requests with Authorization: Bearer $CRON_SECRET once daily, honoring the concurrency advisory lock and the auto_cancel_enabled policy switch."
+    },
+    "deadlines": {
+      "title": "Transaction Deadlines & Stage Timers Policy",
+      "description": "Configure authoritative stage windows, automated reminder thresholds, extension caps, and administrative dispute handling targets.",
+      "policyVersionBadge": "Version v{version}",
+      "nonRetroactiveNotice": "Important: Policy updates apply strictly to new stage transitions and never retroactively modify already-agreed transaction deadlines. All changes are recorded in the administrative audit log.",
+      "validationError": "Please ensure all values are whole numbers within the allowed bounds.",
+      "savedSuccess": "Deadline policy saved successfully (Version v{version}).",
+      "saveButton": "Save Deadline Policy",
+      "boundsHint": "Allowed range: {min} – {max}",
+      "fields": {
+        "responseReminderHours": "Provider response reminder window (hours)",
+        "paymentWindowHours": "Customer payment window (hours)",
+        "paymentReviewTargetHours": "Provider payment review target (hours)",
+        "deliveryReviewWindowHours": "Customer delivery review window (hours)",
+        "revisionDeliveryWindowHours": "Revision delivery window (hours)",
+        "disputeHandlingTargetHours": "Admin dispute handling target (hours)",
+        "reminderBeforeHours": "Pre-deadline reminder threshold (hours)",
+        "maxExtensionsPerRequest": "Max extensions per request",
+        "maxExtensionHours": "Max hours per extension (hours)"
+      }
     }
   },
   "AdminReviews": {
@@ -4771,7 +4973,12 @@
       "locations_manage": "Manage Locations",
       "settings_read": "View Platform Settings",
       "settings_manage": "Edit Platform Settings",
-      "identity_review": "Review Identity Documents"
+      "identity_review": "Review Identity Documents",
+      "disputes_read": "View transaction dispute cases and authorized evidence",
+      "disputes_manage": "Triage disputes, assign reviewers, request evidence, and add internal notes",
+      "disputes_resolve": "Resolve transaction disputes and decide formal appeals",
+      "reports_read": "View general safety reports queue",
+      "reports_manage": "Review and close general safety reports"
     },
     "dialogs": {
       "promoteTitle": "Promote Existing User to Admin",
@@ -5590,6 +5797,174 @@
         "rejected": "Provider identity rejection recorded and provider notified.",
         "resubmission_required": "Resubmission request sent to the provider with guidance."
       }
+    }
+  },
+  "SafetyReports": {
+    "triggerLabel": "Report safety concern",
+    "dialogTitle": "Submit a General Safety Report",
+    "dialogDescription": "Use this form to report fraudulent profiles, impersonation, misleading services, harassment, or prohibited conduct outside a specific order.",
+    "neutralReviewNotice": "Important: Submitting a report does not confirm a violation and never imposes automatic penalties. Every report is reviewed confidentially by authorized Trust & Safety staff.",
+    "categoryLabel": "Report category",
+    "descriptionLabel": "Report details",
+    "descriptionPlaceholder": "Provide clear details to assist confidential review (at least 15 characters)...",
+    "cancelButton": "Cancel",
+    "submitButton": "Submit Report",
+    "closeButton": "Close",
+    "categories": {
+      "fraud_or_impersonation": "Fraud or impersonation",
+      "harassment": "Harassment or abusive conduct",
+      "misleading_service": "Misleading service or profile",
+      "prohibited_conduct": "Prohibited conduct or content",
+      "spam_or_abuse": "Spam or platform abuse",
+      "other": "Other safety concern"
+    },
+    "feedback": {
+      "unauthorizedError": "Please sign in with an active account to submit a safety report.",
+      "descriptionRequired": "Please enter a clear description of at least 15 characters.",
+      "rateLimitError": "You have reached the 24-hour safety report submission limit.",
+      "duplicateError": "You already have an open safety report pending review for this target.",
+      "selfReportError": "You cannot submit a safety report against your own account or service.",
+      "migrationRequired": "Safety reporting requires database migration 057 to be applied.",
+      "genericError": "Unable to submit your report right now. Please try again.",
+      "submittedSuccess": "Safety report {caseNumber} has been received for confidential administrative review. No automatic penalties are imposed."
+    }
+  },
+  "AdminDisputes": {
+    "pageTitle": "Disputes & Safety Reports Console",
+    "pageSubtitle": "Strict separation between transaction dispute cases and general safety reports, with evidence preservation, granular RBAC, and immutable decision logs.",
+    "common": {
+      "cancel": "Cancel"
+    },
+    "tabs": {
+      "disputes": "Transaction Disputes",
+      "reports": "General Safety Reports"
+    },
+    "filters": {
+      "allStatuses": "All statuses",
+      "allPriorities": "All priorities",
+      "assignedToMe": "Assigned to me only",
+      "apply": "Apply Filters"
+    },
+    "priorities": {
+      "low": "Low",
+      "normal": "Normal",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "statuses": {
+      "submitted": "Submitted",
+      "open": "Open",
+      "awaiting_response": "Awaiting Response",
+      "under_review": "Under Review",
+      "awaiting_evidence": "Awaiting Evidence",
+      "resolved": "Resolved",
+      "resolved_resume": "Resolved — Resumed",
+      "resolved_cancelled": "Resolved — Cancelled",
+      "resolved_completed": "Resolved — Completed",
+      "dismissed": "Dismissed",
+      "appealed": "Appealed"
+    },
+    "outcomes": {
+      "restore_transaction": "Restore legitimate transaction processing",
+      "return_for_revision": "Return transaction for revision",
+      "dismiss_dispute": "Dismiss unsupported complaint",
+      "admin_cancel_order": "Authorized administrative cancellation",
+      "record_confirmed_settlement": "Record mutually confirmed external settlement",
+      "refer_trust_safety": "Refer proven misconduct to Trust & Safety (keep hold)",
+      "exceptional_complete_order": "Exceptional completion (requires valid delivery & full payment)"
+    },
+    "disputes": {
+      "queueTitle": "Transaction Disputes Queue",
+      "queueDesc": "Cases opened by authorized participants on actual service requests with unpaused administrative SLA targets.",
+      "searchPlaceholder": "Search by case number, service title, or summary...",
+      "empty": "No matching dispute cases found.",
+      "colCase": "Case & Service",
+      "colParties": "Parties & Reviewer",
+      "colStatus": "Status & Evidence",
+      "colSla": "Admin SLA Target",
+      "colAction": "Action",
+      "reviewerLabel": "Reviewer",
+      "unassigned": "Unassigned",
+      "evidenceCount": "{count} evidence file(s)",
+      "slaOverdue": "SLA Overdue",
+      "openCase": "Open Case"
+    },
+    "reports": {
+      "queueTitle": "General Safety Reports Queue",
+      "queueDesc": "Platform safety reports separate from order transactions; no automatic penalties are ever imposed prior to evidence-based review.",
+      "searchPlaceholder": "Search by report number or details...",
+      "empty": "No matching safety reports found.",
+      "reviewButton": "Review Report",
+      "reviewFormTitle": "Review Safety Report {caseNumber}",
+      "nextStatusLabel": "Next Status",
+      "actionLabel": "Documented Resolution Action",
+      "findingsLabel": "Evidence-Based Findings (required to close)",
+      "publicReasonLabel": "Reporter-Visible Reason (internal notes excluded)",
+      "internalNoteLabel": "Internal Admin Note (strictly admins only)",
+      "saveDecision": "Save Report Decision",
+      "savedSuccess": "Safety report decision saved and recorded in the audit log.",
+      "actions": {
+        "no_violation_found": "No violation found",
+        "warning_recorded": "Warning recorded",
+        "content_flagged_for_review": "Content flagged for review",
+        "referred_to_trust_safety": "Referred to Trust & Safety",
+        "dismissed": "Dismissed"
+      }
+    },
+    "detail": {
+      "pageTitle": "Dispute Case Details",
+      "backToQueue": "Back to Disputes Queue",
+      "assignToMe": "Assign to Me",
+      "actionSaved": "Case action saved and audited.",
+      "resolvedSuccess": "Dispute resolved, recorded immutably, and participants notified.",
+      "appealDecidedSuccess": "Appeal decision recorded and participants notified.",
+      "claimSummaryTitle": "Claim Summary & Order Context",
+      "claimNotProvenNotice": "Note: The category chosen by the reporting participant is an unverified claim, not a proven finding.",
+      "orderStatusLabel": "Order Status",
+      "financialAgreementLabel": "Financial Agreement",
+      "freeAgreement": "Explicit Free Service",
+      "reviewerLabel": "Assigned Reviewer",
+      "paymentReceiptsTitle": "Local Payment Receipts",
+      "deliveriesTitle": "Delivery Versions",
+      "privateEvidenceTitle": "Private Case Evidence",
+      "downloadEvidence": "Secure Download",
+      "commEvidenceTitle": "Authorized Communication Evidence (Under Hold)",
+      "commEvidenceScopeNotice": "Visible strictly to disputes:read reviewers while an active dispute or evidence-preservation hold applies.",
+      "participantEntriesTitle": "Participant Responses & Visible Decision Log",
+      "noneRecorded": "No records found.",
+      "internalNotesTitle": "Internal Administrative Notes",
+      "internalNotesDesc": "Strictly restricted to authorized administrators; never exposed to participants.",
+      "internalNotePlaceholder": "Add an internal investigation note...",
+      "addInternalNoteButton": "Save Internal Note",
+      "requestEvidenceTitle": "Request Additional Evidence",
+      "requestEvidencePlaceholder": "Specify what additional evidence is needed...",
+      "requestEvidenceButton": "Send Evidence Request",
+      "resolveTitle": "Administrative Resolution Decision",
+      "localTransferDisclaimer": "Dalilak uses local transfers: administrators cannot fabricate payment confirmations or claim to reverse external bank transfers. Any external settlement must be documented separately.",
+      "outcomeLabel": "Resolution Outcome",
+      "findingsLabel": "Evidence-Based Findings",
+      "findingsPlaceholder": "Summarize objective findings and evidence reviewed...",
+      "participantReasonLabel": "Participant-Visible Reason",
+      "participantReasonPlaceholder": "Provide a clear, professional explanation visible to both participants...",
+      "keepEvidenceHoldLabel": "Maintain indefinite evidence preservation hold after closure",
+      "resolveSubmitButton": "Record Final Resolution",
+      "appealReviewTitle": "Appeal Review Decision",
+      "appealUphold": "Uphold original decision",
+      "appealOverturn": "Overturn original decision (reopen review)",
+      "appealNotePlaceholder": "Provide clear reasoning for the appeal decision...",
+      "appealSubmitButton": "Record Appeal Decision"
+    },
+    "errors": {
+      "forbiddenTitle": "Access Denied",
+      "forbidden": "Explicit dispute or safety report permissions are required to access this module.",
+      "resolveForbidden": "Explicit disputes:resolve permission is required to finalize resolutions or decide appeals.",
+      "loadFailed": "Unable to load queue data right now.",
+      "notFound": "Dispute case was not found.",
+      "validationFailed": "Please verify all required fields and minimum text lengths.",
+      "conflictOfInterest": "Conflict of interest: an administrator cannot manage or resolve a dispute on their own transaction.",
+      "paymentGateBlocked": "Exceptional completion requires the full payment settlement gate to be satisfied.",
+      "appealDifferentReviewerRequired": "Fairness safeguard: appeals must be reviewed by a different authorized administrator than the original decision-maker.",
+      "actionFailed": "Unable to execute the administrative action. Please try again."
     }
   }
 }

@@ -52,6 +52,11 @@ export const SUPPORT_ADMIN_OPERATIONAL_PERMISSIONS = [
   ADMIN_PERMISSIONS.SERVICES_MANAGE,
   ADMIN_PERMISSIONS.REQUESTS_READ,
   ADMIN_PERMISSIONS.REQUESTS_MANAGE,
+  ADMIN_PERMISSIONS.DISPUTES_READ,
+  ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+  ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+  ADMIN_PERMISSIONS.REPORTS_READ,
+  ADMIN_PERMISSIONS.REPORTS_MANAGE,
   ADMIN_PERMISSIONS.REVIEWS_READ,
   ADMIN_PERMISSIONS.REVIEWS_MANAGE,
   ADMIN_PERMISSIONS.PAYMENTS_READ,
@@ -77,6 +82,11 @@ export type AdminRolePermissionMessageKey =
   | "permissions.services_manage"
   | "permissions.requests_read"
   | "permissions.requests_manage"
+  | "permissions.disputes_read"
+  | "permissions.disputes_manage"
+  | "permissions.disputes_resolve"
+  | "permissions.reports_read"
+  | "permissions.reports_manage"
   | "permissions.reviews_read"
   | "permissions.reviews_manage"
   | "permissions.payments_read"
@@ -101,6 +111,11 @@ const PERMISSION_MESSAGE_KEY_MAP: Record<
   "services:manage": "permissions.services_manage",
   "requests:read": "permissions.requests_read",
   "requests:manage": "permissions.requests_manage",
+  "disputes:read": "permissions.disputes_read",
+  "disputes:manage": "permissions.disputes_manage",
+  "disputes:resolve": "permissions.disputes_resolve",
+  "reports:read": "permissions.reports_read",
+  "reports:manage": "permissions.reports_manage",
   "reviews:read": "permissions.reviews_read",
   "reviews:manage": "permissions.reviews_manage",
   "payments:read": "permissions.payments_read",
@@ -184,6 +199,11 @@ export const SUPPORT_ADMIN_PERMISSION_GROUPS: readonly PermissionGroupDefinition
       id: "oversight",
       permissions: [
         ADMIN_PERMISSIONS.PAYMENTS_READ,
+        ADMIN_PERMISSIONS.DISPUTES_READ,
+        ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+        ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+        ADMIN_PERMISSIONS.REPORTS_READ,
+        ADMIN_PERMISSIONS.REPORTS_MANAGE,
         ADMIN_PERMISSIONS.AUDIT_READ,
       ],
     },
@@ -212,14 +232,20 @@ export function normalizePermissionsForRole(
     return { ok: true, permissions: ["*"] };
   }
   if (role === "admin") {
-    const hasExplicitIdentityReview = rawPermissions.some(
-      (p) => String(p ?? "").trim().toLowerCase() === ADMIN_PERMISSIONS.IDENTITY_REVIEW,
-    );
+    const optInSensitivePerms = new Set<string>([
+      ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+      ADMIN_PERMISSIONS.DISPUTES_READ,
+      ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+      ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+      ADMIN_PERMISSIONS.REPORTS_READ,
+      ADMIN_PERMISSIONS.REPORTS_MANAGE,
+    ]);
+    const grantedSensitive = rawPermissions
+      .map((p) => String(p ?? "").trim().toLowerCase())
+      .filter((p) => optInSensitivePerms.has(p));
     return {
       ok: true,
-      permissions: hasExplicitIdentityReview
-        ? ["all", ADMIN_PERMISSIONS.IDENTITY_REVIEW]
-        : ["all"],
+      permissions: Array.from(new Set(["all", ...grantedSensitive])),
     };
   }
 

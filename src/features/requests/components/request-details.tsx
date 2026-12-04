@@ -38,6 +38,8 @@ import {
 } from "@/types/request-status";
 import type { ServiceRequest } from "@/types/service-request";
 import { OrderChatPanel } from "../chat/components/order-chat-panel";
+import { DeadlineExtensionPanel } from "../deadlines/components/deadline-extension-panel";
+import { StageCountdownBanner } from "../deadlines/components/stage-countdown-banner";
 import { RequestDeliveryPanel } from "../delivery/components/request-delivery-panel";
 import { RequestDisputeBanner } from "../disputes/components/request-dispute-banner";
 import { RequestActions } from "./request-actions";
@@ -221,6 +223,20 @@ export function RequestDetails({
         autoCancellationDays={autoCancellationInfo.days}
       />
 
+      {/* Server-Authoritative Stage Countdown Banner (WP04) */}
+      <RefreshableSectionBoundary
+        componentName="StageCountdownBanner"
+        sectionKey="dashboard"
+        variant="card"
+      >
+        <StageCountdownBanner
+          snapshot={request.deadline_data}
+          actorRole={role}
+          locale={locale}
+          hasActiveDispute={Boolean(request.has_active_dispute)}
+        />
+      </RefreshableSectionBoundary>
+
       {/* Administrative Assistance / Dispute Hold Banner (WP03) */}
       <RefreshableSectionBoundary
         componentName="RequestDisputeBanner"
@@ -262,6 +278,28 @@ export function RequestDetails({
               locale={locale}
               paymentGate={livePaymentGate}
               onStatusUpdated={(updated) => setRequest(updated)}
+            />
+          </RefreshableSectionBoundary>
+
+          {/* Counterparty-Approved Deadline Extension Panel (WP04) */}
+          <RefreshableSectionBoundary
+            componentName="DeadlineExtensionPanel"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <DeadlineExtensionPanel
+              requestId={request.id}
+              snapshot={request.deadline_data}
+              actorRole={role}
+              actorUserId={role === "customer" ? request.customer_id : ""}
+              hasActiveDispute={Boolean(request.has_active_dispute)}
+              locale={locale}
+              onSnapshotUpdated={(nextDeadline) =>
+                setRequest((prev) => ({
+                  ...prev,
+                  deadline_data: nextDeadline,
+                }))
+              }
             />
           </RefreshableSectionBoundary>
 

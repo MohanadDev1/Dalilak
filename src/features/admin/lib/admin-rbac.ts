@@ -177,25 +177,46 @@ export function hasAdminPermission(
     return isSuperAdminContext(admin);
   }
 
-  // High-sensitivity identity document review gate:
+  // High-sensitivity opt-in capability gates (Identity Review, Disputes, Safety Reports):
   // Granted to active super_admin (or legacy profile-only admin), OR to an explicit
-  // `admin` / `support_admin` ONLY when `identity:review` is explicitly present in
-  // `permissions`. Never implied by `role === "admin"`, `all`, `*`, or `providers:*`.
-  if (target === ADMIN_PERMISSIONS.IDENTITY_REVIEW) {
+  // `admin` / `support_admin` ONLY when the specific capability (or a higher capability
+  // within the SAME sensitive domain) is explicitly present in `permissions`.
+  // NEVER implied by `role === "admin"`, `all`, `*`, or `requests:*` / `providers:*`.
+  const SENSITIVE_CAPABILITY_IMPLICATIONS: Record<string, readonly string[]> = {
+    [ADMIN_PERMISSIONS.IDENTITY_REVIEW]: [ADMIN_PERMISSIONS.IDENTITY_REVIEW],
+    [ADMIN_PERMISSIONS.DISPUTES_READ]: [
+      ADMIN_PERMISSIONS.DISPUTES_READ,
+      ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+      ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+    ],
+    [ADMIN_PERMISSIONS.DISPUTES_MANAGE]: [
+      ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+      ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+    ],
+    [ADMIN_PERMISSIONS.DISPUTES_RESOLVE]: [ADMIN_PERMISSIONS.DISPUTES_RESOLVE],
+    [ADMIN_PERMISSIONS.REPORTS_READ]: [
+      ADMIN_PERMISSIONS.REPORTS_READ,
+      ADMIN_PERMISSIONS.REPORTS_MANAGE,
+    ],
+    [ADMIN_PERMISSIONS.REPORTS_MANAGE]: [ADMIN_PERMISSIONS.REPORTS_MANAGE],
+  };
+
+  const allowedSensitiveTokens = SENSITIVE_CAPABILITY_IMPLICATIONS[target];
+  if (allowedSensitiveTokens) {
     if (isSuperAdminContext(admin)) {
       return true;
     }
 
-    const normalizedRoleForIdentity = normalizeToken(admin.role);
+    const normalizedRoleForSensitive = normalizeToken(admin.role);
     if (
-      normalizedRoleForIdentity !== "admin" &&
-      normalizedRoleForIdentity !== "support_admin"
+      normalizedRoleForSensitive !== "admin" &&
+      normalizedRoleForSensitive !== "support_admin"
     ) {
       return false;
     }
 
-    return (admin.permissions ?? []).some(
-      (p) => normalizeToken(p) === ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+    return (admin.permissions ?? []).some((p) =>
+      allowedSensitiveTokens.includes(normalizeToken(p)),
     );
   }
 

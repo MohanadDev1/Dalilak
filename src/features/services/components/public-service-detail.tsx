@@ -42,6 +42,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { SafetyReportDialog } from "@/features/safety-reports/components/safety-report-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -207,12 +208,21 @@ export function PublicServiceDetail({
           </span>
         </div>
 
-        <Button asChild variant="ghost" size="sm">
-          <Link href={ROUTES.services} className="gap-1.5">
-            <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
-            <span>{tServices("backToServices")}</span>
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          {!isOwnerPreview && (
+            <SafetyReportDialog
+              targetType="service"
+              targetId={service.id}
+              locale={locale}
+            />
+          )}
+          <Button asChild variant="ghost" size="sm">
+            <Link href={ROUTES.services} className="gap-1.5">
+              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+              <span>{tServices("backToServices")}</span>
+            </Link>
+          </Button>
+        </div>
       </nav>
 
       {/* Private Owner Preview Banner */}

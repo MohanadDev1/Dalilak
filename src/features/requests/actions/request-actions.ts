@@ -21,6 +21,7 @@ import {
   getOrderChatInitialData,
   getOrderChatUnreadCountsMap,
 } from "../chat/actions";
+import { getRequestDeadlineData } from "../deadlines/actions";
 import { getRequestDeliveriesData } from "../delivery/actions";
 import { getRequestDisputesData } from "../disputes/actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
@@ -1306,6 +1307,7 @@ export async function getCustomerRequestById(
       paymentCoordination,
       deliveriesData,
       disputesData,
+      deadlineData,
       chatData,
       review,
     ] = await Promise.all([
@@ -1316,6 +1318,7 @@ export async function getCustomerRequestById(
       getRequestPaymentCoordinationData(typedRow.id),
       getRequestDeliveriesData(typedRow.id),
       getRequestDisputesData(typedRow.id),
+      getRequestDeadlineData(typedRow.id),
       getOrderChatInitialData(typedRow.id),
       fetchRequestReview(supabase, typedRow.id),
     ]);
@@ -1331,6 +1334,7 @@ export async function getCustomerRequestById(
       payment_coordination: paymentCoordination,
       deliveries_data: deliveriesData,
       disputes_data: disputesData,
+      deadline_data: deadlineData,
       chat_data: chatData,
       review,
     };
@@ -1384,6 +1388,7 @@ export async function getProviderRequestById(
       paymentCoordination,
       deliveriesData,
       disputesData,
+      deadlineData,
       chatData,
       review,
     ] = await Promise.all([
@@ -1394,6 +1399,7 @@ export async function getProviderRequestById(
       getRequestPaymentCoordinationData(typedRow.id),
       getRequestDeliveriesData(typedRow.id),
       getRequestDisputesData(typedRow.id),
+      getRequestDeadlineData(typedRow.id),
       getOrderChatInitialData(typedRow.id),
       fetchRequestReview(supabase, typedRow.id),
     ]);
@@ -1409,6 +1415,7 @@ export async function getProviderRequestById(
       payment_coordination: paymentCoordination,
       deliveries_data: deliveriesData,
       disputes_data: disputesData,
+      deadline_data: deadlineData,
       chat_data: chatData,
       review,
     };

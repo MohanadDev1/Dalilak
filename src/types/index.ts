@@ -96,6 +96,8 @@ export type {
   ServiceRequestRow,
   RequestDeliveryRow,
   RequestDeliveryFileRow,
+  RequestDeadlineExtensionRow,
+  RequestDeadlineReminderRow,
   RequestDisputeRow,
   RequestMessageRow,
   RequestChatReadStateRow,
@@ -226,4 +228,16 @@ export type {
   AdminResolveDisputeInput,
   AdminSetEvidenceHoldInput,
 } from "./dispute";
+
+export type {
+  TransactionDeadlineStageType,
+  ExtendableDeadlineStageType,
+  DeadlineExtensionStatus,
+  DeadlineUrgencyState,
+  TransactionDeadlinePolicySettings,
+  RequestDeadlineExtensionItem,
+  RequestDeadlineSnapshot,
+  RequestStageDeadlineExtensionInput,
+  RespondStageDeadlineExtensionInput,
+} from "./deadline";
 

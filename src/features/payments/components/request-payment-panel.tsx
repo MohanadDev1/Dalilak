@@ -287,6 +287,12 @@ export function RequestPaymentPanel({
   const [isFreeConfirmed, setIsFreeConfirmed] = React.useState<boolean>(
     data.terms.agreementIsFree,
   );
+  const [executionDurationHoursInput, setExecutionDurationHoursInput] =
+    React.useState<string>(() =>
+      data.terms.executionDurationHours
+        ? String(data.terms.executionDurationHours)
+        : "",
+    );
   const [paymentTermsNoteInput, setPaymentTermsNoteInput] =
     React.useState<string>(data.terms.paymentTermsNote ?? "");
   const [isSavingTerms, setIsSavingTerms] = React.useState(false);
@@ -458,6 +464,20 @@ export function RequestPaymentPanel({
       return;
     }
 
+    const parsedExecutionHours = executionDurationHoursInput.trim()
+      ? Number(executionDurationHoursInput.trim())
+      : null;
+
+    if (
+      parsedExecutionHours !== null &&
+      (!Number.isInteger(parsedExecutionHours) ||
+        parsedExecutionHours < 1 ||
+        parsedExecutionHours > 4320)
+    ) {
+      setTermsAmountError(tPay("terms.executionDurationInvalidError"));
+      return;
+    }
+
     if (isSavingTerms) return;
     setIsSavingTerms(true);
     try {
@@ -469,6 +489,7 @@ export function RequestPaymentPanel({
           paymentTiming: paymentTimingInput,
           upfrontRequiredAmount: parsedUpfront,
           isFree: isFree && isFreeConfirmed,
+          executionDurationHours: parsedExecutionHours,
           paymentTermsNote: paymentTermsNoteInput.trim() || null,
         },
         locale,
@@ -1039,6 +1060,20 @@ export function RequestPaymentPanel({
                           : "—"}
                       </span>
                     </div>
+
+                    {typeof data.terms.executionDurationHours === "number" &&
+                      data.terms.executionDurationHours > 0 && (
+                        <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 space-y-0.5 sm:col-span-2">
+                          <span className="text-[11px] text-muted-foreground block">
+                            {tPay("terms.executionDurationLabel")}
+                          </span>
+                          <span className="font-semibold text-xs text-foreground font-numeric">
+                            {tPay("terms.executionDurationHoursValue", {
+                              hours: data.terms.executionDurationHours,
+                            })}
+                          </span>
+                        </div>
+                      )}
                   </div>
 
                   {/* Customer Explicit Agreement Approval CTA */}
@@ -1238,6 +1273,29 @@ export function RequestPaymentPanel({
                     id="terms-amount-error"
                     message={termsAmountError}
                   />
+
+                  <div className="space-y-1">
+                    <Label htmlFor="terms-execution-hours" className="text-xs">
+                      {tPay("terms.executionDurationInputLabel")}
+                    </Label>
+                    <Input
+                      id="terms-execution-hours"
+                      type="number"
+                      min={1}
+                      max={4320}
+                      step={1}
+                      value={executionDurationHoursInput}
+                      onChange={(e) =>
+                        setExecutionDurationHoursInput(e.target.value)
+                      }
+                      placeholder={tPay("terms.executionDurationPlaceholder")}
+                      disabled={isSavingTerms}
+                      className="font-numeric"
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      {tPay("terms.executionDurationHint")}
+                    </p>
+                  </div>
 
                   <div className="space-y-1">
                     <Label htmlFor="terms-note" className="text-xs">

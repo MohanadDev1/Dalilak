@@ -28,6 +28,18 @@ export type NotificationEventType =
   | "dispute_opened_for_provider"
   | "dispute_resolved_for_customer"
   | "dispute_resolved_for_provider"
+  | "dispute_response_for_customer"
+  | "dispute_response_for_provider"
+  | "dispute_appeal_for_customer"
+  | "dispute_appeal_for_provider"
+  | "dispute_queue_alert_for_admin"
+  | "safety_report_updated"
+  | "deadline_reminder_for_customer"
+  | "deadline_reminder_for_provider"
+  | "deadline_overdue_for_customer"
+  | "deadline_overdue_for_provider"
+  | "deadline_extension_for_customer"
+  | "deadline_extension_for_provider"
   | "review_received"
   | "verification_updated"
   | "system_announcement";
@@ -89,6 +101,14 @@ export function resolveNotificationHref(
     return `/customer/requests/${id}#order-chat-panel`;
   }
 
+  if (notification.type === "dispute_queue_alert_for_admin") {
+    return `/admin/disputes/${id}`;
+  }
+
+  if (notification.type === "safety_report_updated") {
+    return "/account";
+  }
+
   if (
     notification.type === "request_received" ||
     notification.type === "request_cancelled" ||
@@ -98,6 +118,11 @@ export function resolveNotificationHref(
     notification.type === "delivery_confirmed" ||
     notification.type === "dispute_opened_for_provider" ||
     notification.type === "dispute_resolved_for_provider" ||
+    notification.type === "dispute_response_for_provider" ||
+    notification.type === "dispute_appeal_for_provider" ||
+    notification.type === "deadline_reminder_for_provider" ||
+    notification.type === "deadline_overdue_for_provider" ||
+    notification.type === "deadline_extension_for_provider" ||
     notification.type === "review_received"
   ) {
     return `/provider/requests/${id}`;

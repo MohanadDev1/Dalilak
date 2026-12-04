@@ -72,6 +72,7 @@ interface RawRequestPaymentRow {
   agreement_is_free?: boolean | null;
   agreement_proposed_at?: string | null;
   agreement_approved_at?: string | null;
+  agreed_execution_duration_hours?: number | null;
 }
 
 interface RawPaymentReceiptRow {
@@ -208,20 +209,30 @@ async function verifyRequestPaymentParticipant(
 }> {
   const extendedRes = await getRequestsTable(supabase)
     .select(
-      "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note, upfront_required_amount, agreement_status, agreement_version, agreement_is_free, agreement_proposed_at, agreement_approved_at",
+      "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note, upfront_required_amount, agreement_status, agreement_version, agreement_is_free, agreement_proposed_at, agreement_approved_at, agreed_execution_duration_hours",
     )
     .eq("id", requestId)
     .maybeSingle();
 
   let reqData: unknown = extendedRes.data;
   if (extendedRes.error && isMissingColumnOrRpcError(extendedRes.error)) {
-    const legacyRes = await getRequestsTable(supabase)
+    const wp03Fallback = await getRequestsTable(supabase)
       .select(
-        "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note",
+        "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note, upfront_required_amount, agreement_status, agreement_version, agreement_is_free, agreement_proposed_at, agreement_approved_at",
       )
       .eq("id", requestId)
       .maybeSingle();
-    reqData = legacyRes.data;
+    if (!wp03Fallback.error && wp03Fallback.data) {
+      reqData = wp03Fallback.data;
+    } else {
+      const legacyRes = await getRequestsTable(supabase)
+        .select(
+          "id, customer_id, provider_id, service_id, status, agreed_amount, agreed_currency, payment_timing, payment_terms_note",
+        )
+        .eq("id", requestId)
+        .maybeSingle();
+      reqData = legacyRes.data;
+    }
   }
 
   if (!reqData) {
@@ -528,6 +539,11 @@ export async function getRequestPaymentCoordinationData(
         agreementProposedAt: req.agreement_proposed_at ?? null,
         agreementApprovedAt: req.agreement_approved_at ?? null,
         agreementLocked: paymentGate.agreementLocked,
+        executionDurationHours:
+          typeof req.agreed_execution_duration_hours === "number" &&
+          req.agreed_execution_duration_hours > 0
+            ? req.agreed_execution_duration_hours
+            : null,
         paymentTermsNote: req.payment_terms_note ?? null,
       },
       paymentGate,
@@ -618,6 +634,7 @@ export async function proposeRequestFinancialAgreementAction(
             : 0,
       p_payment_terms_note: values.paymentTermsNote ?? null,
       p_is_free: values.paymentTiming === "free_service" && values.isFree === true,
+      p_execution_duration_hours: values.executionDurationHours ?? null,
     },
   );
 

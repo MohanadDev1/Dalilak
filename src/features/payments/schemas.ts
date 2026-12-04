@@ -85,6 +85,13 @@ export const proposeFinancialAgreementSchema = z
     paymentTiming: z.enum(CONFIGURABLE_PAYMENT_TIMING_OPTIONS),
     upfrontRequiredAmount: z.number().finite().min(0).max(999_999_999).default(0),
     isFree: z.boolean().default(false),
+    executionDurationHours: z
+      .number()
+      .int()
+      .min(1)
+      .max(4320)
+      .optional()
+      .nullable(),
     paymentTermsNote: z
       .string()
       .trim()

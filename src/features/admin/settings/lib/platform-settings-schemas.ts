@@ -13,8 +13,35 @@ import type { RequestAutoCancelPolicySnapshot } from "./request-expiration-polic
 export const REQUEST_POLICY_SETTING_KEY = "request_policy" as const;
 export const LOCAL_PAYMENT_POLICY_SETTING_KEY = "local_payment_policy" as const;
 export const OPERATIONS_POLICY_SETTING_KEY = "operations_policy" as const;
+export const TRANSACTION_DEADLINE_POLICY_SETTING_KEY =
+  "transaction_deadline_policy" as const;
 export const AUTO_CANCEL_LAST_RUN_SETTING_KEY =
   "request_auto_cancel_last_run" as const;
+
+export const DEADLINE_POLICY_BOUNDS = {
+  responseReminderHours: { min: 2, max: 336 },
+  paymentWindowHours: { min: 6, max: 720 },
+  paymentReviewTargetHours: { min: 4, max: 336 },
+  deliveryReviewWindowHours: { min: 12, max: 720 },
+  revisionDeliveryWindowHours: { min: 6, max: 720 },
+  disputeHandlingTargetHours: { min: 6, max: 720 },
+  reminderBeforeHours: { min: 1, max: 168 },
+  maxExtensionsPerRequest: { min: 0, max: 5 },
+  maxExtensionHours: { min: 6, max: 720 },
+} as const;
+
+export interface TransactionDeadlinePolicySettings {
+  policyVersion: number;
+  responseReminderHours: number;
+  paymentWindowHours: number;
+  paymentReviewTargetHours: number;
+  deliveryReviewWindowHours: number;
+  revisionDeliveryWindowHours: number;
+  disputeHandlingTargetHours: number;
+  reminderBeforeHours: number;
+  maxExtensionsPerRequest: number;
+  maxExtensionHours: number;
+}
 
 export const MIN_ACTIVE_REQUESTS_PER_CUSTOMER = 1;
 export const MAX_ACTIVE_REQUESTS_PER_CUSTOMER = 100;
@@ -113,6 +140,7 @@ export interface SystemHealthSnapshot {
 export interface PlatformSettingsWorkspaceData {
   autoCancel: RequestAutoCancelPolicySnapshot;
   requestPolicy: RequestPolicySettings;
+  deadlinePolicy: TransactionDeadlinePolicySettings;
   localPaymentPolicy: LocalPaymentPolicySettings;
   operationsPolicy: OperationsPolicySettings;
   lastAutoCancelRun: AutoCancelLastRunMeta;
@@ -123,6 +151,20 @@ export const DEFAULT_REQUEST_POLICY: RequestPolicySettings = {
   autoCancelEnabled: true,
   maxActiveRequestsPerCustomer: DEFAULT_MAX_ACTIVE_REQUESTS_PER_CUSTOMER,
 };
+
+export const DEFAULT_TRANSACTION_DEADLINE_POLICY: TransactionDeadlinePolicySettings =
+  {
+    policyVersion: 1,
+    responseReminderHours: 24,
+    paymentWindowHours: 48,
+    paymentReviewTargetHours: 24,
+    deliveryReviewWindowHours: 72,
+    revisionDeliveryWindowHours: 48,
+    disputeHandlingTargetHours: 48,
+    reminderBeforeHours: 12,
+    maxExtensionsPerRequest: 2,
+    maxExtensionHours: 168,
+  };
 
 export const DEFAULT_LOCAL_PAYMENT_POLICY: LocalPaymentPolicySettings = {
   defaultCurrency: "YER",
@@ -186,6 +228,141 @@ export const operationsPolicySchema = z.object({
   maintenanceMessageAr: z.string().trim().max(500),
   maintenanceMessageEn: z.string().trim().max(500),
 });
+
+export const transactionDeadlinePolicySchema = z.object({
+  responseReminderHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.responseReminderHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.responseReminderHours.max),
+  paymentWindowHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.paymentWindowHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.paymentWindowHours.max),
+  paymentReviewTargetHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.paymentReviewTargetHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.paymentReviewTargetHours.max),
+  deliveryReviewWindowHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.deliveryReviewWindowHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.deliveryReviewWindowHours.max),
+  revisionDeliveryWindowHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.revisionDeliveryWindowHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.revisionDeliveryWindowHours.max),
+  disputeHandlingTargetHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.disputeHandlingTargetHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.disputeHandlingTargetHours.max),
+  reminderBeforeHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.reminderBeforeHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.reminderBeforeHours.max),
+  maxExtensionsPerRequest: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.maxExtensionsPerRequest.min)
+    .max(DEADLINE_POLICY_BOUNDS.maxExtensionsPerRequest.max),
+  maxExtensionHours: z.coerce
+    .number()
+    .int()
+    .min(DEADLINE_POLICY_BOUNDS.maxExtensionHours.min)
+    .max(DEADLINE_POLICY_BOUNDS.maxExtensionHours.max),
+});
+
+export type TransactionDeadlinePolicyInput = z.infer<
+  typeof transactionDeadlinePolicySchema
+>;
+
+function clampPolicyInt(
+  raw: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    return fallback;
+  }
+  return n;
+}
+
+export function parseTransactionDeadlinePolicyValue(
+  raw: unknown,
+): TransactionDeadlinePolicySettings {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_TRANSACTION_DEADLINE_POLICY };
+  }
+  const r = raw as Record<string, unknown>;
+  const policyVersion = Number(r.policy_version);
+  return {
+    policyVersion:
+      Number.isInteger(policyVersion) && policyVersion >= 1
+        ? policyVersion
+        : DEFAULT_TRANSACTION_DEADLINE_POLICY.policyVersion,
+    responseReminderHours: clampPolicyInt(
+      r.response_reminder_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.responseReminderHours,
+      DEADLINE_POLICY_BOUNDS.responseReminderHours.min,
+      DEADLINE_POLICY_BOUNDS.responseReminderHours.max,
+    ),
+    paymentWindowHours: clampPolicyInt(
+      r.payment_window_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.paymentWindowHours,
+      DEADLINE_POLICY_BOUNDS.paymentWindowHours.min,
+      DEADLINE_POLICY_BOUNDS.paymentWindowHours.max,
+    ),
+    paymentReviewTargetHours: clampPolicyInt(
+      r.payment_review_target_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.paymentReviewTargetHours,
+      DEADLINE_POLICY_BOUNDS.paymentReviewTargetHours.min,
+      DEADLINE_POLICY_BOUNDS.paymentReviewTargetHours.max,
+    ),
+    deliveryReviewWindowHours: clampPolicyInt(
+      r.delivery_review_window_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.deliveryReviewWindowHours,
+      DEADLINE_POLICY_BOUNDS.deliveryReviewWindowHours.min,
+      DEADLINE_POLICY_BOUNDS.deliveryReviewWindowHours.max,
+    ),
+    revisionDeliveryWindowHours: clampPolicyInt(
+      r.revision_delivery_window_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.revisionDeliveryWindowHours,
+      DEADLINE_POLICY_BOUNDS.revisionDeliveryWindowHours.min,
+      DEADLINE_POLICY_BOUNDS.revisionDeliveryWindowHours.max,
+    ),
+    disputeHandlingTargetHours: clampPolicyInt(
+      r.dispute_handling_target_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.disputeHandlingTargetHours,
+      DEADLINE_POLICY_BOUNDS.disputeHandlingTargetHours.min,
+      DEADLINE_POLICY_BOUNDS.disputeHandlingTargetHours.max,
+    ),
+    reminderBeforeHours: clampPolicyInt(
+      r.reminder_before_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.reminderBeforeHours,
+      DEADLINE_POLICY_BOUNDS.reminderBeforeHours.min,
+      DEADLINE_POLICY_BOUNDS.reminderBeforeHours.max,
+    ),
+    maxExtensionsPerRequest: clampPolicyInt(
+      r.max_extensions_per_request,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.maxExtensionsPerRequest,
+      DEADLINE_POLICY_BOUNDS.maxExtensionsPerRequest.min,
+      DEADLINE_POLICY_BOUNDS.maxExtensionsPerRequest.max,
+    ),
+    maxExtensionHours: clampPolicyInt(
+      r.max_extension_hours,
+      DEFAULT_TRANSACTION_DEADLINE_POLICY.maxExtensionHours,
+      DEADLINE_POLICY_BOUNDS.maxExtensionHours.min,
+      DEADLINE_POLICY_BOUNDS.maxExtensionHours.max,
+    ),
+  };
+}
 
 /**
  * Guarantees maintenance mode can never lock out authorized administrators

@@ -100,6 +100,7 @@ export interface RequestPaymentTerms {
   agreementProposedAt: string | null;
   agreementApprovedAt: string | null;
   agreementLocked: boolean;
+  executionDurationHours?: number | null;
   paymentTermsNote: string | null;
 }
 
@@ -130,6 +131,7 @@ export interface ProposeFinancialAgreementInput {
   paymentTiming: ConfigurablePaymentTimingOption;
   upfrontRequiredAmount?: number;
   isFree?: boolean;
+  executionDurationHours?: number | null;
   paymentTermsNote?: string | null;
 }
 
@@ -145,6 +147,7 @@ export interface UpdateRequestPaymentTermsInput {
   paymentTiming: PaymentTimingOption;
   upfrontRequiredAmount?: number;
   isFree?: boolean;
+  executionDurationHours?: number | null;
   paymentTermsNote?: string | null;
 }
 

@@ -80,12 +80,15 @@ import {
   updateOperationsPolicyAction,
   updateRequestAutoCancelDaysAction,
   updateRequestPolicyAction,
+  updateTransactionDeadlinePolicyAction,
 } from "../actions/settings-actions";
 import {
+  DEADLINE_POLICY_BOUNDS,
   MAX_ACTIVE_REQUESTS_PER_CUSTOMER,
   MAX_RECEIPT_SIZE_MB,
   MIN_ACTIVE_REQUESTS_PER_CUSTOMER,
   MIN_RECEIPT_SIZE_MB,
+  transactionDeadlinePolicySchema,
   type AutoCancelDryRunResult,
   type AutoCancelLastRunMeta,
   type IntegrationHealthStatus,
@@ -94,6 +97,7 @@ import {
   type PlatformSettingsWorkspaceData,
   type RequestPolicySettings,
   type SystemHealthSnapshot,
+  type TransactionDeadlinePolicySettings,
 } from "../lib/platform-settings-schemas";
 import {
   createRequestAutoCancelSettingSchema,
@@ -194,6 +198,69 @@ export function PlatformSettingsPanel({
     type: "success" | "error";
     message: string;
   } | null>(null);
+
+  // Transaction deadlines & stage timers policy (WP04)
+  const [deadlinePolicy, setDeadlinePolicy] =
+    React.useState<TransactionDeadlinePolicySettings>(
+      initialWorkspace.deadlinePolicy,
+    );
+  const [isSavingDeadlinePolicy, setIsSavingDeadlinePolicy] =
+    React.useState(false);
+  const [deadlinePolicyFeedback, setDeadlinePolicyFeedback] = React.useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  async function handleSaveDeadlinePolicy(event: React.FormEvent) {
+    event.preventDefault();
+    if (!snapshot.canEdit) return;
+    setDeadlinePolicyFeedback(null);
+
+    const parsed = transactionDeadlinePolicySchema.safeParse({
+      responseReminderHours: deadlinePolicy.responseReminderHours,
+      paymentWindowHours: deadlinePolicy.paymentWindowHours,
+      paymentReviewTargetHours: deadlinePolicy.paymentReviewTargetHours,
+      deliveryReviewWindowHours: deadlinePolicy.deliveryReviewWindowHours,
+      revisionDeliveryWindowHours: deadlinePolicy.revisionDeliveryWindowHours,
+      disputeHandlingTargetHours: deadlinePolicy.disputeHandlingTargetHours,
+      reminderBeforeHours: deadlinePolicy.reminderBeforeHours,
+      maxExtensionsPerRequest: deadlinePolicy.maxExtensionsPerRequest,
+      maxExtensionHours: deadlinePolicy.maxExtensionHours,
+    });
+
+    if (!parsed.success) {
+      setDeadlinePolicyFeedback({
+        type: "error",
+        message:
+          parsed.error.issues[0]?.message ?? t("deadlines.validationError"),
+      });
+      return;
+    }
+
+    setIsSavingDeadlinePolicy(true);
+    try {
+      const result = await updateTransactionDeadlinePolicyAction(
+        parsed.data,
+        locale,
+      );
+      if (!result.success) {
+        setDeadlinePolicyFeedback({
+          type: "error",
+          message: result.error.message,
+        });
+        return;
+      }
+      setDeadlinePolicy(result.data);
+      setDeadlinePolicyFeedback({
+        type: "success",
+        message: t("deadlines.savedSuccess", {
+          version: result.data.policyVersion,
+        }),
+      });
+    } finally {
+      setIsSavingDeadlinePolicy(false);
+    }
+  }
 
   // Manual auto-cancel Dry-Run + Execute state
   const [lastRunMeta, setLastRunMeta] = React.useState<AutoCancelLastRunMeta>(
@@ -1071,6 +1138,175 @@ export function PlatformSettingsPanel({
               </Card>
             </div>
           </div>
+
+          {/* Transaction Deadlines & Stage Timers Policy Card (WP04) */}
+          <Card
+            className="border border-border/85 bg-surface shadow-xs"
+            data-deadline-policy-card="true"
+          >
+            <CardHeader className="border-b border-border/60 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-primary">
+                    <Clock className="size-4 shrink-0" aria-hidden="true" />
+                    <CardTitle className="text-base font-bold text-foreground">
+                      {t("deadlines.title")}
+                    </CardTitle>
+                  </div>
+                  <CardDescription className="text-xs leading-relaxed">
+                    {t("deadlines.description")}
+                  </CardDescription>
+                </div>
+                <Badge variant="outline" className="font-numeric text-xs">
+                  {t("deadlines.policyVersionBadge", {
+                    version: deadlinePolicy.policyVersion,
+                  })}
+                </Badge>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-4 pt-4">
+              <Alert className="border-primary/25 bg-primary/5">
+                <Info className="size-4 text-primary" aria-hidden="true" />
+                <AlertDescription className="text-xs leading-relaxed">
+                  {t("deadlines.nonRetroactiveNotice")}
+                </AlertDescription>
+              </Alert>
+
+              {deadlinePolicyFeedback && (
+                <Alert
+                  variant={
+                    deadlinePolicyFeedback.type === "error"
+                      ? "destructive"
+                      : "default"
+                  }
+                  className={cn(
+                    deadlinePolicyFeedback.type === "success" &&
+                      "border-success/40 bg-success-subtle/40 text-success-subtle-foreground",
+                  )}
+                >
+                  {deadlinePolicyFeedback.type === "success" ? (
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                  )}
+                  <AlertDescription className="text-xs">
+                    {deadlinePolicyFeedback.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <form onSubmit={handleSaveDeadlinePolicy} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {(
+                    [
+                      {
+                        key: "responseReminderHours",
+                        labelKey: "deadlines.fields.responseReminderHours",
+                        bounds: DEADLINE_POLICY_BOUNDS.responseReminderHours,
+                      },
+                      {
+                        key: "paymentWindowHours",
+                        labelKey: "deadlines.fields.paymentWindowHours",
+                        bounds: DEADLINE_POLICY_BOUNDS.paymentWindowHours,
+                      },
+                      {
+                        key: "paymentReviewTargetHours",
+                        labelKey: "deadlines.fields.paymentReviewTargetHours",
+                        bounds: DEADLINE_POLICY_BOUNDS.paymentReviewTargetHours,
+                      },
+                      {
+                        key: "deliveryReviewWindowHours",
+                        labelKey: "deadlines.fields.deliveryReviewWindowHours",
+                        bounds:
+                          DEADLINE_POLICY_BOUNDS.deliveryReviewWindowHours,
+                      },
+                      {
+                        key: "revisionDeliveryWindowHours",
+                        labelKey:
+                          "deadlines.fields.revisionDeliveryWindowHours",
+                        bounds:
+                          DEADLINE_POLICY_BOUNDS.revisionDeliveryWindowHours,
+                      },
+                      {
+                        key: "disputeHandlingTargetHours",
+                        labelKey: "deadlines.fields.disputeHandlingTargetHours",
+                        bounds:
+                          DEADLINE_POLICY_BOUNDS.disputeHandlingTargetHours,
+                      },
+                      {
+                        key: "reminderBeforeHours",
+                        labelKey: "deadlines.fields.reminderBeforeHours",
+                        bounds: DEADLINE_POLICY_BOUNDS.reminderBeforeHours,
+                      },
+                      {
+                        key: "maxExtensionsPerRequest",
+                        labelKey: "deadlines.fields.maxExtensionsPerRequest",
+                        bounds: DEADLINE_POLICY_BOUNDS.maxExtensionsPerRequest,
+                      },
+                      {
+                        key: "maxExtensionHours",
+                        labelKey: "deadlines.fields.maxExtensionHours",
+                        bounds: DEADLINE_POLICY_BOUNDS.maxExtensionHours,
+                      },
+                    ] as const
+                  ).map((field) => (
+                    <div key={field.key} className="space-y-1.5">
+                      <Label
+                        htmlFor={`deadline-${field.key}`}
+                        className="text-xs font-medium text-foreground"
+                      >
+                        {t(field.labelKey)}
+                      </Label>
+                      <Input
+                        id={`deadline-${field.key}`}
+                        type="number"
+                        min={field.bounds.min}
+                        max={field.bounds.max}
+                        step={1}
+                        disabled={!snapshot.canEdit || isSavingDeadlinePolicy}
+                        value={deadlinePolicy[field.key]}
+                        onChange={(e) => {
+                          const num = Number(e.target.value);
+                          setDeadlinePolicy((prev) => ({
+                            ...prev,
+                            [field.key]: Number.isFinite(num) ? num : 0,
+                          }));
+                        }}
+                        className="font-numeric"
+                      />
+                      <p className="text-[11px] text-muted-foreground font-numeric">
+                        {t("deadlines.boundsHint", {
+                          min: field.bounds.min,
+                          max: field.bounds.max,
+                        })}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!snapshot.canEdit || isSavingDeadlinePolicy}
+                    className="gap-1.5"
+                    data-save-deadline-policy="true"
+                  >
+                    {isSavingDeadlinePolicy ? (
+                      <Loader2
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Save className="size-3.5" aria-hidden="true" />
+                    )}
+                    <span>{t("deadlines.saveButton")}</span>
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
 
           {/* Manual Auto-Cancel Operations Card (Dry-Run Preview + Controlled Execute) */}
           <Card

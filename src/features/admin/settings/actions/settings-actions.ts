@@ -31,8 +31,11 @@ import {
   parseLocalPaymentPolicyValue,
   parseOperationsPolicyValue,
   parseRequestPolicyValue,
+  parseTransactionDeadlinePolicyValue,
   REQUEST_POLICY_SETTING_KEY,
   requestPolicySchema,
+  TRANSACTION_DEADLINE_POLICY_SETTING_KEY,
+  transactionDeadlinePolicySchema,
   type AutoCancelDryRunItem,
   type AutoCancelDryRunResult,
   type AutoCancelExecuteResult,
@@ -42,6 +45,8 @@ import {
   type PlatformSettingsWorkspaceData,
   type RequestPolicySettings,
   type SystemHealthSnapshot,
+  type TransactionDeadlinePolicyInput,
+  type TransactionDeadlinePolicySettings,
 } from "../lib/platform-settings-schemas";
 import { OPERATIONS_POLICY_CACHE_TAG } from "../lib/public-operations-policy";
 import {
@@ -390,6 +395,7 @@ async function loadPlatformSettingsWorkspace(
       .select("key, value")
       .in("key", [
         REQUEST_POLICY_SETTING_KEY,
+        TRANSACTION_DEADLINE_POLICY_SETTING_KEY,
         LOCAL_PAYMENT_POLICY_SETTING_KEY,
         OPERATIONS_POLICY_SETTING_KEY,
         AUTO_CANCEL_LAST_RUN_SETTING_KEY,
@@ -410,6 +416,10 @@ async function loadPlatformSettingsWorkspace(
   const requestPolicy: RequestPolicySettings = parseRequestPolicyValue(
     byKey.get(REQUEST_POLICY_SETTING_KEY),
   );
+  const deadlinePolicy: TransactionDeadlinePolicySettings =
+    parseTransactionDeadlinePolicyValue(
+      byKey.get(TRANSACTION_DEADLINE_POLICY_SETTING_KEY),
+    );
   const localPaymentPolicy: LocalPaymentPolicySettings =
     parseLocalPaymentPolicyValue(byKey.get(LOCAL_PAYMENT_POLICY_SETTING_KEY));
   const operationsPolicy: OperationsPolicySettings = parseOperationsPolicyValue(
@@ -422,6 +432,7 @@ async function loadPlatformSettingsWorkspace(
   return {
     autoCancel,
     requestPolicy,
+    deadlinePolicy,
     localPaymentPolicy,
     operationsPolicy,
     lastAutoCancelRun,
@@ -684,6 +695,88 @@ export async function updateRequestPolicyAction(
     revalidatePath("/ar", "layout");
     revalidatePath("/en", "layout");
     return { success: true, data: parsed.data };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.SAVE_FAILED,
+        message: t("feedback.saveError"),
+      },
+    };
+  }
+}
+
+/**
+ * Updates Transaction Deadlines & Stage Timers policy (`transaction_deadline_policy`).
+ *
+ * Strictly increments `policy_version` on every save and records the diff in
+ * `platform_setting_audit_logs`. Policy updates apply ONLY to new stage
+ * transitions and NEVER retroactively overwrite already-agreed deadlines.
+ */
+export async function updateTransactionDeadlinePolicyAction(
+  input: TransactionDeadlinePolicyInput,
+  localeInput?: Locale,
+): Promise<ActionResult<TransactionDeadlinePolicySettings>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminSettings" });
+
+  const auth = await authorizeSettingsActor(locale, true);
+  if (!auth.ok) return auth.result;
+
+  const parsed = transactionDeadlinePolicySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: SETTINGS_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? t("deadlines.validationError"),
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: existingRow } = await getPlatformSettingsTable(supabase)
+      .select("value")
+      .eq("key", TRANSACTION_DEADLINE_POLICY_SETTING_KEY)
+      .maybeSingle();
+
+    const currentPolicy = parseTransactionDeadlinePolicyValue(
+      (existingRow as { value?: unknown } | null)?.value,
+    );
+    const nextPolicyVersion = currentPolicy.policyVersion + 1;
+
+    const upsert = await upsertSettingRow({
+      key: TRANSACTION_DEADLINE_POLICY_SETTING_KEY,
+      value: {
+        policy_version: nextPolicyVersion,
+        response_reminder_hours: parsed.data.responseReminderHours,
+        payment_window_hours: parsed.data.paymentWindowHours,
+        payment_review_target_hours: parsed.data.paymentReviewTargetHours,
+        delivery_review_window_hours: parsed.data.deliveryReviewWindowHours,
+        revision_delivery_window_hours: parsed.data.revisionDeliveryWindowHours,
+        dispute_handling_target_hours: parsed.data.disputeHandlingTargetHours,
+        reminder_before_hours: parsed.data.reminderBeforeHours,
+        max_extensions_per_request: parsed.data.maxExtensionsPerRequest,
+        max_extension_hours: parsed.data.maxExtensionHours,
+      },
+      description:
+        "Authoritative transaction stage deadline windows, reminder thresholds, extension caps, and administrative dispute SLA targets (non-retroactive).",
+      adminUserId: auth.admin.userId,
+      locale,
+    });
+    if (!upsert.ok) return upsert.result;
+
+    revalidateSettingsPaths();
+
+    return {
+      success: true,
+      data: {
+        policyVersion: nextPolicyVersion,
+        ...parsed.data,
+      },
+    };
   } catch {
     return {
       success: false,

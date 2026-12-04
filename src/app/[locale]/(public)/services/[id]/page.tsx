@@ -87,7 +87,7 @@ export default async function PublicServiceDetailPage({
   return (
     <ScopedIntlProvider
       locale={resolvedLocale}
-      namespaces={["Services", "ProviderProfile", "ContactActions", "Requests"]}
+      namespaces={["Services", "ProviderProfile", "ContactActions", "Requests", "SafetyReports"]}
     >
       <Container as="div" className="py-10">
         <PublicServiceDetail detail={detail} locale={resolvedLocale} />

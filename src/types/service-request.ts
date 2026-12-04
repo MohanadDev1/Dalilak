@@ -1,4 +1,5 @@
 import type { OrderChatInitialData } from "./chat";
+import type { RequestDeadlineSnapshot } from "./deadline";
 import type { RequestDeliveriesData } from "./delivery";
 import type { RequestDisputesData } from "./dispute";
 import type {
@@ -98,6 +99,7 @@ export interface ServiceRequest {
   payment_coordination?: RequestPaymentCoordinationData | null;
   deliveries_data?: RequestDeliveriesData | null;
   disputes_data?: RequestDisputesData | null;
+  deadline_data?: RequestDeadlineSnapshot | null;
   chat_data?: OrderChatInitialData | null;
   unread_chat_count?: number;
   review?: Review | null;

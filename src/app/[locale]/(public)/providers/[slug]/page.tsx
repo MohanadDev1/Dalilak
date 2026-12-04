@@ -93,6 +93,7 @@ export default async function PublicProviderProfilePage({
         "Requests",
         "Reviews",
         "Favorites",
+        "SafetyReports",
       ]}
     >
       <Container as="div" className="py-10">

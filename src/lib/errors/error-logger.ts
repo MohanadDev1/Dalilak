@@ -29,10 +29,10 @@ const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
     pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
     replacement: "Bearer [REDACTED]",
   },
-  // Private Supabase signed Storage URLs for receipts, delivery files, and identity documents
+  // Private Supabase signed Storage URLs for receipts, delivery files, identity documents, and dispute evidence
   {
     pattern:
-      /\/storage\/v1\/object\/sign\/(?:payment-receipts|request-deliveries|provider-identity-documents|provider-documents)\/[^\s"'&]+/gi,
+      /\/storage\/v1\/object\/sign\/(?:payment-receipts|request-deliveries|provider-identity-documents|provider-documents|dispute-evidence)\/[^\s"'&]+/gi,
     replacement: "/storage/v1/object/sign/[REDACTED_PRIVATE_OBJECT]",
   },
   // Embedded base64 image data URLs (never log identity images)

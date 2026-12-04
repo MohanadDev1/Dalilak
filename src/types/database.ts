@@ -1681,19 +1681,325 @@ export type Database = {
           },
         ];
       };
-      request_disputes: {
+      request_deadline_extensions: {
         Row: {
           created_at: string;
+          extension_hours: number;
+          id: string;
+          previous_deadline_at: string;
+          proposed_deadline_at: string;
+          reason: string;
+          request_id: string;
+          requested_by: string;
+          requested_by_role: string;
+          review_note: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          stage_type: string;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          extension_hours: number;
+          id?: string;
+          previous_deadline_at: string;
+          proposed_deadline_at: string;
+          reason: string;
+          request_id: string;
+          requested_by: string;
+          requested_by_role: string;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          stage_type: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          extension_hours?: number;
+          id?: string;
+          previous_deadline_at?: string;
+          proposed_deadline_at?: string;
+          reason?: string;
+          request_id?: string;
+          requested_by?: string;
+          requested_by_role?: string;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          stage_type?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_deadline_extensions_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      request_deadline_reminders: {
+        Row: {
+          deadline_snapshot_at: string;
+          dispute_id: string | null;
+          id: string;
+          notification_id: string | null;
+          recipient_id: string;
+          reminder_kind: string;
+          request_id: string;
+          sent_at: string;
+          stage_type: string;
+        };
+        Insert: {
+          deadline_snapshot_at: string;
+          dispute_id?: string | null;
+          id?: string;
+          notification_id?: string | null;
+          recipient_id: string;
+          reminder_kind: string;
+          request_id: string;
+          sent_at?: string;
+          stage_type: string;
+        };
+        Update: {
+          deadline_snapshot_at?: string;
+          dispute_id?: string | null;
+          id?: string;
+          notification_id?: string | null;
+          recipient_id?: string;
+          reminder_kind?: string;
+          request_id?: string;
+          sent_at?: string;
+          stage_type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_deadline_reminders_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      dispute_case_entries: {
+        Row: {
+          author_id: string | null;
+          author_role: string;
+          body: string;
+          created_at: string;
+          dispute_id: string;
+          entry_type: string;
+          id: string;
+          metadata: Json;
+          visibility: string;
+        };
+        Insert: {
+          author_id?: string | null;
+          author_role: string;
+          body: string;
+          created_at?: string;
+          dispute_id: string;
+          entry_type: string;
+          id?: string;
+          metadata?: Json;
+          visibility?: string;
+        };
+        Update: {
+          author_id?: string | null;
+          author_role?: string;
+          body?: string;
+          created_at?: string;
+          dispute_id?: string;
+          entry_type?: string;
+          id?: string;
+          metadata?: Json;
+          visibility?: string;
+        };
+        Relationships: [];
+      };
+      dispute_case_evidence: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          dispute_id: string;
+          file_name: string;
+          file_size: number;
+          id: string;
+          mime_type: string;
+          request_id: string;
+          storage_path: string;
+          uploaded_by: string;
+          uploader_role: string;
+          visibility: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          dispute_id: string;
+          file_name: string;
+          file_size: number;
+          id?: string;
+          mime_type: string;
+          request_id: string;
+          storage_path: string;
+          uploaded_by: string;
+          uploader_role: string;
+          visibility?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          dispute_id?: string;
+          file_name?: string;
+          file_size?: number;
+          id?: string;
+          mime_type?: string;
+          request_id?: string;
+          storage_path?: string;
+          uploaded_by?: string;
+          uploader_role?: string;
+          visibility?: string;
+        };
+        Relationships: [];
+      };
+      safety_reports: {
+        Row: {
+          assigned_admin_id: string | null;
+          case_number: string;
+          category: string;
+          created_at: string;
+          description: string;
+          findings_summary: string | null;
+          id: string;
+          participant_visible_reason: string | null;
+          priority: string;
+          reporter_id: string;
+          resolution_action: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: string;
+          target_provider_id: string | null;
+          target_service_id: string | null;
+          target_type: string;
+          target_user_id: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          assigned_admin_id?: string | null;
+          case_number?: string;
+          category: string;
+          created_at?: string;
+          description: string;
+          findings_summary?: string | null;
+          id?: string;
+          participant_visible_reason?: string | null;
+          priority?: string;
+          reporter_id: string;
+          resolution_action?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+          target_provider_id?: string | null;
+          target_service_id?: string | null;
+          target_type: string;
+          target_user_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          assigned_admin_id?: string | null;
+          case_number?: string;
+          category?: string;
+          created_at?: string;
+          description?: string;
+          findings_summary?: string | null;
+          id?: string;
+          participant_visible_reason?: string | null;
+          priority?: string;
+          reporter_id?: string;
+          resolution_action?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+          target_provider_id?: string | null;
+          target_service_id?: string | null;
+          target_type?: string;
+          target_user_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      safety_report_events: {
+        Row: {
+          actor_id: string | null;
+          actor_role: string;
+          body: string;
+          created_at: string;
+          event_type: string;
+          id: string;
+          metadata: Json;
+          report_id: string;
+          visibility: string;
+        };
+        Insert: {
+          actor_id?: string | null;
+          actor_role: string;
+          body: string;
+          created_at?: string;
+          event_type: string;
+          id?: string;
+          metadata?: Json;
+          report_id: string;
+          visibility?: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          actor_role?: string;
+          body?: string;
+          created_at?: string;
+          event_type?: string;
+          id?: string;
+          metadata?: Json;
+          report_id?: string;
+          visibility?: string;
+        };
+        Relationships: [];
+      };
+      request_disputes: {
+        Row: {
+          admin_handling_deadline_at?: string | null;
+          admin_handling_overdue_at?: string | null;
+          appeal_decided_at?: string | null;
+          appeal_decision_note?: string | null;
+          appeal_eligible_until?: string | null;
+          appeal_reason?: string | null;
+          appeal_requested_by?: string | null;
+          appeal_reviewer_id?: string | null;
+          appeal_status?: string;
+          appealed_at?: string | null;
+          assigned_admin_id?: string | null;
+          case_number?: string;
+          created_at: string;
+          deadline_policy_version?: number;
+          findings_summary?: string | null;
           id: string;
           opened_by: string;
           opened_by_role: string;
+          participant_visible_reason?: string | null;
           preserve_evidence_hold: boolean;
+          priority?: string;
           reason_category: string;
           request_id: string;
           resolution_note: string | null;
           resolution_outcome: string | null;
           resolved_at: string | null;
           resolved_by: string | null;
+          retention_release_at?: string | null;
           status: string;
           summary: string;
           updated_at: string;
@@ -2700,6 +3006,7 @@ export type Database = {
         Args: {
           p_agreed_amount: number | null;
           p_agreed_currency: string;
+          p_execution_duration_hours?: number | null;
           p_is_free?: boolean;
           p_payment_terms_note?: string | null;
           p_payment_timing: string;
@@ -2809,10 +3116,107 @@ export type Database = {
       admin_resolve_request_dispute: {
         Args: {
           p_dispute_id: string;
+          p_findings_summary?: string | null;
           p_keep_evidence_hold?: boolean;
+          p_participant_visible_reason?: string | null;
           p_resolution_note: string;
           p_resolution_outcome: string;
         };
+        Returns: Json;
+      };
+      admin_list_dispute_cases: {
+        Args: {
+          p_assigned_to_me?: boolean;
+          p_page?: number;
+          p_page_size?: number;
+          p_priority?: string | null;
+          p_search?: string | null;
+          p_status?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_get_dispute_case_detail: {
+        Args: {
+          p_dispute_id: string;
+        };
+        Returns: Json;
+      };
+      admin_manage_dispute_case: {
+        Args: {
+          p_action: string;
+          p_assigned_admin_id?: string | null;
+          p_dispute_id: string;
+          p_note?: string | null;
+          p_priority?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_decide_dispute_appeal: {
+        Args: {
+          p_appeal_decision: string;
+          p_confirm_sole_reviewer?: boolean;
+          p_decision_note: string;
+          p_dispute_id: string;
+        };
+        Returns: Json;
+      };
+      submit_dispute_participant_response: {
+        Args: {
+          p_dispute_id: string;
+          p_message: string;
+        };
+        Returns: Json;
+      };
+      attach_dispute_evidence: {
+        Args: {
+          p_description?: string | null;
+          p_dispute_id: string;
+          p_file_name: string;
+          p_file_size: number;
+          p_mime_type: string;
+          p_storage_path: string;
+        };
+        Returns: Json;
+      };
+      request_dispute_appeal: {
+        Args: {
+          p_appeal_reason: string;
+          p_dispute_id: string;
+        };
+        Returns: Json;
+      };
+      submit_safety_report: {
+        Args: {
+          p_category: string;
+          p_description: string;
+          p_target_id?: string | null;
+          p_target_type: string;
+        };
+        Returns: Json;
+      };
+      admin_list_safety_reports: {
+        Args: {
+          p_page?: number;
+          p_page_size?: number;
+          p_priority?: string | null;
+          p_search?: string | null;
+          p_status?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_manage_safety_report: {
+        Args: {
+          p_findings_summary?: string | null;
+          p_internal_note?: string | null;
+          p_participant_visible_reason?: string | null;
+          p_report_id: string;
+          p_resolution_action?: string | null;
+          p_status: string;
+        };
+        Returns: Json;
+      };
+      get_dispute_resolution_policy: {
+        Args: Record<PropertyKey, never>;
         Returns: Json;
       };
       admin_set_request_evidence_hold: {
@@ -2843,6 +3247,32 @@ export type Database = {
           p_provider_id: string;
         };
         Returns: boolean;
+      };
+      get_transaction_deadline_policy: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      request_stage_deadline_extension: {
+        Args: {
+          p_extension_hours: number;
+          p_reason: string;
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      respond_stage_deadline_extension: {
+        Args: {
+          p_decision: string;
+          p_extension_id: string;
+          p_review_note?: string | null;
+        };
+        Returns: Json;
+      };
+      process_transaction_deadlines_and_reminders: {
+        Args: {
+          p_batch_limit?: number;
+        };
+        Returns: Json;
       };
     };
     Enums: {
@@ -3115,6 +3545,8 @@ export type ReviewRow = Tables<"reviews">;
 export type ServiceRequestRow = Tables<"service_requests">;
 export type RequestDeliveryRow = Tables<"request_deliveries">;
 export type RequestDeliveryFileRow = Tables<"request_delivery_files">;
+export type RequestDeadlineExtensionRow = Tables<"request_deadline_extensions">;
+export type RequestDeadlineReminderRow = Tables<"request_deadline_reminders">;
 export type RequestDisputeRow = Tables<"request_disputes">;
 export type RequestMessageRow = Tables<"request_messages">;
 export type RequestChatReadStateRow = Tables<"request_chat_read_states">;
