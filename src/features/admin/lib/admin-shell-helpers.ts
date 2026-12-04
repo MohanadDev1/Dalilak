@@ -46,6 +46,8 @@ export type AdminBreadcrumbLabelKey =
   | "nav.providers"
   | "nav.services"
   | "nav.requests"
+  | "nav.disputes"
+  | "nav.trustSafety"
   | "nav.payments"
   | "nav.reviews"
   | "nav.announcements"
@@ -66,6 +68,8 @@ export type AdminPageTitleKey =
   | "nav.providers"
   | "nav.services"
   | "nav.requests"
+  | "nav.disputes"
+  | "nav.trustSafety"
   | "nav.payments"
   | "nav.reviews"
   | "nav.announcements"
@@ -86,6 +90,8 @@ export type AdminPageSubtitleKey =
   | "modules.providersDesc"
   | "modules.servicesDesc"
   | "modules.requestsDesc"
+  | "modules.disputesDesc"
+  | "modules.trustSafetyDesc"
   | "modules.paymentsDesc"
   | "modules.reviewsDesc"
   | "modules.announcementsDesc"
@@ -242,6 +248,28 @@ export function resolveAdminRouteMeta(pathname: string): AdminRouteMeta {
         rootCrumb,
         { labelKey: "nav.requests", href: "/admin/requests" },
         { labelKey: "breadcrumbs.requestDetail", href: null },
+      ],
+    };
+  }
+
+  if (normalized === "/admin/disputes" || normalized.startsWith("/admin/disputes/")) {
+    return {
+      titleKey: "nav.disputes",
+      subtitleKey: "modules.disputesDesc",
+      breadcrumbs: [
+        rootCrumb,
+        { labelKey: "nav.disputes", href: null },
+      ],
+    };
+  }
+
+  if (normalized === "/admin/trust-safety") {
+    return {
+      titleKey: "nav.trustSafety",
+      subtitleKey: "modules.trustSafetyDesc",
+      breadcrumbs: [
+        rootCrumb,
+        { labelKey: "nav.trustSafety", href: null },
       ],
     };
   }
@@ -475,6 +503,12 @@ export function resolveAuditEntityHref(
       return "/admin/services";
     case "service_request":
       return `/admin/requests/${trimmedId}`;
+    case "request_dispute":
+      return `/admin/disputes/${trimmedId}`;
+    case "safety_report":
+      return "/admin/disputes";
+    case "trust_violation_ledger":
+      return "/admin/trust-safety";
     case "payment_receipt":
       return `/admin/payments/${trimmedId}`;
     case "review":
@@ -587,8 +621,36 @@ const ADMIN_QUICK_PAGES: readonly AdminQuickPageDefinition[] = [
     href: "/admin/requests",
     titleKey: "nav.requests",
     subtitleKey: "modules.requestsDesc",
-    keywords: ["requests", "orders", "disputes", "auto-cancel", "طلبات", "نزاعات"],
+    keywords: ["requests", "orders", "auto-cancel", "طلبات"],
     requiredPermission: ADMIN_PERMISSIONS.REQUESTS_READ,
+  },
+  {
+    id: "page-disputes",
+    href: "/admin/disputes",
+    titleKey: "nav.disputes",
+    subtitleKey: "modules.disputesDesc",
+    keywords: ["disputes", "reports", "abuse", "cases", "نزاعات", "بلاغات", "شكاوى"],
+    requiredPermission: ADMIN_PERMISSIONS.DISPUTES_READ,
+  },
+  {
+    id: "page-trust-safety",
+    href: "/admin/trust-safety",
+    titleKey: "nav.trustSafety",
+    subtitleKey: "modules.trustSafetyDesc",
+    keywords: [
+      "trust",
+      "safety",
+      "violations",
+      "points",
+      "restrictions",
+      "appeals",
+      "ثقة",
+      "سلامة",
+      "مخالفات",
+      "قيود",
+      "طعون",
+    ],
+    requiredPermission: ADMIN_PERMISSIONS.TRUST_READ,
   },
   {
     id: "page-payments",

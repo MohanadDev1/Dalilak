@@ -1,6 +1,6 @@
 # تقرير تنفيذ محرك الثقة والسلامة ومؤشرات نجاح المعاملات والتنفيذ التدريجي (WP06)
 
-> **حالة الجاهزية الحالية:** `PARTIAL PASS` (نجاح كامل محلياً على جميع بوابات الفحص الخمس — `typecheck`، `lint`، `357/357` اختبار وحدة، `next build`، و`16/16` اختبار Playwright — بانتظار موافقة المالك على الرفع إلى الإنتاج وتطبيق الترحيل الإضافي `058` على قاعدة بيانات Supabase الإنتاجية).
+> **حالة الجاهزية الحالية:** `PASS` (تم تنفيذ حزمة **WP06** بالكامل، وتطبيق الترحيل الإضافي `058` وسكربت التحقق غير الإتلافي على قاعدة بيانات Supabase الإنتاجية `ocokitggghbaienhgqgs`، والرفع والنشر الإنتاجي على Vercel بحالة `READY`، والتحقق الحي من المسارات العامة والإدارية ونقطة Cron).
 
 ---
 
@@ -152,7 +152,8 @@ $$\text{نسبة نجاح المعاملات} = \frac{\text{المعاملات �
 | تطابق الترجمة (`AR / EN`) | فحص آلي متكرر + اختبار وحدة | **تطابق تام 100% (5,120 مفتاحاً في كل لغة)** |
 | البناء الإنتاجي (`Next.js`) | `npm run build` | **نجاح كامل (102/102 مسار، بما فيها `/admin/trust-safety` و`/customer/trust-center` و`/api/cron/reconcile-trust-enforcement`)** |
 | اختبارات Playwright (صامتة) | `npx playwright test --project=desktop-chromium tests/e2e/trust-safety.spec.ts tests/e2e/dispute-resolution.spec.ts tests/e2e/transaction-deadlines.spec.ts tests/e2e/security.spec.ts` | **نجاح 16/16 اختباراً (في 14.4 ثانية)** |
-| تطبيق الترحيل `058` على الإنتاج | `20261204000058_...sql` + `scripts/verify-wp06-trust-engine.sql` | **معلّق بانتظار موافقة المالك على الرفع والتطبيق الإنتاجي** |
+| تطبيق الترحيل `058` على الإنتاج | `supabase_mcp:apply_migration` (`ocokitggghbaienhgqgs`) + `scripts/verify-wp06-trust-engine.sql` | **نجاح حي (`policy_version = 1`، `min_sample_size = 10`، و4 مشغّلات أمان + فحص `get_public_provider_trust_metrics` على مزوّدين منشورين)** |
+| النشر الإنتاجي والفحص الحي (`Vercel`) | `https://dalilak-ye.vercel.app` (`/ar/providers`، `/ar/admin/trust-safety`، `/ar/customer/trust-center`، `/api/cron/reconcile-trust-enforcement`) | **نجاح حي (`READY` على Vercel؛ عرض عبارة عدم كفاية العينة في `/ar/providers`؛ رفض `401` مع `Cache-Control: no-store` لنقطة Cron؛ إعادة توجيه الزائر غير المسجّل إلى `/login`)** |
 
 ---
 
@@ -186,10 +187,8 @@ $$\text{نسبة نجاح المعاملات} = \frac{\text{المعاملات �
 
 ---
 
-## 10. القيود والخطوة التالية للإطلاق الإنتاجي
+## 10. ملاحظات تشغيلية لما بعد الإطلاق
 
-1. **لم يُطبّق الترحيل `058` بعد على قاعدة بيانات الإنتاج** ولم تُرفع التعديلات بعد إلى `origin/main` حفاظاً على قاعدة عدم التعديل الإنتاجي قبل موافقتك.
-2. عند رغبتك في الإطلاق الإنتاجي، يلزم تنفيذ ثلاث خطوات متسلسلة:
-   - تطبيق الترحيل [20261204000058_wp06_trust_engine_success_metrics_progressive_enforcement.sql](file:///c:/Users/Mohanad/OneDrive/Desktop/DALILAK_WEB/supabase/migrations/20261204000058_wp06_trust_engine_success_metrics_progressive_enforcement.sql) على Supabase الإنتاجي ثم تشغيل السكربت غير الإتلافي [verify-wp06-trust-engine.sql](file:///c:/Users/Mohanad/OneDrive/Desktop/DALILAK_WEB/scripts/verify-wp06-trust-engine.sql).
-   - عمل `git commit` و`git push` إلى `origin/main` للتحقق من نشر Vercel بنجاح وتفعيل الكرون `/api/cron/reconcile-trust-enforcement`.
-   - منح صلاحيات `trust:read` / `trust:manage` / `trust:approve` صراحةً فقط للمشرفين المخوّلين من خلال شاشة إدارة الأدوار (`/admin/roles`).
+1. تم تطبيق الترحيل الإضافي [20261204000058_wp06_trust_engine_success_metrics_progressive_enforcement.sql](file:///c:/Users/Mohanad/OneDrive/Desktop/DALILAK_WEB/supabase/migrations/20261204000058_wp06_trust_engine_success_metrics_progressive_enforcement.sql) على قاعدة بيانات الإنتاج (`ocokitggghbaienhgqgs`) والتحقق منه عبر السكربت غير الإتلافي [verify-wp06-trust-engine.sql](file:///c:/Users/Mohanad/OneDrive/Desktop/DALILAK_WEB/scripts/verify-wp06-trust-engine.sql).
+2. كما تم تسجيل مسارَي `/admin/trust-safety` و`/admin/disputes` في `resolveAdminRouteMeta` و`ADMIN_QUICK_PAGES` ضمن [admin-shell-helpers.ts](file:///c:/Users/Mohanad/OneDrive/Desktop/DALILAK_WEB/src/features/admin/lib/admin-shell-helpers.ts) لضمان دقة عنوان الصفحة ومسار التنقل العلوي في لوحة الإدارة.
+3. لتفويض مشرفي الثقة والسلامة بخلاف المشرف الأعلى (`super_admin`)، يُمنح كل دور صلاحيات `trust:read` أو `trust:manage` أو `trust:approve` صراحةً عبر شاشة إدارة الأدوار (`/admin/roles`).

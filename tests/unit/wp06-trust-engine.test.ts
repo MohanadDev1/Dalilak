@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 
 import { ADMIN_PERMISSIONS } from "@/features/admin/constants";
 import { hasAdminPermission } from "@/features/admin/lib/admin-rbac";
+import { resolveAdminRouteMeta } from "@/features/admin/lib/admin-shell-helpers";
 import { normalizePermissionsForRole } from "@/features/admin/roles/lib/role-admin-schemas";
 import {
   DEFAULT_TRUST_ENFORCEMENT_POLICY,
@@ -600,5 +601,14 @@ describe("WP06 — Static Security, SQL Invariants & Localization Audit", () => 
     assert.ok(cronRoute.includes("getCronSecret"));
     assert.ok(cronRoute.includes("verifyCronBearerToken"));
     assert.ok(cronRoute.includes("no-store"));
+
+    // Verify AdminHeader route meta resolves both WP05 & WP06 admin pages cleanly
+    assert.equal(resolveAdminRouteMeta("/ar/admin/trust-safety").titleKey, "nav.trustSafety");
+    assert.equal(resolveAdminRouteMeta("/en/admin/trust-safety").titleKey, "nav.trustSafety");
+    assert.equal(resolveAdminRouteMeta("/ar/admin/disputes").titleKey, "nav.disputes");
+    assert.equal(
+      resolveAdminRouteMeta("/ar/admin/disputes/11111111-1111-4111-8111-111111111111").titleKey,
+      "nav.disputes",
+    );
   });
 });
