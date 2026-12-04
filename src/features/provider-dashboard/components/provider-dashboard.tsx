@@ -27,6 +27,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Heading, Text } from "@/components/ui/typography";
 import { CustomerReplyAssistant } from "@/features/ai/provider/components/customer-reply-assistant";
+import { ProviderIdentityVerificationCard } from "@/features/identity-verification";
 import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
@@ -511,6 +512,18 @@ export function ProviderDashboard({
               requests={data.recentRequests}
               locale={locale}
               isLoading={isRefreshing}
+            />
+          </RefreshableSectionBoundary>
+
+          <RefreshableSectionBoundary
+            componentName="ProviderIdentityVerificationCard"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <ProviderIdentityVerificationCard
+              locale={locale}
+              hasProviderProfile={Boolean(provider)}
+              compact
             />
           </RefreshableSectionBoundary>
 

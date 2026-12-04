@@ -695,7 +695,8 @@
         "expertise": "Bio & Skills",
         "experience": "Experience & Credentials",
         "service": "First Service",
-        "portfolio": "Portfolio & Publish"
+        "portfolio": "Portfolio & Publish",
+        "identity": "Identity Verification"
       },
       "fields": {
         "displayName": "Professional Name",
@@ -705,7 +706,8 @@
         "headline": "Professional Headline",
         "bio": "Professional Bio",
         "skills": "Skills (at least 1)",
-        "firstService": "First Service Setup"
+        "firstService": "First Service Setup",
+        "identityDocument": "Identity Document"
       },
       "errors": {
         "categoryRequired": "Please select your primary service category.",
@@ -2840,7 +2842,8 @@
     "tabs": {
       "directory": "All Providers",
       "queue": "Verification Queue",
-      "qualifications": "Pending Qualifications"
+      "qualifications": "Pending Qualifications",
+      "identity": "Identity Verification"
     },
     "summary": {
       "totalProviders": "Total Providers",
@@ -4424,7 +4427,8 @@
       "audit_read": "Read Audit Logs",
       "locations_manage": "Manage Locations",
       "settings_read": "View Platform Settings",
-      "settings_manage": "Edit Platform Settings"
+      "settings_manage": "Edit Platform Settings",
+      "identity_review": "Review Identity Documents"
     },
     "dialogs": {
       "promoteTitle": "Promote Existing User to Admin",
@@ -4987,6 +4991,262 @@
       "saveFailed": "Could not save this provider right now. Please try again.",
       "removeFailed": "Could not remove this provider right now. Please try again.",
       "loadFailed": "Could not load your saved providers right now. Please try again."
+    }
+  },
+  "IdentityVerification": {
+    "title": "Identity Verification",
+    "subtitle": "A simple, secure step to verify your identity as a service provider and build trust with clients.",
+    "whyTitle": "Why do we ask for identity verification?",
+    "whyDescription": "Verifying your identity protects both clients and providers from impersonation and keeps Dalilak safe. Your documents are stored in private, restricted storage and are never shown on your public profile or to customers.",
+    "separateFromQualificationsNotice": "Note: Personal identity verification is completely separate from professional qualifications verification.",
+    "loadingStatus": "Checking your identity verification status...",
+    "saveProfileFirstTitle": "Save your basic profile first",
+    "saveProfileFirstDesc": "Please save the earlier onboarding steps for your provider profile first, then upload your identity document here.",
+    "submissionMeta": "Version #{version} · {type} · Submitted: {date}",
+    "statuses": {
+      "not_submitted": "Not Submitted",
+      "submitted": "Submitted",
+      "screening_pending": "Initial Check Pending",
+      "screening_completed": "Awaiting Team Review",
+      "under_review": "Under Human Review",
+      "resubmission_required": "Resubmission Required",
+      "approved": "Identity Verified",
+      "rejected": "Not Approved"
+    },
+    "documentTypes": {
+      "national_id": "National Identity Card",
+      "passport": "Passport"
+    },
+    "documentRequirements": {
+      "national_id": "Requires clear photos of both the front and back sides.",
+      "passport": "Requires a clear photo of the biodata and photo page."
+    },
+    "sides": {
+      "front": "Front of National ID Card",
+      "back": "Back of National ID Card",
+      "passport_photo_page": "Passport Photo / Biodata Page"
+    },
+    "approvedBanner": {
+      "title": "Your identity is verified",
+      "description": "Your identity has been reviewed and approved by the Dalilak verification team. Thank you for helping keep the marketplace trusted.",
+      "verifiedOn": "Verified on: {date}"
+    },
+    "submittedBanner": {
+      "title": "Documents received safely",
+      "description": "We have securely received your identity document and placed it in our review queue. You will receive a notification once review is complete."
+    },
+    "underReviewBanner": {
+      "title": "Currently under review",
+      "description": "An authorized specialist on our team is currently reviewing your document. No further action is needed right now."
+    },
+    "resubmissionBanner": {
+      "title": "Please upload clearer documents",
+      "description": "We could not clearly verify some details in your previous upload. Please follow the guidance below and submit a new version:"
+    },
+    "rejectedBanner": {
+      "title": "Previous verification could not be approved",
+      "description": "Your previous submission was not approved for the reason below. You may address the issue and submit valid documents again:"
+    },
+    "form": {
+      "documentTypeLabel": "Choose the identity document you want to submit",
+      "uploadDocumentsLabel": "Upload document photos",
+      "fileConstraintsHint": "Accepted: JPG, PNG, or WebP · Max 5 MB per image",
+      "clearPhotoTip": "Use good lighting and make sure all four corners are clearly visible.",
+      "privacyConsentLabel": "I consent to using my identity document images solely for provider identity verification on Dalilak, stored in private access-controlled storage and subject to retention deletion policies.",
+      "uploadingProgress": "Validating and uploading securely...",
+      "submitButton": "Submit Identity Document for Review",
+      "resubmitButton": "Submit New Version for Review"
+    },
+    "validation": {
+      "invalidDocumentType": "Please choose a supported document type (National ID or Passport).",
+      "consentRequired": "Please accept the privacy verification notice before submitting.",
+      "nationalIdSidesRequired": "Please upload both the front and back images of your National ID card.",
+      "passportPageRequired": "Please upload the photo/biodata page of your passport.",
+      "invalidFileType": "Unsupported file format. Only JPG, PNG, and WebP images are allowed.",
+      "fileTooLarge": "Image size exceeds the 5 MB limit. Please upload a smaller image.",
+      "fileTooSmall": "File is too small to be a legible document image. Please upload a clear photo.",
+      "maliciousFileRejected": "The file could not be accepted because its binary format is invalid or unsafe. Please capture a new photo and try again.",
+      "duplicateSidesError": "Front and back images are identical. Please upload two distinct sides of the card."
+    },
+    "feedback": {
+      "submittedSuccess": "Your identity documents were securely received and queued for review. We will notify you once reviewed.",
+      "submitError": "Unable to submit identity verification right now. Please try again.",
+      "uploadError": "Failed to upload the document to private storage. Please check your connection and retry.",
+      "loadError": "Unable to load identity verification status right now.",
+      "unauthorized": "Please sign in with an active account to continue.",
+      "providerProfileRequired": "Please save your provider profile before submitting identity documents.",
+      "duplicateActiveSubmission": "You already have an identity verification submission under review. Please wait for the review result.",
+      "alreadyApproved": "Your identity is already verified and does not need to be submitted again.",
+      "unchangedSubmission": "These files match your previous submission. Please upload new, clearer photos.",
+      "rateLimited": "Too many submission attempts. Please try again later.",
+      "supabaseNotConfigured": "Verification service is not configured in this environment."
+    }
+  },
+  "AdminIdentity": {
+    "queueTitle": "Provider Identity Verification Queue",
+    "queueSubtitle": "Audited individual human review of provider identity documents restricted to explicit identity:review permission.",
+    "emptyTitle": "No identity verification submissions match the current filters",
+    "emptyDescription": "Adjust the active filters or view all statuses to inspect historical submissions.",
+    "assignedToLabel": "Assigned: {name}",
+    "unassignedLabel": "Unassigned",
+    "counters": {
+      "pendingReview": "Pending Review",
+      "readyQuickReview": "Ready for Quick Review",
+      "detailedReview": "Detailed Review Needed",
+      "technicalFailure": "Screening Technical Failure",
+      "assignedToMe": "Assigned to Me"
+    },
+    "governanceNotice": {
+      "title": "Human Review Governance & Privacy",
+      "description": "Every final decision (approve, reject, or request resubmission) must be made individually by an authorized human reviewer. Blind bulk identity approval or rejection is prohibited, and screening summaries are strictly advisory."
+    },
+    "filters": {
+      "searchPlaceholder": "Search by provider name, owner email, or city...",
+      "statusLabel": "Status",
+      "statusPendingReview": "Open for Review",
+      "allStatuses": "All Statuses",
+      "queueLabel": "Workflow Queue",
+      "allQueues": "All Queues",
+      "priorityLabel": "Priority",
+      "allPriorities": "All Priorities",
+      "reviewerLabel": "Assigned Reviewer",
+      "allReviewers": "All Reviewers",
+      "assignedToMe": "Assigned to Me",
+      "unassigned": "Unassigned",
+      "dateFrom": "From date",
+      "dateTo": "To date",
+      "reset": "Reset filters"
+    },
+    "statuses": {
+      "not_submitted": "Not Submitted",
+      "submitted": "Submitted",
+      "screening_pending": "Screening Pending",
+      "screening_completed": "Screening Completed",
+      "under_review": "Under Review",
+      "resubmission_required": "Resubmission Required",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "queues": {
+      "ready_quick_review": "Quick Review",
+      "detailed_review": "Detailed Review",
+      "resubmission_suggested": "Resubmission Suggested",
+      "technical_failure": "Technical Failure"
+    },
+    "priorities": {
+      "urgent": "Urgent",
+      "high": "High",
+      "normal": "Normal",
+      "low": "Low"
+    },
+    "documentTypes": {
+      "national_id": "National ID Card",
+      "passport": "Passport"
+    },
+    "sides": {
+      "front": "Front Side",
+      "back": "Back Side",
+      "passport_photo_page": "Passport Biodata Page"
+    },
+    "quality": {
+      "good": "Good",
+      "acceptable": "Acceptable",
+      "poor": "Poor",
+      "unreadable": "Unreadable"
+    },
+    "consistency": {
+      "consistent": "Consistent",
+      "partial_match": "Partial Match",
+      "inconsistent": "Inconsistent",
+      "unverifiable_locally": "Requires direct human inspection"
+    },
+    "suggestedActions": {
+      "quick_human_review": "Quick Human Review",
+      "detailed_human_review": "Detailed Human Review",
+      "request_resubmission": "Suggest Resubmission",
+      "manual_review_after_technical_failure": "Manual Review (Technical Fallback)"
+    },
+    "auditActions": {
+      "submitted": "Submission created",
+      "resubmitted": "New version submitted",
+      "screening_started": "Screening started",
+      "screening_completed": "Advisory screening completed",
+      "screening_failed": "Screening failed (manual fallback)",
+      "assigned": "Reviewer assigned",
+      "unassigned": "Reviewer unassigned",
+      "document_previewed": "Secure document previewed",
+      "approved": "Identity approved",
+      "rejected": "Identity rejected",
+      "resubmission_requested": "Resubmission requested",
+      "legal_hold_updated": "Legal hold updated",
+      "documents_purged": "Documents purged per retention policy"
+    },
+    "actions": {
+      "runPendingScreening": "Process Pending Screening",
+      "claimForMe": "Assign to Me",
+      "openReview": "Review Submission",
+      "approve": "Approve Identity",
+      "requestResubmission": "Request Resubmission",
+      "confirmResubmission": "Confirm Resubmission Request",
+      "reject": "Reject Identity",
+      "confirmReject": "Confirm Rejection",
+      "close": "Close"
+    },
+    "reviewModal": {
+      "title": "Review Provider Identity Submission",
+      "subtitle": "Authorized server-streamed preview with no browser caching and immutable audit logging.",
+      "loading": "Loading submission details...",
+      "viewProviderProfile": "Open Admin Provider Profile",
+      "documentsTitle": "Submitted Identity Document Images",
+      "noCacheSecurityHint": "Server-streamed · Cache-Control: no-store · No public URLs",
+      "documentsPurgedNotice": "Document images have been purged according to the retention policy while preserving audit history.",
+      "screeningSummaryTitle": "Advisory Screening Summary",
+      "advisoryDisclaimer": "Mandatory Notice: This summary is strictly advisory for human reviewers. Visual analysis is not definitive proof of government authenticity, performs no biometric matching, and never auto-rejects.",
+      "qualityLabel": "Document Quality",
+      "nameConsistencyLabel": "Name Consistency",
+      "suggestedActionLabel": "Suggested Next Action",
+      "screeningPendingNotice": "Automated screening has not completed yet; you may still perform direct manual review.",
+      "decisionTitle": "Human Reviewer Decision",
+      "internalNotesLabel": "Internal reviewer notes (never shown to provider)",
+      "internalNotesPlaceholder": "Add optional internal audit notes...",
+      "resubmissionInstructionsLabel": "Resubmission instructions for provider (required)",
+      "resubmissionInstructionsPlaceholder": "Example: Please retake the back side of your National ID with clearer lighting and all corners visible...",
+      "rejectionReasonLabel": "Clear rejection reason for provider (required)",
+      "rejectionReasonPlaceholder": "Provide a clear, respectful rejection reason (minimum 10 characters)...",
+      "historyTitle": "Review & Audit History",
+      "noHistory": "No audit events recorded yet."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "pageInfo": "Page {page} of {totalPages}"
+    },
+    "validation": {
+      "rejectionReasonRequired": "Please provide a clear rejection reason (at least 10 characters).",
+      "resubmissionInstructionsRequired": "Please provide clear resubmission instructions (at least 10 characters)."
+    },
+    "feedback": {
+      "unauthorized": "Please sign in as an authorized administrator.",
+      "identityPermissionRequired": "Accessing identity documents requires explicit identity:review permission.",
+      "supabaseNotConfigured": "Database is not configured in this environment.",
+      "migrationRequired": "Please apply the identity verification database migration first.",
+      "validationError": "The submitted filter or input values are invalid.",
+      "loadError": "Unable to load the identity verification queue right now.",
+      "notFound": "Identity verification submission not found.",
+      "assignError": "Unable to update reviewer assignment.",
+      "assignedSuccess": "Reviewer assigned successfully.",
+      "unassignedSuccess": "Reviewer assignment cleared.",
+      "alreadyDecided": "This submission has already been finalized.",
+      "concurrentConflict": "This submission was updated by another reviewer or a newer version. Please refresh before deciding.",
+      "selfDecisionForbidden": "Reviewers cannot decide their own identity verification submission.",
+      "decisionError": "Unable to save the review decision right now.",
+      "screeningRunError": "Unable to run the pending screening batch right now.",
+      "screeningBatchCompleted": "Processed {count} submission(s) in the screening queue.",
+      "decisionSuccess": {
+        "approved": "Provider identity approved and translated notification sent.",
+        "rejected": "Provider identity rejection recorded and provider notified.",
+        "resubmission_required": "Resubmission request sent to the provider with guidance."
+      }
     }
   }
 }

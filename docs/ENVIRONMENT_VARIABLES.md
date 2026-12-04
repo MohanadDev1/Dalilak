@@ -93,3 +93,25 @@ Never set these in Vercel production. Place them in a git-ignored `.env.e2e` fil
 - If `SUPABASE_SERVICE_ROLE_KEY`, `OTP_HASH_SECRET`, or SMTP/Resend credentials are ever exposed in logs, screenshots, or commits: **rotate them immediately** (Supabase Dashboard → Project Settings → API / mail provider), update Vercel Environment Variables, and redeploy.
 - Rotating `OTP_HASH_SECRET` safely invalidates only outstanding 5-minute OTP codes (users simply request a new code).
 - Rotating `NEXT_PUBLIC_SUPABASE_ANON_KEY` invalidates deployed builds that embedded the previous key; redeploy immediately after rotation.
+
+
+---
+
+## Provider Identity Verification & AI Screening (WP01 — Server-Only)
+
+External vision AI transmission for provider identity documents is **disabled by default** (`false`) so real identity documents are never sent to OpenRouter or any third-party AI provider until Zero Data Retention (ZDR), no-training guarantees, legal notice, and project owner approval are explicitly confirmed.
+
+| Variable | Scope | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `IDENTITY_AI_EXTERNAL_ENABLED` | Server-only | `false` | Master feature flag for external vision AI document screening. |
+| `IDENTITY_AI_PRIVACY_APPROVED` | Server-only | `false` | Explicit compliance gate confirming provider privacy/ZDR review approval. |
+| `IDENTITY_AI_ZDR_REQUIRED` | Server-only | `true` | Enforces OpenRouter `provider: { data_collection: "deny", zdr: true }` routing. |
+| `IDENTITY_AI_MODEL` | Server-only | `openai/gpt-4o-mini` | Separately configurable vision-capable model (validated against vision allowlist). |
+| `IDENTITY_AI_BASE_URL` | Server-only | `AI_BASE_URL` | Optional dedicated OpenAI-compatible vision endpoint. |
+| `IDENTITY_AI_API_KEY` | Server-only | `AI_API_KEY` | Optional dedicated server-only API key (NEVER prefix with `NEXT_PUBLIC_`). |
+| `IDENTITY_AI_TIMEOUT_MS` | Server-only | `15000` | Bounded timeout (`4000`–`30000` ms) for external screening calls. |
+| `IDENTITY_SCREENING_DAILY_LIMIT` | Server-only | `200` | Maximum daily external screening calls before automatic manual-review fallback. |
+| `IDENTITY_SCREENING_DAILY_BUDGET_USD` | Server-only | `2.00` | Daily USD budget ceiling for external identity screening calls. |
+| `IDENTITY_SCREENING_BATCH_SIZE` | Server-only | `5` | Bounded job batch size claimed per scheduled cron invocation (`1`–`20`). |
+| `IDENTITY_RETENTION_APPROVED_DAYS` | Server-only | `90` | Default retention window before purging approved identity document images (unless `legal_hold = true`). |
+| `IDENTITY_RETENTION_REJECTED_DAYS` | Server-only | `180` | Default retention window before purging rejected/superseded identity images (unless `legal_hold = true`). |

@@ -33,6 +33,7 @@ export const AI_RATE_LIMIT_POLICIES: Readonly<
   reply_suggest: { limit: 30, windowSeconds: 600, guestLimit: 0 },
   customer_chat: { limit: 60, windowSeconds: 600, guestLimit: 40 },
   recommendation_rerank: { limit: 40, windowSeconds: 600, guestLimit: 20 },
+  identity_document_screening: { limit: 10, windowSeconds: 3600, guestLimit: 0 },
 } as const;
 
 /**

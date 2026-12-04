@@ -5,6 +5,10 @@ import {
   getCurrentAuthUser,
   requireAuthenticatedUser,
 } from "@/features/authentication/queries";
+import {
+  IDENTITY_VERIFICATION_STATUSES,
+  type IdentityVerificationStatus,
+} from "@/features/identity-verification/constants";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { getProviderOwnPaymentMethods } from "@/features/payments/actions/payment-method-actions";
 import type { ProviderPaymentMethodItem } from "@/features/payments/types";
@@ -219,6 +223,13 @@ export async function requireProviderWorkspaceContext(
   const deliveryPreference = provider?.delivery_preference ?? "both";
   const verificationStatus = provider?.verification_status ?? "unverified";
   const verifiedAt = provider?.verified_at ?? null;
+  const rawIdentityStatus = provider?.identity_verification_status ?? "not_submitted";
+  const identityVerificationStatus: IdentityVerificationStatus = (
+    IDENTITY_VERIFICATION_STATUSES as readonly string[]
+  ).includes(rawIdentityStatus)
+    ? (rawIdentityStatus as IdentityVerificationStatus)
+    : "not_submitted";
+  const identityVerifiedAt = provider?.identity_verified_at ?? null;
   const isAvailable = provider?.is_available ?? true;
   const isPublished = provider?.is_published ?? false;
 
@@ -253,6 +264,7 @@ export async function requireProviderWorkspaceContext(
     qualificationsCount: qualifications.length,
     services,
     portfolioCount: portfolioItems.length,
+    identityVerificationStatus,
   });
 
   return {
@@ -280,6 +292,8 @@ export async function requireProviderWorkspaceContext(
     deliveryPreference,
     verificationStatus,
     verifiedAt,
+    identityVerificationStatus,
+    identityVerifiedAt,
     isAvailable,
     isPublished,
     qualifications,

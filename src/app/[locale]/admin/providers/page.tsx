@@ -13,6 +13,10 @@ import {
   listPendingQualificationsAction,
 } from "@/features/admin/providers/actions/provider-review-actions";
 import { ProviderDirectory } from "@/features/admin/providers/components/provider-directory";
+import {
+  listAdminIdentitySubmissionsAction,
+  type AdminIdentityQueueResult,
+} from "@/features/identity-verification";
 import type {
   AdminProviderAvailabilityFilter,
   AdminProviderPublicationFilter,
@@ -34,6 +38,7 @@ interface AdminProvidersPageProps {
     category?: string;
     city?: string;
     page?: string;
+    submission?: string;
   }>;
 }
 
@@ -78,6 +83,10 @@ export default async function AdminProvidersPage({
     admin,
     ADMIN_PERMISSIONS.PROVIDERS_MANAGE,
   );
+  const canReviewIdentity = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+  );
 
   const t = await getTranslations({
     locale: resolvedLocale,
@@ -95,7 +104,13 @@ export default async function AdminProvidersPage({
   }
 
   const activeTab: AdminProviderViewTab =
-    sp.tab === "queue" || sp.tab === "qualifications" ? sp.tab : "directory";
+    sp.tab === "queue" ||
+    sp.tab === "qualifications" ||
+    sp.tab === "identity"
+      ? sp.tab
+      : "directory";
+  const initialSubmissionId =
+    typeof sp.submission === "string" ? sp.submission.trim() : null;
   const initialSearch =
     typeof sp.q === "string" ? sp.q.trim().slice(0, 120) : "";
   const rawVerification = sp.verification ?? sp.status;
@@ -120,23 +135,30 @@ export default async function AdminProvidersPage({
   const parsedPage = Number.parseInt(sp.page ?? "1", 10);
   const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
-  const [listResult, pendingQualsResult] = await Promise.all([
-    listAdminProvidersAction(
-      {
-        search: initialSearch,
-        verificationStatus:
-          activeTab === "queue" ? "all" : initialVerificationStatus,
-        publicationStatus: initialPublicationStatus,
-        availability: initialAvailability,
-        categoryId: initialCategoryId,
-        city: initialCity,
-        queueOnly: activeTab === "queue",
-        page,
-      },
-      resolvedLocale,
-    ),
-    listPendingQualificationsAction({ limit: 50, offset: 0 }, resolvedLocale),
-  ]);
+  const [listResult, pendingQualsResult, identityQueueResult] =
+    await Promise.all([
+      listAdminProvidersAction(
+        {
+          search: initialSearch,
+          verificationStatus:
+            activeTab === "queue" ? "all" : initialVerificationStatus,
+          publicationStatus: initialPublicationStatus,
+          availability: initialAvailability,
+          categoryId: initialCategoryId,
+          city: initialCity,
+          queueOnly: activeTab === "queue",
+          page,
+        },
+        resolvedLocale,
+      ),
+      listPendingQualificationsAction({ limit: 50, offset: 0 }, resolvedLocale),
+      canReviewIdentity
+        ? listAdminIdentitySubmissionsAction(
+            { status: "pending_review", page: 1, pageSize: 20 },
+            resolvedLocale,
+          )
+        : Promise.resolve(null),
+    ]);
 
   if (!listResult.success) {
     return (
@@ -152,12 +174,21 @@ export default async function AdminProvidersPage({
     ? pendingQualsResult.data
     : { items: [], totalCount: 0 };
 
+  const identityQueue: AdminIdentityQueueResult | null =
+    identityQueueResult && identityQueueResult.success
+      ? identityQueueResult.data
+      : null;
+
   return (
     <ProviderDirectory
       data={listResult.data}
       pendingQualifications={pendingQualifications}
+      identityQueue={identityQueue}
       canVerifyProviders={canVerifyProviders}
       canManageProviders={canManageProviders}
+      canReviewIdentity={canReviewIdentity}
+      currentAdminId={admin.userId}
+      initialSubmissionId={initialSubmissionId}
       activeTab={activeTab}
       initialSearch={initialSearch}
       initialVerificationStatus={initialVerificationStatus}

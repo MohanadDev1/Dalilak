@@ -28,6 +28,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import { ProviderIdentityVerificationCard } from "@/features/identity-verification";
 import { ProviderPaymentMethodsManager } from "@/features/payments/components/provider-payment-methods-manager";
 import type { CityCatalogItem } from "@/features/users/types";
 import { getProfileInitials } from "@/features/users/utils";
@@ -378,6 +379,14 @@ export function ProviderWorkspaceDashboard({
             </CardContent>
           </Card>
         </div>
+      </FadeIn>
+
+      {/* Provider Identity Verification (Separate from Qualifications) */}
+      <FadeIn delay={0.07}>
+        <ProviderIdentityVerificationCard
+          locale={locale}
+          hasProviderProfile={workspace.hasProviderProfile}
+        />
       </FadeIn>
 
       {/* Local Transfer Receiving Methods Manager (T-050) */}

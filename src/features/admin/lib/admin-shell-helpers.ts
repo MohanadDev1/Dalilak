@@ -462,6 +462,8 @@ export function resolveAuditEntityHref(
       return `/admin/users/${trimmedId}`;
     case "provider":
       return `/admin/providers/${trimmedId}`;
+    case "provider_identity":
+      return `/admin/providers?tab=identity&submission=${trimmedId}`;
     case "category":
     case "subcategory":
       return "/admin/categories";

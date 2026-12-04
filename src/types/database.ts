@@ -885,6 +885,264 @@ export type Database = {
           },
         ];
       };
+      provider_identity_audit_logs: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          actor_role: string;
+          created_at: string;
+          id: string;
+          metadata: Json;
+          new_status: string | null;
+          previous_status: string | null;
+          provider_id: string;
+          reason: string | null;
+          submission_id: string;
+        };
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          actor_role: string;
+          created_at?: string;
+          id?: string;
+          metadata?: Json;
+          new_status?: string | null;
+          previous_status?: string | null;
+          provider_id: string;
+          reason?: string | null;
+          submission_id: string;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          actor_role?: string;
+          created_at?: string;
+          id?: string;
+          metadata?: Json;
+          new_status?: string | null;
+          previous_status?: string | null;
+          provider_id?: string;
+          reason?: string | null;
+          submission_id?: string;
+        };
+        Relationships: [];
+      };
+      provider_identity_documents: {
+        Row: {
+          created_at: string;
+          document_side: string;
+          file_name: string;
+          file_size_bytes: number;
+          id: string;
+          image_height: number | null;
+          image_width: number | null;
+          metadata_stripped: boolean;
+          mime_type: string;
+          provider_id: string;
+          sha256_hash: string;
+          storage_path: string;
+          submission_id: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          document_side: string;
+          file_name: string;
+          file_size_bytes: number;
+          id?: string;
+          image_height?: number | null;
+          image_width?: number | null;
+          metadata_stripped?: boolean;
+          mime_type: string;
+          provider_id: string;
+          sha256_hash: string;
+          storage_path: string;
+          submission_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          document_side?: string;
+          file_name?: string;
+          file_size_bytes?: number;
+          id?: string;
+          image_height?: number | null;
+          image_width?: number | null;
+          metadata_stripped?: boolean;
+          mime_type?: string;
+          provider_id?: string;
+          sha256_hash?: string;
+          storage_path?: string;
+          submission_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      provider_identity_screening_jobs: {
+        Row: {
+          attempt_count: number;
+          completed_at: string | null;
+          created_at: string;
+          estimated_cost_usd: number;
+          id: string;
+          idempotency_key: string;
+          last_error_code: string | null;
+          last_error_message: string | null;
+          locked_at: string | null;
+          locked_by: string | null;
+          max_attempts: number;
+          next_run_at: string;
+          provider_id: string;
+          screening_mode: string;
+          started_at: string | null;
+          status: string;
+          submission_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          attempt_count?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          estimated_cost_usd?: number;
+          id?: string;
+          idempotency_key: string;
+          last_error_code?: string | null;
+          last_error_message?: string | null;
+          locked_at?: string | null;
+          locked_by?: string | null;
+          max_attempts?: number;
+          next_run_at?: string;
+          provider_id: string;
+          screening_mode?: string;
+          started_at?: string | null;
+          status?: string;
+          submission_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          attempt_count?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          estimated_cost_usd?: number;
+          id?: string;
+          idempotency_key?: string;
+          last_error_code?: string | null;
+          last_error_message?: string | null;
+          locked_at?: string | null;
+          locked_by?: string | null;
+          max_attempts?: number;
+          next_run_at?: string;
+          provider_id?: string;
+          screening_mode?: string;
+          started_at?: string | null;
+          status?: string;
+          submission_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      provider_identity_submissions: {
+        Row: {
+          assigned_at: string | null;
+          assigned_reviewer_id: string | null;
+          content_hash: string;
+          created_at: string;
+          decision: string | null;
+          decision_at: string | null;
+          document_type: string;
+          documents_purged_at: string | null;
+          id: string;
+          internal_review_notes: string | null;
+          legal_hold: boolean;
+          legal_hold_reason: string | null;
+          provider_consent_accepted: boolean;
+          provider_consent_at: string | null;
+          provider_id: string;
+          rejection_reason: string | null;
+          resubmission_instructions: string | null;
+          retention_delete_after: string | null;
+          review_priority: string;
+          review_queue: string;
+          reviewer_id: string | null;
+          screening_completed_at: string | null;
+          screening_model: string | null;
+          screening_report: Json | null;
+          screening_status: string;
+          screening_version: string | null;
+          status: string;
+          submission_version: number;
+          submitted_at: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          assigned_at?: string | null;
+          assigned_reviewer_id?: string | null;
+          content_hash: string;
+          created_at?: string;
+          decision?: string | null;
+          decision_at?: string | null;
+          document_type: string;
+          documents_purged_at?: string | null;
+          id?: string;
+          internal_review_notes?: string | null;
+          legal_hold?: boolean;
+          legal_hold_reason?: string | null;
+          provider_consent_accepted?: boolean;
+          provider_consent_at?: string | null;
+          provider_id: string;
+          rejection_reason?: string | null;
+          resubmission_instructions?: string | null;
+          retention_delete_after?: string | null;
+          review_priority?: string;
+          review_queue?: string;
+          reviewer_id?: string | null;
+          screening_completed_at?: string | null;
+          screening_model?: string | null;
+          screening_report?: Json | null;
+          screening_status?: string;
+          screening_version?: string | null;
+          status?: string;
+          submission_version?: number;
+          submitted_at?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          assigned_at?: string | null;
+          assigned_reviewer_id?: string | null;
+          content_hash?: string;
+          created_at?: string;
+          decision?: string | null;
+          decision_at?: string | null;
+          document_type?: string;
+          documents_purged_at?: string | null;
+          id?: string;
+          internal_review_notes?: string | null;
+          legal_hold?: boolean;
+          legal_hold_reason?: string | null;
+          provider_consent_accepted?: boolean;
+          provider_consent_at?: string | null;
+          provider_id?: string;
+          rejection_reason?: string | null;
+          resubmission_instructions?: string | null;
+          retention_delete_after?: string | null;
+          review_priority?: string;
+          review_queue?: string;
+          reviewer_id?: string | null;
+          screening_completed_at?: string | null;
+          screening_model?: string | null;
+          screening_report?: Json | null;
+          screening_status?: string;
+          screening_version?: string | null;
+          status?: string;
+          submission_version?: number;
+          submitted_at?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       provider_profiles: {
         Row: {
           area: string | null;
@@ -898,6 +1156,9 @@ export type Database = {
           headline_ar: string | null;
           headline_en: string | null;
           id: string;
+          identity_submission_id?: string | null;
+          identity_verification_status?: string;
+          identity_verified_at?: string | null;
           is_available: boolean;
           is_published: boolean;
           location_id: string | null;
@@ -926,6 +1187,9 @@ export type Database = {
           headline_ar?: string | null;
           headline_en?: string | null;
           id?: string;
+          identity_submission_id?: string | null;
+          identity_verification_status?: string;
+          identity_verified_at?: string | null;
           is_available?: boolean;
           is_published?: boolean;
           location_id?: string | null;
@@ -954,6 +1218,9 @@ export type Database = {
           headline_ar?: string | null;
           headline_en?: string | null;
           id?: string;
+          identity_submission_id?: string | null;
+          identity_verification_status?: string;
+          identity_verified_at?: string | null;
           is_available?: boolean;
           is_published?: boolean;
           location_id?: string | null;
@@ -1797,6 +2064,92 @@ export type Database = {
           p_permissions?: string[];
           p_role: string;
           p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      admin_assign_identity_submission: {
+        Args: {
+          p_assignee_id?: string | null;
+          p_submission_id: string;
+        };
+        Returns: Json;
+      };
+      admin_decide_identity_submission: {
+        Args: {
+          p_decision: string;
+          p_expected_version?: number | null;
+          p_internal_notes?: string | null;
+          p_rejection_reason?: string | null;
+          p_resubmission_instructions?: string | null;
+          p_submission_id: string;
+        };
+        Returns: Json;
+      };
+      admin_get_identity_submission_detail: {
+        Args: {
+          p_submission_id: string;
+        };
+        Returns: Json;
+      };
+      admin_list_identity_submissions: {
+        Args: {
+          p_assigned_filter?: string | null;
+          p_date_from?: string | null;
+          p_date_to?: string | null;
+          p_limit?: number | null;
+          p_offset?: number | null;
+          p_priority?: string | null;
+          p_review_queue?: string | null;
+          p_search?: string | null;
+          p_status?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_record_identity_document_preview: {
+        Args: {
+          p_document_id: string;
+          p_submission_id: string;
+        };
+        Returns: Json;
+      };
+      claim_identity_screening_jobs: {
+        Args: {
+          p_batch_size?: number | null;
+          p_stale_lock_minutes?: number | null;
+          p_worker_id: string;
+        };
+        Returns: Json;
+      };
+      complete_identity_screening_job: {
+        Args: {
+          p_error_code?: string | null;
+          p_error_message?: string | null;
+          p_estimated_cost_usd?: number | null;
+          p_job_id: string;
+          p_model?: string | null;
+          p_outcome: string;
+          p_report?: Json | null;
+          p_review_priority?: string | null;
+          p_review_queue?: string | null;
+          p_screening_mode: string;
+          p_screening_version?: string | null;
+        };
+        Returns: Json;
+      };
+      get_provider_own_identity_status: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      has_identity_review_permission: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      submit_provider_identity_verification: {
+        Args: {
+          p_content_hash: string;
+          p_document_type: string;
+          p_documents: Json;
+          p_provider_consent_accepted?: boolean;
         };
         Returns: Json;
       };

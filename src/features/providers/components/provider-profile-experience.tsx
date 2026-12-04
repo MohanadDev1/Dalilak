@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import { ProviderIdentityVerificationCard } from "@/features/identity-verification";
 import type { CityCatalogItem } from "@/features/users/types";
 import type { Locale } from "@/types";
 import type { ProviderOnboardingStageId } from "../onboarding";
@@ -63,11 +64,17 @@ export function ProviderProfileExperience({
   }
 
   return (
-    <ProviderProfileForm
-      workspace={workspace}
-      categories={categories}
-      citiesCatalog={citiesCatalog}
-      locale={locale}
-    />
+    <div className="space-y-8">
+      <ProviderIdentityVerificationCard
+        locale={locale}
+        hasProviderProfile={workspace.hasProviderProfile}
+      />
+      <ProviderProfileForm
+        workspace={workspace}
+        categories={categories}
+        citiesCatalog={citiesCatalog}
+        locale={locale}
+      />
+    </div>
   );
 }

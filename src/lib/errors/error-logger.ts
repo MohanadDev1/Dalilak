@@ -13,7 +13,7 @@ const MAX_MESSAGE_LENGTH = 500;
 const MAX_STACK_LENGTH = 1_500;
 
 export const SENSITIVE_KEY_PATTERN =
-  /(pass(word|phrase)?|otp|pin|token|secret|key|auth(orization)?|cookie|session|receipt|iban|account[_-]?num|card|cvv|email|phone|mobile|whatsapp|supabase|signed[_-]?url|storage[_-]?path|delivery[_-]?file|message[_-]?body|chat[_-]?body|chat[_-]?message|p_body)/i;
+  /(pass(word|phrase)?|otp|pin|token|secret|key|auth(orization)?|cookie|session|receipt|iban|account[_-]?num|card|cvv|email|phone|mobile|whatsapp|supabase|signed[_-]?url|storage[_-]?path|delivery[_-]?file|message[_-]?body|chat[_-]?body|chat[_-]?message|p_body|identity[_-]?doc|national[_-]?id|passport[_-]?num|document[_-]?num|id[_-]?number|screening[_-]?report|image[_-]?base64|data[_-]?url)/i;
 
 const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
   pattern: RegExp;
@@ -29,11 +29,16 @@ const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
     pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
     replacement: "Bearer [REDACTED]",
   },
-  // Private Supabase signed Storage URLs for receipts and delivery files
+  // Private Supabase signed Storage URLs for receipts, delivery files, and identity documents
   {
     pattern:
-      /\/storage\/v1\/object\/sign\/(?:payment-receipts|request-deliveries)\/[^\s"'&]+/gi,
+      /\/storage\/v1\/object\/sign\/(?:payment-receipts|request-deliveries|provider-identity-documents|provider-documents)\/[^\s"'&]+/gi,
     replacement: "/storage/v1/object/sign/[REDACTED_PRIVATE_OBJECT]",
+  },
+  // Embedded base64 image data URLs (never log identity images)
+  {
+    pattern: /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{16,}/gi,
+    replacement: "[REDACTED_IMAGE_DATA_URL]",
   },
   // Email addresses
   {

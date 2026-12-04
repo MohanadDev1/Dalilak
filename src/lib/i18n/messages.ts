@@ -35,6 +35,7 @@ export const CUSTOMER_ROUTE_NAMESPACES = [
   "Validation",
   "Services",
   "ProviderProfile",
+  "IdentityVerification",
 ] as const;
 
 export const PROVIDER_ROUTE_NAMESPACES = [
@@ -45,6 +46,7 @@ export const PROVIDER_ROUTE_NAMESPACES = [
   "ProviderDashboard",
   "Dashboard",
   "ProviderProfile",
+  "IdentityVerification",
   "Services",
   "Categories",
   "Portfolio",
@@ -64,6 +66,7 @@ export const ADMIN_ROUTE_NAMESPACES = [
   "Admin",
   "AdminCategories",
   "AdminProviders",
+  "AdminIdentity",
   "AdminServices",
   "AdminRequests",
   "AdminPayments",

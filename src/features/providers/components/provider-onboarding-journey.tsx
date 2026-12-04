@@ -63,6 +63,10 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import {
+  ProviderIdentityVerificationCard,
+  type IdentityVerificationStatus,
+} from "@/features/identity-verification";
 import { PortfolioForm } from "@/features/portfolio/components/portfolio-form";
 import {
   createServiceAction,
@@ -126,9 +130,10 @@ export interface ProviderOnboardingJourneyProps {
 const STAGE_INDEX_MAP: Record<ProviderOnboardingStageId, number> = {
   basic: 0,
   expertise: 1,
-  experience: 2,
-  service: 3,
-  portfolio: 4,
+  identity: 2,
+  experience: 3,
+  service: 4,
+  portfolio: 5,
 };
 
 export function ProviderOnboardingJourney({
@@ -160,6 +165,10 @@ export function ProviderOnboardingJourney({
   const [providerId, setProviderId] = React.useState<string | null>(
     workspace.providerId,
   );
+  const [identityStatus, setIdentityStatus] =
+    React.useState<IdentityVerificationStatus>(
+      workspace.identityVerificationStatus ?? "not_submitted",
+    );
   const [slug, setSlug] = React.useState(workspace.slug);
   const [isPublished, setIsPublished] = React.useState(workspace.isPublished);
   const [displayName, setDisplayName] = React.useState(workspace.displayName);
@@ -300,6 +309,7 @@ export function ProviderOnboardingJourney({
         qualificationsCount: qualifications.length,
         services,
         portfolioCount: portfolioItems.length,
+        identityVerificationStatus: identityStatus,
       }),
     [
       displayName,
@@ -317,6 +327,7 @@ export function ProviderOnboardingJourney({
       qualifications.length,
       services,
       portfolioItems.length,
+      identityStatus,
     ],
   );
 
@@ -498,7 +509,7 @@ export function ProviderOnboardingJourney({
       setServiceCategoryId((prev) => prev || primaryCategoryId);
       setServiceDeliveryType(deliveryPreference);
       setStepSuccessToast(tOnb("toastStepSavedExpertise"));
-      navigateToStage("experience");
+      navigateToStage("identity");
     } finally {
       setIsSaving(false);
     }
@@ -729,6 +740,8 @@ export function ProviderOnboardingJourney({
         return tOnb("stages.basic");
       case "expertise":
         return tOnb("stages.expertise");
+      case "identity":
+        return tOnb("stages.identity");
       case "experience":
         return tOnb("stages.experience");
       case "service":
@@ -754,6 +767,8 @@ export function ProviderOnboardingJourney({
         return tOnb("fields.bio");
       case "skills":
         return tOnb("fields.skills");
+      case "identityDocument":
+        return tOnb("fields.identityDocument");
       case "firstService":
         return tOnb("fields.firstService");
     }
@@ -888,9 +903,9 @@ export function ProviderOnboardingJourney({
             </div>
           </div>
 
-          {/* 5 Interactive Stages */}
+          {/* 6 Interactive Stages */}
           <nav aria-label={tOnb("stepperAriaLabel")}>
-            <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {liveReadiness.stages.map((stage, index) => {
                 const isActive = activeStage === stage.id;
                 return (
@@ -1602,6 +1617,41 @@ export function ProviderOnboardingJourney({
                 </div>
               </CardContent>
             </Card>
+          )}
+
+          {/* ================================================================= */}
+          {/* STAGE: Provider Identity Verification (Required for Onboarding)   */}
+          {/* ================================================================= */}
+          {activeStage === "identity" && (
+            <div data-onboarding-panel="identity" className="space-y-5">
+              <ProviderIdentityVerificationCard
+                locale={locale}
+                hasProviderProfile={Boolean(providerId)}
+                onStatusChanged={(nextStatus) => setIdentityStatus(nextStatus)}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigateToStage("expertise")}
+                  className="gap-1.5"
+                >
+                  <PrevIcon className="size-4" aria-hidden="true" />
+                  <span>{tOnb("previousStep")}</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={() => navigateToStage("experience")}
+                  data-onboarding-next="identity"
+                  className="gap-2"
+                >
+                  <span>{tOnb("saveAndContinue")}</span>
+                  <NextIcon className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
           )}
 
           {/* ================================================================= */}

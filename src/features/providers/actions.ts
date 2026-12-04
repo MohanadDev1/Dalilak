@@ -1336,27 +1336,9 @@ export async function publishProviderOnboardingAction(
 
     const { data: provider } = await supabase
       .from("provider_profiles")
-      .select(
-        "id, slug, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
-      )
+      .select("*")
       .eq("user_id", user.id)
-      .maybeSingle<
-        Pick<
-          ProviderProfileRow,
-          | "id"
-          | "slug"
-          | "display_name"
-          | "city"
-          | "area"
-          | "primary_category_id"
-          | "primary_specialization"
-          | "headline_ar"
-          | "headline_en"
-          | "bio_ar"
-          | "bio_en"
-          | "skills"
-        >
-      >();
+      .maybeSingle<ProviderProfileRow>();
 
     if (!provider) {
       return {
@@ -1408,6 +1390,9 @@ export async function publishProviderOnboardingAction(
             ? Number(s.price_amount)
             : null,
       })),
+      ...(provider.identity_verification_status !== undefined
+        ? { identityVerificationStatus: provider.identity_verification_status }
+        : {}),
     });
 
     if (!readiness.isReadyToPublish) {

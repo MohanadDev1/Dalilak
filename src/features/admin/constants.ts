@@ -17,6 +17,7 @@ export const ADMIN_PERMISSIONS = {
   PROVIDERS_READ: "providers:read",
   PROVIDERS_VERIFY: "providers:verify",
   PROVIDERS_MANAGE: "providers:manage",
+  IDENTITY_REVIEW: "identity:review",
   SERVICES_READ: "services:read",
   SERVICES_MANAGE: "services:manage",
   REQUESTS_READ: "requests:read",

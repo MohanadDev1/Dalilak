@@ -30,6 +30,12 @@ if (process.env.NEXT_PUBLIC_AI_API_KEY) {
   );
 }
 
+if (process.env.NEXT_PUBLIC_IDENTITY_AI_API_KEY) {
+  throw new Error(
+    "Security Violation: IDENTITY_AI_API_KEY must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
 if (process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error(
     "Security Violation: SUPABASE_SERVICE_ROLE_KEY must never be exposed via a NEXT_PUBLIC_ prefix.",
@@ -387,5 +393,133 @@ export function getAiRuntimeEnv(): AiRuntimeEnvConfig | null {
     dailyBudgetUsd,
     appReferer,
     appTitle,
+  };
+}
+
+export interface IdentityScreeningEnvConfig {
+  /**
+   * Master feature flag for sending identity document images to an external vision AI provider.
+   * Strictly `false` by default until privacy/DPA/ZDR review is explicitly approved by the project owner.
+   */
+  externalAiEnabled: boolean;
+  /**
+   * Explicit compliance gate acknowledging that external AI provider data retention,
+   * no-training guarantees, privacy-preserving routing (ZDR), and user notice have been verified.
+   */
+  privacyApproved: boolean;
+  /** Enforces OpenRouter Zero Data Retention (`zdr: true`, `data_collection: "deny"`). */
+  zdrRequired: boolean;
+  /** Separately configurable vision-capable model (never blindly assumes chat model). */
+  visionModel: string;
+  /** Optional dedicated base URL / API key (falls back to AI_BASE_URL / AI_API_KEY only when external AI is enabled). */
+  baseUrl: string;
+  apiKey: string | null;
+  providerName: string;
+  timeoutMs: number;
+  dailyScreeningLimit: number;
+  dailyBudgetUsd: number;
+  batchSize: number;
+  approvedRetentionDays: number;
+  rejectedRetentionDays: number;
+}
+
+function parseStrictBooleanEnv(raw: string | undefined, defaultValue: boolean): boolean {
+  const normalized = (raw ?? "").trim().toLowerCase();
+  if (normalized === "true" || normalized === "1") return true;
+  if (normalized === "false" || normalized === "0") return false;
+  return defaultValue;
+}
+
+/**
+ * Server-only configuration for Provider Identity Verification screening, cost controls,
+ * privacy gates, and retention windows.
+ *
+ * SECURITY:
+ * - External vision AI transmission is DISABLED by default (`externalAiEnabled: false`,
+ *   `privacyApproved: false`) so real identity documents are NEVER sent to OpenRouter
+ *   or any external provider without explicit owner approval.
+ */
+export function getIdentityScreeningEnv(): IdentityScreeningEnvConfig {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getIdentityScreeningEnv() cannot be called in client-side code.",
+    );
+  }
+
+  const externalAiEnabled = parseStrictBooleanEnv(
+    process.env.IDENTITY_AI_EXTERNAL_ENABLED,
+    false,
+  );
+  const privacyApproved = parseStrictBooleanEnv(
+    process.env.IDENTITY_AI_PRIVACY_APPROVED,
+    false,
+  );
+  const zdrRequired = parseStrictBooleanEnv(
+    process.env.IDENTITY_AI_ZDR_REQUIRED,
+    true,
+  );
+
+  const rawDedicatedKey = (process.env.IDENTITY_AI_API_KEY ?? "").trim();
+  const rawSharedKey = (process.env.AI_API_KEY ?? "").trim();
+  const chosenKey =
+    rawDedicatedKey.length >= 8 && !PLACEHOLDER_VALUES.has(rawDedicatedKey.toLowerCase())
+      ? rawDedicatedKey
+      : rawSharedKey.length >= 8 && !PLACEHOLDER_VALUES.has(rawSharedKey.toLowerCase())
+        ? rawSharedKey
+        : null;
+
+  const baseUrl = normalizeUrl(
+    process.env.IDENTITY_AI_BASE_URL ?? process.env.AI_BASE_URL,
+    DEFAULT_AI_BASE_URL,
+  );
+
+  const visionModel =
+    (process.env.IDENTITY_AI_MODEL ?? "").trim() || "openai/gpt-4o-mini";
+
+  const rawTimeout = Number(process.env.IDENTITY_AI_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(rawTimeout)
+    ? Math.min(30_000, Math.max(4_000, Math.trunc(rawTimeout)))
+    : 15_000;
+
+  const rawDailyLimit = Number(process.env.IDENTITY_SCREENING_DAILY_LIMIT);
+  const dailyScreeningLimit = Number.isFinite(rawDailyLimit)
+    ? Math.min(10_000, Math.max(1, Math.trunc(rawDailyLimit)))
+    : 200;
+
+  const rawDailyBudget = Number(process.env.IDENTITY_SCREENING_DAILY_BUDGET_USD);
+  const dailyBudgetUsd =
+    Number.isFinite(rawDailyBudget) && rawDailyBudget >= 0
+      ? rawDailyBudget
+      : 2.0;
+
+  const rawBatchSize = Number(process.env.IDENTITY_SCREENING_BATCH_SIZE);
+  const batchSize = Number.isFinite(rawBatchSize)
+    ? Math.min(20, Math.max(1, Math.trunc(rawBatchSize)))
+    : 5;
+
+  const rawApprovedRetention = Number(process.env.IDENTITY_RETENTION_APPROVED_DAYS);
+  const approvedRetentionDays = Number.isFinite(rawApprovedRetention)
+    ? Math.min(730, Math.max(7, Math.trunc(rawApprovedRetention)))
+    : 90;
+
+  const rawRejectedRetention = Number(process.env.IDENTITY_RETENTION_REJECTED_DAYS);
+  const rejectedRetentionDays = Number.isFinite(rawRejectedRetention)
+    ? Math.min(730, Math.max(7, Math.trunc(rawRejectedRetention)))
+    : 180;
+
+  return {
+    externalAiEnabled,
+    privacyApproved,
+    zdrRequired,
+    visionModel,
+    baseUrl,
+    apiKey: chosenKey,
+    providerName: inferAiProviderName(baseUrl),
+    timeoutMs,
+    dailyScreeningLimit,
+    dailyBudgetUsd,
+    batchSize,
+    approvedRetentionDays,
+    rejectedRetentionDays,
   };
 }

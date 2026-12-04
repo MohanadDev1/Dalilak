@@ -124,7 +124,10 @@ function serializeChatMessage(
     downgradeDeveloperRole && msg.role === "developer" ? "system" : msg.role;
   const serialized: Record<string, unknown> = {
     role,
-    content: msg.content,
+    content:
+      msg.contentParts && msg.contentParts.length > 0
+        ? msg.contentParts
+        : msg.content,
   };
   if (msg.role === "tool") {
     if (msg.toolCallId) serialized.tool_call_id = msg.toolCallId;
@@ -326,34 +329,44 @@ export async function callOpenAiCompatibleChat(
   }
 
   const runtime = getAiRuntimeEnv();
-  if (!runtime) {
+  const resolvedApiKey = options.apiKeyOverride?.trim() || runtime?.apiKey || "";
+  if (!resolvedApiKey) {
     throw new AiServiceError({
       code: "AI_NOT_CONFIGURED",
       message: "AI provider credentials are not configured on the server.",
     });
   }
 
-  const model = options.modelOverride?.trim() || runtime.model;
-  const perCallTimeoutMs = options.timeoutMs ?? runtime.timeoutMs;
-  const endpoint = `${runtime.baseUrl}/chat/completions`;
+  const resolvedBaseUrl = (
+    options.baseUrlOverride?.trim() ||
+    runtime?.baseUrl ||
+    "https://openrouter.ai/api/v1"
+  ).replace(/\/+$/, "");
+  const resolvedProviderName = resolvedBaseUrl.toLowerCase().includes("openrouter")
+    ? "openrouter"
+    : (runtime?.providerName ?? "openai-compatible");
+  const model = options.modelOverride?.trim() || runtime?.model || "openai/gpt-4o-mini";
+  const perCallTimeoutMs = options.timeoutMs ?? runtime?.timeoutMs ?? 18_000;
+  const maxRetries = runtime?.maxRetries ?? 1;
+  const endpoint = `${resolvedBaseUrl}/chat/completions`;
   const startedAt = Date.now();
   // Cap total wall-clock budget across retries so calls never exceed client/serverless ceilings
   const overallDeadline =
     startedAt + Math.max(perCallTimeoutMs, Math.min(perCallTimeoutMs + 8_000, 28_000));
 
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${runtime.apiKey}`,
+    Authorization: `Bearer ${resolvedApiKey}`,
     "Content-Type": "application/json",
   };
 
   // Standard OpenRouter attribution headers (safely omitted for non-OpenRouter endpoints)
-  if (runtime.providerName === "openrouter") {
-    headers["HTTP-Referer"] = runtime.appReferer;
-    headers["X-Title"] = runtime.appTitle;
+  if (resolvedProviderName === "openrouter") {
+    headers["HTTP-Referer"] = runtime?.appReferer ?? "http://localhost:3000";
+    headers["X-Title"] = runtime?.appTitle ?? "Dalilak";
   }
 
   const capabilities = resolveAiProviderCapabilities({
-    providerName: runtime.providerName,
+    providerName: resolvedProviderName,
     model,
   });
 
@@ -380,6 +393,16 @@ export async function callOpenAiCompatibleChat(
       ? {
           tools: options.tools,
           ...(options.toolChoice ? { tool_choice: options.toolChoice } : {}),
+        }
+      : {}),
+    ...(resolvedProviderName === "openrouter" && options.privacyRouting
+      ? {
+          provider: {
+            ...(options.privacyRouting.dataCollection
+              ? { data_collection: options.privacyRouting.dataCollection }
+              : {}),
+            ...(options.privacyRouting.zdr ? { zdr: true } : {}),
+          },
         }
       : {}),
   });
@@ -457,7 +480,7 @@ export async function callOpenAiCompatibleChat(
         const isRetryable = RETRYABLE_HTTP_STATUSES.has(response.status);
         const canRetry =
           isRetryable &&
-          transientAttempt < runtime.maxRetries &&
+          transientAttempt < maxRetries &&
           overallDeadline - Date.now() > MIN_REMAINING_BUDGET_FOR_RETRY_MS;
 
         if (canRetry) {
@@ -467,7 +490,7 @@ export async function callOpenAiCompatibleChat(
             : Math.min(MAX_RETRY_BACKOFF_MS, 400 * transientAttempt);
           logServerAiDiagnostic("warn", {
             feature: options.feature,
-            provider: runtime.providerName,
+            provider: resolvedProviderName,
             model,
             code: lastError.code,
             upstreamStatus: response.status,
@@ -480,7 +503,7 @@ export async function callOpenAiCompatibleChat(
 
         logServerAiDiagnostic("error", {
           feature: options.feature,
-          provider: runtime.providerName,
+          provider: resolvedProviderName,
           model,
           code: lastError.code,
           upstreamStatus: response.status,
@@ -513,7 +536,7 @@ export async function callOpenAiCompatibleChat(
             });
         logServerAiDiagnostic("error", {
           feature: options.feature,
-          provider: runtime.providerName,
+          provider: resolvedProviderName,
           model,
           code: mapped.code,
           upstreamStatus: mapped.upstreamStatus,
@@ -571,7 +594,7 @@ export async function callOpenAiCompatibleChat(
         ),
         latencyMs,
         model: resolvedModel,
-        providerName: runtime.providerName,
+        providerName: resolvedProviderName,
       };
 
       return {
@@ -610,14 +633,14 @@ export async function callOpenAiCompatibleChat(
       }
 
       const canRetry =
-        transientAttempt < runtime.maxRetries &&
+        transientAttempt < maxRetries &&
         overallDeadline - Date.now() > MIN_REMAINING_BUDGET_FOR_RETRY_MS;
 
       if (canRetry) {
         transientAttempt += 1;
         logServerAiDiagnostic("warn", {
           feature: options.feature,
-          provider: runtime.providerName,
+          provider: resolvedProviderName,
           model,
           code: lastError.code,
           attempt: transientAttempt,
@@ -629,7 +652,7 @@ export async function callOpenAiCompatibleChat(
 
       logServerAiDiagnostic("error", {
         feature: options.feature,
-        provider: runtime.providerName,
+        provider: resolvedProviderName,
         model,
         code: lastError.code,
         attempt: transientAttempt,

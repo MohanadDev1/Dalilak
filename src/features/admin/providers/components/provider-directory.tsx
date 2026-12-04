@@ -9,6 +9,7 @@ import {
   EyeOff,
   FileText,
   Filter,
+  IdCard,
   Loader2,
   Lock,
   MapPin,
@@ -52,14 +53,20 @@ import type {
   AdminProviderViewTab,
   AdminQualificationReviewDecision,
 } from "../types";
+import type { AdminIdentityQueueResult } from "@/features/identity-verification";
+import { IdentityVerificationReviewPanel } from "./identity-verification-review-panel";
 import { QualificationReviewDialog } from "./provider-review-dialogs";
 import { QualificationDocumentPreviewDialog } from "./qualification-document-preview-dialog";
 
 export interface ProviderDirectoryProps {
   data: AdminProviderListResult;
   pendingQualifications: AdminPendingQualificationsResult;
+  identityQueue?: AdminIdentityQueueResult | null;
   canVerifyProviders: boolean;
   canManageProviders: boolean;
+  canReviewIdentity?: boolean;
+  currentAdminId?: string;
+  initialSubmissionId?: string | null;
   activeTab: AdminProviderViewTab;
   initialSearch: string;
   initialVerificationStatus: AdminProviderVerificationFilter;
@@ -102,8 +109,12 @@ function getVerificationBadgeVariant(
 export function ProviderDirectory({
   data,
   pendingQualifications,
+  identityQueue = null,
   canVerifyProviders,
   canManageProviders,
+  canReviewIdentity = false,
+  currentAdminId = "",
+  initialSubmissionId = null,
   activeTab,
   initialSearch,
   initialVerificationStatus,
@@ -439,10 +450,54 @@ export function ProviderDirectory({
             {summary.pendingQualifications}
           </Badge>
         </Button>
+
+        {canReviewIdentity && (
+          <Button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "identity"}
+            variant={activeTab === "identity" ? "default" : "outline"}
+            size="sm"
+            onClick={() => navigateWithParams({ tab: "identity", page: 1 })}
+            className="min-h-10 gap-1.5 text-xs"
+          >
+            <IdCard className="size-3.5" aria-hidden="true" />
+            <span>{t("tabs.identity")}</span>
+            <Badge
+              variant={
+                (identityQueue?.summary.pendingReview ?? 0) > 0
+                  ? "warning"
+                  : "secondary"
+              }
+              className="font-numeric px-1.5 py-0 text-[10px]"
+            >
+              {identityQueue?.summary.pendingReview ?? 0}
+            </Badge>
+          </Button>
+        )}
       </div>
 
-      {/* TAB 3: Dedicated Pending Qualifications Review Queue */}
-      {activeTab === "qualifications" ? (
+      {/* TAB 4: Dedicated Provider Identity Verification Queue (strictly gated by identity:review) */}
+      {activeTab === "identity" ? (
+        canReviewIdentity ? (
+          <IdentityVerificationReviewPanel
+            initialData={identityQueue}
+            currentAdminId={currentAdminId}
+            initialSubmissionId={initialSubmissionId}
+            locale={locale}
+          />
+        ) : (
+          <Alert variant="destructive">
+            <Lock className="size-4" aria-hidden="true" />
+            <AlertTitle className="text-sm font-semibold">
+              {t("readOnly.title")}
+            </AlertTitle>
+            <AlertDescription className="text-xs">
+              {t("feedback.forbidden")}
+            </AlertDescription>
+          </Alert>
+        )
+      ) : activeTab === "qualifications" ? (
         <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
           <CardHeader>
             <CardTitle className="text-base">

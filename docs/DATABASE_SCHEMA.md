@@ -143,3 +143,18 @@ Both views run with `security_invoker = true` (Migration `032`), delegating row 
 - **RLS Enabled on All 18 Tables**: Every policy uses `(select auth.uid())` initplan caching (Migration `035`) to prevent per-row `auth.uid()` re-evaluation.
 - **5 Storage Buckets**: `avatars` (public, 2 MB), `service-images` (public, 5 MB), `portfolio` (public, 5 MB), `provider-documents` (private, 5 MB), `payment-receipts` (private, 10 MB). All write policies require `public.is_account_active((select auth.uid()))` (Migration `034`).
 - **Deferred Future Concepts (Not Migrated)**: Normalized `skills`/`provider_skills` join tables (providers currently store GIN-indexed `skills text[]`), `favorites`, and `reports` are not part of the current schema and may be introduced in future migrations if prioritized.
+
+
+---
+
+## WP01 — Provider Identity Verification Schema (Migration `20261204000053`)
+
+Strictly additive tables and private storage isolated from professional `qualifications` and public provider profiles:
+
+- **Private Storage Bucket:** `provider-identity-documents` (`public = false`, `5 MB` max, `image/jpeg`, `image/png`, `image/webp` only; RLS allows SELECT only for active owner or active reviewer holding explicit `identity:review`).
+- **`public.provider_identity_submissions`:** Versioned provider identity verification records (`national_id` / `passport`), explicit lifecycle statuses (`not_submitted` → `submitted` → `screening_pending` → `screening_completed` → `under_review` → `resubmission_required` / `approved` / `rejected`), workflow queues (`ready_quick_review`, `detailed_review`, `resubmission_suggested`, `technical_failure`), reviewer assignment, advisory screening report JSONB, retention timestamp (`retention_delete_after`), and `legal_hold` flag.
+- **`public.provider_identity_documents`:** Private UUID storage references per side (`front`, `back`, `passport_photo_page`), dimensions, SHA-256 digest, and metadata-stripped flag.
+- **`public.provider_identity_screening_jobs`:** Idempotent persistent screening job queue with `FOR UPDATE SKIP LOCKED` claiming, retry limits, stale-lock recovery, and cost tracking.
+- **`public.provider_identity_audit_logs`:** Immutable append-only audit trail (UPDATE/DELETE blocked by trigger) recording submissions, screening outcomes, reviewer assignments, document previews, human decisions, and retention purges.
+- **Additive Columns on `public.provider_profiles`:** `identity_verification_status`, `identity_verified_at`, and `identity_submission_id` protected against direct tampering by `protect_provider_privileged_columns()` and omitted from all public profile queries.
+- **RBAC Update:** Explicit `identity:review` permission enforced by `public.has_identity_review_permission()` and `public.has_admin_permission('identity:review')`.

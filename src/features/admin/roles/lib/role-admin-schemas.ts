@@ -45,6 +45,7 @@ export const SUPPORT_ADMIN_OPERATIONAL_PERMISSIONS = [
   ADMIN_PERMISSIONS.PROVIDERS_READ,
   ADMIN_PERMISSIONS.PROVIDERS_VERIFY,
   ADMIN_PERMISSIONS.PROVIDERS_MANAGE,
+  ADMIN_PERMISSIONS.IDENTITY_REVIEW,
   ADMIN_PERMISSIONS.CATEGORIES_READ,
   ADMIN_PERMISSIONS.CATEGORIES_MANAGE,
   ADMIN_PERMISSIONS.SERVICES_READ,
@@ -69,6 +70,7 @@ export type AdminRolePermissionMessageKey =
   | "permissions.providers_read"
   | "permissions.providers_verify"
   | "permissions.providers_manage"
+  | "permissions.identity_review"
   | "permissions.categories_read"
   | "permissions.categories_manage"
   | "permissions.services_read"
@@ -92,6 +94,7 @@ const PERMISSION_MESSAGE_KEY_MAP: Record<
   "providers:read": "permissions.providers_read",
   "providers:verify": "permissions.providers_verify",
   "providers:manage": "permissions.providers_manage",
+  "identity:review": "permissions.identity_review",
   "categories:read": "permissions.categories_read",
   "categories:manage": "permissions.categories_manage",
   "services:read": "permissions.services_read",
@@ -155,6 +158,7 @@ export const SUPPORT_ADMIN_PERMISSION_GROUPS: readonly PermissionGroupDefinition
         ADMIN_PERMISSIONS.PROVIDERS_READ,
         ADMIN_PERMISSIONS.PROVIDERS_VERIFY,
         ADMIN_PERMISSIONS.PROVIDERS_MANAGE,
+        ADMIN_PERMISSIONS.IDENTITY_REVIEW,
       ],
     },
     {
@@ -208,7 +212,15 @@ export function normalizePermissionsForRole(
     return { ok: true, permissions: ["*"] };
   }
   if (role === "admin") {
-    return { ok: true, permissions: ["all"] };
+    const hasExplicitIdentityReview = rawPermissions.some(
+      (p) => String(p ?? "").trim().toLowerCase() === ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+    );
+    return {
+      ok: true,
+      permissions: hasExplicitIdentityReview
+        ? ["all", ADMIN_PERMISSIONS.IDENTITY_REVIEW]
+        : ["all"],
+    };
   }
 
   const normalized = new Set<string>();

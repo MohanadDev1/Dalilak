@@ -1,3 +1,4 @@
+import type { IdentityVerificationStatus } from "@/features/identity-verification/constants";
 import type { ServicePricingModel } from "@/types";
 import {
   MIN_DISPLAY_NAME_LENGTH,
@@ -9,12 +10,19 @@ import {
 export type ProviderOnboardingStageId =
   | "basic"
   | "expertise"
+  | "identity"
   | "experience"
   | "service"
   | "portfolio";
 
-export const PROVIDER_ONBOARDING_STAGES: readonly ProviderOnboardingStageId[] =
-  ["basic", "expertise", "experience", "service", "portfolio"] as const;
+export const PROVIDER_ONBOARDING_STAGES: readonly ProviderOnboardingStageId[] = [
+  "basic",
+  "expertise",
+  "identity",
+  "experience",
+  "service",
+  "portfolio",
+] as const;
 
 export type ProviderRequiredFieldKey =
   | "displayName"
@@ -24,7 +32,16 @@ export type ProviderRequiredFieldKey =
   | "headline"
   | "bio"
   | "skills"
+  | "identityDocument"
   | "firstService";
+
+const SUBMITTED_OR_APPROVED_IDENTITY_STATUSES = new Set<string>([
+  "submitted",
+  "screening_pending",
+  "screening_completed",
+  "under_review",
+  "approved",
+]);
 
 export interface ProviderOnboardingFieldCheck {
   key: ProviderRequiredFieldKey;
@@ -86,6 +103,8 @@ export interface ProviderOnboardingReadinessInput {
   services?: readonly ProviderServiceReadinessCandidate[];
   validServicesCount?: number;
   portfolioCount?: number;
+  /** Provider identity verification status (`not_submitted` -> requires upload during onboarding). */
+  identityVerificationStatus?: IdentityVerificationStatus | string | null;
 }
 
 /**
@@ -162,6 +181,13 @@ export function evaluateProviderOnboardingReadiness(
 
   const hasSkills = cleanSkills.length >= 1;
 
+  const hasIdentityDocument =
+    input.identityVerificationStatus === undefined
+      ? true
+      : SUBMITTED_OR_APPROVED_IDENTITY_STATUSES.has(
+          String(input.identityVerificationStatus ?? "not_submitted"),
+        );
+
   const hasFirstService = computedValidServicesCount >= 1;
 
   const fieldChecks: readonly ProviderOnboardingFieldCheck[] = [
@@ -180,6 +206,11 @@ export function evaluateProviderOnboardingReadiness(
     { key: "headline", stage: "expertise", isComplete: hasHeadline },
     { key: "bio", stage: "expertise", isComplete: hasBio },
     { key: "skills", stage: "expertise", isComplete: hasSkills },
+    {
+      key: "identityDocument",
+      stage: "identity",
+      isComplete: hasIdentityDocument,
+    },
     { key: "firstService", stage: "service", isComplete: hasFirstService },
   ];
 
@@ -191,7 +222,7 @@ export function evaluateProviderOnboardingReadiness(
 
   const missingRequiredFields = fieldChecks.filter((f) => !f.isComplete);
   const isCoreProfileReady = fieldChecks
-    .filter((f) => f.key !== "firstService")
+    .filter((f) => f.key !== "firstService" && f.key !== "identityDocument")
     .every((f) => f.isComplete);
   const isReadyToPublish = missingRequiredFields.length === 0;
 

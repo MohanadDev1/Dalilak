@@ -7,7 +7,8 @@ export type AiFeatureName =
   | "profile_improve"
   | "reply_suggest"
   | "customer_chat"
-  | "recommendation_rerank";
+  | "recommendation_rerank"
+  | "identity_document_screening";
 
 export type AiActorScope = "guest" | "customer" | "provider" | "admin";
 
@@ -65,9 +66,21 @@ export interface AiToolFunctionDefinition {
   };
 }
 
+export type AiMessageContentPart =
+  | { type: "text"; text: string }
+  | {
+      type: "image_url";
+      image_url: {
+        url: string;
+        detail?: "low" | "high" | "auto";
+      };
+    };
+
 export interface AiChatMessage {
   role: AiChatMessageRole;
   content: string;
+  /** Optional multimodal content parts (text + image_url) for vision-capable models. */
+  contentParts?: readonly AiMessageContentPart[];
   /** Optional tool/function name (required for `role: "tool"` on OpenAI-compatible APIs). */
   name?: string;
   /** Tool call identifier linking a `role: "tool"` output to its assistant tool_call. */
@@ -105,6 +118,15 @@ export interface AiCompletionOptions {
   timeoutMs?: number;
   /** Optional model override (defaults to `AI_MODEL` env variable). */
   modelOverride?: string;
+  /** Optional dedicated base URL override (e.g., separate privacy-approved vision endpoint). */
+  baseUrlOverride?: string;
+  /** Optional dedicated API key override (server-only, never exposed). */
+  apiKeyOverride?: string;
+  /** Optional OpenRouter privacy-preserving routing directives (ZDR / deny data collection). */
+  privacyRouting?: {
+    dataCollection?: "deny";
+    zdr?: boolean;
+  };
   /** Optional OpenAI-compatible function tool definitions (only sent when model supports tools). */
   tools?: readonly AiToolFunctionDefinition[];
   toolChoice?: "auto" | "none" | { type: "function"; function: { name: string } };

@@ -13,7 +13,11 @@ export type AdminProviderAvailabilityFilter =
   | "all"
   | "available"
   | "unavailable";
-export type AdminProviderViewTab = "directory" | "queue" | "qualifications";
+export type AdminProviderViewTab =
+  | "directory"
+  | "queue"
+  | "qualifications"
+  | "identity";
 
 export type AdminProviderReviewDecision = "approve" | "reject" | "revoke";
 export type AdminQualificationReviewDecision = "approve" | "reject";

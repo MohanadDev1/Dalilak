@@ -177,6 +177,28 @@ export function hasAdminPermission(
     return isSuperAdminContext(admin);
   }
 
+  // High-sensitivity identity document review gate:
+  // Granted to active super_admin (or legacy profile-only admin), OR to an explicit
+  // `admin` / `support_admin` ONLY when `identity:review` is explicitly present in
+  // `permissions`. Never implied by `role === "admin"`, `all`, `*`, or `providers:*`.
+  if (target === ADMIN_PERMISSIONS.IDENTITY_REVIEW) {
+    if (isSuperAdminContext(admin)) {
+      return true;
+    }
+
+    const normalizedRoleForIdentity = normalizeToken(admin.role);
+    if (
+      normalizedRoleForIdentity !== "admin" &&
+      normalizedRoleForIdentity !== "support_admin"
+    ) {
+      return false;
+    }
+
+    return (admin.permissions ?? []).some(
+      (p) => normalizeToken(p) === ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+    );
+  }
+
   const normalizedRole = normalizeToken(admin.role);
 
   if (normalizedRole === "super_admin" || normalizedRole === "admin") {

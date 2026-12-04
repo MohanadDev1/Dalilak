@@ -245,3 +245,13 @@ sequenceDiagram
 - **Database & RLS Client Factories**: Typed `@supabase/ssr` client factories ([`browser.ts`](../src/lib/supabase/browser.ts), [`server.ts`](../src/lib/supabase/server.ts), [`middleware.ts`](../src/lib/supabase/middleware.ts)) live in `src/lib/supabase/` and are consumed exclusively by `src/features/*/queries.ts` and `src/features/*/actions.ts`.
 - **Geographic Expansion**: Location references are isolated inside `src/features/locations/` (governorates → districts → coordinates), enabling expansion across Yemen and neighboring markets without altering service or search contracts.
 - **Independent Feature Evolution**: Because features communicate through typed contracts and never reach into each other's internals, individual features can evolve without cascading changes across the codebase.
+
+
+---
+
+## 9. Shared Engineering Rules & WP01 Identity Verification Module
+
+- Mandatory cross-work-package engineering and security rules are documented in [`docs/ENGINEERING_RULES.md`](./ENGINEERING_RULES.md).
+- Provider identity verification lives in the self-contained feature slice `src/features/identity-verification/` (strictly separate from professional `qualifications`), extending `/workspace` onboarding, `/provider/dashboard`, and `/admin/providers?tab=identity` under explicit `identity:review` RBAC.
+- Private identity previews are streamed server-side through `/api/admin/identity/documents/[submissionId]/[documentId]` with `Cache-Control: no-store, no-cache, must-revalidate, private, max-age=0` and immutable audit logging, and background screening/retention jobs execute via `/api/cron/process-identity-screening`.
+- Detailed WP01 architecture, privacy analysis, AI limitations, and test report: [`docs/DALILAK_IDENTITY_VERIFICATION_REPORT.md`](./DALILAK_IDENTITY_VERIFICATION_REPORT.md).
