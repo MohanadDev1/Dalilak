@@ -1,3 +1,4 @@
+import type { ProviderReadinessResult } from "@/features/providers/readiness";
 import type { ServicePricingModel } from "@/types";
 import type { NotificationItem } from "@/types/notification";
 import { normalizeRequestStatus } from "@/types/request-status";
@@ -78,6 +79,7 @@ export interface ProviderDashboardData {
   hasProviderProfile: boolean;
   provider: ProviderProfileSummary | null;
   profileCompletion: ProviderProfileCompletion;
+  readiness: ProviderReadinessResult;
   stats: ProviderDashboardStatistics;
   services: ProviderServiceSummary[];
   recentRequests: ServiceRequest[];

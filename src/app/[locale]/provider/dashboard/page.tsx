@@ -10,6 +10,7 @@ import {
   calculateProviderProfileCompletion,
   type ProviderDashboardData,
 } from "@/features/provider-dashboard/lib/dashboard-data";
+import { evaluateProviderReadiness } from "@/features/providers/readiness";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
 
@@ -65,6 +66,10 @@ export default async function ProviderDashboardPage({
         hasProviderProfile: false,
         provider: null,
         profileCompletion: calculateProviderProfileCompletion(null, 0, 0),
+        readiness: evaluateProviderReadiness({
+          hasProviderProfile: false,
+          isAccountActive: false,
+        }),
         stats: calculateProviderDashboardStats([], [], 0),
         services: [],
         recentRequests: [],

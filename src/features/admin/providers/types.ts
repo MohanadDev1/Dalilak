@@ -1,3 +1,4 @@
+import type { ProviderReadinessResult } from "@/features/providers/readiness";
 import type {
   Locale,
   ProviderDeliveryPreference,
@@ -206,6 +207,7 @@ export interface AdminProviderDetail {
   };
   qualifications: AdminProviderQualificationDetail[];
   auditLogs: AdminProviderAuditEntry[];
+  readiness?: ProviderReadinessResult | null;
 }
 
 export interface ReviewProviderVerificationInput {
@@ -262,6 +264,24 @@ export interface SetProviderPublicationStatusResult {
   reason: string | null;
   notificationId: string | null;
   auditLogId: string | null;
+}
+
+export interface SetProviderServiceRestrictionInput {
+  providerId: string;
+  restrictCreation: boolean;
+  restrictPublication: boolean;
+  reason: string;
+}
+
+export interface SetProviderServiceRestrictionResult {
+  providerId: string;
+  slug: string;
+  serviceCreationRestricted: boolean;
+  servicePublicationRestricted: boolean;
+  reason: string | null;
+  notificationId: string | null;
+  auditLogId: string | null;
+  readiness: ProviderReadinessResult | null;
 }
 
 export interface AdminQualificationDocumentPreview {

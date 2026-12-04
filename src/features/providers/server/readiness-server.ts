@@ -1,0 +1,341 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { isSupabaseConfigured } from "@/lib/env";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type {
+  CategoryRow,
+  Database,
+  ProfileRow,
+  ProviderProfileRow,
+  ServiceRow,
+} from "@/types";
+import {
+  CURRENT_PROVIDER_TERMS_VERSION,
+  evaluateProviderReadiness,
+  type ProviderReadinessResult,
+} from "../readiness";
+
+interface ReadinessPolicyConfig {
+  currentTermsVersion: string;
+  requirePaymentMethod: boolean;
+}
+
+async function resolveReadinessPolicy(
+  supabase: SupabaseClient<Database>,
+): Promise<ReadinessPolicyConfig> {
+  try {
+    const { data } = await supabase
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "provider_readiness_policy")
+      .maybeSingle<{ value: unknown }>();
+
+    if (data?.value && typeof data.value === "object" && !Array.isArray(data.value)) {
+      const rec = data.value as Record<string, unknown>;
+      return {
+        currentTermsVersion:
+          typeof rec.current_terms_version === "string" &&
+          rec.current_terms_version.trim()
+            ? rec.current_terms_version.trim()
+            : CURRENT_PROVIDER_TERMS_VERSION,
+        requirePaymentMethod: rec.require_payment_method !== false,
+      };
+    }
+  } catch {
+    // Fall back safely to default platform policy
+  }
+
+  return {
+    currentTermsVersion: CURRENT_PROVIDER_TERMS_VERSION,
+    requirePaymentMethod: true,
+  };
+}
+
+/**
+ * Authoritative server-side provider readiness evaluator for an authenticated user.
+ *
+ * Security:
+ * - Always derives profile, provider, category active state, identity status,
+ *   provider terms acceptance, active payment methods, and administrative
+ *   restrictions directly from the database (never trusts client flags).
+ * - Gracefully handles environments where migration `054` is not yet applied
+ *   (fail-closed on missing terms/identity rather than silently passing!).
+ */
+export async function getAuthoritativeProviderReadinessForUser(
+  userId: string,
+  supabaseClient?: SupabaseClient<Database>,
+): Promise<ProviderReadinessResult> {
+  if (!isSupabaseConfigured()) {
+    return evaluateProviderReadiness({
+      hasProviderProfile: false,
+      isAccountActive: false,
+    });
+  }
+
+  const supabase = supabaseClient ?? (await createSupabaseServerClient());
+
+  const [profileRes, providerRes, policy] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, is_active, account_status")
+      .eq("id", userId)
+      .maybeSingle<
+        Pick<ProfileRow, "id" | "full_name" | "is_active" | "account_status">
+      >(),
+    supabase
+      .from("provider_profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .maybeSingle<ProviderProfileRow>(),
+    resolveReadinessPolicy(supabase),
+  ]);
+
+  const profile = profileRes.data;
+  const provider = providerRes.data;
+  const isAccountActive = Boolean(
+    profile &&
+      profile.is_active === true &&
+      profile.account_status !== "suspended",
+  );
+
+  if (!provider) {
+    return evaluateProviderReadiness({
+      hasProviderProfile: false,
+      providerId: null,
+      isAccountActive,
+      accountStatus: profile?.account_status ?? "suspended",
+      fullName: profile?.full_name ?? null,
+      currentTermsVersion: policy.currentTermsVersion,
+      requirePaymentMethod: policy.requirePaymentMethod,
+    });
+  }
+
+  const [
+    categoryRes,
+    paymentMethodsCountRes,
+    qualificationsCountRes,
+    portfolioCountRes,
+    servicesRes,
+    identityOwnStatusRes,
+  ] = await Promise.all([
+    provider.primary_category_id
+      ? supabase
+          .from("categories")
+          .select("id, is_active")
+          .eq("id", provider.primary_category_id)
+          .maybeSingle<Pick<CategoryRow, "id" | "is_active">>()
+      : Promise.resolve({ data: null }),
+    supabase
+      .from("provider_payment_methods")
+      .select("id", { count: "exact", head: true })
+      .eq("provider_id", provider.id)
+      .eq("is_active", true),
+    supabase
+      .from("qualifications")
+      .select("id", { count: "exact", head: true })
+      .eq("provider_id", provider.id),
+    supabase
+      .from("portfolio_items")
+      .select("id", { count: "exact", head: true })
+      .eq("provider_id", provider.id),
+    supabase
+      .from("services")
+      .select("id, status, is_active")
+      .eq("provider_id", provider.id)
+      .returns<Array<Pick<ServiceRow, "id" | "status" | "is_active">>>(),
+    supabase
+      .rpc("get_provider_own_identity_status")
+      .then((res) => res, () => ({ data: null, error: null })),
+  ]);
+
+  let identityRejectionReason: string | null = null;
+  let identityResubmissionInstructions: string | null = null;
+  const ownIdentityPayload = identityOwnStatusRes.data as
+    | {
+        submission?: {
+          rejection_reason?: string | null;
+          resubmission_instructions?: string | null;
+        } | null;
+      }
+    | null;
+
+  if (ownIdentityPayload?.submission) {
+    identityRejectionReason =
+      ownIdentityPayload.submission.rejection_reason ?? null;
+    identityResubmissionInstructions =
+      ownIdentityPayload.submission.resubmission_instructions ?? null;
+  }
+
+  const serviceRows = servicesRes.data ?? [];
+  const publishedServicesCount = serviceRows.filter(
+    (s) => (s.status ?? (s.is_active ? "published" : "inactive")) === "published",
+  ).length;
+  const draftServicesCount = serviceRows.filter(
+    (s) => s.status === "draft",
+  ).length;
+  const inactiveServicesCount = serviceRows.filter(
+    (s) => s.status === "inactive",
+  ).length;
+
+  return evaluateProviderReadiness({
+    hasProviderProfile: true,
+    providerId: provider.id,
+    isAccountActive,
+    accountStatus: profile?.account_status ?? "suspended",
+    fullName: profile?.full_name ?? null,
+    displayName: provider.display_name,
+    city: provider.city,
+    area: provider.area,
+    primaryCategoryId: provider.primary_category_id,
+    isPrimaryCategoryActive: Boolean(categoryRes.data?.is_active),
+    primarySpecialization: provider.primary_specialization,
+    headlineAr: provider.headline_ar,
+    headlineEn: provider.headline_en,
+    bioAr: provider.bio_ar,
+    bioEn: provider.bio_en,
+    skills: Array.isArray(provider.skills) ? provider.skills : [],
+    identityVerificationStatus:
+      provider.identity_verification_status ?? "not_submitted",
+    identityRejectionReason,
+    identityResubmissionInstructions,
+    providerTermsAcceptedAt: provider.provider_terms_accepted_at ?? null,
+    providerTermsVersion: provider.provider_terms_version ?? null,
+    currentTermsVersion: policy.currentTermsVersion,
+    requirePaymentMethod: policy.requirePaymentMethod,
+    activePaymentMethodsCount: paymentMethodsCountRes.count ?? 0,
+    serviceCreationRestricted: Boolean(provider.service_creation_restricted),
+    servicePublicationRestricted: Boolean(
+      provider.service_publication_restricted,
+    ),
+    serviceRestrictionReason: provider.service_restriction_reason ?? null,
+    serviceRestrictedAt: provider.service_restricted_at ?? null,
+    qualificationsCount: qualificationsCountRes.count ?? 0,
+    portfolioCount: portfolioCountRes.count ?? 0,
+    yearsOfExperience: provider.years_of_experience,
+    experienceSummary: provider.experience_summary,
+    publishedServicesCount,
+    draftServicesCount,
+    inactiveServicesCount,
+  });
+}
+
+/**
+ * Authoritative server-side readiness evaluator by `providerId` for administrative
+ * inspection (`providers:read`). Uses the SQL `get_provider_readiness` RPC when
+ * available and falls back safely to direct authorized queries.
+ */
+export async function getAuthoritativeProviderReadinessForAdmin(
+  providerId: string,
+  supabaseClient?: SupabaseClient<Database>,
+): Promise<ProviderReadinessResult | null> {
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
+
+  const supabase = supabaseClient ?? (await createSupabaseServerClient());
+
+  const { data: provider } = await supabase
+    .from("provider_profiles")
+    .select("*")
+    .eq("id", providerId)
+    .maybeSingle<ProviderProfileRow>();
+
+  if (!provider) {
+    return null;
+  }
+
+  const [
+    profileRes,
+    categoryRes,
+    paymentMethodsCountRes,
+    qualificationsCountRes,
+    portfolioCountRes,
+    servicesRes,
+    policy,
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, is_active, account_status")
+      .eq("id", provider.user_id)
+      .maybeSingle<
+        Pick<ProfileRow, "id" | "full_name" | "is_active" | "account_status">
+      >(),
+    provider.primary_category_id
+      ? supabase
+          .from("categories")
+          .select("id, is_active")
+          .eq("id", provider.primary_category_id)
+          .maybeSingle<Pick<CategoryRow, "id" | "is_active">>()
+      : Promise.resolve({ data: null }),
+    supabase
+      .from("provider_payment_methods")
+      .select("id", { count: "exact", head: true })
+      .eq("provider_id", provider.id)
+      .eq("is_active", true),
+    supabase
+      .from("qualifications")
+      .select("id", { count: "exact", head: true })
+      .eq("provider_id", provider.id),
+    supabase
+      .from("portfolio_items")
+      .select("id", { count: "exact", head: true })
+      .eq("provider_id", provider.id),
+    supabase
+      .from("services")
+      .select("id, status, is_active")
+      .eq("provider_id", provider.id)
+      .returns<Array<Pick<ServiceRow, "id" | "status" | "is_active">>>(),
+    resolveReadinessPolicy(supabase),
+  ]);
+
+  const profile = profileRes.data;
+  const serviceRows = servicesRes.data ?? [];
+
+  return evaluateProviderReadiness({
+    hasProviderProfile: true,
+    providerId: provider.id,
+    isAccountActive: Boolean(
+      profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    ),
+    accountStatus: profile?.account_status ?? "suspended",
+    fullName: profile?.full_name ?? null,
+    displayName: provider.display_name,
+    city: provider.city,
+    area: provider.area,
+    primaryCategoryId: provider.primary_category_id,
+    isPrimaryCategoryActive: Boolean(categoryRes.data?.is_active),
+    primarySpecialization: provider.primary_specialization,
+    headlineAr: provider.headline_ar,
+    headlineEn: provider.headline_en,
+    bioAr: provider.bio_ar,
+    bioEn: provider.bio_en,
+    skills: Array.isArray(provider.skills) ? provider.skills : [],
+    identityVerificationStatus:
+      provider.identity_verification_status ?? "not_submitted",
+    providerTermsAcceptedAt: provider.provider_terms_accepted_at ?? null,
+    providerTermsVersion: provider.provider_terms_version ?? null,
+    currentTermsVersion: policy.currentTermsVersion,
+    requirePaymentMethod: policy.requirePaymentMethod,
+    activePaymentMethodsCount: paymentMethodsCountRes.count ?? 0,
+    serviceCreationRestricted: Boolean(provider.service_creation_restricted),
+    servicePublicationRestricted: Boolean(
+      provider.service_publication_restricted,
+    ),
+    serviceRestrictionReason: provider.service_restriction_reason ?? null,
+    serviceRestrictedAt: provider.service_restricted_at ?? null,
+    qualificationsCount: qualificationsCountRes.count ?? 0,
+    portfolioCount: portfolioCountRes.count ?? 0,
+    yearsOfExperience: provider.years_of_experience,
+    experienceSummary: provider.experience_summary,
+    publishedServicesCount: serviceRows.filter(
+      (s) => (s.status ?? (s.is_active ? "published" : "inactive")) === "published",
+    ).length,
+    draftServicesCount: serviceRows.filter((s) => s.status === "draft").length,
+    inactiveServicesCount: serviceRows.filter((s) => s.status === "inactive")
+      .length,
+  });
+}

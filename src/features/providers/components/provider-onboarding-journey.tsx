@@ -116,6 +116,7 @@ import type {
   ProviderWorkspaceViewModel,
 } from "../types";
 import { ProviderQualificationsManager } from "./provider-qualifications-manager";
+import { ProviderReadinessChecklist } from "./provider-readiness-checklist";
 
 export interface ProviderOnboardingJourneyProps {
   workspace: ProviderWorkspaceViewModel;
@@ -164,6 +165,9 @@ export function ProviderOnboardingJourney({
   // Core provider draft state (pre-filled from existing personal profile / saved draft — zero re-entry)
   const [providerId, setProviderId] = React.useState<string | null>(
     workspace.providerId,
+  );
+  const [providerReadiness, setProviderReadiness] = React.useState(
+    workspace.readiness,
   );
   const [identityStatus, setIdentityStatus] =
     React.useState<IdentityVerificationStatus>(
@@ -1891,8 +1895,22 @@ export function ProviderOnboardingJourney({
                   </div>
                 )}
 
-                {/* Focused First Service Form */}
-                {showServiceForm && (
+                {/* WP02 Eligibility Gate: Block new service creation until mandatory requirements are satisfied */}
+                {!providerReadiness.canCreateService && (
+                  <ProviderReadinessChecklist
+                    readiness={providerReadiness}
+                    locale={locale}
+                    variant="blocker"
+                    context="create_service"
+                    showOptionalEnhancements={false}
+                    onReadinessUpdated={(next) => setProviderReadiness(next)}
+                  />
+                )}
+
+                {/* Focused First Service Form (unlocked only when eligible to create services or editing an existing draft) */}
+                {showServiceForm &&
+                  (providerReadiness.canCreateService ||
+                    Boolean(editingServiceId)) && (
                   <div className="space-y-4 rounded-lg border border-border/80 bg-surface/35 p-4 sm:p-5">
                     <RequiredFieldsLegend />
                     <div className="grid gap-4 sm:grid-cols-2">

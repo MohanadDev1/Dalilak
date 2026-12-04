@@ -1164,7 +1164,14 @@ export type Database = {
           location_id: string | null;
           primary_category_id: string | null;
           primary_specialization: string | null;
+          provider_terms_accepted_at?: string | null;
+          provider_terms_version?: string | null;
           rejection_reason: string | null;
+          service_creation_restricted?: boolean;
+          service_publication_restricted?: boolean;
+          service_restricted_at?: string | null;
+          service_restricted_by?: string | null;
+          service_restriction_reason?: string | null;
           skills: string[];
           slug: string;
           updated_at: string;
@@ -1195,7 +1202,14 @@ export type Database = {
           location_id?: string | null;
           primary_category_id?: string | null;
           primary_specialization?: string | null;
+          provider_terms_accepted_at?: string | null;
+          provider_terms_version?: string | null;
           rejection_reason?: string | null;
+          service_creation_restricted?: boolean;
+          service_publication_restricted?: boolean;
+          service_restricted_at?: string | null;
+          service_restricted_by?: string | null;
+          service_restriction_reason?: string | null;
           skills?: string[];
           slug: string;
           updated_at?: string;
@@ -1226,7 +1240,14 @@ export type Database = {
           location_id?: string | null;
           primary_category_id?: string | null;
           primary_specialization?: string | null;
+          provider_terms_accepted_at?: string | null;
+          provider_terms_version?: string | null;
           rejection_reason?: string | null;
+          service_creation_restricted?: boolean;
+          service_publication_restricted?: boolean;
+          service_restricted_at?: string | null;
+          service_restricted_by?: string | null;
+          service_restriction_reason?: string | null;
           skills?: string[];
           slug?: string;
           updated_at?: string;
@@ -2686,6 +2707,31 @@ export type Database = {
           p_body: string;
           p_client_message_id?: string | null;
           p_request_id: string;
+        };
+        Returns: Json;
+      };
+      get_provider_readiness_policy: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      get_provider_readiness: {
+        Args: {
+          p_provider_id?: string | null;
+        };
+        Returns: Json;
+      };
+      accept_provider_terms: {
+        Args: {
+          p_terms_version?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_set_provider_service_restriction: {
+        Args: {
+          p_provider_id: string;
+          p_reason: string;
+          p_restrict_creation: boolean;
+          p_restrict_publication: boolean;
         };
         Returns: Json;
       };

@@ -13,6 +13,9 @@ export type AdminServiceReactivationBlockReason =
   | "already_published"
   | "provider_suspended"
   | "provider_unpublished"
+  | "provider_identity_unapproved"
+  | "provider_publication_restricted"
+  | "provider_requirements_incomplete"
   | "category_inactive"
   | "subcategory_inactive";
 

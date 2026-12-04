@@ -5,7 +5,8 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
-import { evaluateProviderOnboardingReadiness } from "@/features/providers/onboarding";
+import { parseServiceEligibilityDbError } from "@/features/providers/readiness";
+import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
 import { verifyImageMagicBytes } from "@/features/users/utils";
 import {
   PUBLIC_CACHE_TAGS,
@@ -306,35 +307,41 @@ export async function createServiceAction(
 
     const values = parsed.data;
 
-    // Enforce T-054: a service may always be saved as `draft`,
-    // but cannot be `published` until the provider's core profile requirements are met.
-    if (values.status === "published") {
-      const readiness = evaluateProviderOnboardingReadiness({
-        displayName: provider.display_name,
-        city: provider.city,
-        area: provider.area,
-        primaryCategoryId: provider.primary_category_id,
-        primarySpecialization: provider.primary_specialization,
-        headlineAr: provider.headline_ar,
-        headlineEn: provider.headline_en,
-        bioAr: provider.bio_ar,
-        bioEn: provider.bio_en,
-        skills: Array.isArray(provider.skills) ? provider.skills : [],
-      });
+    // WP02 Authoritative Server-Side Readiness Enforcement:
+    // Block ALL new service creation (draft, published, or inactive) whenever
+    // mandatory provider requirements are incomplete or restricted.
+    // Never trust client-provided completion flags or percentages.
+    const readiness = await getAuthoritativeProviderReadinessForUser(
+      user.id,
+      supabase,
+    );
 
-      if (!readiness.isCoreProfileReady) {
-        const tProvider = await getTranslations({
-          locale,
-          namespace: "ProviderProfile",
-        });
-        return {
-          success: false,
-          error: {
-            code: SERVICE_ERROR_CODES.PROVIDER_REQUIRED,
-            message: tProvider("onboarding.servicePublishBlockedError"),
-          },
-        };
-      }
+    if (!readiness.canCreateService) {
+      const tProvider = await getTranslations({
+        locale,
+        namespace: "ProviderProfile",
+      });
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.SERVICE_READINESS_BLOCKED,
+          message: tProvider("readiness.createServiceBlockedMessage"),
+        },
+      };
+    }
+
+    if (values.status === "published" && !readiness.canPublishService) {
+      const tProvider = await getTranslations({
+        locale,
+        namespace: "ProviderProfile",
+      });
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+          message: tProvider("readiness.publishServiceBlockedMessage"),
+        },
+      };
     }
 
     // Validate category & optional subcategory consistency
@@ -449,6 +456,29 @@ export async function createServiceAction(
         uploadedStoragePath,
       ]);
       uploadedStoragePath = null;
+      const eligibilityErr = parseServiceEligibilityDbError(insertError?.message);
+      if (
+        eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_CREATE" ||
+        eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH"
+      ) {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code:
+              eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH"
+                ? SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED
+                : SERVICE_ERROR_CODES.SERVICE_READINESS_BLOCKED,
+            message:
+              eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH"
+                ? tProvider("readiness.publishServiceBlockedMessage")
+                : tProvider("readiness.createServiceBlockedMessage"),
+          },
+        };
+      }
       return {
         success: false,
         error: {
@@ -609,12 +639,17 @@ export async function updateServiceAction(
       };
     }
 
-    // Strict server-side ownership check
+    // Strict server-side ownership check (also loads current status for transition gating)
     const { data: existingService } = await supabase
       .from("services")
-      .select("id, provider_id, cover_image_url")
+      .select("id, provider_id, cover_image_url, status, is_active")
       .eq("id", serviceId)
-      .maybeSingle<Pick<ServiceRow, "id" | "provider_id" | "cover_image_url">>();
+      .maybeSingle<
+        Pick<
+          ServiceRow,
+          "id" | "provider_id" | "cover_image_url" | "status" | "is_active"
+        >
+      >();
 
     if (!existingService || existingService.provider_id !== provider.id) {
       return {
@@ -627,22 +662,29 @@ export async function updateServiceAction(
     }
 
     const values = parsed.data;
+    const currentStatus =
+      existingService.status ??
+      (existingService.is_active ? "published" : "inactive");
+    const isTransitioningToPublished =
+      currentStatus !== "published" && values.status === "published";
 
-    if (values.status === "published") {
-      const readiness = evaluateProviderOnboardingReadiness({
-        displayName: provider.display_name,
-        city: provider.city,
-        area: provider.area,
-        primaryCategoryId: provider.primary_category_id,
-        primarySpecialization: provider.primary_specialization,
-        headlineAr: provider.headline_ar,
-        headlineEn: provider.headline_en,
-        bioAr: provider.bio_ar,
-        bioEn: provider.bio_en,
-        skills: Array.isArray(provider.skills) ? provider.skills : [],
-      });
+    // WP02 Authoritative Publication / Reactivation Gate:
+    // - Draft publication (`draft -> published`) and reactivation (`inactive -> published`)
+    //   strictly require `readiness.canPublishService`.
+    // - Editing an existing draft (staying `draft`) or pausing (`published -> inactive/draft`)
+    //   remains allowed for active providers so existing work is never lost.
+    if (isTransitioningToPublished || values.status === "published") {
+      const readiness = await getAuthoritativeProviderReadinessForUser(
+        user.id,
+        supabase,
+      );
 
-      if (!readiness.isCoreProfileReady) {
+      if (
+        (isTransitioningToPublished && !readiness.canPublishService) ||
+        (currentStatus === "published" &&
+          values.status === "published" &&
+          readiness.restrictions.servicePublicationRestricted)
+      ) {
         const tProvider = await getTranslations({
           locale,
           namespace: "ProviderProfile",
@@ -650,8 +692,8 @@ export async function updateServiceAction(
         return {
           success: false,
           error: {
-            code: SERVICE_ERROR_CODES.PROVIDER_REQUIRED,
-            message: tProvider("onboarding.servicePublishBlockedError"),
+            code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+            message: tProvider("readiness.publishServiceBlockedMessage"),
           },
         };
       }
@@ -770,6 +812,20 @@ export async function updateServiceAction(
         uploadedStoragePath,
       ]);
       uploadedStoragePath = null;
+      const eligibilityErr = parseServiceEligibilityDbError(updateError.message);
+      if (eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH") {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+            message: tProvider("readiness.publishServiceBlockedMessage"),
+          },
+        };
+      }
       return {
         success: false,
         error: {
@@ -896,20 +952,12 @@ export async function updateServiceStatusAction(
     }
 
     if (nextStatus === "published") {
-      const readiness = evaluateProviderOnboardingReadiness({
-        displayName: provider.display_name,
-        city: provider.city,
-        area: provider.area,
-        primaryCategoryId: provider.primary_category_id,
-        primarySpecialization: provider.primary_specialization,
-        headlineAr: provider.headline_ar,
-        headlineEn: provider.headline_en,
-        bioAr: provider.bio_ar,
-        bioEn: provider.bio_en,
-        skills: Array.isArray(provider.skills) ? provider.skills : [],
-      });
+      const readiness = await getAuthoritativeProviderReadinessForUser(
+        user.id,
+        supabase,
+      );
 
-      if (!readiness.isCoreProfileReady) {
+      if (!readiness.canPublishService) {
         const tProvider = await getTranslations({
           locale,
           namespace: "ProviderProfile",
@@ -917,8 +965,8 @@ export async function updateServiceStatusAction(
         return {
           success: false,
           error: {
-            code: SERVICE_ERROR_CODES.PROVIDER_REQUIRED,
-            message: tProvider("onboarding.servicePublishBlockedError"),
+            code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+            message: tProvider("readiness.publishServiceBlockedMessage"),
           },
         };
       }
@@ -936,6 +984,20 @@ export async function updateServiceStatusAction(
       .maybeSingle<Pick<ServiceRow, "id" | "status">>();
 
     if (error || !updated) {
+      const eligibilityErr = parseServiceEligibilityDbError(error?.message);
+      if (eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH") {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+            message: tProvider("readiness.publishServiceBlockedMessage"),
+          },
+        };
+      }
       return {
         success: false,
         error: {

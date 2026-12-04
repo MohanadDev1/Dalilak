@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
+import { ProviderReadinessChecklist } from "@/features/providers/components/provider-readiness-checklist";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale, ServicePublicationStatus } from "@/types";
@@ -191,6 +192,20 @@ export function ProviderServicesManager({
           <AlertTitle>{tCommon("status")}</AlertTitle>
           <AlertDescription>{errorMessage}</AlertDescription>
         </Alert>
+      )}
+
+      {(!workspace.readiness.canCreateService ||
+        !workspace.readiness.canPublishService) && (
+        <ProviderReadinessChecklist
+          readiness={workspace.readiness}
+          locale={locale}
+          variant="compact"
+          context={
+            workspace.readiness.canCreateService
+              ? "publish_service"
+              : "create_service"
+          }
+        />
       )}
 
       {feedbackMessage && (
@@ -391,7 +406,9 @@ export function ProviderServicesManager({
                           type="button"
                           size="sm"
                           variant="default"
-                          disabled={isBusy}
+                          disabled={
+                            isBusy || !workspace.readiness.canPublishService
+                          }
                           onClick={() =>
                             void handleStatusChange(service.id, "published")
                           }

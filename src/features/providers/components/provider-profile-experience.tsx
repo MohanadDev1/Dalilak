@@ -13,6 +13,7 @@ import type {
 } from "../types";
 import { ProviderOnboardingJourney } from "./provider-onboarding-journey";
 import { ProviderProfileForm } from "./provider-profile-form";
+import { ProviderReadinessChecklist } from "./provider-readiness-checklist";
 
 export interface ProviderProfileExperienceProps {
   workspace: ProviderWorkspaceViewModel;
@@ -65,6 +66,12 @@ export function ProviderProfileExperience({
 
   return (
     <div className="space-y-8">
+      <ProviderReadinessChecklist
+        readiness={workspace.readiness}
+        locale={locale}
+        variant="dashboard"
+        context="workspace"
+      />
       <ProviderIdentityVerificationCard
         locale={locale}
         hasProviderProfile={workspace.hasProviderProfile}

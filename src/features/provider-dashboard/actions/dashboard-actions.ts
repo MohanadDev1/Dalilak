@@ -5,6 +5,8 @@ import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
+import { evaluateProviderReadiness } from "@/features/providers/readiness";
+import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
 import { getPaginatedProviderRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -70,6 +72,10 @@ export async function getProviderDashboardDataAction(
         hasProviderProfile: false,
         provider: null,
         profileCompletion: calculateProviderProfileCompletion(null, 0, 0),
+        readiness: evaluateProviderReadiness({
+          hasProviderProfile: false,
+          isAccountActive: false,
+        }),
         stats: calculateProviderDashboardStats([], [], 0),
         services: [],
         recentRequests: [],
@@ -82,39 +88,41 @@ export async function getProviderDashboardDataAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    // 1. Fetch provider profile and user profile concurrently
-    const [providerRes, userProfileRes, notificationsRes] = await Promise.all([
-      supabase
-        .from("provider_profiles")
-        .select(
-          "id, user_id, slug, display_name, headline_ar, headline_en, bio_ar, bio_en, city, area, skills, is_available, is_published",
-        )
-        .eq("user_id", user.id)
-        .maybeSingle<
-          Pick<
-            ProviderProfileRow,
-            | "id"
-            | "user_id"
-            | "slug"
-            | "display_name"
-            | "headline_ar"
-            | "headline_en"
-            | "bio_ar"
-            | "bio_en"
-            | "city"
-            | "area"
-            | "skills"
-            | "is_available"
-            | "is_published"
-          >
-        >(),
-      supabase
-        .from("profiles")
-        .select("id, full_name, avatar_url")
-        .eq("id", user.id)
-        .maybeSingle<Pick<ProfileRow, "id" | "full_name" | "avatar_url">>(),
-      getUserNotificationsAction(PROVIDER_RECENT_NOTIFICATIONS_LIMIT, locale),
-    ]);
+    // 1. Fetch provider profile, user profile, centralized readiness, and notifications concurrently
+    const [providerRes, userProfileRes, notificationsRes, readiness] =
+      await Promise.all([
+        supabase
+          .from("provider_profiles")
+          .select(
+            "id, user_id, slug, display_name, headline_ar, headline_en, bio_ar, bio_en, city, area, skills, is_available, is_published",
+          )
+          .eq("user_id", user.id)
+          .maybeSingle<
+            Pick<
+              ProviderProfileRow,
+              | "id"
+              | "user_id"
+              | "slug"
+              | "display_name"
+              | "headline_ar"
+              | "headline_en"
+              | "bio_ar"
+              | "bio_en"
+              | "city"
+              | "area"
+              | "skills"
+              | "is_available"
+              | "is_published"
+            >
+          >(),
+        supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url")
+          .eq("id", user.id)
+          .maybeSingle<Pick<ProfileRow, "id" | "full_name" | "avatar_url">>(),
+        getUserNotificationsAction(PROVIDER_RECENT_NOTIFICATIONS_LIMIT, locale),
+        getAuthoritativeProviderReadinessForUser(user.id, supabase),
+      ]);
 
     const providerRow = providerRes.data;
     const recentNotifications = notificationsRes.success
@@ -131,6 +139,7 @@ export async function getProviderDashboardDataAction(
           hasProviderProfile: false,
           provider: null,
           profileCompletion: calculateProviderProfileCompletion(null, 0, 0),
+          readiness,
           stats: calculateProviderDashboardStats([], [], 0),
           services: [],
           recentRequests: [],
@@ -247,6 +256,7 @@ export async function getProviderDashboardDataAction(
         hasProviderProfile: true,
         provider,
         profileCompletion,
+        readiness,
         stats,
         services: allServices.slice(0, PROVIDER_SERVICES_OVERVIEW_LIMIT),
         recentRequests: paginatedRequests.requests,

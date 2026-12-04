@@ -33,6 +33,7 @@ import {
   markNotificationAsReadAction,
 } from "@/features/notifications/actions/notification-actions";
 import { toggleProviderStatusAction } from "@/features/providers/actions";
+import { ProviderReadinessChecklist } from "@/features/providers/components/provider-readiness-checklist";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
@@ -41,7 +42,6 @@ import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import { getProviderDashboardDataAction } from "../actions/dashboard-actions";
 import type { ProviderDashboardData } from "../lib/dashboard-data";
-import { ProfileCompletion } from "./profile-completion";
 import { ProviderQuickActions } from "./provider-quick-actions";
 import { ProviderStats } from "./provider-stats";
 import { RecentRequests } from "./recent-requests";
@@ -429,7 +429,15 @@ export function ProviderDashboard({
         </Card>
 
         <div className="lg:col-span-5">
-          <ProfileCompletion completion={data.profileCompletion} />
+          <ProviderReadinessChecklist
+            readiness={data.readiness}
+            locale={locale}
+            variant="dashboard"
+            context="dashboard"
+            onReadinessUpdated={(nextReadiness) =>
+              setData((prev) => ({ ...prev, readiness: nextReadiness }))
+            }
+          />
         </div>
       </div>
 

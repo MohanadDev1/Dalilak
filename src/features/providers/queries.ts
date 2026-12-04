@@ -41,6 +41,7 @@ import {
   MAX_PROVIDERS_PAGE_SIZE,
 } from "./constants";
 import { evaluateProviderOnboardingReadiness } from "./onboarding";
+import { getAuthoritativeProviderReadinessForUser } from "./server/readiness-server";
 import type {
   GetPublishedProvidersParams,
   ProviderCategoryOption,
@@ -267,6 +268,10 @@ export async function requireProviderWorkspaceContext(
     identityVerificationStatus,
   });
 
+  const readiness = await getAuthoritativeProviderReadinessForUser(
+    accountContext.userId,
+  );
+
   return {
     userId: accountContext.userId,
     accountFullName,
@@ -302,6 +307,7 @@ export async function requireProviderWorkspaceContext(
     portfolioItems,
     completion,
     onboardingReadiness,
+    readiness,
   };
 }
 

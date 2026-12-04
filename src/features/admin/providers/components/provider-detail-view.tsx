@@ -57,6 +57,7 @@ import type {
 } from "../types";
 import {
   ProviderPublicationDialog,
+  ProviderServiceRestrictionDialog,
   ProviderVerificationDialog,
   QualificationReviewDialog,
 } from "./provider-review-dialogs";
@@ -111,6 +112,8 @@ const KNOWN_AUDIT_ACTIONS = new Set([
   "reject_qualification",
   "unpublish_provider_profile",
   "publish_provider_profile",
+  "restrict_provider_services",
+  "lift_provider_service_restriction",
 ]);
 
 export function ProviderDetailView({
@@ -120,6 +123,7 @@ export function ProviderDetailView({
   locale,
 }: ProviderDetailViewProps) {
   const t = useTranslations("AdminProviders");
+  const tProvider = useTranslations("ProviderProfile");
   const router = useRouter();
 
   const [feedback, setFeedback] = React.useState<{
@@ -136,6 +140,9 @@ export function ProviderDetailView({
     open: boolean;
     targetIsPublished: boolean;
   }>({ open: false, targetIsPublished: false });
+
+  const [restrictionDialogOpen, setRestrictionDialogOpen] =
+    React.useState(false);
 
   const [qualDialog, setQualDialog] = React.useState<{
     open: boolean;
@@ -706,6 +713,136 @@ export function ProviderDetailView({
         </Card>
       </div>
 
+      {/* WP02 Centralized Provider Readiness & Service Eligibility Card */}
+      {detail.readiness && (
+        <Card
+          data-admin-provider-readiness="true"
+          className="border border-border/90 bg-emerald-card-gradient shadow-xs"
+        >
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <ShieldCheck className="size-4 text-primary" />
+                <CardTitle className="text-base">
+                  {t("readiness.cardTitle")}
+                </CardTitle>
+                <Badge
+                  variant={
+                    detail.readiness.canCreateService &&
+                    detail.readiness.canPublishService
+                      ? "success"
+                      : "warning"
+                  }
+                  className="tabular-nums text-[11px]"
+                >
+                  {detail.readiness.completionPercentage}%
+                </Badge>
+              </div>
+              <CardDescription className="text-xs">
+                {t("readiness.cardDesc")}
+              </CardDescription>
+            </div>
+
+            {canManageProviders && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setRestrictionDialogOpen(true)}
+                className="shrink-0 gap-1.5 text-xs"
+              >
+                <ShieldAlert className="size-3.5" />
+                <span>{t("readiness.manageRestrictionsButton")}</span>
+              </Button>
+            )}
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant={
+                  detail.readiness.canCreateService ? "success" : "destructive"
+                }
+                className="text-[11px]"
+              >
+                {detail.readiness.canCreateService
+                  ? t("readiness.canCreateBadge")
+                  : t("readiness.cannotCreateBadge")}
+              </Badge>
+              <Badge
+                variant={
+                  detail.readiness.canPublishService ? "success" : "destructive"
+                }
+                className="text-[11px]"
+              >
+                {detail.readiness.canPublishService
+                  ? t("readiness.canPublishBadge")
+                  : t("readiness.cannotPublishBadge")}
+              </Badge>
+              <Badge variant="outline" className="text-[11px]">
+                {t("readiness.paymentMethodsCountBadge", {
+                  count: detail.readiness.activePaymentMethodsCount,
+                })}
+              </Badge>
+              <Badge variant="outline" className="text-[11px]">
+                {detail.readiness.terms.isCurrentVersionAccepted
+                  ? t("readiness.termsAcceptedBadge", {
+                      version: detail.readiness.terms.acceptedVersion ?? "",
+                    })
+                  : t("readiness.termsPendingBadge")}
+              </Badge>
+            </div>
+
+            {(detail.readiness.restrictions.serviceCreationRestricted ||
+              detail.readiness.restrictions.servicePublicationRestricted) && (
+              <Alert variant="destructive">
+                <ShieldAlert className="size-4" />
+                <AlertTitle className="text-xs font-semibold">
+                  {t("readiness.activeRestrictionTitle")}
+                </AlertTitle>
+                <AlertDescription className="text-xs leading-relaxed">
+                  {detail.readiness.restrictions.reason ??
+                    t("readiness.activeRestrictionFallback")}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {detail.readiness.mandatoryRequirements.map((req) => (
+                <div
+                  key={req.key}
+                  className="flex flex-col justify-between gap-1.5 rounded-lg border border-border/75 bg-surface/65 p-3 text-xs"
+                >
+                  <span className="font-medium text-foreground">
+                    {tProvider(`readiness.requirements.${req.key}`)}
+                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge
+                      variant={
+                        req.status === "completed"
+                          ? "success"
+                          : req.status === "pending_admin"
+                            ? "warning"
+                            : req.status === "blocked"
+                              ? "destructive"
+                              : "outline"
+                      }
+                      className="text-[10px]"
+                    >
+                      {tProvider(`readiness.statusBadges.${req.status}`)}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              {t("readiness.noSilentBypassNote")}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Qualifications & Ephemeral Document Previews */}
       <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
         <CardHeader>
@@ -943,6 +1080,23 @@ export function ProviderDetailView({
         locale={locale}
         onCompleted={handleActionCompleted}
       />
+
+      {detail.readiness && (
+        <ProviderServiceRestrictionDialog
+          open={restrictionDialogOpen}
+          onOpenChange={setRestrictionDialogOpen}
+          providerId={detail.id}
+          providerName={detail.displayName}
+          initialRestrictCreation={
+            detail.readiness.restrictions.serviceCreationRestricted
+          }
+          initialRestrictPublication={
+            detail.readiness.restrictions.servicePublicationRestricted
+          }
+          locale={locale}
+          onCompleted={handleActionCompleted}
+        />
+      )}
 
       <QualificationReviewDialog
         open={qualDialog.open}

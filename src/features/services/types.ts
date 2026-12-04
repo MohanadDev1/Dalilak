@@ -1,4 +1,5 @@
 import type { CategoryItem, SubcategoryItem } from "@/features/categories/types";
+import type { ProviderReadinessResult } from "@/features/providers/readiness";
 import type {
   ProviderDeliveryPreference,
   ServiceDeliveryMode,
@@ -72,6 +73,7 @@ export interface ProviderServicesWorkspaceViewModel {
   providerArea: string;
   providerDeliveryPreference: ProviderDeliveryPreference;
   services: readonly ServiceItemViewModel[];
+  readiness: ProviderReadinessResult;
 }
 
 export interface PublicServiceDetailViewModel {

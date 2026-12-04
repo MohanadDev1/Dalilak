@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -32,8 +33,12 @@ import {
   reviewProviderVerificationAction,
   reviewQualificationAction,
   setAdminProviderPublicationStatusAction,
+  setAdminProviderServiceRestrictionAction,
 } from "../actions/provider-review-actions";
-import { MIN_REJECTION_REASON_LENGTH } from "../lib/provider-review-schemas";
+import {
+  MIN_REJECTION_REASON_LENGTH,
+  MIN_RESTRICTION_REASON_LENGTH,
+} from "../lib/provider-review-schemas";
 import type {
   AdminProviderReviewDecision,
   AdminQualificationReviewDecision,
@@ -636,6 +641,223 @@ export function ProviderPublicationDialog({
                   : targetIsPublished
                     ? t("dialogs.republishConfirm")
                     : t("dialogs.unpublishConfirm")}
+              </span>
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export interface ProviderServiceRestrictionDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  providerId: string;
+  providerName: string;
+  initialRestrictCreation: boolean;
+  initialRestrictPublication: boolean;
+  locale: Locale;
+  onCompleted: (message: string) => void;
+}
+
+export function ProviderServiceRestrictionDialog({
+  open,
+  onOpenChange,
+  providerId,
+  providerName,
+  initialRestrictCreation,
+  initialRestrictPublication,
+  locale,
+  onCompleted,
+}: ProviderServiceRestrictionDialogProps) {
+  const t = useTranslations("AdminProviders");
+  const [restrictCreation, setRestrictCreation] = React.useState(
+    initialRestrictCreation,
+  );
+  const [restrictPublication, setRestrictPublication] = React.useState(
+    initialRestrictPublication,
+  );
+  const [reason, setReason] = React.useState("");
+  const [reasonError, setReasonError] = React.useState<string | null>(null);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setRestrictCreation(initialRestrictCreation);
+    setRestrictPublication(initialRestrictPublication);
+    setReason("");
+    setReasonError(null);
+    setSubmitError(null);
+  }, [initialRestrictCreation, initialRestrictPublication, open]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    const trimmedReason = reason.trim();
+    if (trimmedReason.length < MIN_RESTRICTION_REASON_LENGTH) {
+      setReasonError(t("readiness.restrictionReasonRequired"));
+      return;
+    }
+
+    setIsSubmitting(true);
+    setReasonError(null);
+    setSubmitError(null);
+
+    try {
+      const res = await setAdminProviderServiceRestrictionAction(
+        {
+          providerId,
+          restrictCreation,
+          restrictPublication,
+          reason: trimmedReason,
+        },
+        locale,
+      );
+
+      if (!res.success) {
+        if (res.error.fieldErrors?.reason?.[0]) {
+          setReasonError(res.error.fieldErrors.reason[0]);
+        } else {
+          setSubmitError(res.error.message);
+        }
+        return;
+      }
+
+      onOpenChange(false);
+      onCompleted(
+        restrictCreation || restrictPublication
+          ? t("readiness.restrictionAppliedFeedback")
+          : t("readiness.restrictionLiftedFeedback"),
+      );
+    } catch {
+      setSubmitError(t("feedback.genericError"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <DialogHeader>
+            <div className="mb-1 flex items-center gap-2">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-warning-subtle text-warning-subtle-foreground">
+                <ShieldAlert className="size-5" />
+              </div>
+              <DialogTitle>{t("readiness.restrictionDialogTitle")}</DialogTitle>
+            </div>
+            <DialogDescription className="text-xs leading-relaxed">
+              {t("readiness.restrictionDialogDesc", { name: providerName })}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface/65 p-3">
+              <div className="space-y-0.5">
+                <span className="block text-xs font-semibold text-foreground">
+                  {t("readiness.restrictCreationLabel")}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {t("readiness.restrictCreationDesc")}
+                </span>
+              </div>
+              <Switch
+                aria-label={t("readiness.restrictCreationLabel")}
+                checked={restrictCreation}
+                disabled={isSubmitting}
+                onCheckedChange={setRestrictCreation}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface/65 p-3">
+              <div className="space-y-0.5">
+                <span className="block text-xs font-semibold text-foreground">
+                  {t("readiness.restrictPublicationLabel")}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {t("readiness.restrictPublicationDesc")}
+                </span>
+              </div>
+              <Switch
+                aria-label={t("readiness.restrictPublicationLabel")}
+                checked={restrictPublication}
+                disabled={isSubmitting}
+                onCheckedChange={setRestrictPublication}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label
+              htmlFor="provider-service-restriction-reason"
+              required
+              className="text-xs font-medium"
+            >
+              {t("dialogs.reasonLabel")}
+            </Label>
+            <Textarea
+              id="provider-service-restriction-reason"
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (reasonError) setReasonError(null);
+              }}
+              placeholder={t("readiness.restrictionReasonPlaceholder")}
+              rows={3}
+              disabled={isSubmitting}
+              aria-invalid={Boolean(reasonError)}
+              aria-describedby={
+                reasonError
+                  ? "provider-service-restriction-reason-error"
+                  : undefined
+              }
+            />
+            <FormFieldError
+              id="provider-service-restriction-reason-error"
+              message={reasonError}
+            />
+          </div>
+
+          <p className="rounded-lg border border-border/70 bg-muted/35 p-2.5 text-[11px] leading-relaxed text-muted-foreground">
+            {t("readiness.restrictionAuditNotice")}
+          </p>
+
+          {submitError && (
+            <Alert variant="destructive">
+              <AlertDescription className="text-xs">
+                {submitError}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+            >
+              {t("dialogs.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant={
+                restrictCreation || restrictPublication
+                  ? "destructive"
+                  : "default"
+              }
+              disabled={isSubmitting}
+              className="gap-1.5"
+            >
+              {isSubmitting && <Loader2 className="size-4 animate-spin" />}
+              <span>
+                {isSubmitting
+                  ? t("dialogs.submitting")
+                  : t("readiness.saveRestrictionsButton")}
               </span>
             </Button>
           </DialogFooter>

@@ -255,3 +255,12 @@ sequenceDiagram
 - Provider identity verification lives in the self-contained feature slice `src/features/identity-verification/` (strictly separate from professional `qualifications`), extending `/workspace` onboarding, `/provider/dashboard`, and `/admin/providers?tab=identity` under explicit `identity:review` RBAC.
 - Private identity previews are streamed server-side through `/api/admin/identity/documents/[submissionId]/[documentId]` with `Cache-Control: no-store, no-cache, must-revalidate, private, max-age=0` and immutable audit logging, and background screening/retention jobs execute via `/api/cron/process-identity-screening`.
 - Detailed WP01 architecture, privacy analysis, AI limitations, and test report: [`docs/DALILAK_IDENTITY_VERIFICATION_REPORT.md`](./DALILAK_IDENTITY_VERIFICATION_REPORT.md).
+
+---
+
+## 10. WP02 Centralized Provider Readiness & Publication Enforcement
+
+- Single authoritative readiness engine in [`src/features/providers/readiness.ts`](../src/features/providers/readiness.ts) + server loader [`src/features/providers/server/readiness-server.ts`](../src/features/providers/server/readiness-server.ts), mirrored in Postgres by `public.evaluate_provider_readiness_internal(uuid)` and `public.get_provider_readiness(uuid)`.
+- Reusable [`ProviderReadinessChecklist`](../src/features/providers/components/provider-readiness-checklist.tsx) replaces duplicated completion displays across `/provider/dashboard`, `/workspace`, `/workspace/profile`, `/provider/services`, `/provider/services/new`, and `/provider/services/[id]/edit`.
+- Multi-layer service eligibility enforcement spans UI gating, Server Actions (`createServiceAction`, `updateServiceAction`, `updateServiceStatusAction`, provider publish actions), direct API routes (`GET /api/provider/readiness`, `POST /api/ai/provider/service-draft`), admin reactivation RPCs, RLS policies, and the `BEFORE INSERT OR UPDATE` trigger on `public.services`.
+- Detailed Arabic WP02 implementation & verification report: [`docs/DALILAK_PROVIDER_READINESS_REPORT.md`](./DALILAK_PROVIDER_READINESS_REPORT.md).

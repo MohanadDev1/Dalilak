@@ -41,6 +41,7 @@ import { DescriptionRefineToolbar } from "@/features/ai/provider/components/desc
 import { ServiceDraftAssistantPanel } from "@/features/ai/provider/components/service-draft-assistant-panel";
 import type { ServiceDraftSuggestion } from "@/features/ai/provider/schemas";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
+import { ProviderReadinessChecklist } from "@/features/providers/components/provider-readiness-checklist";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
@@ -254,25 +255,15 @@ export function ServiceForm({
     };
   }, [previewUrl]);
 
-  if (!workspace.hasProviderProfile) {
+  if (!workspace.hasProviderProfile || (mode === "create" && !workspace.readiness.canCreateService)) {
     return (
-      <Card>
-        <CardContent className="p-8 text-center space-y-4">
-          <Heading variant="section" as="h2">
-            {tServices("providerActivationRequiredTitle")}
-          </Heading>
-          <Text variant="muted" className="max-w-md mx-auto">
-            {tServices("providerActivationRequiredDesc")}
-          </Text>
-          <div>
-            <Button asChild>
-              <Link href={ROUTES.provider.profile}>
-                {tServices("activateProviderProfileButton")}
-              </Link>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <ProviderReadinessChecklist
+        readiness={workspace.readiness}
+        locale={locale}
+        variant="blocker"
+        context="create_service"
+        showOptionalEnhancements={false}
+      />
     );
   }
 
@@ -534,6 +525,15 @@ export function ServiceForm({
           <AlertTitle>{tCommon("status")}</AlertTitle>
           <AlertDescription>{serverError}</AlertDescription>
         </Alert>
+      )}
+
+      {mode === "edit" && !workspace.readiness.canPublishService && (
+        <ProviderReadinessChecklist
+          readiness={workspace.readiness}
+          locale={locale}
+          variant="compact"
+          context="publish_service"
+        />
       )}
 
       {isSuccess && (
@@ -1191,10 +1191,15 @@ export function ServiceForm({
               <div className="grid gap-3 sm:grid-cols-3">
                 {SERVICE_STATUSES.map((st: ServicePublicationStatus) => {
                   const isSelected = selectedStatus === st;
+                  const isPublishLocked =
+                    st === "published" &&
+                    !workspace.readiness.canPublishService &&
+                    initialService?.status !== "published";
                   return (
                     <button
                       key={st}
                       type="button"
+                      disabled={isPublishLocked}
                       onClick={() =>
                         setValue("status", st, {
                           shouldValidate: true,
@@ -1203,9 +1208,11 @@ export function ServiceForm({
                       }
                       className={cn(
                         "flex flex-col items-start gap-1.5 rounded-lg border p-3.5 text-start transition-colors",
-                        isSelected
-                          ? "border-primary bg-primary/8 ring-1 ring-primary"
-                          : "border-border bg-surface/50 hover:bg-surface",
+                        isPublishLocked
+                          ? "cursor-not-allowed border-border/60 bg-muted/50 opacity-60"
+                          : isSelected
+                            ? "border-primary bg-primary/8 ring-1 ring-primary"
+                            : "border-border bg-surface/50 hover:bg-surface",
                       )}
                     >
                       <div className="flex items-center gap-2">

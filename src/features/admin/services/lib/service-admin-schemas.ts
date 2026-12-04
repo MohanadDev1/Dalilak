@@ -34,6 +34,9 @@ export const ADMIN_SERVICES_ERROR_CODES = {
   NO_CATEGORY_CHANGE: "NO_CATEGORY_CHANGE",
   PROVIDER_ACCOUNT_SUSPENDED: "PROVIDER_ACCOUNT_SUSPENDED",
   PROVIDER_UNPUBLISHED: "PROVIDER_UNPUBLISHED",
+  PROVIDER_IDENTITY_UNAPPROVED: "PROVIDER_IDENTITY_UNAPPROVED",
+  PROVIDER_PUBLICATION_RESTRICTED: "PROVIDER_PUBLICATION_RESTRICTED",
+  PROVIDER_REQUIREMENTS_INCOMPLETE: "PROVIDER_REQUIREMENTS_INCOMPLETE",
   CATEGORY_INACTIVE: "CATEGORY_INACTIVE",
   SUBCATEGORY_INACTIVE: "SUBCATEGORY_INACTIVE",
   INVALID_CATEGORY: "INVALID_CATEGORY",
@@ -173,6 +176,9 @@ export function evaluateServiceReactivationEligibility(input: {
   providerAccountStatus: string;
   providerProfileIsActive: boolean;
   providerIsPublished: boolean;
+  providerIdentityStatus?: string;
+  providerPublicationRestricted?: boolean;
+  providerCanPublishService?: boolean;
   categoryIsActive: boolean;
   hasSubcategory: boolean;
   subcategoryIsActive: boolean | null;
@@ -188,6 +194,24 @@ export function evaluateServiceReactivationEligibility(input: {
   }
   if (!input.providerIsPublished) {
     return { canReactivate: false, blockReason: "provider_unpublished" };
+  }
+  if (
+    input.providerIdentityStatus !== undefined &&
+    input.providerIdentityStatus !== "approved"
+  ) {
+    return { canReactivate: false, blockReason: "provider_identity_unapproved" };
+  }
+  if (input.providerPublicationRestricted === true) {
+    return {
+      canReactivate: false,
+      blockReason: "provider_publication_restricted",
+    };
+  }
+  if (input.providerCanPublishService === false) {
+    return {
+      canReactivate: false,
+      blockReason: "provider_requirements_incomplete",
+    };
   }
   if (!input.categoryIsActive) {
     return { canReactivate: false, blockReason: "category_inactive" };
@@ -268,6 +292,20 @@ export function parseAdminServiceRpcError(
   }
   if (msg.includes("PROVIDER_UNPUBLISHED:")) {
     return { code: ADMIN_SERVICES_ERROR_CODES.PROVIDER_UNPUBLISHED };
+  }
+  if (msg.includes("PROVIDER_IDENTITY_UNAPPROVED:")) {
+    return { code: ADMIN_SERVICES_ERROR_CODES.PROVIDER_IDENTITY_UNAPPROVED };
+  }
+  if (msg.includes("PROVIDER_PUBLICATION_RESTRICTED:")) {
+    return { code: ADMIN_SERVICES_ERROR_CODES.PROVIDER_PUBLICATION_RESTRICTED };
+  }
+  if (
+    msg.includes("PROVIDER_REQUIREMENTS_INCOMPLETE:") ||
+    msg.includes("PROVIDER_NOT_ELIGIBLE_PUBLISH:")
+  ) {
+    return {
+      code: ADMIN_SERVICES_ERROR_CODES.PROVIDER_REQUIREMENTS_INCOMPLETE,
+    };
   }
   if (msg.includes("CATEGORY_INACTIVE:")) {
     return { code: ADMIN_SERVICES_ERROR_CODES.CATEGORY_INACTIVE };
@@ -378,6 +416,9 @@ function parseReactivationBlockReason(
     value === "already_published" ||
     value === "provider_suspended" ||
     value === "provider_unpublished" ||
+    value === "provider_identity_unapproved" ||
+    value === "provider_publication_restricted" ||
+    value === "provider_requirements_incomplete" ||
     value === "category_inactive" ||
     value === "subcategory_inactive"
   ) {

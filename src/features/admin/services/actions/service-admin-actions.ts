@@ -175,6 +175,12 @@ function mapCodeToLocalizedMessage(
       return t("feedback.providerSuspended");
     case ADMIN_SERVICES_ERROR_CODES.PROVIDER_UNPUBLISHED:
       return t("feedback.providerUnpublished");
+    case ADMIN_SERVICES_ERROR_CODES.PROVIDER_IDENTITY_UNAPPROVED:
+      return t("feedback.providerIdentityUnapproved");
+    case ADMIN_SERVICES_ERROR_CODES.PROVIDER_PUBLICATION_RESTRICTED:
+      return t("feedback.providerPublicationRestricted");
+    case ADMIN_SERVICES_ERROR_CODES.PROVIDER_REQUIREMENTS_INCOMPLETE:
+      return t("feedback.providerRequirementsIncomplete");
     case ADMIN_SERVICES_ERROR_CODES.CATEGORY_INACTIVE:
       return t("feedback.categoryInactive");
     case ADMIN_SERVICES_ERROR_CODES.SUBCATEGORY_INACTIVE:

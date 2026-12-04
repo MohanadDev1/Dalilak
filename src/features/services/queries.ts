@@ -7,6 +7,8 @@ import {
 } from "@/features/authentication/queries";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import type { CategoryItem, SubcategoryItem } from "@/features/categories/types";
+import { evaluateProviderReadiness } from "@/features/providers/readiness";
+import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -129,6 +131,10 @@ export async function requireProviderServicesWorkspace(
   const account = await requireAuthenticatedUser(locale, redirectToPath);
   const provider = account.providerProfile;
 
+  const readiness = await getAuthoritativeProviderReadinessForUser(
+    account.userId,
+  );
+
   if (!provider) {
     return {
       userId: account.userId,
@@ -140,6 +146,7 @@ export async function requireProviderServicesWorkspace(
       providerArea: account.profile?.area ?? "",
       providerDeliveryPreference: "both",
       services: [],
+      readiness,
     };
   }
 
@@ -169,6 +176,12 @@ export async function requireProviderServicesWorkspace(
       providerArea: provider.area ?? account.profile?.area ?? "",
       providerDeliveryPreference: provider.delivery_preference ?? "both",
       services: [],
+      readiness: evaluateProviderReadiness({
+        hasProviderProfile: true,
+        providerId: provider.id,
+        isAccountActive: account.isAccountActive,
+        fullName: account.profile?.full_name ?? null,
+      }),
     };
   }
 
@@ -206,6 +219,7 @@ export async function requireProviderServicesWorkspace(
       providerArea: provider.area ?? account.profile?.area ?? "",
       providerDeliveryPreference: provider.delivery_preference ?? "both",
       services,
+      readiness,
     };
   } catch {
     return {
@@ -217,6 +231,7 @@ export async function requireProviderServicesWorkspace(
       providerArea: provider.area ?? account.profile?.area ?? "",
       providerDeliveryPreference: provider.delivery_preference ?? "both",
       services: [],
+      readiness,
     };
   }
 }

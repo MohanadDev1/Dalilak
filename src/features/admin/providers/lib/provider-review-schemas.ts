@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { parseProviderReadinessRpcPayload } from "@/features/providers/readiness";
 import type {
   Locale,
   ProviderDeliveryPreference,
@@ -24,6 +25,7 @@ import type {
 export const ADMIN_PROVIDERS_DEFAULT_PAGE_SIZE = 20;
 export const ADMIN_PROVIDERS_MAX_PAGE_SIZE = 50;
 export const MIN_REJECTION_REASON_LENGTH = 5;
+export const MIN_RESTRICTION_REASON_LENGTH = 10;
 export const MAX_REJECTION_REASON_LENGTH = 1000;
 export const MAX_VERIFICATION_NOTES_LENGTH = 2000;
 
@@ -228,6 +230,26 @@ export function createSetProviderPublicationSchema(
         }
       }
     });
+}
+
+export function createSetProviderServiceRestrictionSchema(
+  messages?: Partial<ProviderReviewValidationMessages>,
+) {
+  const msg = resolveMessages(messages);
+  return z.object({
+    providerId: z.string().trim().uuid({ message: msg.invalidId }),
+    restrictCreation: z.boolean(),
+    restrictPublication: z.boolean(),
+    reason: z
+      .string()
+      .trim()
+      .min(MIN_RESTRICTION_REASON_LENGTH, {
+        message: msg.unpublishReasonRequired,
+      })
+      .max(MAX_REJECTION_REASON_LENGTH, {
+        message: msg.rejectionReasonMaxLength,
+      }),
+  });
 }
 
 /**
@@ -600,5 +622,6 @@ export function parseAdminProviderDetailRpcPayload(
     },
     qualifications,
     auditLogs,
+    readiness: parseProviderReadinessRpcPayload(payload.readiness),
   };
 }

@@ -15,6 +15,7 @@ import type {
   PROVIDER_ERROR_CODES,
 } from "./constants";
 import type { ProviderOnboardingReadiness } from "./onboarding";
+import type { ProviderReadinessResult } from "./readiness";
 
 export type AllowedDocumentMimeType =
   (typeof ALLOWED_DOCUMENT_MIME_TYPES)[number];
@@ -159,6 +160,7 @@ export interface ProviderWorkspaceViewModel {
   portfolioItems: readonly PortfolioItem[];
   completion: ProviderCompletionSummary;
   onboardingReadiness: ProviderOnboardingReadiness;
+  readiness: ProviderReadinessResult;
 }
 
 /**

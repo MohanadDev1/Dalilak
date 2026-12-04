@@ -10,6 +10,8 @@ import {
   requireAdminPermission,
 } from "@/features/admin/lib/admin-permissions";
 import { getQualificationDocumentSignedUrlAction } from "@/features/providers/actions";
+import { parseProviderReadinessRpcPayload } from "@/features/providers/readiness";
+import { getAuthoritativeProviderReadinessForAdmin } from "@/features/providers/server/readiness-server";
 import {
   PUBLIC_CACHE_TAGS,
   revalidatePublicCatalogTags,
@@ -33,6 +35,7 @@ import {
   createReviewProviderVerificationSchema,
   createReviewQualificationSchema,
   createSetProviderPublicationSchema,
+  createSetProviderServiceRestrictionSchema,
   parseAdminPendingQualificationsRpcPayload,
   parseAdminProviderDetailRpcPayload,
   parseAdminProviderListRpcPayload,
@@ -54,6 +57,8 @@ import type {
   ReviewQualificationResult,
   SetProviderPublicationStatusInput,
   SetProviderPublicationStatusResult,
+  SetProviderServiceRestrictionInput,
+  SetProviderServiceRestrictionResult,
 } from "../types";
 
 function resolveSafeLocale(locale?: string): Locale {
@@ -709,7 +714,13 @@ export async function getAdminProviderDetailAction(
 
       const parsed = parseAdminProviderDetailRpcPayload(data);
       if (parsed) {
-        return { success: true, data: parsed };
+        const readiness =
+          parsed.readiness ??
+          (await getAuthoritativeProviderReadinessForAdmin(
+            parsed.id,
+            supabase,
+          ));
+        return { success: true, data: { ...parsed, readiness } };
       }
     }
 
@@ -802,6 +813,11 @@ export async function getAdminProviderDetailAction(
 
     const owner = ownerRes.data;
 
+    const readiness = await getAuthoritativeProviderReadinessForAdmin(
+      pp.id,
+      supabase,
+    );
+
     return {
       success: true,
       data: {
@@ -869,6 +885,7 @@ export async function getAdminProviderDetailAction(
           updatedAt: q.updated_at,
         })),
         auditLogs: [],
+        readiness,
       },
     };
   } catch {
@@ -1250,4 +1267,126 @@ export async function previewAdminQualificationDocumentAction(
   }
 
   return getQualificationDocumentSignedUrlAction(parsedId.data, locale);
+}
+
+/**
+ * Atomically applies or lifts an administrative service-creation / publication
+ * restriction on a provider via `public.admin_set_provider_service_restriction`.
+ *
+ * Security & Governance:
+ * - Strictly requires `providers:manage` permission.
+ * - Requires an explicit administrative reason (>= 10 chars) for both applying
+ *   and lifting restrictions, logged immutably in `admin_activity_logs` +
+ *   notifying the provider.
+ * - NEVER bypasses mandatory identity verification or security checks.
+ */
+export async function setAdminProviderServiceRestrictionAction(
+  rawInput: SetProviderServiceRestrictionInput,
+  localeInput?: Locale,
+): Promise<ActionResult<SetProviderServiceRestrictionResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminProviderActor(
+    locale,
+    ADMIN_PERMISSIONS.PROVIDERS_MANAGE,
+  );
+  if (!auth.ok) return auth.result;
+
+  const [t, validationMessages] = await Promise.all([
+    getTranslations({ locale, namespace: "AdminProviders" }),
+    getValidationMessages(locale),
+  ]);
+
+  const parsed = createSetProviderServiceRestrictionSchema({
+    ...validationMessages,
+    unpublishReasonRequired: t("readiness.restrictionReasonRequired"),
+  }).safeParse(rawInput);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_PROVIDERS_ERROR_CODES.VALIDATION_ERROR,
+        message:
+          parsed.error.issues[0]?.message ?? t("feedback.validationError"),
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  const { providerId, restrictCreation, restrictPublication, reason } =
+    parsed.data;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc(
+      "admin_set_provider_service_restriction",
+      {
+        p_provider_id: providerId,
+        p_restrict_creation: restrictCreation,
+        p_restrict_publication: restrictPublication,
+        p_reason: reason,
+      },
+    );
+
+    if (error) {
+      const mapped = mapRpcErrorToLocalized(error, t);
+      if (mapped.code === "FORBIDDEN") {
+        return {
+          success: false,
+          error: {
+            code: mapped.code,
+            message: t("feedback.managePermissionDenied"),
+          },
+        };
+      }
+      return { success: false, error: mapped };
+    }
+
+    const payload = asRpcObject(data);
+    if (!payload) {
+      return {
+        success: false,
+        error: {
+          code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR,
+          message: t("feedback.genericError"),
+        },
+      };
+    }
+
+    const slug = typeof payload.slug === "string" ? payload.slug : null;
+    revalidateProviderAdminAndPublicPaths(providerId, slug);
+
+    return {
+      success: true,
+      data: {
+        providerId: String(payload.provider_id ?? providerId),
+        slug: slug ?? "",
+        serviceCreationRestricted: Boolean(payload.service_creation_restricted),
+        servicePublicationRestricted: Boolean(
+          payload.service_publication_restricted,
+        ),
+        reason:
+          typeof payload.service_restriction_reason === "string"
+            ? payload.service_restriction_reason
+            : null,
+        notificationId:
+          typeof payload.notification_id === "string"
+            ? payload.notification_id
+            : null,
+        auditLogId:
+          typeof payload.audit_log_id === "string"
+            ? payload.audit_log_id
+            : null,
+        readiness: parseProviderReadinessRpcPayload(payload.readiness),
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR,
+        message: t("feedback.genericError"),
+      },
+    };
+  }
 }

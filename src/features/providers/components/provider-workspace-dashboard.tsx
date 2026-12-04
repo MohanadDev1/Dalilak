@@ -41,9 +41,9 @@ import type {
   ProviderCategoryOption,
   ProviderWorkspaceViewModel,
 } from "../types";
-import { ProviderCompletionCard } from "./provider-completion-card";
 import { ProviderOnboardingJourney } from "./provider-onboarding-journey";
 import { ProviderQualificationsManager } from "./provider-qualifications-manager";
+import { ProviderReadinessChecklist } from "./provider-readiness-checklist";
 
 export interface ProviderWorkspaceDashboardProps {
   workspace: ProviderWorkspaceViewModel;
@@ -228,9 +228,14 @@ export function ProviderWorkspaceDashboard({
         </Alert>
       )}
 
-      {/* Completion Progress */}
+      {/* Centralized Provider Readiness Progress */}
       <FadeIn>
-        <ProviderCompletionCard completion={workspace.completion} />
+        <ProviderReadinessChecklist
+          readiness={workspace.readiness}
+          locale={locale}
+          variant="dashboard"
+          context="workspace"
+        />
       </FadeIn>
 
       {/* Provider Summary & Quick Visibility/Availability Controls */}

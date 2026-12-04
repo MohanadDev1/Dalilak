@@ -764,6 +764,90 @@
         "publishedSuccessDesc": "Your provider profile is now visible to clients across Dalilak.",
         "goToDashboardButton": "Go to Provider Dashboard"
       }
+    },
+    "readiness": {
+      "createBlockerTitle": "Service creation is currently unavailable",
+      "publishBlockerTitle": "Service publication is currently unavailable",
+      "createServiceBlockedMessage": "You cannot add a service right now. Please complete the following requirements to activate your service provider account.",
+      "publishServiceBlockedMessage": "You cannot publish or reactivate this service right now. Please complete the mandatory requirements below first.",
+      "cardTitle": "Provider Readiness & Eligibility",
+      "cardDesc": "Complete the mandatory requirements below to enable creating and publishing services on Dalilak.",
+      "allRequirementsReadyDesc": "Your provider account meets all mandatory requirements and is eligible to create and publish services.",
+      "progressAriaLabel": "Mandatory provider readiness completion percentage",
+      "mandatoryProgressCounter": "{completed} of {total} mandatory requirements",
+      "serviceCreationAllowedBadge": "Service creation & publication enabled",
+      "serviceCreationBlockedBadge": "Service creation locked until requirements are complete",
+      "savedDataPreservedNote": "All previously saved onboarding and profile data is preserved.",
+      "pendingAdminBannerTitle": "Requirements awaiting administrative review",
+      "pendingAdminBannerDesc": "Your submission has been received and requires no further changes from you right now. Eligibility updates automatically once approved.",
+      "legacyTransitionTitle": "Existing services and active orders are preserved",
+      "legacyTransitionDesc": "Your previously published services and drafts remain intact, and you can continue fulfilling active orders normally. Creating new services or publishing drafts requires completing the mandatory requirements below.",
+      "mandatorySectionTitle": "Mandatory Requirements",
+      "missingCountBadge": "{count} remaining",
+      "pendingAdminCountBadge": "{count} awaiting review",
+      "adminNoteLabel": "Administration note",
+      "completeStepButton": "Complete step",
+      "termsCardTitle": "Provider Terms Acceptance (Version {version})",
+      "termsCardDesc": "I confirm that my professional information is accurate and agree to Dalilak service delivery standards, customer privacy safeguards, and publication terms.",
+      "termsCheckboxLabel": "I have read and agree to the current Dalilak Provider Terms.",
+      "acceptTermsButton": "Accept Provider Terms",
+      "termsAcceptedSuccess": "Your acceptance of the current provider terms has been recorded.",
+      "termsProfileRequiredError": "Please save your basic provider profile details before accepting provider terms.",
+      "termsVersionOutdatedError": "Provider terms have been updated. Please refresh and accept the current version.",
+      "nextStepPrimaryCta": "Continue to next required step",
+      "createServiceReadyCta": "Create a new service",
+      "awaitingAdminActionState": "Awaiting administrative approval — no action needed right now",
+      "viewExistingOrdersButton": "View existing orders",
+      "optionalSectionTitle": "Optional profile enhancements",
+      "optionalNotBlockingBadge": "Optional — does not block service creation",
+      "statusBadges": {
+        "completed": "Completed",
+        "missing": "Action required",
+        "pending_admin": "Awaiting admin review",
+        "blocked": "Restricted"
+      },
+      "requirements": {
+        "active_account": "Active account status",
+        "personal_info": "Required personal information",
+        "professional_info": "Required professional information",
+        "specialization_category": "Valid category & specialization",
+        "identity_verification": "Approved identity verification",
+        "provider_terms": "Current provider terms accepted",
+        "payment_method": "Active payout / payment method",
+        "no_active_restriction": "No active service restrictions"
+      },
+      "details": {
+        "account_active": "Your account is active and in good standing.",
+        "account_suspended": "This account is suspended or inactive. Please contact platform administration.",
+        "personal_info_complete": "Your full name and required personal details are complete.",
+        "personal_info_incomplete": "Please complete your full name in your personal profile settings.",
+        "professional_info_complete": "Display name, city/area, headline, bio, and skills are complete.",
+        "professional_info_incomplete": "Please complete display name, city, area, headline, bio, and at least one skill.",
+        "provider_profile_missing": "You have not set up your provider profile yet. Start by saving your professional details.",
+        "specialization_category_complete": "Active primary category and professional specialization are set.",
+        "specialization_category_incomplete": "Please select an active primary category and enter your specialization.",
+        "category_inactive": "The selected primary category is currently inactive. Please select an active category.",
+        "identity_approved": "Your identity document has been reviewed and approved.",
+        "identity_pending_review": "Your identity submission has been received and is awaiting administrative review. No action is needed right now.",
+        "identity_not_submitted": "Please upload your national ID card or passport to verify your identity.",
+        "identity_resubmission_required": "Reviewers requested a clearer identity document submission. Please review the note below.",
+        "identity_rejected": "Your previous identity verification could not be approved. Please review the reason and submit a valid document.",
+        "terms_accepted": "You have accepted the current version of the provider terms.",
+        "terms_not_accepted": "Please review and accept the provider terms to activate service creation.",
+        "terms_version_outdated": "A newer version of the provider terms is in effect. Please accept the current version.",
+        "payment_method_active": "At least one active receiving payment method is configured.",
+        "payment_method_optional": "A payment method is currently optional under platform policy.",
+        "payment_method_required": "Please add and activate at least one local receiving payment method (Al-Kuraimi, bank, or exchange company).",
+        "no_active_restriction": "No administrative restrictions apply to creating or publishing services.",
+        "service_creation_restricted": "An administrative restriction temporarily prevents creating new services. Existing active orders remain accessible.",
+        "service_publication_restricted": "An administrative restriction temporarily prevents publishing or reactivating services. Existing active orders remain accessible.",
+        "service_creation_and_publication_restricted": "An administrative restriction temporarily prevents creating and publishing services. Existing active orders remain accessible."
+      },
+      "optional": {
+        "qualifications": "Qualifications & certificates",
+        "portfolio": "Portfolio showcase",
+        "experience": "Experience details"
+      }
     }
   },
   "UserProfile": {
@@ -2995,7 +3079,9 @@
         "approve_qualification": "Qualification Approved",
         "reject_qualification": "Qualification Rejected",
         "unpublish_provider_profile": "Provider Profile Hidden",
-        "publish_provider_profile": "Provider Profile Republished"
+        "publish_provider_profile": "Provider Profile Republished",
+        "restrict_provider_services": "Applied provider service restriction",
+        "lift_provider_service_restriction": "Lifted provider service restriction"
       }
     },
     "actions": {
@@ -3078,6 +3164,33 @@
       "qualificationRejected": "Qualification rejected with reason recorded and provider notified.",
       "profileUnpublished": "Provider profile hidden from public marketplace and provider notified.",
       "profileRepublished": "Provider profile republished successfully."
+    },
+    "readiness": {
+      "cardTitle": "Provider Readiness & Service Eligibility",
+      "cardDesc": "Live centralized evaluation of mandatory requirements for creating and publishing services.",
+      "manageRestrictionsButton": "Manage Service Restrictions",
+      "canCreateBadge": "Eligible to create services",
+      "cannotCreateBadge": "Service creation blocked",
+      "canPublishBadge": "Eligible to publish services",
+      "cannotPublishBadge": "Service publication blocked",
+      "paymentMethodsCountBadge": "Active payment methods: {count}",
+      "termsAcceptedBadge": "Terms accepted ({version})",
+      "termsPendingBadge": "Terms not accepted",
+      "activeRestrictionTitle": "Active administrative service restriction",
+      "activeRestrictionFallback": "An administrative service restriction is currently in effect for this provider.",
+      "noSilentBypassNote": "No administrative action can silently bypass approved identity verification or security rules. Applying or lifting restrictions requires a documented reason and is immutably audited.",
+      "restrictionDialogTitle": "Manage Service Creation & Publication Restrictions",
+      "restrictionDialogDesc": "Apply or lift service creation or publication restrictions for {name}. Existing active orders remain accessible for fulfillment.",
+      "restrictCreationLabel": "Restrict new service creation",
+      "restrictCreationDesc": "Blocks adding new services while preserving access to active customer orders.",
+      "restrictPublicationLabel": "Restrict service publication & public discovery",
+      "restrictPublicationDesc": "Blocks draft publication/reactivation and controls public visibility without deleting services or disrupting active orders.",
+      "restrictionReasonPlaceholder": "Enter a clear administrative reason (at least 10 characters)...",
+      "restrictionReasonRequired": "Please provide a clear administrative reason of at least 10 characters.",
+      "restrictionAuditNotice": "This action is permanently recorded in the immutable admin audit log and notifies the provider without interrupting active orders.",
+      "saveRestrictionsButton": "Save Restriction Settings",
+      "restrictionAppliedFeedback": "Administrative service restriction applied and audited.",
+      "restrictionLiftedFeedback": "Administrative service restriction lifted and audited."
     }
   },
   "Home": {
@@ -3597,7 +3710,10 @@
       "providerUnpublished": "Cannot publish this service while the provider's public profile is unpublished.",
       "categoryInactive": "Cannot publish this service because its assigned category is inactive. Recategorize it first.",
       "subcategoryInactive": "Cannot publish this service because its assigned subcategory is inactive. Update its category first.",
-      "alreadyPublished": "This service is already published."
+      "alreadyPublished": "This service is already published.",
+      "providerIdentityUnapproved": "Cannot reactivate until the provider identity verification is approved.",
+      "providerPublicationRestricted": "Cannot reactivate while an administrative service publication restriction is active.",
+      "providerRequirementsIncomplete": "Cannot reactivate until all mandatory provider readiness requirements are complete."
     },
     "validation": {
       "invalidId": "Invalid service identifier.",
@@ -3635,7 +3751,10 @@
       "serviceDeactivated": "Service deactivated, recorded in the audit log, provider notified, and catalog cache refreshed.",
       "serviceReactivated": "Service reactivated and published, recorded in the audit log, provider notified, and catalog cache refreshed.",
       "serviceRecategorized": "Service category updated, audited, provider notified, and catalog cache refreshed.",
-      "serviceDeleted": "Service permanently deleted, audited, provider notified, and catalog cache refreshed."
+      "serviceDeleted": "Service permanently deleted, audited, provider notified, and catalog cache refreshed.",
+      "providerIdentityUnapproved": "Cannot reactivate service because provider identity verification is not approved.",
+      "providerPublicationRestricted": "Cannot reactivate service while an administrative publication restriction is active.",
+      "providerRequirementsIncomplete": "Cannot reactivate service because mandatory provider readiness requirements are incomplete."
     }
   },
   "AdminRequests": {

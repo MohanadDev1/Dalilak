@@ -158,3 +158,16 @@ Strictly additive tables and private storage isolated from professional `qualifi
 - **`public.provider_identity_audit_logs`:** Immutable append-only audit trail (UPDATE/DELETE blocked by trigger) recording submissions, screening outcomes, reviewer assignments, document previews, human decisions, and retention purges.
 - **Additive Columns on `public.provider_profiles`:** `identity_verification_status`, `identity_verified_at`, and `identity_submission_id` protected against direct tampering by `protect_provider_privileged_columns()` and omitted from all public profile queries.
 - **RBAC Update:** Explicit `identity:review` permission enforced by `public.has_identity_review_permission()` and `public.has_admin_permission('identity:review')`.
+
+---
+
+## 10. WP02 Provider Readiness & Service Publication Enforcement (`20261204000054`)
+
+- **Additive `public.provider_profiles` Columns (protected by `protect_provider_privileged_columns()` and `provider_profiles_insert_owner`):**
+  - `provider_terms_accepted_at`, `provider_terms_version` (mutated strictly via `public.accept_provider_terms(p_terms_version)`).
+  - `service_creation_restricted`, `service_publication_restricted`, `service_restriction_reason`, `service_restricted_at`, `service_restricted_by` (mutated strictly via `public.admin_set_provider_service_restriction(...)` requiring `providers:manage` + mandatory reason ≥ 10 chars + immutable `admin_activity_logs`).
+- **Policy Configuration (`public.platform_settings`):** `provider_readiness_policy` (`current_terms_version = "2026-12-v1"`, `require_payment_method = true`, `legacy_auto_unpublish = false`).
+- **Database Enforcement (`public.services`):**
+  - `trg_services_enforce_provider_eligibility` (`BEFORE INSERT OR UPDATE`) enforces centralized readiness (`public.evaluate_provider_readiness_internal`) on all new service creation (`INSERT`) and draft publication/reactivation (`draft|inactive -> published`) while preserving existing legacy services, draft editing, safe pausing, and active orders.
+  - `app_private.has_customer_request_for_service(service_id, customer_id)` preserves customer visibility on services linked to their existing requests even if the provider later becomes restricted.
+- **Admin Integration RPCs:** Updated `admin_get_provider_detail` (returns `readiness`), `admin_reactivate_service`, `admin_list_services`, and `admin_get_service_detail` (zero silent bypass of identity/security checks, preserving WP04 order states).

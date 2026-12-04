@@ -62,6 +62,9 @@ function getBlockReasonTranslationKey(
 ):
   | "reactivateBlock.providerSuspended"
   | "reactivateBlock.providerUnpublished"
+  | "reactivateBlock.providerIdentityUnapproved"
+  | "reactivateBlock.providerPublicationRestricted"
+  | "reactivateBlock.providerRequirementsIncomplete"
   | "reactivateBlock.categoryInactive"
   | "reactivateBlock.subcategoryInactive"
   | "reactivateBlock.alreadyPublished"
@@ -71,6 +74,12 @@ function getBlockReasonTranslationKey(
       return "reactivateBlock.providerSuspended";
     case "provider_unpublished":
       return "reactivateBlock.providerUnpublished";
+    case "provider_identity_unapproved":
+      return "reactivateBlock.providerIdentityUnapproved";
+    case "provider_publication_restricted":
+      return "reactivateBlock.providerPublicationRestricted";
+    case "provider_requirements_incomplete":
+      return "reactivateBlock.providerRequirementsIncomplete";
     case "category_inactive":
       return "reactivateBlock.categoryInactive";
     case "subcategory_inactive":

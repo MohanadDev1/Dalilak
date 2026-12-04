@@ -45,7 +45,13 @@ import {
   PROVIDER_ERROR_CODES,
   QUALIFICATION_SIGNED_URL_TTL_SECONDS,
 } from "./constants";
-import { evaluateProviderOnboardingReadiness } from "./onboarding";
+import {
+  CURRENT_PROVIDER_TERMS_VERSION,
+  evaluateProviderReadiness,
+  parseProviderReadinessRpcPayload,
+  type ProviderReadinessResult,
+} from "./readiness";
+import { getAuthoritativeProviderReadinessForUser } from "./server/readiness-server";
 import {
   createAddQualificationSchema,
   createProviderOnboardingDraftSchema,
@@ -82,6 +88,7 @@ function revalidateProviderRoutes(
     }
     if (options?.includeServices) {
       revalidatePath(`/${loc}${ROUTES.provider.services}`);
+      revalidatePath(`/${loc}${ROUTES.provider.serviceNew}`);
       revalidatePath(`/${loc}${ROUTES.services}`);
     }
   }
@@ -271,57 +278,66 @@ export async function upsertProviderProfileAction(
       .eq("user_id", user.id)
       .maybeSingle<Pick<ProviderProfileRow, "id">>();
 
-    // Enforce T-054 publish readiness rule: never publish an incomplete provider profile
-    // or a profile without at least one valid prepared service.
+    // Enforce centralized WP02 publish readiness rule: never publish a provider
+    // profile unless all mandatory requirements (including approved identity,
+    // current provider terms, active payment method when required, and no active
+    // restriction) are satisfied using authoritative server data.
     if (data.isPublished) {
-      const { data: existingServices } = existingProvider
-        ? await supabase
-            .from("services")
-            .select(
-              "title_ar, description_ar, category_id, pricing_model, price_amount",
-            )
-            .eq("provider_id", existingProvider.id)
-            .returns<
-              Pick<
-                ServiceRow,
-                | "title_ar"
-                | "description_ar"
-                | "category_id"
-                | "pricing_model"
-                | "price_amount"
-              >[]
-            >()
-        : { data: [] };
+      const currentReadiness = await getAuthoritativeProviderReadinessForUser(
+        user.id,
+        supabase,
+      );
 
-      const readiness = evaluateProviderOnboardingReadiness({
+      let isSelectedCategoryActive = false;
+      if (payload.primary_category_id) {
+        const { data: catCheck } = await supabase
+          .from("categories")
+          .select("is_active")
+          .eq("id", payload.primary_category_id)
+          .maybeSingle<Pick<CategoryRow, "is_active">>();
+        isSelectedCategoryActive = Boolean(catCheck?.is_active);
+      }
+
+      const projectedReadiness = evaluateProviderReadiness({
+        hasProviderProfile: true,
+        providerId: existingProvider?.id ?? currentReadiness.providerId,
+        isAccountActive: currentReadiness.canAccessExistingOrders || currentReadiness.completedRequirements.includes("active_account"),
+        accountStatus: currentReadiness.blockedRequirements.includes("active_account")
+          ? "suspended"
+          : "active",
+        fullName: currentReadiness.completedRequirements.includes("personal_info")
+          ? "complete"
+          : "",
         displayName: payload.display_name,
         city: payload.city,
         area: payload.area,
         primaryCategoryId: payload.primary_category_id,
+        isPrimaryCategoryActive: isSelectedCategoryActive,
         primarySpecialization: payload.primary_specialization,
         headlineAr: payload.headline_ar,
         headlineEn: payload.headline_en,
         bioAr: payload.bio_ar,
         bioEn: payload.bio_en,
         skills: payload.skills,
-        services: (existingServices ?? []).map((s) => ({
-          titleAr: s.title_ar,
-          descriptionAr: s.description_ar,
-          categoryId: s.category_id,
-          pricingModel: s.pricing_model,
-          priceAmount:
-            s.price_amount !== null && s.price_amount !== undefined
-              ? Number(s.price_amount)
-              : null,
-        })),
+        identityVerificationStatus: currentReadiness.identityStatus,
+        providerTermsAcceptedAt: currentReadiness.terms.acceptedAt,
+        providerTermsVersion: currentReadiness.terms.acceptedVersion,
+        currentTermsVersion: currentReadiness.policy.currentTermsVersion,
+        requirePaymentMethod: currentReadiness.policy.requirePaymentMethod,
+        activePaymentMethodsCount: currentReadiness.activePaymentMethodsCount,
+        serviceCreationRestricted:
+          currentReadiness.restrictions.serviceCreationRestricted,
+        servicePublicationRestricted:
+          currentReadiness.restrictions.servicePublicationRestricted,
+        serviceRestrictionReason: currentReadiness.restrictions.reason,
       });
 
-      if (!readiness.isReadyToPublish) {
+      if (!projectedReadiness.canPublishService) {
         return {
           success: false,
           error: {
             code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
-            message: tProvider("onboarding.publishBlockedError"),
+            message: tProvider("readiness.publishServiceBlockedMessage"),
           },
         };
       }
@@ -427,30 +443,12 @@ export async function toggleProviderStatusAction(
     const supabase = await createSupabaseServerClient();
 
     if (updates.isPublished === true) {
-      const { data: currentProvider } = await supabase
-        .from("provider_profiles")
-        .select(
-          "id, display_name, city, area, primary_category_id, primary_specialization, headline_ar, headline_en, bio_ar, bio_en, skills",
-        )
-        .eq("user_id", user.id)
-        .maybeSingle<
-          Pick<
-            ProviderProfileRow,
-            | "id"
-            | "display_name"
-            | "city"
-            | "area"
-            | "primary_category_id"
-            | "primary_specialization"
-            | "headline_ar"
-            | "headline_en"
-            | "bio_ar"
-            | "bio_en"
-            | "skills"
-          >
-        >();
+      const readiness = await getAuthoritativeProviderReadinessForUser(
+        user.id,
+        supabase,
+      );
 
-      if (!currentProvider) {
+      if (!readiness.hasProviderProfile) {
         return {
           success: false,
           error: {
@@ -460,54 +458,12 @@ export async function toggleProviderStatusAction(
         };
       }
 
-      const { data: providerServices } = await supabase
-        .from("services")
-        .select(
-          "title_ar, description_ar, category_id, pricing_model, price_amount",
-        )
-        .eq("provider_id", currentProvider.id)
-        .returns<
-          Pick<
-            ServiceRow,
-            | "title_ar"
-            | "description_ar"
-            | "category_id"
-            | "pricing_model"
-            | "price_amount"
-          >[]
-        >();
-
-      const readiness = evaluateProviderOnboardingReadiness({
-        displayName: currentProvider.display_name,
-        city: currentProvider.city,
-        area: currentProvider.area,
-        primaryCategoryId: currentProvider.primary_category_id,
-        primarySpecialization: currentProvider.primary_specialization,
-        headlineAr: currentProvider.headline_ar,
-        headlineEn: currentProvider.headline_en,
-        bioAr: currentProvider.bio_ar,
-        bioEn: currentProvider.bio_en,
-        skills: Array.isArray(currentProvider.skills)
-          ? currentProvider.skills
-          : [],
-        services: (providerServices ?? []).map((s) => ({
-          titleAr: s.title_ar,
-          descriptionAr: s.description_ar,
-          categoryId: s.category_id,
-          pricingModel: s.pricing_model,
-          priceAmount:
-            s.price_amount !== null && s.price_amount !== undefined
-              ? Number(s.price_amount)
-              : null,
-        })),
-      });
-
-      if (!readiness.isReadyToPublish) {
+      if (!readiness.canPublishService) {
         return {
           success: false,
           error: {
             code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
-            message: tProvider("onboarding.publishBlockedError"),
+            message: tProvider("readiness.publishServiceBlockedMessage"),
           },
         };
       }
@@ -1369,38 +1325,17 @@ export async function publishProviderOnboardingAction(
         >[]
       >();
 
-    const readiness = evaluateProviderOnboardingReadiness({
-      displayName: provider.display_name,
-      city: provider.city,
-      area: provider.area,
-      primaryCategoryId: provider.primary_category_id,
-      primarySpecialization: provider.primary_specialization,
-      headlineAr: provider.headline_ar,
-      headlineEn: provider.headline_en,
-      bioAr: provider.bio_ar,
-      bioEn: provider.bio_en,
-      skills: Array.isArray(provider.skills) ? provider.skills : [],
-      services: (providerServices ?? []).map((s) => ({
-        titleAr: s.title_ar,
-        descriptionAr: s.description_ar,
-        categoryId: s.category_id,
-        pricingModel: s.pricing_model,
-        priceAmount:
-          s.price_amount !== null && s.price_amount !== undefined
-            ? Number(s.price_amount)
-            : null,
-      })),
-      ...(provider.identity_verification_status !== undefined
-        ? { identityVerificationStatus: provider.identity_verification_status }
-        : {}),
-    });
+    const readiness = await getAuthoritativeProviderReadinessForUser(
+      user.id,
+      supabase,
+    );
 
-    if (!readiness.isReadyToPublish) {
+    if (!readiness.canPublishService) {
       return {
         success: false,
         error: {
           code: PROVIDER_ERROR_CODES.PROFILE_INCOMPLETE_FOR_PUBLISH,
-          message: tProvider("onboarding.publishBlockedError"),
+          message: tProvider("readiness.publishServiceBlockedMessage"),
         },
       };
     }
@@ -1425,7 +1360,7 @@ export async function publishProviderOnboardingAction(
       (s) => s.status === "published",
     ).length;
 
-    if (options?.publishDraftServices !== false) {
+    if (options?.publishDraftServices !== false && readiness.canPublishService) {
       const draftIds = (providerServices ?? [])
         .filter((s) => s.status === "draft")
         .map((s) => s.id);
@@ -1450,6 +1385,126 @@ export async function publishProviderOnboardingAction(
       data: {
         slug: provider.slug,
         publishedServicesCount,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+        message: tProvider("feedback.genericError"),
+      },
+    };
+  }
+}
+
+/**
+ * Server Action: Records explicit acceptance of the current Dalilak Provider
+ * Terms via `public.accept_provider_terms(p_terms_version)` (server-timestamped,
+ * tamper-resistant, never accepted from client timestamps).
+ */
+export async function acceptProviderTermsAction(
+  termsVersion: string = CURRENT_PROVIDER_TERMS_VERSION,
+  locale?: Locale,
+): Promise<
+  ActionResult<{
+    termsVersion: string;
+    acceptedAt: string;
+    readiness: ProviderReadinessResult;
+  }>
+> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [tProvider, tErrors] = await Promise.all([
+    getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
+    getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
+  ]);
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: PROVIDER_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: tProvider("feedback.supabaseNotConfigured"),
+      },
+    };
+  }
+
+  const auth = await resolveActiveMutationUser(
+    resolvedLocale,
+    PROVIDER_ERROR_CODES.UNAUTHORIZED,
+    tErrors("unauthorized"),
+  );
+  if (!auth.ok) {
+    return auth.result;
+  }
+  const user = auth.user;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const trimmedVersion = termsVersion.trim() || CURRENT_PROVIDER_TERMS_VERSION;
+
+    const { data, error } = await supabase.rpc("accept_provider_terms", {
+      p_terms_version: trimmedVersion,
+    });
+
+    if (error) {
+      const msg = error.message ?? "";
+      if (msg.includes("PROVIDER_PROFILE_REQUIRED:")) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.PROVIDER_PROFILE_REQUIRED,
+            message: tProvider("readiness.termsProfileRequiredError"),
+          },
+        };
+      }
+      if (msg.includes("TERMS_VERSION_MISMATCH:")) {
+        return {
+          success: false,
+          error: {
+            code: PROVIDER_ERROR_CODES.TERMS_VERSION_MISMATCH,
+            message: tProvider("readiness.termsVersionOutdatedError"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.SAVE_FAILED,
+          message: tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    const payload =
+      data && typeof data === "object" && !Array.isArray(data)
+        ? (data as Record<string, unknown>)
+        : null;
+
+    const parsedReadiness =
+      parseProviderReadinessRpcPayload(payload?.readiness) ??
+      (await getAuthoritativeProviderReadinessForUser(user.id, supabase));
+
+    const { data: providerRow } = await supabase
+      .from("provider_profiles")
+      .select("slug")
+      .eq("user_id", user.id)
+      .maybeSingle<Pick<ProviderProfileRow, "slug">>();
+
+    revalidateProviderRoutes(providerRow?.slug, { includeServices: true });
+
+    return {
+      success: true,
+      data: {
+        termsVersion:
+          typeof payload?.terms_version === "string"
+            ? payload.terms_version
+            : trimmedVersion,
+        acceptedAt:
+          typeof payload?.accepted_at === "string"
+            ? payload.accepted_at
+            : new Date().toISOString(),
+        readiness: parsedReadiness,
       },
     };
   } catch {
