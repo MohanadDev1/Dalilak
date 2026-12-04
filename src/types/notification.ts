@@ -40,6 +40,10 @@ export type NotificationEventType =
   | "deadline_overdue_for_provider"
   | "deadline_extension_for_customer"
   | "deadline_extension_for_provider"
+  | "trust_violation_finalized"
+  | "trust_restriction_started"
+  | "trust_restriction_expired"
+  | "trust_appeal_resolved"
   | "review_received"
   | "verification_updated"
   | "system_announcement";
@@ -81,6 +85,15 @@ export function resolveNotificationHref(
 ): string | null {
   if (notification.type === "verification_updated") {
     return "/provider/dashboard";
+  }
+
+  if (
+    notification.type === "trust_violation_finalized" ||
+    notification.type === "trust_restriction_started" ||
+    notification.type === "trust_restriction_expired" ||
+    notification.type === "trust_appeal_resolved"
+  ) {
+    return "/customer/trust-center";
   }
 
   if (notification.type === "system_announcement") {

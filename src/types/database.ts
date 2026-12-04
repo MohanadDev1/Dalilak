@@ -1970,6 +1970,67 @@ export type Database = {
         };
         Relationships: [];
       };
+      trust_violation_ledger: {
+        Row: {
+          appeal_decided_at: string | null;
+          appeal_decision_note: string | null;
+          appeal_eligible_until: string | null;
+          appeal_reason: string | null;
+          appeal_reviewer_id: string | null;
+          appeal_status: string;
+          appealed_at: string | null;
+          approval_status: string;
+          approved_at: string | null;
+          approved_by: string | null;
+          case_code: string;
+          created_at: string;
+          decision_maker_id: string;
+          effective_at: string;
+          entry_kind: string;
+          evidence_reference: string;
+          expires_at: string | null;
+          findings_summary: string;
+          id: string;
+          incident_key: string | null;
+          participant_visible_reason: string;
+          points: number;
+          policy_version: number;
+          related_dispute_id: string | null;
+          related_request_id: string | null;
+          related_safety_report_id: string | null;
+          reverses_entry_id: string | null;
+          role_context: string;
+          severity: string;
+          subject_user_id: string;
+          violation_category: string;
+        };
+        Insert: Record<string, unknown>;
+        Update: Record<string, unknown>;
+        Relationships: [];
+      };
+      user_trust_restrictions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          expires_at: string | null;
+          id: string;
+          internal_reason: string | null;
+          is_active: boolean;
+          lift_reason: string | null;
+          lifted_at: string | null;
+          lifted_by: string | null;
+          reason_visible: string;
+          restriction_type: string;
+          role_scope: string;
+          source: string;
+          source_points_snapshot: number;
+          starts_at: string;
+          user_id: string;
+        };
+        Insert: Record<string, unknown>;
+        Update: Record<string, unknown>;
+        Relationships: [];
+      };
       request_disputes: {
         Row: {
           admin_handling_deadline_at?: string | null;
@@ -3217,6 +3278,97 @@ export type Database = {
       };
       get_dispute_resolution_policy: {
         Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      get_trust_enforcement_policy: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      get_public_provider_trust_metrics: {
+        Args: {
+          p_provider_ids: string[];
+        };
+        Returns: Array<{
+          calculation_period: string;
+          eligible_finalized_count: number;
+          has_sufficient_sample: boolean;
+          identity_verification_status: string;
+          min_sample_size: number;
+          provider_failure_count: number;
+          provider_id: string;
+          success_rate_percent: number | null;
+          successful_count: number;
+        }>;
+      };
+      evaluate_user_trust_capability: {
+        Args: {
+          p_capability: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      reconcile_expired_trust_enforcements: {
+        Args: {
+          p_batch_limit?: number;
+        };
+        Returns: Json;
+      };
+      admin_record_trust_violation: {
+        Args: {
+          p_evidence_reference: string;
+          p_findings_summary: string;
+          p_incident_key?: string | null;
+          p_participant_visible_reason: string;
+          p_related_dispute_id?: string | null;
+          p_related_request_id?: string | null;
+          p_related_safety_report_id?: string | null;
+          p_role_context: string;
+          p_subject_user_id: string;
+          p_violation_category: string;
+        };
+        Returns: Json;
+      };
+      admin_approve_trust_violation: {
+        Args: {
+          p_decision: string;
+          p_entry_id: string;
+          p_reason: string;
+        };
+        Returns: Json;
+      };
+      admin_reverse_trust_violation: {
+        Args: {
+          p_entry_id: string;
+          p_reversal_reason: string;
+        };
+        Returns: Json;
+      };
+      request_trust_violation_appeal: {
+        Args: {
+          p_appeal_reason: string;
+          p_entry_id: string;
+        };
+        Returns: Json;
+      };
+      admin_decide_trust_appeal: {
+        Args: {
+          p_appeal_decision: string;
+          p_decision_note: string;
+          p_entry_id: string;
+        };
+        Returns: Json;
+      };
+      get_my_trust_center: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      admin_list_trust_ledger: {
+        Args: {
+          p_filter?: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string | null;
+        };
         Returns: Json;
       };
       admin_set_request_evidence_hold: {

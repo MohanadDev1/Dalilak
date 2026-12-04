@@ -121,6 +121,11 @@ export function DashboardSidebar({
       icon: Heart,
     },
     {
+      href: "/customer/trust-center",
+      label: tNav("trustCenter"),
+      icon: ShieldCheck,
+    },
+    {
       href: ROUTES.profile.root,
       label: tNav("profile"),
       icon: User,
@@ -159,6 +164,11 @@ export function DashboardSidebar({
       href: "/provider/portfolio",
       label: tNav("myPortfolio"),
       icon: FolderKanban,
+    },
+    {
+      href: "/customer/trust-center",
+      label: tNav("trustCenter"),
+      icon: ShieldCheck,
     },
     {
       href: ROUTES.provider.profile,

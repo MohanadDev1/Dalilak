@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { hasValidActivePaymentMethod } from "@/features/payments/lib/payment-method-validation";
+import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -236,6 +237,29 @@ export async function updateRequestStatusAction(
     };
   }
 
+  // WP06: Centralized user-scoped progressive enforcement guard before accepting new orders.
+  // Ongoing fulfillment of already-accepted orders is never blocked here.
+  if (
+    actorRole === "provider" &&
+    currentStatus === "pending" &&
+    targetStatus === "accepted"
+  ) {
+    const acceptCap = await evaluateUserTrustCapabilityServer(
+      user.id,
+      "accept_order",
+    );
+    if (!acceptCap.allowed) {
+      return {
+        success: false,
+        error: {
+          code: "TRUST_RESTRICTION_ACTIVE",
+          message:
+            acceptCap.reasonVisible || tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
+  }
+
   // WP03: Accepting a paid remote request requires at least one valid, active
   // payment-receiving method configured by the provider.
   if (
@@ -286,6 +310,15 @@ export async function updateRequestStatusAction(
     .maybeSingle();
 
   if (updateError || !updatedRow) {
+    if (updateError?.message?.includes("TRUST_RESTRICTION_BLOCKED")) {
+      return {
+        success: false,
+        error: {
+          code: "TRUST_RESTRICTION_ACTIVE",
+          message: tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
     if (updateError?.message?.includes("REMOTE_PAYMENT_METHOD_REQUIRED")) {
       return {
         success: false,

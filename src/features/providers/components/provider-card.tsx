@@ -241,6 +241,38 @@ export function ProviderCard({
             )}
           </div>
 
+          {/* Separate Public Trust Dimensions (WP06): Success Rate + Confirmed Orders */}
+          {provider.trustMetrics && (
+            <div
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
+              data-provider-trust-metrics="true"
+            >
+              {provider.trustMetrics.hasSufficientSample &&
+              provider.trustMetrics.successRatePercent !== null ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-success-subtle-foreground font-numeric">
+                  <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    {tProvider("trustMetrics.successRateCompact", {
+                      rate: provider.trustMetrics.successRatePercent,
+                      count: provider.trustMetrics.eligibleFinalizedCount,
+                    })}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-[10px] sm:text-[11px] text-muted-foreground">
+                  {tProvider("trustMetrics.insufficientSample")}
+                </span>
+              )}
+              {provider.trustMetrics.successfulCount > 0 && (
+                <span className="font-numeric text-[10px] sm:text-[11px]">
+                  {tProvider("trustMetrics.completedOrdersCount", {
+                    count: provider.trustMetrics.successfulCount,
+                  })}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Experience Summary (if available) */}
           {provider.experienceSummary && (
             <div className="rounded-lg border border-border/75 bg-surface/55 p-2.5 sm:p-3 text-[11px] sm:text-xs text-muted-foreground space-y-0.5 sm:space-y-1">

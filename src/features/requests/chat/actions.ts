@@ -7,6 +7,7 @@ import {
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
+import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -626,6 +627,21 @@ export async function sendOrderChatMessageAction(
 
   const userId = activeUser.user.id;
   const { requestId, body, clientMessageId } = parsed.data;
+
+  // Enforce explicit WP06 messaging safety restriction if active
+  const msgCap = await evaluateUserTrustCapabilityServer(
+    userId,
+    "send_message",
+  );
+  if (!msgCap.allowed) {
+    return {
+      success: false,
+      error: {
+        code: ORDER_CHAT_ERROR_CODES.FORBIDDEN,
+        message: msgCap.reasonVisible || tChat("feedback.forbidden"),
+      },
+    };
+  }
 
   // Distributed rate limiting (burst + per-user + per-order)
   const [burstLimit, userMinuteLimit, requestMinuteLimit] = await Promise.all([

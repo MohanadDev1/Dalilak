@@ -8,6 +8,7 @@ import { getActiveCategoriesWithSubcategories } from "@/features/categories/quer
 import { isPaidRemoteCapableService } from "@/features/payments/lib/payment-method-validation";
 import { parseServiceEligibilityDbError } from "@/features/providers/readiness";
 import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
+import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { verifyImageMagicBytes } from "@/features/users/utils";
 import {
   PUBLIC_CACHE_TAGS,
@@ -260,6 +261,22 @@ export async function createServiceAction(
   }
   const user = auth.user;
 
+  if (parsed.data.status === "published") {
+    const pubCap = await evaluateUserTrustCapabilityServer(
+      user.id,
+      "publish_service",
+    );
+    if (!pubCap.allowed) {
+      return {
+        success: false,
+        error: {
+          code: "TRUST_RESTRICTION_ACTIVE",
+          message: pubCap.reasonVisible || tServices("feedback.genericError"),
+        },
+      };
+    }
+  }
+
   let uploadedStoragePath: string | null = null;
   let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null =
     null;
@@ -307,6 +324,22 @@ export async function createServiceAction(
     }
 
     const values = parsed.data;
+
+    // WP06 Centralized Trust Enforcement: block creating new services while
+    // user-scoped `create_service` restriction is active.
+    const createCap = await evaluateUserTrustCapabilityServer(
+      user.id,
+      "create_service",
+    );
+    if (!createCap.allowed) {
+      return {
+        success: false,
+        error: {
+          code: "TRUST_RESTRICTION_ACTIVE",
+          message: createCap.reasonVisible || tServices("feedback.genericError"),
+        },
+      };
+    }
 
     // WP02 Authoritative Server-Side Readiness Enforcement:
     // Block ALL new service creation (draft, published, or inactive) whenever
@@ -614,6 +647,22 @@ export async function updateServiceAction(
     return auth.result;
   }
   const user = auth.user;
+
+  if (parsed.data.status === "published") {
+    const pubCap = await evaluateUserTrustCapabilityServer(
+      user.id,
+      "publish_service",
+    );
+    if (!pubCap.allowed) {
+      return {
+        success: false,
+        error: {
+          code: "TRUST_RESTRICTION_ACTIVE",
+          message: pubCap.reasonVisible || tServices("feedback.genericError"),
+        },
+      };
+    }
+  }
 
   let uploadedStoragePath: string | null = null;
   let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null =

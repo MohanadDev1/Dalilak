@@ -528,6 +528,82 @@ export function PublicProviderProfile({
                 </div>
               </div>
             </div>
+
+            {/* Separate Public Trust Dimensions (WP06 — never merged into a single misleading score) */}
+            <div
+              className="rounded-xl border border-border/80 bg-surface/40 p-4 space-y-3"
+              data-public-trust-dimensions="true"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  {tProvider("trustMetrics.sectionTitle")}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {profile.trustMetrics?.calculationPeriod &&
+                  profile.trustMetrics.calculationPeriod !== "all_time"
+                    ? tProvider("trustMetrics.periodRolling", {
+                        period: profile.trustMetrics.calculationPeriod,
+                      })
+                    : tProvider("trustMetrics.periodAllTime")}
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                <div className="rounded-lg border border-border/70 bg-background/70 p-3 space-y-1">
+                  <span className="text-[11px] text-muted-foreground block">
+                    {tProvider("trustMetrics.identityDimensionLabel")}
+                  </span>
+                  <span className="font-semibold text-foreground block">
+                    {profile.verificationStatus === "verified"
+                      ? tProvider("status.verified")
+                      : tProvider("status.unverified")}
+                  </span>
+                  <p className="text-[10px] leading-relaxed text-muted-foreground">
+                    {tProvider("trustMetrics.identityNonGuaranteeNote")}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-border/70 bg-background/70 p-3 space-y-1">
+                  <span className="text-[11px] text-muted-foreground block">
+                    {tProvider("trustMetrics.successRateLabel")}
+                  </span>
+                  {profile.trustMetrics?.hasSufficientSample &&
+                  profile.trustMetrics.successRatePercent !== null ? (
+                    <>
+                      <span className="text-base font-bold text-success-subtle-foreground font-numeric block">
+                        {profile.trustMetrics.successRatePercent}%
+                      </span>
+                      <p className="text-[10px] text-muted-foreground font-numeric">
+                        {tProvider("trustMetrics.basedOnFinalized", {
+                          count: profile.trustMetrics.eligibleFinalizedCount,
+                        })}
+                      </p>
+                    </>
+                  ) : (
+                    <span className="font-medium text-muted-foreground block leading-relaxed">
+                      {tProvider("trustMetrics.insufficientSample")}
+                    </span>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-border/70 bg-background/70 p-3 space-y-1">
+                  <span className="text-[11px] text-muted-foreground block">
+                    {tProvider("trustMetrics.completedCountLabel")}
+                  </span>
+                  <span className="text-base font-bold text-foreground font-numeric block">
+                    {profile.trustMetrics?.successfulCount ?? 0}
+                  </span>
+                  <p className="text-[10px] text-muted-foreground">
+                    {profile.rating !== null && profile.reviewCount > 0
+                      ? tProvider("trustMetrics.ratingSummary", {
+                          rating: profile.rating.toFixed(1),
+                          reviews: profile.reviewCount,
+                        })
+                      : tProvider("directory.noReviewsYet")}
+                  </p>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </FadeIn>

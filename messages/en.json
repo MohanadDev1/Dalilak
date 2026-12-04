@@ -135,7 +135,8 @@
       "customer": "Customer",
       "provider": "Provider"
     },
-    "favorites": "Favorites"
+    "favorites": "Favorites",
+    "trustCenter": "Trust & Safety Center"
   },
   "Authentication": {
     "signInTitle": "Sign in to your account",
@@ -849,6 +850,20 @@
         "portfolio": "Portfolio showcase",
         "experience": "Experience details"
       }
+    },
+    "trustMetrics": {
+      "sectionTitle": "Trust & Performance Indicators (Independent Dimensions)",
+      "periodAllTime": "Calculation period: All time (eligible finalized orders)",
+      "periodRolling": "Calculation period: {period}",
+      "identityDimensionLabel": "Identity Verification Status",
+      "identityNonGuaranteeNote": "Identity verification confirms identity documents only and does not guarantee service quality or transaction outcomes.",
+      "successRateLabel": "Transaction Success Rate",
+      "successRateCompact": "{rate}% success rate ({count} orders)",
+      "basedOnFinalized": "Based on {count} eligible finalized transactions",
+      "insufficientSample": "Not enough transactions to calculate a success rate",
+      "completedCountLabel": "Confirmed Completed Orders",
+      "completedOrdersCount": "{count} completed orders",
+      "ratingSummary": "Customer rating: {rating} ({reviews} reviews)"
     }
   },
   "UserProfile": {
@@ -2443,7 +2458,8 @@
       "locations": "Locations & Cities",
       "announcements": "Announcements",
       "auditLogs": "Audit Center",
-      "disputes": "Disputes & Safety Reports"
+      "disputes": "Disputes & Safety Reports",
+      "trustSafety": "Trust & Enforcement"
     },
     "stats": {
       "totalUsers": "Total Users",
@@ -2526,7 +2542,8 @@
       "announcementsDesc": "Send bilingual announcements to all users, providers, or a specific account.",
       "auditLogsTitle": "Audit Log Center",
       "auditLogsDesc": "Inspect, filter, and safely export immutable administrative audit trails.",
-      "disputesDesc": "Manage transaction dispute cases, general safety reports, and formal appeals with granular RBAC."
+      "disputesDesc": "Manage transaction dispute cases, general safety reports, and formal appeals with granular RBAC.",
+      "trustSafetyDesc": "Manage the confirmed violation ledger, approvals, appeals, progressive restrictions, and versioned trust policy."
     },
     "roles": {
       "admin": "Admin",
@@ -4978,7 +4995,10 @@
       "disputes_manage": "Triage disputes, assign reviewers, request evidence, and add internal notes",
       "disputes_resolve": "Resolve transaction disputes and decide formal appeals",
       "reports_read": "View general safety reports queue",
-      "reports_manage": "Review and close general safety reports"
+      "reports_manage": "Review and close general safety reports",
+      "trust_read": "View trust ledger & restrictions",
+      "trust_manage": "Record confirmed trust violations",
+      "trust_approve": "Approve trust actions, appeals, reversals & policies"
     },
     "dialogs": {
       "promoteTitle": "Promote Existing User to Admin",
@@ -5965,6 +5985,158 @@
       "paymentGateBlocked": "Exceptional completion requires the full payment settlement gate to be satisfied.",
       "appealDifferentReviewerRequired": "Fairness safeguard: appeals must be reviewed by a different authorized administrator than the original decision-maker.",
       "actionFailed": "Unable to execute the administrative action. Please try again."
+    }
+  },
+  "TrustCenter": {
+    "pageTitle": "Trust & Account Standing Center",
+    "pageSubtitle": "A transparent view of your account standing, active points from confirmed violations only, active restrictions if any, and your right to appeal.",
+    "standing": {
+      "label": "Current Account Standing",
+      "activePointsLabel": "Active Violation Points",
+      "activePointsNote": "Points are accrued strictly from formally confirmed and approved violations. Raw reports never add points.",
+      "activeRestrictionsLabel": "Active Restrictions",
+      "obligationsPreservedNote": "Your existing orders, payment/delivery evidence, dispute responses, and appeal rights remain accessible.",
+      "tiers": {
+        "normal": "Normal Standing",
+        "formal_warning": "Formal Warning Recorded",
+        "targeted_restriction": "Targeted Temporary Restriction",
+        "transaction_restriction": "New Transactions Temporarily Restricted",
+        "temporary_suspension": "Temporary Account Suspension",
+        "elevated_review": "Elevated Administrative Review Required"
+      },
+      "tierDesc": {
+        "normal": "Your account is in good standing with no automatic point-based restrictions.",
+        "formal_warning": "A formal warning is active. Please review platform guidelines to keep your account in good standing.",
+        "targeted_restriction": "Specific new-activity capabilities are temporarily restricted while ongoing obligations remain accessible.",
+        "transaction_restriction": "Starting or accepting new transactions is temporarily restricted until the restriction expires or is resolved.",
+        "temporary_suspension": "The account is under a temporary suspension. You may still view existing records and submit an appeal within the eligible window.",
+        "elevated_review": "An elevated administrative review is required before full standard capabilities can be restored."
+      }
+    },
+    "obligationsBanner": {
+      "title": "Existing Obligations & Due Process Protected",
+      "description": "Even when new-transaction restrictions apply, you retain access to view your existing orders, payment and delivery evidence, complete permitted ongoing obligations, respond to disputes, and submit formal appeals."
+    },
+    "restrictions": {
+      "title": "Active Capability Restrictions",
+      "description": "Restrictions apply across your account regardless of role mode and lift automatically upon expiration unless review is required.",
+      "noneActive": "There are currently no active restrictions on your account.",
+      "expiresAt": "Expires: {date}",
+      "requiresReview": "Requires authorized administrative review",
+      "types": {
+        "formal_warning": "Formal warning notice",
+        "restrict_new_requests": "Creating new service requests restricted",
+        "restrict_accept_orders": "Accepting new orders restricted",
+        "restrict_create_services": "Creating new services restricted",
+        "restrict_publish_services": "Publishing new services restricted",
+        "restrict_new_transactions": "Initiating new transactions restricted",
+        "restrict_messaging": "Sending new messages restricted",
+        "temporary_suspension": "Temporary account suspension",
+        "elevated_review_hold": "Elevated administrative review hold"
+      }
+    },
+    "violations": {
+      "title": "Confirmed Violations & Auditable Corrections Ledger",
+      "description": "An immutable record of formally approved findings and any subsequent corrective reversals.",
+      "empty": "There are no confirmed violations recorded on your account.",
+      "pointsUnit": "pts",
+      "expiresLabel": "Points expiration date",
+      "requestAppealButton": "Request Appeal / Review",
+      "appealReasonLabel": "Appeal explanation & supporting context",
+      "appealReasonPlaceholder": "Clearly explain why you are requesting reconsideration and reference any supporting details (at least 15 characters)...",
+      "cancelButton": "Cancel",
+      "submitAppealButton": "Submit Appeal",
+      "categories": {
+        "proven_payment_evidence_fraud": "Proven payment evidence fraud",
+        "proven_delivery_fraud": "Proven delivery fraud",
+        "confirmed_harassment_or_abuse": "Confirmed harassment or abuse",
+        "confirmed_impersonation": "Confirmed impersonation or forged identity",
+        "confirmed_transaction_manipulation": "Confirmed transaction or metric manipulation",
+        "repeated_intentional_non_delivery": "Repeated intentional non-delivery",
+        "proven_reporting_or_dispute_abuse": "Proven reporting or dispute abuse"
+      },
+      "appealStatuses": {
+        "none": "No appeal filed",
+        "pending": "Appeal pending independent reviewer",
+        "upheld": "Decision upheld after review",
+        "overturned": "Appeal granted — points reversed via auditable ledger entry"
+      }
+    },
+    "feedback": {
+      "loadError": "Unable to load Trust Center details right now. Please try again later.",
+      "unauthorized": "Please sign in to access your account Trust Center.",
+      "appealReasonRequired": "Please provide a clear appeal explanation (at least 15 characters).",
+      "appealWindowExpired": "The eligible appeal window for this decision has expired.",
+      "appealAlreadySubmitted": "An appeal has already been submitted for this entry.",
+      "appealFailed": "Unable to submit the appeal right now. Please try again.",
+      "appealSubmittedSuccess": "Your appeal has been submitted and queued for review by a different authorized reviewer."
+    }
+  },
+  "AdminTrust": {
+    "pageTitle": "Trust, Safety & Progressive Enforcement",
+    "pageSubtitle": "Immutable confirmed violation ledger, dual-approval workflow for severe actions, appeals adjudication, and versioned policy thresholds.",
+    "common": {
+      "cancel": "Cancel"
+    },
+    "tabs": {
+      "ledger": "Violation Ledger & Appeals",
+      "record": "Record Confirmed Violation",
+      "policy": "Trust Policy & Thresholds"
+    },
+    "ledger": {
+      "title": "Append-Only Violation & Reversal Ledger",
+      "description": "Historical rows are protected against deletion or mutation. Corrections append auditable negative reversal entries and recalculate standing automatically.",
+      "searchPlaceholder": "Search by case code, user ID, or summary...",
+      "applyFilter": "Apply",
+      "empty": "No ledger entries match the selected filter.",
+      "actionSuccess": "Administrative action completed and user enforcement recalculated.",
+      "reviewApprovalButton": "Approve / Reject",
+      "decideAppealButton": "Adjudicate Appeal",
+      "reverseButton": "Reverse / Correct",
+      "actionReasonPlaceholder": "Enter documented administrative rationale (min 10 characters)...",
+      "confirmActionButton": "Confirm & Execute",
+      "filters": {
+        "all": "All Entries",
+        "pending_approval": "Pending Dual Approval",
+        "pending_appeals": "Pending Appeals",
+        "reversals": "Reversals & Corrections"
+      }
+    },
+    "record": {
+      "title": "Record Confirmed Violation",
+      "description": "Points are only recorded from proven findings or resolved cases. High/critical categories require secondary approval with trust:approve.",
+      "subjectUserLabel": "Subject User ID (UUID)",
+      "roleContextLabel": "Role Context",
+      "categoryLabel": "Confirmed Violation Category",
+      "relatedDisputeLabel": "Related Resolved Dispute ID (Optional)",
+      "evidenceRefLabel": "Documented Evidence Reference",
+      "evidenceRefPlaceholder": "e.g. DISP-2026-001 / verified investigation ref",
+      "findingsLabel": "Internal Administrative Findings Summary",
+      "visibleReasonLabel": "Participant-Visible Reason (Respectful Tone)",
+      "submitButton": "Record Violation & Evaluate Standing",
+      "savedSuccess": "Recorded ledger entry {caseCode} (approval status: {status})."
+    },
+    "policy": {
+      "title": "Versioned Trust Metrics & Enforcement Thresholds",
+      "description": "Each save increments the policy version without retroactively altering historical ledger records.",
+      "minSampleLabel": "Minimum Sample Size for Success Rate",
+      "appealWindowLabel": "Appeal Window (Days)",
+      "elevatedMinLabel": "Elevated Review Minimum (Points)",
+      "saveButton": "Save New Policy Version",
+      "savedSuccess": "Saved trust enforcement policy v{version}."
+    },
+    "errors": {
+      "forbiddenTitle": "Trust & Safety Permission Required",
+      "forbidden": "Accessing this console requires explicit opt-in trust:read permission granted by a Super Admin.",
+      "manageForbidden": "You require trust:manage permission to record confirmed violations.",
+      "approveForbidden": "You require trust:approve permission to approve severe actions, decide appeals, issue reversals, or modify policy.",
+      "loadFailed": "Unable to load Trust & Safety console data.",
+      "validationFailed": "Please verify all required fields and bounds.",
+      "conflictOfInterest": "An administrator cannot issue trust actions against their own account.",
+      "unresolvedCase": "Confirmed violations cannot be linked to an unresolved dispute or safety report.",
+      "duplicateIncident": "A violation has already been recorded for this incident key.",
+      "differentReviewerRequired": "Appeals must be adjudicated by a different authorized reviewer than the original decision-maker.",
+      "actionFailed": "Unable to complete the administrative trust action."
     }
   }
 }

@@ -35,6 +35,7 @@ import type {
   ServiceRow,
 } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
+import type { PublicProviderTrustMetrics } from "@/types/trust";
 import {
   DEFAULT_PROVIDERS_PAGE_SIZE,
   FOUNDATION_CATEGORIES_CATALOG,
@@ -514,6 +515,7 @@ async function assembleProviderProfileFromClient(
     portfolioRows,
     reviewRows,
     contactRow,
+    trustMetricsMap,
   ] = await Promise.all([
     supabase
       .from("public_profiles")
@@ -530,6 +532,7 @@ async function assembleProviderProfileFromClient(
     fetchPortfolio(),
     fetchReviews(),
     fetchContactProfile(),
+    fetchPublicProviderTrustMetricsByIds(supabase, [provider.id]),
   ]);
 
   const matchedCategory =
@@ -642,6 +645,7 @@ async function assembleProviderProfileFromClient(
     reviews,
     rating: averageRating,
     reviewCount,
+    trustMetrics: trustMetricsMap.get(provider.id) ?? null,
     contactPhone,
     contactEmail,
     isPhoneVisible,
@@ -745,6 +749,60 @@ interface RpcProviderSearchPayload {
   };
 }
 
+async function fetchPublicProviderTrustMetricsByIds(
+  supabase: ReturnType<typeof createSupabasePublicClient>,
+  providerIds: readonly string[],
+): Promise<Map<string, PublicProviderTrustMetrics>> {
+  const result = new Map<string, PublicProviderTrustMetrics>();
+  if (providerIds.length === 0) {
+    return result;
+  }
+
+  try {
+    const { data, error } = await supabase.rpc(
+      "get_public_provider_trust_metrics",
+      {
+        p_provider_ids: [...providerIds],
+      },
+    );
+
+    if (error || !Array.isArray(data)) {
+      return result;
+    }
+
+    for (const row of data) {
+      if (!row || typeof row.provider_id !== "string") continue;
+      const rateRaw = row.success_rate_percent;
+      const rateNum =
+        rateRaw !== null && rateRaw !== undefined ? Number(rateRaw) : null;
+      result.set(row.provider_id, {
+        providerId: row.provider_id,
+        successfulCount: Math.max(0, Number(row.successful_count ?? 0) || 0),
+        providerFailureCount: Math.max(
+          0,
+          Number(row.provider_failure_count ?? 0) || 0,
+        ),
+        eligibleFinalizedCount: Math.max(
+          0,
+          Number(row.eligible_finalized_count ?? 0) || 0,
+        ),
+        successRatePercent:
+          rateNum !== null && Number.isFinite(rateNum) ? rateNum : null,
+        minSampleSize: Math.max(3, Number(row.min_sample_size ?? 10) || 10),
+        hasSufficientSample: Boolean(row.has_sufficient_sample),
+        calculationPeriod: String(row.calculation_period ?? "all_time"),
+        identityVerificationStatus: String(
+          row.identity_verification_status ?? "not_submitted",
+        ),
+      });
+    }
+  } catch {
+    // Graceful fallback when migration 058 RPC is not yet applied
+  }
+
+  return result;
+}
+
 async function fetchVisibleReviewAggregatesByProviderIds(
   supabase: ReturnType<typeof createSupabasePublicClient>,
   providerIds: readonly string[],
@@ -830,14 +888,16 @@ const getCrossRequestPublishedProvidersBrowsePage = unstable_cache(
     const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
     const providerIds = providerRows.map((p) => p.id);
 
-    const [publicProfilesRes, reviewStatsByProviderId] = await Promise.all([
-      supabase
-        .from("public_profiles")
-        .select("id, avatar_url")
-        .in("id", userIds)
-        .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>(),
-      fetchVisibleReviewAggregatesByProviderIds(supabase, providerIds),
-    ]);
+    const [publicProfilesRes, reviewStatsByProviderId, trustMetricsByProviderId] =
+      await Promise.all([
+        supabase
+          .from("public_profiles")
+          .select("id, avatar_url")
+          .in("id", userIds)
+          .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>(),
+        fetchVisibleReviewAggregatesByProviderIds(supabase, providerIds),
+        fetchPublicProviderTrustMetricsByIds(supabase, providerIds),
+      ]);
 
     const avatarByUserId = new Map<string, string | null>();
     for (const pub of publicProfilesRes.data ?? []) {
@@ -894,6 +954,7 @@ const getCrossRequestPublishedProvidersBrowsePage = unstable_cache(
           reviews: [],
           rating: reviewStats?.rating ?? null,
           reviewCount: reviewStats?.reviewCount ?? 0,
+          trustMetrics: trustMetricsByProviderId.get(provider.id) ?? null,
         };
       },
     );
@@ -1023,11 +1084,15 @@ export async function getPublishedProvidersDirectory(
     }
 
     const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
-    const { data: publicProfiles } = await supabase
-      .from("public_profiles")
-      .select("id, avatar_url")
-      .in("id", userIds)
-      .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>();
+    const [publicProfilesRes, trustMetricsByProviderId] = await Promise.all([
+      supabase
+        .from("public_profiles")
+        .select("id, avatar_url")
+        .in("id", userIds)
+        .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>(),
+      fetchPublicProviderTrustMetricsByIds(supabase, providerIds),
+    ]);
+    const publicProfiles = publicProfilesRes.data;
 
     const avatarByUserId = new Map<string, string | null>();
     for (const pub of publicProfiles ?? []) {
@@ -1103,6 +1168,7 @@ export async function getPublishedProvidersDirectory(
         reviews: [],
         rating,
         reviewCount,
+        trustMetrics: trustMetricsByProviderId.get(provider.id) ?? null,
       });
     }
 

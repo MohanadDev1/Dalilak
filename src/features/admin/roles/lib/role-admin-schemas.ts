@@ -57,6 +57,9 @@ export const SUPPORT_ADMIN_OPERATIONAL_PERMISSIONS = [
   ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
   ADMIN_PERMISSIONS.REPORTS_READ,
   ADMIN_PERMISSIONS.REPORTS_MANAGE,
+  ADMIN_PERMISSIONS.TRUST_READ,
+  ADMIN_PERMISSIONS.TRUST_MANAGE,
+  ADMIN_PERMISSIONS.TRUST_APPROVE,
   ADMIN_PERMISSIONS.REVIEWS_READ,
   ADMIN_PERMISSIONS.REVIEWS_MANAGE,
   ADMIN_PERMISSIONS.PAYMENTS_READ,
@@ -87,6 +90,9 @@ export type AdminRolePermissionMessageKey =
   | "permissions.disputes_resolve"
   | "permissions.reports_read"
   | "permissions.reports_manage"
+  | "permissions.trust_read"
+  | "permissions.trust_manage"
+  | "permissions.trust_approve"
   | "permissions.reviews_read"
   | "permissions.reviews_manage"
   | "permissions.payments_read"
@@ -116,6 +122,9 @@ const PERMISSION_MESSAGE_KEY_MAP: Record<
   "disputes:resolve": "permissions.disputes_resolve",
   "reports:read": "permissions.reports_read",
   "reports:manage": "permissions.reports_manage",
+  "trust:read": "permissions.trust_read",
+  "trust:manage": "permissions.trust_manage",
+  "trust:approve": "permissions.trust_approve",
   "reviews:read": "permissions.reviews_read",
   "reviews:manage": "permissions.reviews_manage",
   "payments:read": "permissions.payments_read",
@@ -204,6 +213,9 @@ export const SUPPORT_ADMIN_PERMISSION_GROUPS: readonly PermissionGroupDefinition
         ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
         ADMIN_PERMISSIONS.REPORTS_READ,
         ADMIN_PERMISSIONS.REPORTS_MANAGE,
+        ADMIN_PERMISSIONS.TRUST_READ,
+        ADMIN_PERMISSIONS.TRUST_MANAGE,
+        ADMIN_PERMISSIONS.TRUST_APPROVE,
         ADMIN_PERMISSIONS.AUDIT_READ,
       ],
     },
@@ -239,6 +251,9 @@ export function normalizePermissionsForRole(
       ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
       ADMIN_PERMISSIONS.REPORTS_READ,
       ADMIN_PERMISSIONS.REPORTS_MANAGE,
+      ADMIN_PERMISSIONS.TRUST_READ,
+      ADMIN_PERMISSIONS.TRUST_MANAGE,
+      ADMIN_PERMISSIONS.TRUST_APPROVE,
     ]);
     const grantedSensitive = rawPermissions
       .map((p) => String(p ?? "").trim().toLowerCase())

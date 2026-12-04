@@ -120,6 +120,8 @@ function getNotificationVisualConfig(type: string) {
     case "dispute_opened_for_customer":
     case "dispute_opened_for_provider":
     case "dispute_queue_alert_for_admin":
+    case "trust_violation_finalized":
+    case "trust_restriction_started":
       return {
         icon: ShieldAlert,
         iconBg: "bg-destructive-subtle text-destructive-subtle-foreground",
@@ -131,6 +133,8 @@ function getNotificationVisualConfig(type: string) {
     case "dispute_appeal_for_customer":
     case "dispute_appeal_for_provider":
     case "safety_report_updated":
+    case "trust_restriction_expired":
+    case "trust_appeal_resolved":
       return {
         icon: ShieldCheck,
         iconBg: "bg-info-subtle text-info-subtle-foreground",

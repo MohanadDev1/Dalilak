@@ -10,6 +10,7 @@ import type {
   ServicePublicationStatus,
 } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
+import type { PublicProviderTrustMetrics } from "@/types/trust";
 import type {
   ALLOWED_DOCUMENT_MIME_TYPES,
   PROVIDER_ERROR_CODES,
@@ -198,6 +199,7 @@ export interface PublicProviderProfileViewModel {
   reviews: readonly ProviderReviewItem[];
   rating: number | null;
   reviewCount: number;
+  trustMetrics?: PublicProviderTrustMetrics | null;
   contactPhone?: string | null;
   contactEmail?: string | null;
   isPhoneVisible?: boolean;

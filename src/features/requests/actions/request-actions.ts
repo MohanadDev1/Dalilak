@@ -24,6 +24,7 @@ import {
 import { getRequestDeadlineData } from "../deadlines/actions";
 import { getRequestDeliveriesData } from "../delivery/actions";
 import { getRequestDisputesData } from "../disputes/actions";
+import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -599,6 +600,22 @@ export async function createServiceRequestAction(
     return auth.result;
   }
   const user = auth.user;
+
+  // Centralized WP06 trust restriction gate (user-scoped — blocks mode-switching evasion)
+  const trustCheck = await evaluateUserTrustCapabilityServer(
+    user.id,
+    "create_service_request",
+  );
+  if (!trustCheck.allowed) {
+    return {
+      success: false,
+      error: {
+        code: "TRUST_RESTRICTION_ACTIVE",
+        message:
+          trustCheck.reasonVisible || tReq("feedback.unauthorizedError"),
+      },
+    };
+  }
 
   // Parse input fields
   const rawServiceId =

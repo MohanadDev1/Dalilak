@@ -241,3 +241,24 @@ export type {
   RespondStageDeadlineExtensionInput,
 } from "./deadline";
 
+export type {
+  TrustViolationCategory,
+  TrustViolationSeverity,
+  TrustRoleContext,
+  TrustLedgerEntryKind,
+  TrustApprovalStatus,
+  TrustAppealStatus,
+  TrustStandingTier,
+  TrustRestrictionType,
+  TrustCapability,
+  PublicProviderTrustMetrics,
+  TrustEnforcementThresholds,
+  TrustViolationPolicyEntry,
+  TrustEnforcementPolicy,
+  UserTrustViolationItem,
+  UserTrustRestrictionItem,
+  UserTrustCenterData,
+  TrustCapabilityEvaluation,
+  AdminTrustLedgerItem,
+} from "./trust";
+
