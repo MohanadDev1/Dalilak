@@ -29,7 +29,9 @@ export type RequestStatusHistoryReasonCode =
   | "admin_force_cancelled"
   | "delivery_submitted"
   | "revision_requested"
-  | "customer_confirmed_delivery";
+  | "customer_confirmed_delivery"
+  | "dispute_resolved_cancelled"
+  | "dispute_resolved_completed";
 
 export const ALL_REQUEST_STATUSES: readonly RequestStatus[] = [
   "pending",

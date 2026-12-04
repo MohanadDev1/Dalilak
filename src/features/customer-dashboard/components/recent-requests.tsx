@@ -173,6 +173,7 @@ export function RecentRequests({
                           </Link>
                           <RequestStatusBadge
                             status={request.status}
+                            role="customer"
                             size="sm"
                           />
                         </div>

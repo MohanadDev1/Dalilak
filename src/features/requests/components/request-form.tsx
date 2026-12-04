@@ -13,7 +13,6 @@ import {
   Globe,
   Info,
   MapPin,
-  Plus,
   Send,
   ShieldCheck,
 } from "lucide-react";
@@ -95,9 +94,9 @@ export function RequestForm({
     React.useState<ServiceRequestDeliveryType>(
       supportedDeliveryType === "both" ? "in_person" : supportedDeliveryType,
     );
-  const [location, setLocation] = React.useState(defaultLocation);
-  const [showOptionalRemoteLocation, setShowOptionalRemoteLocation] =
-    React.useState(false);
+  const [location, setLocation] = React.useState(
+    supportedDeliveryType === "remote" ? "" : defaultLocation,
+  );
 
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [generalError, setGeneralError] = React.useState<string | null>(null);
@@ -207,10 +206,9 @@ export function RequestForm({
     submitLockRef.current = true;
     setGeneralError(null);
     const trimmedDesc = description.trim();
-    const effectiveLocation =
-      isRemoteSelected && !showOptionalRemoteLocation
-        ? null
-        : location.trim() || null;
+    const effectiveLocation = isRemoteSelected
+      ? null
+      : location.trim() || null;
 
     try {
       setIsSubmitting(true);
@@ -274,10 +272,7 @@ export function RequestForm({
 
   const trimmedLength = description.trim().length;
   const hasMetMinDescription = trimmedLength >= MIN_REQUEST_DESC_LENGTH;
-  const displayedLocationForReview =
-    isRemoteSelected && !showOptionalRemoteLocation
-      ? ""
-      : location.trim();
+  const displayedLocationForReview = isRemoteSelected ? "" : location.trim();
 
   const stepperSteps: Array<{
     id: RequestWizardStep | "submitted";
@@ -477,6 +472,8 @@ export function RequestForm({
                         setDeliveryType(nextMode);
                         if (nextMode === "remote") {
                           clearFieldError("location");
+                        } else if (!location.trim() && defaultLocation) {
+                          setLocation(defaultLocation);
                         }
                       }}
                       className="grid gap-2.5 sm:grid-cols-2"
@@ -533,54 +530,30 @@ export function RequestForm({
                   </div>
                 )}
 
-                {/* Smart Location Field: Required for in-person, compact optional toggle for remote */}
-                {isRemoteSelected && !showOptionalRemoteLocation ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-surface/60 px-3 py-2 text-xs">
-                    <span className="text-muted-foreground leading-relaxed">
-                      {tReq("journey.locationNotNeededRemote")}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowOptionalRemoteLocation(true)}
-                      className="inline-flex min-h-11 sm:min-h-8 items-center gap-1 px-1 font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                      <Plus className="size-3.5" aria-hidden="true" />
-                      <span>{tReq("journey.addOptionalLocation")}</span>
-                    </button>
+                {/* Conditional Location Control (WP03): completely hidden for remote requests; required for on-site/hybrid */}
+                {isRemoteSelected ? (
+                  <div
+                    data-remote-location-omitted="true"
+                    className="flex items-start gap-2 rounded-lg border border-dashed border-border bg-surface/60 px-3 py-2.5 text-xs text-muted-foreground leading-relaxed"
+                  >
+                    <Globe
+                      className="mt-0.5 size-3.5 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>{tReq("journey.locationNotNeededRemote")}</span>
                   </div>
                 ) : (
                   <div className="space-y-2 pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Label
-                          htmlFor="req-location"
-                          required={isLocationRequired}
-                          className="text-sm font-medium"
-                        >
-                          {tReq("locationLabel")}
-                        </Label>
-                        {!isLocationRequired && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] font-normal text-muted-foreground"
-                          >
-                            {tReq("journey.optionalBadge")}
-                          </Badge>
-                        )}
-                      </div>
+                      <Label
+                        htmlFor="req-location"
+                        required={isLocationRequired}
+                        className="text-sm font-medium"
+                      >
+                        {tReq("locationLabel")}
+                      </Label>
 
-                      {isRemoteSelected ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowOptionalRemoteLocation(false);
-                            clearFieldError("location");
-                          }}
-                          className="min-h-9 sm:min-h-0 px-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-                        >
-                          {tReq("journey.hideOptionalLocation")}
-                        </button>
-                      ) : defaultLocation && location === defaultLocation ? (
+                      {defaultLocation && location === defaultLocation ? (
                         <Badge
                           variant="secondary"
                           className="text-[10px] font-medium"
@@ -626,9 +599,7 @@ export function RequestForm({
                         id="req-location-hint"
                         className="text-xs text-muted-foreground leading-relaxed"
                       >
-                        {isLocationRequired
-                          ? tReq("journey.locationWhyNeeded")
-                          : tReq("locationHint")}
+                        {tReq("journey.locationWhyNeeded")}
                       </p>
                     )}
                   </div>

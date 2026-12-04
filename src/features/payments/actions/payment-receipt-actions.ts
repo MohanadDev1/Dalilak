@@ -89,6 +89,7 @@ interface RawPaymentReceiptRow {
   transfer_date: string;
   sender_name: string;
   customer_note: string | null;
+  customer_transfer_confirmed_at?: string | null;
   receipt_storage_path: string;
   receipt_file_name: string;
   receipt_mime_type: AllowedReceiptMimeType;
@@ -317,10 +318,20 @@ export async function getRequestPaymentCoordinationData(
 
     const req = access.requestRow;
     const normalizedStatus = normalizeRequestStatus(req.status);
+    const precheckAgreementStatus = normalizeAgreementStatus(
+      req.agreement_status,
+    );
+    const precheckAgreementIsFree = Boolean(req.agreement_is_free);
+    const customerCanViewPaymentInstructions =
+      ELIGIBLE_PAYMENT_REQUEST_STATUSES.has(normalizedStatus) &&
+      !precheckAgreementIsFree &&
+      (precheckAgreementStatus === "approved" ||
+        (precheckAgreementStatus === "not_set" &&
+          normalizedStatus !== "accepted"));
     const canExposePaymentMethods =
       access.isAssignedProvider ||
       access.isStaff ||
-      ELIGIBLE_PAYMENT_REQUEST_STATUSES.has(normalizedStatus);
+      customerCanViewPaymentInstructions;
 
     const [methodsRes, receiptsRes, auditRes] = await Promise.all([
       canExposePaymentMethods
@@ -418,6 +429,8 @@ export async function getRequestPaymentCoordinationData(
       transferDate: r.transfer_date,
       senderName: r.sender_name,
       customerNote: r.customer_note,
+      customerTransferConfirmedAt:
+        r.customer_transfer_confirmed_at ?? r.created_at,
       receiptFileName: r.receipt_file_name,
       receiptMimeType: r.receipt_mime_type,
       receiptFileSize: r.receipt_file_size,
@@ -635,6 +648,15 @@ export async function proposeRequestFinancialAgreementAction(
         error: {
           code: PAYMENT_ERROR_CODES.CONFIRMED_RECEIPT_EXISTS,
           message: tPay("feedback.agreementConfirmedReceiptLockedError"),
+        },
+      };
+    }
+    if (msg.includes("REMOTE_PAYMENT_METHOD_REQUIRED")) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.REMOTE_PAYMENT_METHOD_REQUIRED,
+          message: tPay("feedback.remotePaymentMethodRequiredError"),
         },
       };
     }
@@ -908,20 +930,32 @@ export async function uploadPaymentReceiptAction(
     transferDate: String(formData.get("transferDate") ?? ""),
     senderName: String(formData.get("senderName") ?? ""),
     customerNote: String(formData.get("customerNote") ?? ""),
+    transferSentConfirmed: formData.get("transferSentConfirmed") === "true",
   });
 
   if (!parsedFields.success) {
     const fieldErrors: Record<string, string[]> = {};
+    const missingTransferConfirmation = parsedFields.error.issues.some(
+      (issue) => issue.message === "TRANSFER_CONFIRMATION_REQUIRED",
+    );
     for (const issue of parsedFields.error.issues) {
       const key = String(issue.path[0] ?? "root");
       if (!fieldErrors[key]) fieldErrors[key] = [];
-      fieldErrors[key].push(tPay("feedback.validationError"));
+      fieldErrors[key].push(
+        issue.message === "TRANSFER_CONFIRMATION_REQUIRED"
+          ? tPay("feedback.transferConfirmationRequiredError")
+          : tPay("feedback.validationError"),
+      );
     }
     return {
       success: false,
       error: {
-        code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
-        message: tPay("feedback.validationError"),
+        code: missingTransferConfirmation
+          ? PAYMENT_ERROR_CODES.TRANSFER_CONFIRMATION_REQUIRED
+          : PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: missingTransferConfirmation
+          ? tPay("feedback.transferConfirmationRequiredError")
+          : tPay("feedback.validationError"),
         fieldErrors,
       },
     };
@@ -1017,7 +1051,7 @@ export async function uploadPaymentReceiptAction(
   }
 
   try {
-    const { error: insertError } = await getReceiptsTable(supabase).insert({
+    const baseReceiptPayload = {
       request_id: values.requestId,
       customer_id: user.id,
       provider_id: access.requestRow.provider_id,
@@ -1039,8 +1073,21 @@ export async function uploadPaymentReceiptAction(
       receipt_file_name: safeFileName,
       receipt_mime_type: fileMeta.mimeType,
       receipt_file_size: receiptFile.size,
-      status: "pending_review",
+      status: "pending_review" as const,
+    };
+
+    let { error: insertError } = await getReceiptsTable(supabase).insert({
+      ...baseReceiptPayload,
+      customer_transfer_confirmed_at: new Date().toISOString(),
     });
+
+    // Backward-compatible fallback if migration `055` column is not yet deployed
+    if (insertError && insertError.code === "42703") {
+      const fallbackRes = await getReceiptsTable(supabase).insert(
+        baseReceiptPayload,
+      );
+      insertError = fallbackRes.error;
+    }
 
     if (insertError) {
       // Clean up orphan file if DB insert failed
@@ -1054,12 +1101,17 @@ export async function uploadPaymentReceiptAction(
             "idx_payment_receipts_unique_active_transfer_ref",
           ),
         );
+      const isMissingStaged = Boolean(
+        insertError.message?.includes("STAGED_RECEIPT_MISSING"),
+      );
       return {
         success: false,
         error: {
           code: isDuplicateRef
             ? PAYMENT_ERROR_CODES.DUPLICATE_TRANSFER_REFERENCE
-            : PAYMENT_ERROR_CODES.SAVE_FAILED,
+            : isMissingStaged
+              ? PAYMENT_ERROR_CODES.STAGED_RECEIPT_MISSING
+              : PAYMENT_ERROR_CODES.SAVE_FAILED,
           message: isDuplicateRef
             ? tPay("feedback.duplicateTransferReferenceError")
             : tPay("feedback.uploadFailedError"),

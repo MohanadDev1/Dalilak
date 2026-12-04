@@ -8,6 +8,7 @@ import {
   FileArchive,
   FileText,
   Image as ImageIcon,
+  LifeBuoy,
   Link2,
   Lock,
   PackageCheck,
@@ -51,9 +52,18 @@ import type {
   RequestDeliveriesData,
   RequestDeliveryItem,
 } from "@/types/delivery";
+import type {
+  DisputeReasonCategory,
+  RequestDisputesData,
+} from "@/types/dispute";
 import type { RequestPaymentGateSnapshot } from "@/types/payment";
 import type { RequestActorRole, RequestStatus } from "@/types/request-status";
 import { startProviderRequestProgressAction } from "../../actions/request-status-actions";
+import { openRequestDisputeAction } from "../../disputes/actions";
+import {
+  DISPUTE_MIN_SUMMARY_LENGTH,
+  DISPUTE_REASON_CATEGORIES,
+} from "../../disputes/constants";
 import {
   confirmDeliveryAndCompleteAction,
   getDeliveryFileSignedUrlAction,
@@ -75,7 +85,10 @@ export interface RequestDeliveryPanelProps {
   locale?: Locale;
   initialData?: RequestDeliveriesData | null;
   paymentGate?: RequestPaymentGateSnapshot | null;
+  hasActiveDispute?: boolean;
+  evidencePreservationHold?: boolean;
   onStatusChanged?: (nextStatus: RequestStatus) => void;
+  onDisputeOpened?: (nextDisputes: RequestDisputesData) => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -97,7 +110,10 @@ export function RequestDeliveryPanel({
   locale = "ar",
   initialData,
   paymentGate,
+  hasActiveDispute = false,
+  evidencePreservationHold = false,
   onStatusChanged,
+  onDisputeOpened,
 }: RequestDeliveryPanelProps) {
   const tReq = useTranslations("Requests");
   const router = useRouter();
@@ -134,12 +150,18 @@ export function RequestDeliveryPanel({
   // Provider resume-from-revision state
   const [isResuming, setIsResuming] = React.useState(false);
 
-  // Customer review state
+  // Customer review & administrative assistance state
   const [isRevisionFormOpen, setIsRevisionFormOpen] = React.useState(false);
   const [revisionReason, setRevisionReason] = React.useState("");
   const [isRequestingRevision, setIsRequestingRevision] = React.useState(false);
   const [isConfirmingComplete, setIsConfirmingComplete] = React.useState(false);
   const [showCompleteConfirmBox, setShowCompleteConfirmBox] =
+    React.useState(false);
+  const [isAssistanceFormOpen, setIsAssistanceFormOpen] = React.useState(false);
+  const [assistanceCategory, setAssistanceCategory] =
+    React.useState<DisputeReasonCategory>("delivery_quality");
+  const [assistanceSummary, setAssistanceSummary] = React.useState("");
+  const [isSubmittingAssistance, setIsSubmittingAssistance] =
     React.useState(false);
 
   // Signed preview/download state
@@ -176,6 +198,7 @@ export function RequestDeliveryPanel({
     latestDelivery?.reviewStatus === "pending_review";
 
   const canCompleteByPaymentGate = paymentGate?.canCompleteOrder ?? false;
+  const canConfirmReceiptNow = canCompleteByPaymentGate && !hasActiveDispute;
 
   const handleAddFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMessage(null);
@@ -401,6 +424,52 @@ export function RequestDeliveryPanel({
     }
   };
 
+  const handleSubmitAdminAssistance = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isSubmittingAssistance) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    if (assistanceSummary.trim().length < DISPUTE_MIN_SUMMARY_LENGTH) {
+      setErrorMessage(tReq("dispute.feedback.summaryRequired"));
+      return;
+    }
+
+    setIsSubmittingAssistance(true);
+    try {
+      const result = await openRequestDisputeAction(
+        {
+          requestId,
+          reasonCategory: assistanceCategory,
+          summary: assistanceSummary.trim(),
+        },
+        locale,
+      );
+      if (!result.success) {
+        setErrorMessage(
+          resolveUserFacingErrorMessage(result.error, locale, {
+            domainMessage: result.error.message,
+          }),
+        );
+        return;
+      }
+
+      setAssistanceSummary("");
+      setIsAssistanceFormOpen(false);
+      setSuccessMessage(tReq("dispute.feedback.openedSuccess"));
+      onDisputeOpened?.(result.data);
+      router.refresh();
+    } catch (err) {
+      logFrontendError(err, {
+        boundaryLevel: "async",
+        component: "RequestDeliveryPanel.requestAdminAssistance",
+      });
+      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
+    } finally {
+      setIsSubmittingAssistance(false);
+    }
+  };
+
   const handleOpenDeliveryFile = async (fileId: string) => {
     setErrorMessage(null);
     setLoadingFileId(fileId);
@@ -476,6 +545,27 @@ export function RequestDeliveryPanel({
           </Alert>
         )}
 
+        {/* Provider Awaiting Customer Confirmation Banner when order is `delivered` */}
+        {role === "provider" && requestStatus === "delivered" && (
+          <div
+            data-provider-delivered-banner="true"
+            className="flex items-start gap-2.5 rounded-xl border border-brand/35 bg-brand-subtle/40 p-4 text-xs leading-relaxed"
+          >
+            <PackageCheck
+              className="mt-0.5 size-4.5 shrink-0 text-brand"
+              aria-hidden="true"
+            />
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-foreground">
+                {tReq("statusDeliveredProvider")}
+              </p>
+              <p className="text-muted-foreground">
+                {tReq("delivery.providerAwaitingCustomerDesc")}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Customer Decision Banner when order is `delivered` */}
         {canCustomerConfirm && latestDelivery && (
           <div
@@ -492,6 +582,99 @@ export function RequestDeliveryPanel({
                 {tReq("delivery.customerReviewDesc")}
               </p>
             </div>
+
+            {/* Payment Settlement Status Summary (WP03 Section 7) */}
+            {paymentGate && (
+              <div
+                data-delivery-payment-settlement="true"
+                className="rounded-lg border border-border/75 bg-card/85 p-3 space-y-2 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    {tReq("delivery.paymentSettlementTitle")}
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={
+                      paymentGate.canCompleteOrder
+                        ? "border-success/40 bg-success-subtle text-success-subtle-foreground text-[11px]"
+                        : "border-warning/45 bg-warning-subtle text-warning-subtle-foreground text-[11px]"
+                    }
+                  >
+                    {paymentGate.agreementIsFree
+                      ? tReq("delivery.paymentSettlementFree")
+                      : paymentGate.canCompleteOrder
+                        ? tReq("delivery.paymentSettlementComplete")
+                        : tReq("delivery.paymentSettlementOutstanding")}
+                  </Badge>
+                </div>
+
+                {!paymentGate.agreementIsFree && (
+                  <div className="grid gap-2 sm:grid-cols-3 text-[11px]">
+                    <div className="rounded-md bg-surface/70 px-2.5 py-1.5">
+                      <span className="text-muted-foreground block">
+                        {tReq("delivery.settlementAgreedLabel")}
+                      </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {paymentGate.totalAgreedAmount !== null
+                          ? formatTransferAmount(
+                              paymentGate.totalAgreedAmount,
+                              paymentGate.agreedCurrency,
+                              locale,
+                            )
+                          : "—"}
+                      </span>
+                    </div>
+                    <div className="rounded-md bg-surface/70 px-2.5 py-1.5">
+                      <span className="text-muted-foreground block">
+                        {tReq("delivery.settlementConfirmedLabel")}
+                      </span>
+                      <span className="font-mono font-bold text-success-subtle-foreground">
+                        {formatTransferAmount(
+                          paymentGate.confirmedAmount,
+                          paymentGate.agreedCurrency,
+                          locale,
+                        )}
+                      </span>
+                    </div>
+                    <div className="rounded-md bg-surface/70 px-2.5 py-1.5">
+                      <span className="text-muted-foreground block">
+                        {tReq("delivery.settlementRemainingLabel")}
+                      </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {paymentGate.remainingAmount !== null
+                          ? formatTransferAmount(
+                              paymentGate.remainingAmount,
+                              paymentGate.agreedCurrency,
+                              locale,
+                            )
+                          : "—"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {hasActiveDispute && (
+              <div
+                data-delivery-dispute-blocker="true"
+                className="flex items-start gap-2 rounded-lg border border-destructive/45 bg-destructive-subtle p-3 text-xs leading-relaxed text-foreground"
+              >
+                <ShieldAlert
+                  className="mt-0.5 size-4 shrink-0 text-destructive-subtle-foreground"
+                  aria-hidden="true"
+                />
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-destructive-subtle-foreground">
+                    {tReq("dispute.activeHoldTitle")}
+                  </p>
+                  <p className="text-foreground/85">
+                    {tReq("delivery.feedback.disputeHoldActive")}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {!canCompleteByPaymentGate && paymentGate && (
               <div className="flex items-start gap-2 rounded-lg border border-warning/45 bg-warning-subtle p-3 text-xs leading-relaxed text-foreground">
@@ -534,7 +717,9 @@ export function RequestDeliveryPanel({
                       {tReq("delivery.confirmReceiptDialogDesc")}
                     </p>
                     <p className="font-medium text-warning-subtle-foreground leading-relaxed pt-0.5">
-                      {tReq("chat.closeDeletesChatWarning")}
+                      {evidencePreservationHold
+                        ? tReq("chat.closeHoldPreservesChatNotice")
+                        : tReq("chat.closeDeletesChatWarning")}
                     </p>
                   </div>
                 </div>
@@ -553,6 +738,7 @@ export function RequestDeliveryPanel({
                     type="button"
                     size="sm"
                     isLoading={isConfirmingComplete}
+                    disabled={!canConfirmReceiptNow}
                     onClick={handleConfirmDeliveryAndComplete}
                     className="w-full sm:w-auto min-h-10 gap-1.5"
                   >
@@ -561,11 +747,93 @@ export function RequestDeliveryPanel({
                   </Button>
                 </div>
               </div>
+            ) : isAssistanceFormOpen ? (
+              <form
+                onSubmit={handleSubmitAdminAssistance}
+                data-delivery-assistance-form="true"
+                className="space-y-3 rounded-lg border border-border/80 bg-card p-3.5"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-foreground">
+                    {tReq("dispute.formTitle")}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {tReq("dispute.formSubtitle")}
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="delivery-dispute-category"
+                    className="text-xs font-semibold"
+                  >
+                    {tReq("dispute.categoryLabel")}
+                  </Label>
+                  <Select
+                    value={assistanceCategory}
+                    onValueChange={(v) =>
+                      setAssistanceCategory(v as DisputeReasonCategory)
+                    }
+                    disabled={isSubmittingAssistance}
+                  >
+                    <SelectTrigger
+                      id="delivery-dispute-category"
+                      className="min-h-10 bg-surface"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DISPUTE_REASON_CATEGORIES.map((cat) => (
+                        <SelectItem key={cat} value={cat}>
+                          {tReq(`dispute.categories.${cat}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="delivery-dispute-summary"
+                    className="text-xs font-semibold"
+                  >
+                    {tReq("dispute.summaryLabel")}
+                  </Label>
+                  <Textarea
+                    id="delivery-dispute-summary"
+                    rows={3}
+                    value={assistanceSummary}
+                    onChange={(e) => setAssistanceSummary(e.target.value)}
+                    placeholder={tReq("dispute.summaryPlaceholder")}
+                    disabled={isSubmittingAssistance}
+                  />
+                </div>
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isSubmittingAssistance}
+                    onClick={() => setIsAssistanceFormOpen(false)}
+                    className="w-full sm:w-auto min-h-10"
+                  >
+                    {tReq("keepRequest")}
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="destructive"
+                    isLoading={isSubmittingAssistance}
+                    className="w-full sm:w-auto min-h-10 gap-1.5"
+                  >
+                    <LifeBuoy className="size-4" aria-hidden="true" />
+                    <span>{tReq("dispute.submitAssistanceButton")}</span>
+                  </Button>
+                </div>
+              </form>
             ) : !isRevisionFormOpen ? (
-              <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
                 <Button
                   type="button"
-                  disabled={!canCompleteByPaymentGate}
+                  disabled={!canConfirmReceiptNow}
                   onClick={() => setShowCompleteConfirmBox(true)}
                   className="flex-1 min-h-11 gap-2"
                 >
@@ -576,12 +844,26 @@ export function RequestDeliveryPanel({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={hasActiveDispute}
                   onClick={() => setIsRevisionFormOpen(true)}
                   className="flex-1 min-h-11 gap-2 border-warning/50 text-warning-subtle-foreground hover:bg-warning-subtle"
                 >
                   <RotateCcw className="size-4" aria-hidden="true" />
                   <span>{tReq("delivery.requestRevisionButton")}</span>
                 </Button>
+
+                {!hasActiveDispute && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-delivery-request-assistance="true"
+                    onClick={() => setIsAssistanceFormOpen(true)}
+                    className="w-full sm:w-auto min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:bg-destructive-subtle"
+                  >
+                    <LifeBuoy className="size-4" aria-hidden="true" />
+                    <span>{tReq("dispute.requestAssistanceButton")}</span>
+                  </Button>
+                )}
               </div>
             ) : (
               <form onSubmit={handleRequestRevision} className="space-y-3">

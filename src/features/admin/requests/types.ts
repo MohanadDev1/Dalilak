@@ -3,13 +3,17 @@ import type {
   OverallRequestPaymentStatus,
   PaymentReceiptStatus,
   PaymentTimingOption,
+  RequestPaymentGateSnapshot,
 } from "@/features/payments/types";
 import type {
   DeliveryExternalLink,
   DeliveryMode,
   DeliveryReviewStatus,
+  DisputeResolutionOutcome,
+  DisputeStatus,
   ProviderDeliveryPreference,
   ProviderVerificationStatus,
+  RequestDisputeItem,
   ServicePricingModel,
   ServicePublicationStatus,
 } from "@/types";
@@ -50,6 +54,8 @@ export interface AdminRequestStats {
   completed: number;
   rejected: number;
   cancelled: number;
+  activeDisputes?: number;
+  evidenceHolds?: number;
   overduePending: number;
   expiringSoonPending: number;
 }
@@ -98,9 +104,14 @@ export interface AdminRequestListItem {
   agreedAmount: number | null;
   agreedCurrency: string;
   paymentTiming: PaymentTimingOption;
+  agreementStatus?: FinancialAgreementStatus;
   paymentStatus: OverallRequestPaymentStatus;
   receiptsCount: number;
   pendingReceiptsCount: number;
+  deliveriesCount?: number;
+  disputesCount?: number;
+  hasActiveDispute?: boolean;
+  evidencePreservationHold?: boolean;
   createdAt: string;
   updatedAt: string;
   autoCancelAt: string | null;
@@ -160,6 +171,7 @@ export interface AdminRequestPaymentReceipt {
   transferReference: string | null;
   transferDate: string;
   customerNote: string | null;
+  customerTransferConfirmedAt?: string | null;
   receiptFileName: string;
   receiptMimeType: string;
   receiptFileSize: number;
@@ -182,6 +194,7 @@ export interface AdminRequestPaymentInfo {
   agreementApprovedAt?: string | null;
   paymentTermsNote: string | null;
   overallStatus: OverallRequestPaymentStatus;
+  paymentGate?: RequestPaymentGateSnapshot | null;
   receipts: AdminRequestPaymentReceipt[];
 }
 
@@ -241,6 +254,12 @@ export interface AdminRequestDetail {
   deliveryType: ProviderDeliveryPreference;
   createdAt: string;
   updatedAt: string;
+  completedAt?: string | null;
+  completedBy?: string | null;
+  completedByName?: string | null;
+  hasActiveDispute?: boolean;
+  evidencePreservationHold?: boolean;
+  activeDisputeId?: string | null;
   autoCancelDays: number;
   warningHours: number;
   autoCancelAt: string | null;
@@ -251,6 +270,7 @@ export interface AdminRequestDetail {
   service: AdminRequestServiceSummary;
   payment: AdminRequestPaymentInfo;
   deliveries?: AdminRequestDeliverySummary[];
+  disputes?: RequestDisputeItem[];
   history: AdminRequestHistoryEntry[];
   canReadAudit: boolean;
   auditLogs: AdminRequestAuditEntry[];
@@ -267,5 +287,21 @@ export interface AdminForceCancelRequestResult {
   status: "cancelled";
   actorType: "admin";
   historyEntryId: string | null;
+  auditLogId: string | null;
+}
+
+export interface AdminResolveDisputeResult {
+  disputeId: string;
+  requestId: string;
+  disputeStatus: DisputeStatus;
+  resolutionOutcome: DisputeResolutionOutcome;
+  orderStatus: AdminRequestStatus;
+  evidencePreservationHold: boolean;
+  auditLogId: string | null;
+}
+
+export interface AdminSetEvidenceHoldResult {
+  requestId: string;
+  evidencePreservationHold: boolean;
   auditLogId: string | null;
 }

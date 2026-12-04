@@ -163,16 +163,33 @@ export async function upsertProviderPaymentMethodAction(
 
   if (!parsed.success) {
     const fieldErrors: Record<string, string[]> = {};
+    let isAccountFormatError = false;
+    let accountFormatMessage: string | null = null;
     for (const issue of parsed.error.issues) {
       const key = String(issue.path[0] ?? "root");
       if (!fieldErrors[key]) fieldErrors[key] = [];
-      fieldErrors[key].push(tPay("feedback.validationError"));
+      if (
+        key === "accountIdentifier" &&
+        (issue.message.startsWith("INVALID_PAYMENT_ACCOUNT_FORMAT:") ||
+          rawInput.methodType)
+      ) {
+        isAccountFormatError = true;
+        const formatMsg = tPay(
+          `feedback.invalidAccountFormat.${rawInput.methodType}`,
+        );
+        accountFormatMessage = formatMsg;
+        fieldErrors[key].push(formatMsg);
+      } else {
+        fieldErrors[key].push(tPay("feedback.validationError"));
+      }
     }
     return {
       success: false,
       error: {
-        code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
-        message: tPay("feedback.validationError"),
+        code: isAccountFormatError
+          ? PAYMENT_ERROR_CODES.INVALID_ACCOUNT_FORMAT
+          : PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+        message: accountFormatMessage ?? tPay("feedback.validationError"),
         fieldErrors,
       },
     };
@@ -218,11 +235,27 @@ export async function upsertProviderPaymentMethodAction(
       .maybeSingle();
 
     if (updateError || !updated) {
+      const isFormatErr = Boolean(
+        updateError?.message?.includes("INVALID_PAYMENT_ACCOUNT_FORMAT"),
+      );
       return {
         success: false,
         error: {
-          code: PAYMENT_ERROR_CODES.SAVE_FAILED,
-          message: tPay("feedback.methodSaveError"),
+          code: isFormatErr
+            ? PAYMENT_ERROR_CODES.INVALID_ACCOUNT_FORMAT
+            : PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: isFormatErr
+            ? tPay(`feedback.invalidAccountFormat.${values.methodType}`)
+            : tPay("feedback.methodSaveError"),
+          ...(isFormatErr
+            ? {
+                fieldErrors: {
+                  accountIdentifier: [
+                    tPay(`feedback.invalidAccountFormat.${values.methodType}`),
+                  ],
+                },
+              }
+            : {}),
         },
       };
     }
@@ -270,11 +303,27 @@ export async function upsertProviderPaymentMethodAction(
     .single();
 
   if (insertError || !inserted) {
+    const isFormatErr = Boolean(
+      insertError?.message?.includes("INVALID_PAYMENT_ACCOUNT_FORMAT"),
+    );
     return {
       success: false,
       error: {
-        code: PAYMENT_ERROR_CODES.SAVE_FAILED,
-        message: tPay("feedback.methodSaveError"),
+        code: isFormatErr
+          ? PAYMENT_ERROR_CODES.INVALID_ACCOUNT_FORMAT
+          : PAYMENT_ERROR_CODES.SAVE_FAILED,
+        message: isFormatErr
+          ? tPay(`feedback.invalidAccountFormat.${values.methodType}`)
+          : tPay("feedback.methodSaveError"),
+        ...(isFormatErr
+          ? {
+              fieldErrors: {
+                accountIdentifier: [
+                  tPay(`feedback.invalidAccountFormat.${values.methodType}`),
+                ],
+              },
+            }
+          : {}),
       },
     };
   }

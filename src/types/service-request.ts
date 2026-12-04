@@ -1,5 +1,6 @@
 import type { OrderChatInitialData } from "./chat";
 import type { RequestDeliveriesData } from "./delivery";
+import type { RequestDisputesData } from "./dispute";
 import type {
   FinancialAgreementStatus,
   OverallRequestPaymentStatus,
@@ -85,6 +86,9 @@ export interface ServiceRequest {
   completed_at?: string | null;
   completed_by?: string | null;
   current_delivery_id?: string | null;
+  has_active_dispute?: boolean;
+  evidence_preservation_hold?: boolean;
+  active_dispute_id?: string | null;
 
   service?: ServiceRequestServiceSummary | null;
   provider?: ServiceRequestProviderSummary | null;
@@ -93,6 +97,7 @@ export interface ServiceRequest {
   payment_status?: OverallRequestPaymentStatus;
   payment_coordination?: RequestPaymentCoordinationData | null;
   deliveries_data?: RequestDeliveriesData | null;
+  disputes_data?: RequestDisputesData | null;
   chat_data?: OrderChatInitialData | null;
   unread_chat_count?: number;
   review?: Review | null;

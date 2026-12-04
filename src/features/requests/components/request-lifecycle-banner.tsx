@@ -79,7 +79,10 @@ export function RequestLifecycleBanner({
     pending: tReq("statusPending"),
     accepted: tReq("statusAccepted"),
     in_progress: tReq("statusInProgress"),
-    delivered: tReq("statusDelivered"),
+    delivered:
+      role === "provider"
+        ? tReq("statusDeliveredProvider")
+        : tReq("statusDeliveredCustomer"),
     revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     rejected: tReq("statusRejected"),

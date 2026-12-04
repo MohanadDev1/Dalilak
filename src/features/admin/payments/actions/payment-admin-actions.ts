@@ -8,6 +8,7 @@ import {
   requireAdminPermission,
 } from "@/features/admin/lib/admin-permissions";
 import { PAYMENT_RECEIPTS_BUCKET } from "@/features/payments/constants";
+import { getDeliveryFileSignedUrlAction } from "@/features/requests/delivery/actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -313,6 +314,67 @@ export async function getAdminPaymentReceiptSignedUrlAction(
       mimeType: receipt.receipt_mime_type,
       fileName: receipt.receipt_file_name,
       expiresInSeconds: ADMIN_RECEIPT_SIGNED_URL_TTL_SECONDS,
+    },
+  };
+}
+
+/**
+ * Server Action (Read-Only): Generates a short-lived signed URL for inspecting
+ * a private delivery evidence file linked to an order on `/admin/payments/[id]`
+ * (`payments:read`).
+ */
+export async function getAdminPaymentDeliveryFileSignedUrlAction(
+  fileId: string,
+  localeInput?: Locale,
+): Promise<
+  ActionResult<{
+    signedUrl: string;
+    mimeType: string;
+    fileName: string;
+  }>
+> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizePaymentsOversightActor(locale);
+  if (!auth.ok) {
+    return auth.result;
+  }
+
+  const parsed = adminPaymentReceiptUuidSchema.safeParse(fileId);
+  if (!parsed.success) {
+    const message = await resolveLocalizedPaymentError(
+      ADMIN_PAYMENTS_ERROR_CODES.VALIDATION_ERROR,
+      locale,
+    );
+    return {
+      success: false,
+      error: {
+        code: ADMIN_PAYMENTS_ERROR_CODES.VALIDATION_ERROR,
+        message,
+      },
+    };
+  }
+
+  const signedRes = await getDeliveryFileSignedUrlAction(parsed.data, locale);
+  if (!signedRes.success) {
+    const message = await resolveLocalizedPaymentError(
+      ADMIN_PAYMENTS_ERROR_CODES.PREVIEW_FAILED,
+      locale,
+    );
+    return {
+      success: false,
+      error: {
+        code: signedRes.error.code,
+        message,
+      },
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      signedUrl: signedRes.data.signedUrl,
+      mimeType: signedRes.data.mimeType,
+      fileName: signedRes.data.fileName,
     },
   };
 }

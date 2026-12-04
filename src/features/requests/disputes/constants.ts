@@ -1,0 +1,24 @@
+import type { DisputeReasonCategory } from "@/types/dispute";
+
+export const DISPUTE_REASON_CATEGORIES = [
+  "delivery_quality",
+  "non_delivery",
+  "payment_disagreement",
+  "unresponsive_party",
+  "other",
+] as const satisfies readonly DisputeReasonCategory[];
+
+export const DISPUTE_MIN_SUMMARY_LENGTH = 10;
+export const DISPUTE_MAX_SUMMARY_LENGTH = 2000;
+
+export const DISPUTE_ERROR_CODES = {
+  SUPABASE_NOT_CONFIGURED: "DISPUTE_SUPABASE_NOT_CONFIGURED",
+  UNAUTHORIZED: "DISPUTE_UNAUTHORIZED",
+  FORBIDDEN: "DISPUTE_FORBIDDEN",
+  VALIDATION_ERROR: "DISPUTE_VALIDATION_ERROR",
+  NOT_FOUND: "DISPUTE_NOT_FOUND",
+  REQUEST_NOT_ELIGIBLE: "DISPUTE_REQUEST_NOT_ELIGIBLE",
+  DISPUTE_ALREADY_OPEN: "DISPUTE_ALREADY_OPEN",
+  SAVE_FAILED: "DISPUTE_SAVE_FAILED",
+  MIGRATION_REQUIRED: "DISPUTE_MIGRATION_REQUIRED",
+} as const;

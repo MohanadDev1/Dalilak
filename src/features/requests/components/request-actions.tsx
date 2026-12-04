@@ -80,7 +80,10 @@ export function RequestActions({
     accepted: tReq("statusAccepted"),
     rejected: tReq("statusRejected"),
     in_progress: tReq("statusInProgress"),
-    delivered: tReq("statusDelivered"),
+    delivered:
+      role === "provider"
+        ? tReq("statusDeliveredProvider")
+        : tReq("statusDeliveredCustomer"),
     revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     cancelled: tReq("statusCancelled"),

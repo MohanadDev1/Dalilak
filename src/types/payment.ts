@@ -163,6 +163,7 @@ export interface PaymentReceiptItem {
   transferDate: string;
   senderName: string;
   customerNote: string | null;
+  customerTransferConfirmedAt?: string | null;
   receiptFileName: string;
   receiptMimeType: AllowedReceiptMimeType;
   receiptFileSize: number;

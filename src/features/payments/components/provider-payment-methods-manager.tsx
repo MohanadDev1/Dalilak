@@ -53,6 +53,7 @@ import {
   PAYMENT_CURRENCIES,
   PROVIDER_PAYMENT_METHOD_TYPES,
 } from "../constants";
+import { validatePaymentMethodIdentifier } from "../lib/payment-method-validation";
 import type {
   PaymentCurrencyCode,
   ProviderPaymentMethodItem,
@@ -191,8 +192,17 @@ export function ProviderPaymentMethodsManager({
     if (beneficiaryName.trim().length < 2) {
       nextErrors.beneficiaryName = tPay("feedback.beneficiaryNameRequired");
     }
-    if (accountIdentifier.trim().length < 2) {
-      nextErrors.accountIdentifier = tPay("feedback.accountIdentifierRequired");
+    const trimmedIdentifier = accountIdentifier.trim();
+    if (trimmedIdentifier.length < 4) {
+      nextErrors.accountIdentifier = tPay(
+        `feedback.invalidAccountFormat.${methodType}`,
+      );
+    } else if (
+      !validatePaymentMethodIdentifier(methodType, trimmedIdentifier).valid
+    ) {
+      nextErrors.accountIdentifier = tPay(
+        `feedback.invalidAccountFormat.${methodType}`,
+      );
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -236,9 +246,9 @@ export function ProviderPaymentMethodsManager({
             mapped.beneficiaryName = tPay("feedback.beneficiaryNameRequired");
           }
           if (result.error.fieldErrors.accountIdentifier?.[0]) {
-            mapped.accountIdentifier = tPay(
-              "feedback.accountIdentifierRequired",
-            );
+            mapped.accountIdentifier =
+              result.error.fieldErrors.accountIdentifier[0] ||
+              tPay(`feedback.invalidAccountFormat.${methodType}`);
           }
           if (Object.keys(mapped).length > 0) {
             setFieldErrors(mapped);
@@ -684,20 +694,31 @@ export function ProviderPaymentMethodsManager({
                     setAccountIdentifier(e.target.value);
                     clearFieldError("accountIdentifier");
                   }}
-                  placeholder={tPay("providerMethods.identifierPlaceholder")}
+                  placeholder={tPay(
+                    `providerMethods.identifierPlaceholderByType.${methodType}`,
+                  )}
                   disabled={isSaving}
                   aria-required="true"
                   aria-invalid={Boolean(fieldErrors.accountIdentifier)}
                   aria-describedby={
                     fieldErrors.accountIdentifier
                       ? "pm-account-identifier-error"
-                      : undefined
+                      : "pm-account-identifier-hint"
                   }
                 />
-                <FormFieldError
-                  id="pm-account-identifier-error"
-                  message={fieldErrors.accountIdentifier}
-                />
+                {fieldErrors.accountIdentifier ? (
+                  <FormFieldError
+                    id="pm-account-identifier-error"
+                    message={fieldErrors.accountIdentifier}
+                  />
+                ) : (
+                  <p
+                    id="pm-account-identifier-hint"
+                    className="text-[11px] leading-relaxed text-muted-foreground"
+                  >
+                    {tPay(`providerMethods.identifierHintByType.${methodType}`)}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">

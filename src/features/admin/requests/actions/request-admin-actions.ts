@@ -10,6 +10,7 @@ import {
   requireAdminPermission,
 } from "@/features/admin/lib/admin-permissions";
 import { getPaymentReceiptSignedUrlAction } from "@/features/payments/actions/payment-receipt-actions";
+import { getDeliveryFileSignedUrlAction } from "@/features/requests/delivery/actions";
 import {
   PUBLIC_CACHE_TAGS,
   revalidatePublicCatalogTags,
@@ -18,14 +19,24 @@ import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { ActionResult, Locale } from "@/types";
+import type {
+  ActionResult,
+  AdminResolveDisputeInput,
+  AdminSetEvidenceHoldInput,
+  DisputeResolutionOutcome,
+  DisputeStatus,
+  Locale,
+} from "@/types";
 import {
   ADMIN_REQUESTS_ERROR_CODES,
   adminRequestListFilterSchema,
   adminRequestUuidSchema,
+  createAdminEvidenceHoldSchema,
   createAdminForceCancelSchema,
+  createAdminResolveDisputeSchema,
   normalizeAdminRequestStatus,
   parseAdminRequestRpcError,
+  type AdminDisputeValidationMessages,
   type AdminRequestErrorCode,
   type AdminRequestValidationMessages,
 } from "../lib/request-admin-schemas";
@@ -40,6 +51,8 @@ import type {
   AdminRequestListFilters,
   AdminRequestListResult,
   AdminRequestStats,
+  AdminResolveDisputeResult,
+  AdminSetEvidenceHoldResult,
 } from "../types";
 
 function resolveSafeLocale(locale?: string): Locale {
@@ -85,6 +98,18 @@ async function getValidationMessages(
     reasonRequired: t("validation.reasonRequired"),
     reasonMinLength: t("validation.reasonMinLength"),
     reasonMaxLength: t("validation.reasonMaxLength"),
+  };
+}
+
+async function getDisputeValidationMessages(
+  locale: Locale,
+): Promise<AdminDisputeValidationMessages> {
+  const t = await getTranslations({ locale, namespace: "AdminRequests" });
+  return {
+    invalidId: t("validation.invalidId"),
+    noteRequired: t("validation.disputeNoteRequired"),
+    noteMinLength: t("validation.disputeNoteMinLength"),
+    noteMaxLength: t("validation.disputeNoteMaxLength"),
   };
 }
 
@@ -156,6 +181,18 @@ function mapCodeToLocalizedMessage(
       return t("feedback.terminalStatusForbidden");
     case ADMIN_REQUESTS_ERROR_CODES.CONCURRENT_STATE_CHANGE:
       return t("feedback.concurrentStateChange");
+    case ADMIN_REQUESTS_ERROR_CODES.DISPUTE_ALREADY_RESOLVED:
+      return t("feedback.disputeAlreadyResolved");
+    case ADMIN_REQUESTS_ERROR_CODES.CONFLICT_OF_INTEREST:
+      return t("feedback.conflictOfInterest");
+    case ADMIN_REQUESTS_ERROR_CODES.ACTIVE_DISPUTE_REQUIRES_HOLD:
+      return t("feedback.activeDisputeRequiresHold");
+    case ADMIN_REQUESTS_ERROR_CODES.PAYMENT_GATE_BLOCKED:
+      return t("feedback.paymentGateBlocked");
+    case ADMIN_REQUESTS_ERROR_CODES.DELIVERY_NOT_FOUND:
+      return t("feedback.deliveryEvidenceRequired");
+    case ADMIN_REQUESTS_ERROR_CODES.INVALID_STATUS_TRANSITION:
+      return t("feedback.invalidStatusTransition");
     case ADMIN_REQUESTS_ERROR_CODES.MIGRATION_REQUIRED:
       return t("feedback.migrationRequired");
     case ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR:
@@ -325,6 +362,60 @@ export async function getAdminPaymentReceiptSignedUrlAction(
 }
 
 /**
+ * Generates a short-lived signed URL for inspecting a private delivery
+ * evidence file from the Admin Requests console. Requires `requests:read`.
+ */
+export async function getAdminDeliveryFileSignedUrlAction(
+  fileId: string,
+  localeInput?: string,
+): Promise<
+  ActionResult<{
+    signedUrl: string;
+    mimeType: string;
+    fileName: string;
+  }>
+> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminRequestsActor(
+    locale,
+    ADMIN_PERMISSIONS.REQUESTS_READ,
+  );
+  if (!auth.ok) return auth.result;
+
+  const t = await getTranslations({ locale, namespace: "AdminRequests" });
+  const parsedId = adminRequestUuidSchema.safeParse(fileId);
+  if (!parsedId.success) {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR,
+        message: t("validation.invalidId"),
+      },
+    };
+  }
+
+  const signedRes = await getDeliveryFileSignedUrlAction(parsedId.data, locale);
+  if (!signedRes.success) {
+    return {
+      success: false,
+      error: {
+        code: signedRes.error.code,
+        message: t("feedback.deliveryFilePreviewFailed"),
+      },
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      signedUrl: signedRes.data.signedUrl,
+      mimeType: signedRes.data.mimeType,
+      fileName: signedRes.data.fileName,
+    },
+  };
+}
+
+/**
  * Executes an atomic, concurrency-safe Admin Force Cancel on an active
  * non-terminal service request (`pending`, `accepted`, or `in_progress`).
  *
@@ -417,6 +508,231 @@ export async function forceCancelAdminServiceRequestAction(
           typeof payload?.history_entry_id === "string"
             ? payload.history_entry_id
             : null,
+        auditLogId:
+          typeof payload?.audit_log_id === "string"
+            ? payload.audit_log_id
+            : null,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_REQUESTS_ERROR_CODES.ACTION_FAILED,
+        message: t("feedback.genericError"),
+      },
+    };
+  }
+}
+
+/**
+ * Resolves an open/under-review transaction dispute strictly through the
+ * audited `admin_resolve_request_dispute` RPC. Never grants unrestricted order
+ * completion or receipt confirmation powers. Requires `requests:manage`.
+ */
+export async function adminResolveRequestDisputeAction(
+  input: AdminResolveDisputeInput,
+  localeInput?: string,
+): Promise<ActionResult<AdminResolveDisputeResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminRequestsActor(
+    locale,
+    ADMIN_PERMISSIONS.REQUESTS_MANAGE,
+  );
+  if (!auth.ok) return auth.result;
+
+  const t = await getTranslations({ locale, namespace: "AdminRequests" });
+  const messages = await getDisputeValidationMessages(locale);
+  const parsed = createAdminResolveDisputeSchema(messages).safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR,
+        message: t("feedback.validationError"),
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_resolve_request_dispute", {
+      p_dispute_id: parsed.data.disputeId,
+      p_resolution_outcome: parsed.data.resolutionOutcome,
+      p_resolution_note: parsed.data.resolutionNote,
+      p_keep_evidence_hold: parsed.data.keepEvidenceHold,
+    });
+
+    if (error) {
+      if (isMissingRpcError(error)) {
+        return {
+          success: false,
+          error: {
+            code: ADMIN_REQUESTS_ERROR_CODES.MIGRATION_REQUIRED,
+            message: t("feedback.migrationRequired"),
+          },
+        };
+      }
+      const mapped = parseAdminRequestRpcError(error.message);
+      return {
+        success: false,
+        error: {
+          code: mapped.code,
+          message: mapCodeToLocalizedMessage(mapped.code, t),
+        },
+      };
+    }
+
+    const payload = asRpcObject(data);
+    const requestId =
+      typeof payload?.request_id === "string" ? payload.request_id : "";
+
+    revalidatePublicCatalogTags(PUBLIC_CACHE_TAGS.home);
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+    revalidatePath("/ar/admin/payments");
+    revalidatePath("/en/admin/payments");
+    revalidatePath("/ar/admin/dashboard");
+    revalidatePath("/en/admin/dashboard");
+    if (requestId) {
+      revalidatePath(`/ar/admin/requests/${requestId}`);
+      revalidatePath(`/en/admin/requests/${requestId}`);
+      revalidatePath(`/ar/customer/requests/${requestId}`);
+      revalidatePath(`/en/customer/requests/${requestId}`);
+      revalidatePath(`/ar/provider/requests/${requestId}`);
+      revalidatePath(`/en/provider/requests/${requestId}`);
+    }
+
+    const rawDisputeStatus =
+      typeof payload?.dispute_status === "string"
+        ? payload.dispute_status
+        : "resolved_resume";
+    const disputeStatus: DisputeStatus =
+      rawDisputeStatus === "resolved_cancelled" ||
+      rawDisputeStatus === "resolved_completed" ||
+      rawDisputeStatus === "dismissed"
+        ? rawDisputeStatus
+        : "resolved_resume";
+
+    const rawOutcome =
+      typeof payload?.resolution_outcome === "string"
+        ? payload.resolution_outcome
+        : parsed.data.resolutionOutcome;
+    const resolutionOutcome: DisputeResolutionOutcome =
+      rawOutcome === "admin_cancel_order" ||
+      rawOutcome === "exceptional_complete_order" ||
+      rawOutcome === "dismiss_dispute"
+        ? rawOutcome
+        : "resume_normal_workflow";
+
+    return {
+      success: true,
+      data: {
+        disputeId: parsed.data.disputeId,
+        requestId,
+        disputeStatus,
+        resolutionOutcome,
+        orderStatus: normalizeAdminRequestStatus(
+          typeof payload?.order_status === "string"
+            ? payload.order_status
+            : "in_progress",
+        ),
+        evidencePreservationHold: Boolean(payload?.evidence_preservation_hold),
+        auditLogId:
+          typeof payload?.audit_log_id === "string"
+            ? payload.audit_log_id
+            : null,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_REQUESTS_ERROR_CODES.ACTION_FAILED,
+        message: t("feedback.genericError"),
+      },
+    };
+  }
+}
+
+/**
+ * Enables or lifts an audited evidence-preservation hold on a transaction.
+ * Cannot lift the hold while an unresolved dispute remains open.
+ * Requires `requests:manage`.
+ */
+export async function adminSetRequestEvidenceHoldAction(
+  input: AdminSetEvidenceHoldInput,
+  localeInput?: string,
+): Promise<ActionResult<AdminSetEvidenceHoldResult>> {
+  const locale = resolveSafeLocale(localeInput);
+  const auth = await authorizeAdminRequestsActor(
+    locale,
+    ADMIN_PERMISSIONS.REQUESTS_MANAGE,
+  );
+  if (!auth.ok) return auth.result;
+
+  const t = await getTranslations({ locale, namespace: "AdminRequests" });
+  const messages = await getDisputeValidationMessages(locale);
+  const parsed = createAdminEvidenceHoldSchema(messages).safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR,
+        message: t("feedback.validationError"),
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc(
+      "admin_set_request_evidence_hold",
+      {
+        p_request_id: parsed.data.requestId,
+        p_hold: parsed.data.hold,
+        p_reason: parsed.data.reason,
+      },
+    );
+
+    if (error) {
+      if (isMissingRpcError(error)) {
+        return {
+          success: false,
+          error: {
+            code: ADMIN_REQUESTS_ERROR_CODES.MIGRATION_REQUIRED,
+            message: t("feedback.migrationRequired"),
+          },
+        };
+      }
+      const mapped = parseAdminRequestRpcError(error.message);
+      return {
+        success: false,
+        error: {
+          code: mapped.code,
+          message: mapCodeToLocalizedMessage(mapped.code, t),
+        },
+      };
+    }
+
+    const payload = asRpcObject(data);
+
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+    revalidatePath(`/ar/admin/requests/${parsed.data.requestId}`);
+    revalidatePath(`/en/admin/requests/${parsed.data.requestId}`);
+    revalidatePath(`/ar/customer/requests/${parsed.data.requestId}`);
+    revalidatePath(`/en/customer/requests/${parsed.data.requestId}`);
+    revalidatePath(`/ar/provider/requests/${parsed.data.requestId}`);
+    revalidatePath(`/en/provider/requests/${parsed.data.requestId}`);
+
+    return {
+      success: true,
+      data: {
+        requestId: parsed.data.requestId,
+        evidencePreservationHold: Boolean(payload?.evidence_preservation_hold),
         auditLogId:
           typeof payload?.audit_log_id === "string"
             ? payload.audit_log_id

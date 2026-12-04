@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Eye,
   FileText,
@@ -13,6 +14,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Lock,
+  PackageCheck,
   Receipt,
   RefreshCw,
   ShieldAlert,
@@ -37,7 +39,10 @@ import { Link } from "@/lib/i18n/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import type { Locale } from "@/types";
 import type { PaymentReceiptStatus } from "@/types/payment";
-import { getAdminPaymentReceiptSignedUrlAction } from "../actions/payment-admin-actions";
+import {
+  getAdminPaymentDeliveryFileSignedUrlAction,
+  getAdminPaymentReceiptSignedUrlAction,
+} from "../actions/payment-admin-actions";
 import type {
   AdminPaymentReceiptDetail,
   AdminPaymentSignedUrlResult,
@@ -77,6 +82,55 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export type NormalizedAdminPaymentRequestStatus =
+  | "pending"
+  | "accepted"
+  | "in_progress"
+  | "delivered"
+  | "revision_requested"
+  | "completed"
+  | "rejected"
+  | "cancelled";
+
+export function normalizePaymentRequestStatus(
+  raw: string | null | undefined,
+): NormalizedAdminPaymentRequestStatus {
+  const s = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  if (s === "accepted") return "accepted";
+  if (s === "in_progress") return "in_progress";
+  if (s === "delivered") return "delivered";
+  if (s === "revision_requested") return "revision_requested";
+  if (s === "completed") return "completed";
+  if (s === "rejected" || s === "declined") return "rejected";
+  if (s === "cancelled") return "cancelled";
+  return "pending";
+}
+
+export function getPaymentRequestStatusVariant(
+  status: NormalizedAdminPaymentRequestStatus,
+): "warning" | "info" | "default" | "success" | "destructive" | "secondary" {
+  switch (status) {
+    case "pending":
+      return "warning";
+    case "accepted":
+      return "info";
+    case "in_progress":
+      return "default";
+    case "delivered":
+      return "info";
+    case "revision_requested":
+      return "warning";
+    case "completed":
+      return "success";
+    case "rejected":
+      return "destructive";
+    case "cancelled":
+      return "secondary";
+  }
 }
 
 export function ReceiptStatusBadge({
@@ -123,10 +177,36 @@ export function AdminPaymentReceiptDetailView({
     | { status: "ready"; data: AdminPaymentSignedUrlResult }
     | { status: "error"; message: string }
   >({ status: "idle" });
+  const [loadingDeliveryFileId, setLoadingDeliveryFileId] = React.useState<
+    string | null
+  >(null);
+  const [deliveryFileError, setDeliveryFileError] = React.useState<
+    string | null
+  >(null);
 
   React.useEffect(() => {
     setPreviewState({ status: "idle" });
+    setDeliveryFileError(null);
   }, [detail.id]);
+
+  const handleOpenDeliveryFile = async (fileId: string) => {
+    setLoadingDeliveryFileId(fileId);
+    setDeliveryFileError(null);
+    const res = await getAdminPaymentDeliveryFileSignedUrlAction(
+      fileId,
+      locale,
+    );
+    setLoadingDeliveryFileId(null);
+    if (!res.success) {
+      setDeliveryFileError(res.error.message);
+      return;
+    }
+    window.open(res.data.signedUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const normalizedRequestStatus = detail.request
+    ? normalizePaymentRequestStatus(detail.request.status)
+    : null;
 
   const handleLoadSignedPreview = async () => {
     setPreviewState({ status: "loading" });
@@ -206,6 +286,31 @@ export function AdminPaymentReceiptDetailView({
           {t("oversightNotice.description")}
         </AlertDescription>
       </Alert>
+
+      {/* Active Dispute / Evidence-Preservation Hold Alert */}
+      {(detail.request?.hasActiveDispute ||
+        detail.request?.evidencePreservationHold) && (
+        <Alert
+          variant={detail.request.hasActiveDispute ? "destructive" : "default"}
+          className={
+            detail.request.hasActiveDispute
+              ? undefined
+              : "border-warning/50 bg-warning-subtle/35 text-foreground"
+          }
+        >
+          <ShieldAlert className="size-4" aria-hidden="true" />
+          <AlertTitle className="text-xs font-semibold">
+            {detail.request.hasActiveDispute
+              ? t("holds.activeDisputeTitle")
+              : t("holds.evidenceHoldTitle")}
+          </AlertTitle>
+          <AlertDescription className="text-xs">
+            {detail.request.hasActiveDispute
+              ? t("holds.activeDisputeDesc")
+              : t("holds.evidenceHoldDesc")}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Dispute Triage Alerts (Overdue >48h and/or Repeated Rejections) */}
       {(detail.triage.isOverdue48h || detail.triage.hasRepeatedRejections) && (
@@ -335,6 +440,20 @@ export function AdminPaymentReceiptDetailView({
                     {formatDateTime(detail.createdAt, locale)}
                   </div>
                 </div>
+
+                {detail.customerTransferConfirmedAt && (
+                  <div className="rounded-lg border border-border/70 bg-surface/65 p-3 sm:col-span-2">
+                    <div className="text-[11px] text-muted-foreground">
+                      {t("detail.fields.customerDeclaredTransferAt")}
+                    </div>
+                    <div className="font-numeric mt-0.5 font-medium text-foreground">
+                      {formatDateTime(
+                        detail.customerTransferConfirmedAt,
+                        locale,
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {detail.customerNote && (
@@ -471,44 +590,318 @@ export function AdminPaymentReceiptDetailView({
                 </div>
               </div>
 
-              {detail.request && (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-3">
-                  <div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {t("detail.fields.service")}
+              {detail.request && normalizedRequestStatus && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-3">
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("detail.fields.service")}
+                      </div>
+                      <div className="mt-0.5 font-medium text-foreground">
+                        {serviceTitle ?? t("detail.notProvided")}
+                      </div>
                     </div>
-                    <div className="mt-0.5 font-medium text-foreground">
-                      {serviceTitle ?? t("detail.notProvided")}
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("detail.fields.agreedAmount")}
+                      </div>
+                      <div className="font-numeric mt-0.5 font-semibold text-foreground">
+                        {detail.request.agreementIsFree
+                          ? t("detail.freeAgreement")
+                          : detail.request.agreedAmount !== null
+                            ? formatMoney(
+                                detail.request.agreedAmount,
+                                detail.request.agreedCurrency,
+                                locale,
+                              )
+                            : t("detail.notProvided")}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("detail.fields.requestStatus")}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant={getPaymentRequestStatusVariant(
+                            normalizedRequestStatus,
+                          )}
+                          className="text-[10px]"
+                        >
+                          {t(`requestStatuses.${normalizedRequestStatus}`)}
+                        </Badge>
+                        {detail.request.hasActiveDispute && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            {t("holds.activeDisputeBadge")}
+                          </Badge>
+                        )}
+                        {detail.request.evidencePreservationHold && (
+                          <Badge variant="warning" className="text-[10px]">
+                            {t("holds.evidenceHoldBadge")}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {t("detail.fields.agreedAmount")}
+
+                  {/* Financial Agreement, Confirmed vs Outstanding & Customer Confirmation */}
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 bg-surface/65 p-3 sm:grid-cols-3">
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("detail.fields.agreementStatus")}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <Badge variant="outline" className="text-[10px]">
+                          {t(
+                            `agreementStatuses.${detail.request.agreementStatus ?? "not_set"}`,
+                          )}
+                        </Badge>
+                        {(detail.request.agreementVersion ?? 0) > 0 && (
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            v{detail.request.agreementVersion}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="font-numeric mt-0.5 font-semibold text-foreground">
-                      {detail.request.agreedAmount !== null
-                        ? formatMoney(
-                            detail.request.agreedAmount,
-                            detail.request.agreedCurrency,
+
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("detail.fields.paymentTiming")}
+                      </div>
+                      <div className="mt-0.5 font-medium text-foreground">
+                        {t(`paymentTiming.${detail.request.paymentTiming}`)}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {t("detail.fields.customerConfirmation")}
+                      </div>
+                      <div className="mt-0.5 font-medium text-foreground">
+                        {normalizedRequestStatus === "completed" &&
+                        detail.request.completedAt
+                          ? formatDateTime(detail.request.completedAt, locale)
+                          : normalizedRequestStatus === "delivered"
+                            ? t("detail.awaitingCustomerConfirmation")
+                            : t("detail.notConfirmedYet")}
+                      </div>
+                    </div>
+                  </div>
+
+                  {detail.request.paymentGate && (
+                    <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-3">
+                      <div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {t("detail.fields.confirmedAmount")}
+                        </div>
+                        <div className="font-numeric mt-0.5 font-semibold text-success-subtle-foreground">
+                          {formatMoney(
+                            detail.request.paymentGate.confirmedAmount,
+                            detail.request.paymentGate.agreedCurrency,
                             locale,
-                          )
-                        : t("detail.notProvided")}
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {t("detail.fields.pendingAmount")}
+                        </div>
+                        <div className="font-numeric mt-0.5 font-semibold text-warning-subtle-foreground">
+                          {formatMoney(
+                            detail.request.paymentGate.pendingReviewAmount,
+                            detail.request.paymentGate.agreedCurrency,
+                            locale,
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {t("detail.fields.outstandingAmount")}
+                        </div>
+                        <div className="font-numeric mt-0.5 font-semibold text-foreground">
+                          {detail.request.paymentGate.remainingAmount !== null
+                            ? formatMoney(
+                                detail.request.paymentGate.remainingAmount,
+                                detail.request.paymentGate.agreedCurrency,
+                                locale,
+                              )
+                            : t("detail.notProvided")}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {t("detail.fields.requestStatus")}
-                    </div>
-                    <div className="mt-0.5">
-                      <Badge variant="outline" className="text-[10px]">
-                        {detail.request.status}
-                      </Badge>
-                    </div>
-                  </div>
+                  )}
                 </div>
               )}
             </CardContent>
           </Card>
+
+          {/* Linked Delivery Evidence (Read-Only Oversight) */}
+          {detail.deliveries.length > 0 && (
+            <Card className="border border-border/90 shadow-xs">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-8 items-center justify-center rounded-lg bg-success-subtle text-success-subtle-foreground">
+                      <PackageCheck className="size-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-sm">
+                        {t("detail.deliveriesTitle")}
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        {t("detail.deliveriesSubtitle")}
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="font-mono text-[11px]">
+                    {detail.deliveries.length}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {deliveryFileError && (
+                  <Alert variant="destructive">
+                    <AlertTriangle className="size-4" aria-hidden="true" />
+                    <AlertDescription className="text-xs">
+                      {deliveryFileError}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {detail.deliveries.map((del) => (
+                  <div
+                    key={del.id}
+                    className="space-y-2 rounded-lg border border-border/70 bg-surface/65 p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant="secondary"
+                          className="font-mono text-[10px]"
+                        >
+                          v{del.versionNumber}
+                        </Badge>
+                        <Badge
+                          variant={
+                            del.reviewStatus === "accepted"
+                              ? "success"
+                              : del.reviewStatus === "revision_requested"
+                                ? "warning"
+                                : "info"
+                          }
+                          className="text-[10px]"
+                        >
+                          {t(`deliveryReviewStatuses.${del.reviewStatus}`)}
+                        </Badge>
+                      </div>
+                      <span className="font-numeric text-[11px] text-muted-foreground">
+                        {formatDateTime(del.createdAt, locale)}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-line break-words text-foreground">
+                      {del.summary}
+                    </p>
+                    {del.files.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {del.files.map((f) => (
+                          <Button
+                            key={f.id}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={loadingDeliveryFileId === f.id}
+                            onClick={() => void handleOpenDeliveryFile(f.id)}
+                            className="h-7 gap-1 font-mono text-[10px]"
+                          >
+                            {loadingDeliveryFileId === f.id ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <Download className="size-3" aria-hidden="true" />
+                            )}
+                            <span>{f.fileName}</span>
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    {del.externalLinks.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {del.externalLinks.map((link, idx) => (
+                          <a
+                            key={`${del.id}-link-${idx}`}
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-primary hover:underline"
+                          >
+                            <ExternalLink className="size-3" aria-hidden="true" />
+                            <span>{link.label || link.url}</span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Linked Order Status History (Read-Only Oversight) */}
+          {detail.statusHistory.length > 0 && (
+            <Card className="border border-border/90 shadow-xs">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <History className="size-4 text-primary" aria-hidden="true" />
+                  {t("detail.orderStatusHistoryTitle")}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ol className="space-y-2.5 border-s-2 border-border/80 ps-4">
+                  {detail.statusHistory.map((h) => {
+                    const prev = h.previousStatus
+                      ? normalizePaymentRequestStatus(h.previousStatus)
+                      : null;
+                    const next = normalizePaymentRequestStatus(h.newStatus);
+                    return (
+                      <li
+                        key={h.id}
+                        className="relative rounded-lg border border-border/70 bg-surface/65 p-2.5 text-xs"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="absolute -start-[21px] top-3.5 size-2.5 rounded-full border-2 border-background bg-primary"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {prev && (
+                              <>
+                                <Badge variant="outline" className="text-[10px]">
+                                  {t(`requestStatuses.${prev}`)}
+                                </Badge>
+                                <span className="text-muted-foreground">→</span>
+                              </>
+                            )}
+                            <Badge
+                              variant={getPaymentRequestStatusVariant(next)}
+                              className="text-[10px]"
+                            >
+                              {t(`requestStatuses.${next}`)}
+                            </Badge>
+                          </div>
+                          <span className="font-numeric text-[11px] text-muted-foreground">
+                            {formatDateTime(h.createdAt, locale)}
+                          </span>
+                        </div>
+                        {h.reason && (
+                          <p className="mt-1.5 text-[11px] text-muted-foreground">
+                            {h.reason}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Sibling Receipts History on the Same Request */}
           {detail.siblingReceipts.length > 1 && (

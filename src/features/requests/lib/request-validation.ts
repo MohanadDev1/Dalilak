@@ -77,8 +77,13 @@ export function createServiceRequestFormSchema(
         .transform((val) => (val && val.length > 0 ? val : null)),
     })
     .superRefine((data, ctx) => {
-      // If delivery is in_person, location is strongly recommended / required
-      if (data.delivery_type === "in_person" && (!data.location || data.location.length < MIN_LOCATION_LENGTH)) {
+      // Conditional location validation (WP03):
+      // - Remote requests NEVER require a physical address, city, or district.
+      // - On-site / hybrid (`in_person` or `both`) requests MUST provide a valid location.
+      if (
+        (data.delivery_type === "in_person" || data.delivery_type === "both") &&
+        (!data.location || data.location.length < MIN_LOCATION_LENGTH)
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["location"],

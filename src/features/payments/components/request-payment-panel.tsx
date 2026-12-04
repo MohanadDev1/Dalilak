@@ -318,7 +318,7 @@ export function RequestPaymentPanel({
     customerDefaultName ?? "",
   );
   const [customerNote, setCustomerNote] = React.useState("");
-  const [showOptionalReceiptDetails, setShowOptionalReceiptDetails] =
+  const [transferSentConfirmed, setTransferSentConfirmed] =
     React.useState(false);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = React.useState<string | null>(
@@ -367,6 +367,7 @@ export function RequestPaymentPanel({
     transferChannelName?: string;
     senderName?: string;
     transferDate?: string;
+    transferSentConfirmed?: string;
     file?: string;
   }>({});
   const [reviewError, setReviewError] = React.useState<string | null>(null);
@@ -380,6 +381,7 @@ export function RequestPaymentPanel({
       | "transferChannelName"
       | "senderName"
       | "transferDate"
+      | "transferSentConfirmed"
       | "file",
   ) => {
     setReceiptErrors((prev) => {
@@ -602,6 +604,7 @@ export function RequestPaymentPanel({
       transferChannelName?: string;
       senderName?: string;
       transferDate?: string;
+      transferSentConfirmed?: string;
       file?: string;
     } = {};
 
@@ -626,6 +629,12 @@ export function RequestPaymentPanel({
       nextErrors.transferDate = tPay("feedback.transferDateRequired");
     }
 
+    if (!transferSentConfirmed) {
+      nextErrors.transferSentConfirmed = tPay(
+        "feedback.transferConfirmationRequiredError",
+      );
+    }
+
     if (!selectedFile) {
       const msg = tPay("feedback.fileRequiredError");
       nextErrors.file = msg;
@@ -637,7 +646,14 @@ export function RequestPaymentPanel({
       setReceiptErrors(nextErrors);
       focusFirstInvalidField(
         receiptFormRef.current,
-        ["rcpt-amount", "rcpt-channel", "rcpt-sender", "rcpt-date", "rcpt-file"],
+        [
+          "rcpt-amount",
+          "rcpt-channel",
+          "rcpt-sender",
+          "rcpt-date",
+          "rcpt-file",
+          "rcpt-transfer-confirmed",
+        ],
         { requireAriaInvalid: true },
       );
       return;
@@ -658,6 +674,7 @@ export function RequestPaymentPanel({
       formData.set("transferDate", transferDate.trim());
       formData.set("senderName", senderName.trim());
       formData.set("customerNote", customerNote.trim());
+      formData.set("transferSentConfirmed", transferSentConfirmed ? "true" : "false");
       if (selectedFile) {
         formData.set("receiptFile", selectedFile);
       }
@@ -681,6 +698,7 @@ export function RequestPaymentPanel({
       setReceiptErrors({});
       setTransferReference("");
       setCustomerNote("");
+      setTransferSentConfirmed(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
@@ -1260,8 +1278,23 @@ export function RequestPaymentPanel({
               )}
             </div>
 
-            {/* 2. Provider Receiving Methods Display */}
+            {/* 2. Provider Receiving Methods Display (Stage-Scoped Privacy Protection) */}
             {role === "customer" ? (
+              data.terms.agreementIsFree ? null : data.terms.agreementStatus !==
+                  "approved" && data.availableMethods.length === 0 ? (
+                <div
+                  data-payment-instructions-stage-locked="true"
+                  className="flex items-start gap-2.5 rounded-xl border border-dashed border-brand/30 bg-brand-subtle/25 p-3.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                  <Lock
+                    className="mt-0.5 size-4 shrink-0 text-brand"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {tPay("customerMethods.stageLockedUntilApprovalNotice")}
+                  </span>
+                </div>
+              ) : (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1431,6 +1464,7 @@ export function RequestPaymentPanel({
                   </>
                 )}
               </div>
+              )
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card p-3.5 text-xs">
                 <div className="space-y-0.5">
@@ -1711,6 +1745,19 @@ export function RequestPaymentPanel({
                           id="rcpt-amount-error"
                           message={receiptErrors.transferredAmount}
                         />
+                        {receiptCurrency !== data.terms.agreedCurrency && (
+                          <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-warning-subtle-foreground">
+                            <AlertTriangle
+                              className="mt-0.5 size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {tPay("upload.currencyMismatchInlineWarning", {
+                                agreedCurrency: data.terms.agreedCurrency,
+                              })}
+                            </span>
+                          </p>
+                        )}
                       </div>
 
                       <div className="min-w-0 space-y-1.5">
@@ -1810,79 +1857,67 @@ export function RequestPaymentPanel({
                         />
                       </div>
 
-                      {/* Collapsible Optional Fields (Reference # & Note) to keep mobile form concise */}
-                      <div className="sm:col-span-2">
-                        {!showOptionalReceiptDetails &&
-                        !transferReference &&
-                        !customerNote ? (
-                          <button
-                            type="button"
-                            onClick={() => setShowOptionalReceiptDetails(true)}
-                            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-surface/60 px-3 py-2 text-xs font-medium text-primary hover:bg-surface transition-colors cursor-pointer"
-                          >
-                            <Plus className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span>{tPay("upload.optionalDetailsShow")}</span>
-                          </button>
-                        ) : (
-                          <div className="space-y-3 rounded-lg border border-border/70 bg-surface/40 p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] font-normal text-muted-foreground"
-                              >
-                                {tPay("upload.optionalBadge")}
-                              </Badge>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setShowOptionalReceiptDetails(false)
-                                }
-                                className="min-h-9 sm:min-h-0 px-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                              >
-                                {tPay("upload.optionalDetailsHide")}
-                              </button>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <Label htmlFor="rcpt-reference" className="text-xs">
-                                {tPay("upload.referenceNumberLabel")}
-                              </Label>
-                              <Input
-                                id="rcpt-reference"
-                                type="text"
-                                dir="ltr"
-                                value={transferReference}
-                                onChange={(e) =>
-                                  setTransferReference(e.target.value)
-                                }
-                                placeholder={tPay(
-                                  "upload.referenceNumberPlaceholder",
-                                )}
-                                disabled={isUploading}
-                                className="min-h-11"
-                              />
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <Label htmlFor="rcpt-note" className="text-xs">
-                                {tPay("upload.customerNoteLabel")}
-                              </Label>
-                              <Textarea
-                                id="rcpt-note"
-                                rows={2}
-                                value={customerNote}
-                                onChange={(e) =>
-                                  setCustomerNote(e.target.value)
-                                }
-                                placeholder={tPay(
-                                  "upload.customerNotePlaceholder",
-                                )}
-                                disabled={isUploading}
-                              />
-                            </div>
-                          </div>
-                        )}
+                      {/* Transfer Reference & Optional Customer Note */}
+                      <div className="min-w-0 space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="rcpt-reference" className="text-xs">
+                          {tPay("upload.referenceNumberLabel")}
+                        </Label>
+                        <Input
+                          id="rcpt-reference"
+                          type="text"
+                          dir="ltr"
+                          value={transferReference}
+                          onChange={(e) => setTransferReference(e.target.value)}
+                          placeholder={tPay("upload.referenceNumberPlaceholder")}
+                          disabled={isUploading}
+                          className="min-h-11"
+                        />
                       </div>
+
+                      <div className="min-w-0 space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="rcpt-note" className="text-xs">
+                          {tPay("upload.customerNoteLabel")}
+                        </Label>
+                        <Textarea
+                          id="rcpt-note"
+                          rows={2}
+                          value={customerNote}
+                          onChange={(e) => setCustomerNote(e.target.value)}
+                          placeholder={tPay("upload.customerNotePlaceholder")}
+                          disabled={isUploading}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Explicit Customer Transfer Declaration Checkbox (Distinct from Provider Confirmation) */}
+                    <div className="space-y-1.5 rounded-xl border border-border/80 bg-surface/60 p-3">
+                      <label className="flex items-start gap-2.5 text-xs leading-relaxed text-foreground cursor-pointer">
+                        <input
+                          id="rcpt-transfer-confirmed"
+                          type="checkbox"
+                          checked={transferSentConfirmed}
+                          onChange={(e) => {
+                            setTransferSentConfirmed(e.target.checked);
+                            clearReceiptFieldError("transferSentConfirmed");
+                          }}
+                          disabled={isUploading}
+                          aria-required="true"
+                          aria-invalid={Boolean(
+                            receiptErrors.transferSentConfirmed,
+                          )}
+                          aria-describedby={
+                            receiptErrors.transferSentConfirmed
+                              ? "rcpt-transfer-confirmed-error"
+                              : undefined
+                          }
+                          className="mt-0.5 size-4 shrink-0 accent-primary"
+                        />
+                        <span>{tPay("upload.confirmTransferSentCheckbox")}</span>
+                      </label>
+                      <FormFieldError
+                        id="rcpt-transfer-confirmed-error"
+                        message={receiptErrors.transferSentConfirmed}
+                      />
                     </div>
 
                     {/* File Upload + Constrained Pre-Submission Preview & Inline States */}
@@ -1996,6 +2031,16 @@ export function RequestPaymentPanel({
                             date: formatDateTime(receipt.createdAt, locale),
                           })}
                         </p>
+                        {receipt.customerTransferConfirmedAt && (
+                          <p className="text-[11px] font-medium text-info-subtle-foreground">
+                            {tPay("receiptsList.customerDeclaredSentMeta", {
+                              date: formatDateTime(
+                                receipt.customerTransferConfirmedAt,
+                                locale,
+                              ),
+                            })}
+                          </p>
+                        )}
                       </div>
 
                       <Button

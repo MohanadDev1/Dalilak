@@ -37,7 +37,11 @@ import type {
   AdminPaymentListResult,
   AdminPaymentStatusFilter,
 } from "../types";
-import { ReceiptStatusBadge } from "./admin-payment-receipt-detail";
+import {
+  getPaymentRequestStatusVariant,
+  normalizePaymentRequestStatus,
+  ReceiptStatusBadge,
+} from "./admin-payment-receipt-detail";
 
 export interface AdminPaymentsManagerProps {
   data: AdminPaymentListResult;
@@ -675,6 +679,30 @@ export function AdminPaymentsManager({
                               {serviceTitle}
                             </div>
                           )}
+                          {item.request && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              <Badge
+                                variant={getPaymentRequestStatusVariant(
+                                  normalizePaymentRequestStatus(
+                                    item.request.status,
+                                  ),
+                                )}
+                                className="px-1.5 py-0 text-[10px]"
+                              >
+                                {t(
+                                  `requestStatuses.${normalizePaymentRequestStatus(item.request.status)}`,
+                                )}
+                              </Badge>
+                              {item.request.hasActiveDispute && (
+                                <Badge
+                                  variant="destructive"
+                                  className="px-1.5 py-0 text-[10px]"
+                                >
+                                  {t("holds.activeDisputeBadge")}
+                                </Badge>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         {/* Status & Triage Delay Indicators */}
@@ -786,6 +814,31 @@ export function AdminPaymentsManager({
                       label={t(`status.${item.status}`)}
                     />
                   </div>
+
+                  {item.request && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={getPaymentRequestStatusVariant(
+                          normalizePaymentRequestStatus(item.request.status),
+                        )}
+                        className="text-[10px]"
+                      >
+                        {t(
+                          `requestStatuses.${normalizePaymentRequestStatus(item.request.status)}`,
+                        )}
+                      </Badge>
+                      {item.request.hasActiveDispute && (
+                        <Badge variant="destructive" className="text-[10px]">
+                          {t("holds.activeDisputeBadge")}
+                        </Badge>
+                      )}
+                      {item.request.evidencePreservationHold && (
+                        <Badge variant="warning" className="text-[10px]">
+                          {t("holds.evidenceHoldBadge")}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
 
                   {(item.triage.isOverdue48h ||
                     item.triage.hasRepeatedRejections) && (

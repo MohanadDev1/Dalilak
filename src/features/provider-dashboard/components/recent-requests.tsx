@@ -159,7 +159,11 @@ export function RecentRequests({
                           >
                             {serviceTitle}
                           </Link>
-                          <RequestStatusBadge status={request.status} size="sm" />
+                          <RequestStatusBadge
+                            status={request.status}
+                            role="provider"
+                            size="sm"
+                          />
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

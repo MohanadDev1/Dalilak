@@ -770,6 +770,7 @@
       "publishBlockerTitle": "نشر الخدمات غير متاح حالياً",
       "createServiceBlockedMessage": "لا يمكنك إضافة خدمة حالياً. يرجى استكمال المتطلبات التالية لتفعيل حساب مقدم الخدمة.",
       "publishServiceBlockedMessage": "لا يمكنك نشر أو إعادة تفعيل الخدمة حالياً. يرجى استكمال المتطلبات الإلزامية لتفعيل حساب مقدم الخدمة.",
+      "remotePaymentMethodRequiredMessage": "لإتاحة ونشر الخدمات المقدّمة عن بُعد (المدفوعة)، يلزم إضافة وتفعيل وسيلة استقبال دفع محلية صالحة واحدة على الأقل ببيانات حساب أو تحويل مكتملة.",
       "cardTitle": "جاهزية حساب مقدم الخدمة",
       "cardDesc": "استكمل المتطلبات الإلزامية أدناه لتمكين إنشاء الخدمات ونشرها في دليل دليلك.",
       "allRequirementsReadyDesc": "حسابك مستوفٍ لجميع المتطلبات الإلزامية ومؤهّل لإضافة الخدمات ونشرها.",
@@ -1660,6 +1661,8 @@
     "statusDeclined": "مرفوض",
     "statusInProgress": "قيد التنفيذ",
     "statusDelivered": "تم التسليم",
+    "statusDeliveredProvider": "تم التسليم — بانتظار تأكيد العميل",
+    "statusDeliveredCustomer": "تم التسليم — بانتظار تأكيدك",
     "statusRevisionRequested": "طلب تعديل",
     "statusCompleted": "مكتمل",
     "statusCancelled": "ملغي",
@@ -1754,6 +1757,7 @@
       "serviceUnavailableError": "هذه الخدمة غير متاحة حالياً أو غير مفعلة.",
       "providerUnavailableError": "مزود الخدمة غير متاح لاستقبال طلبات جديدة حالياً.",
       "deliveryTypeMismatchError": "طريقة التقديم المختارة غير متاحة لهذه الخدمة.",
+      "remotePaymentMethodRequiredError": "لا يمكن قبول طلب خدمة مدفوعة عن بُعد قبل إضافة وتفعيل وسيلة استقبال دفع صالحة في إعدادات الدفع.",
       "unauthorizedError": "يرجى تسجيل الدخول لتقديم طلب خدمة.",
       "genericError": "حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى."
     },
@@ -1832,7 +1836,7 @@
       "nextStepProviderPending": "طلب جديد بانتظار قرارك. راجع المتطلبات أدناه ثم اختر قبول الطلب أو رفضه.",
       "nextStepProviderAccepted": "تم قبول الطلب. اقترح الاتفاق المالي أدناه، وبعد موافقة العميل واستيفاء الدفعة المقدمة (إن وُجدت) يمكنك بدء التنفيذ.",
       "nextStepProviderInProgress": "الطلب قيد التنفيذ حالياً. قدّم تسليم العمل الموثّق في قسم التسليم أدناه ليراجعه العميل ويؤكد استلامه.",
-      "nextStepProviderDelivered": "تم تقديم التسليم وهو بانتظار مراجعة العميل وتأكيد الاستلام (أو طلب تعديلات).",
+      "nextStepProviderDelivered": "تم التسليم — بانتظار تأكيد العميل. لا يكتمل الطلب إلا بعد مراجعة العميل وتأكيد الاستلام (أو طلب تعديلات).",
       "nextStepProviderRevisionRequested": "طلب العميل تعديلات على التسليم الأخير. راجع ملاحظاته في قسم التسليم ثم استأنف العمل وقدّم نسخة تسليم جديدة.",
       "nextStepProviderCompleted": "أكد العميل استلام العمل واكتمل الطلب بنجاح. سيظهر تقييم العميل الموثّق هنا فور إرساله.",
       "cardCueProviderPending": "بانتظار مراجعتك وقرارك",
@@ -1857,7 +1861,7 @@
       "versionsCountBadge": "{count} إصدار تسليم",
       "versionLabel": "الإصدار v{version}",
       "historyHeading": "سجل إصدارات التسليم",
-      "goToSubmitDeliveryButton": "تقديم تسليم العمل",
+      "goToSubmitDeliveryButton": "إرسال طلب إتمام الخدمة",
       "goToReviewDeliveryButton": "مراجعة التسليم وتأكيد الاستلام",
       "submitFormTitle": "تقديم تسليم العمل (الإصدار v{version})",
       "submitFormDesc": "أرفق ملخصاً واضحاً لما تم إنجازه مع الملفات أو الروابط أو إثبات التنفيذ الحضوري. لا يمكن إكمال الطلب قبل مراجعة العميل للتسليم.",
@@ -1884,7 +1888,15 @@
       "externalLinksLabel": "روابط التسليم الخارجية (HTTPS فقط)",
       "linkLabelPlaceholder": "وصف الرابط (مثال: ملف Figma)",
       "addLinkButton": "إضافة",
-      "submitDeliveryButton": "إرسال التسليم لمراجعة العميل",
+      "submitDeliveryButton": "إرسال طلب إتمام الخدمة",
+      "providerAwaitingCustomerDesc": "أرسلت طلب إتمام الخدمة مرفقاً بأدلة التسليم. بانتظار مراجعة العميل وتأكيد الاستلام أو طلب تعديلات؛ لا يمكن إكمال الطلب من طرف مقدم الخدمة.",
+      "paymentSettlementTitle": "حالة تسوية الدفع لهذا الطلب",
+      "paymentSettlementFree": "خدمة مجانية معتمدة (لا يتطلب سداد مالي)",
+      "paymentSettlementComplete": "تم تأكيد استلام كامل المبلغ المتفق عليه",
+      "paymentSettlementOutstanding": "يتبقى مبلغ غير مؤكد قبل إمكانية إتمام الطلب",
+      "settlementAgreedLabel": "المبلغ المتفق عليه",
+      "settlementConfirmedLabel": "المؤكد استلامه",
+      "settlementRemainingLabel": "المتبقي للسداد",
       "attachedFilesLabel": "الملفات المرفقة",
       "openFileButton": "فتح / تحميل",
       "customerReviewTitle": "التسليم رقم v{version} جاهز لمراجعتك",
@@ -1928,6 +1940,7 @@
         "onlyCustomerCanConfirmDelivery": "فقط العميل صاحب الطلب يمكنه تأكيد الاستلام وإكمال الطلب.",
         "staleVersionError": "توفّر إصدار تسليم أحدث؛ يرجى تحديث الصفحة ومراجعة آخر إصدار.",
         "fullPaymentRequiredToComplete": "لا يمكن إكمال الطلب قبل سداد وتأكيد كامل المبلغ المتفق عليه.",
+        "disputeHoldActive": "لا يمكن إكمال الطلب حالياً لوجود طلب مساعدة إدارية / نزاع مفتوح قيد المراجعة.",
         "alreadyCompleted": "تم إكمال هذا الطلب مسبقاً.",
         "confirmFailed": "تعذر تأكيد الاستلام وإكمال الطلب حالياً.",
         "confirmedCompletedSuccess": "تم تأكيد الاستلام وإكمال الطلب بنجاح! يمكنك الآن تقييم مقدم الخدمة.",
@@ -1949,8 +1962,13 @@
       "ephemeralNoticeTitle": "محادثة خاصة ومؤقتة مرتبطة بهذا الطلب فقط",
       "ephemeralNoticeDesc": "تُحذف جميع الرسائل نهائياً من قاعدة البيانات بمجرد إغلاق الطلب (إكمال أو رفض أو إلغاء). لا تعتمد على المحادثة بديلاً عن الاتفاق المالي أو التسليم الرسمي أو إثبات الدفع، وتخضع النسخ الاحتياطية لقاعدة البيانات لسياسة مزود الاستضافة.",
       "closeDeletesChatWarning": "تنبيه مهم: إغلاق الطلب سيحذف رسائل المحادثة المؤقتة نهائياً، بينما تبقى بيانات الطلب والاتفاق المالي والإيصالات والتسليمات محفوظة.",
+      "closeHoldPreservesChatNotice": "حجز حفظ الأدلة نشط: لن تُحذف رسائل المحادثة تلقائياً عند الإغلاق حتى يُحسم النزاع ويُرفع الحجز عبر إجراء إداري موثّق.",
       "closedTitle": "أُغلقت المحادثة المؤقتة وتم حذف رسائلها نهائياً",
       "closedDescription": "لأن هذا الطلب وصل إلى حالة نهائية، تم إغلاق المحادثة الخاصة به وحذف جميع رسائلها نهائياً من النظام.",
+      "closedPreservedUnderHoldTitle": "المحادثة مغلقة — محفوظة مؤقتاً تحت حجز الأدلة",
+      "closedPreservedUnderHoldDesc": "أُغلق هذا الطلب ومنع إدراج أي رسائل جديدة، لكن الرسائل السابقة محفوظة مؤقتاً بسبب نزاع أو حجز إداري لحفظ الأدلة حتى انتهاء المراجعة.",
+      "openHoldNoticeTitle": "حجز حفظ الأدلة نشط على هذا الطلب",
+      "openHoldNoticeDesc": "بسبب وجود نزاع مفتوح أو حجز أدلة، لن تُحذف رسائل المحادثة المؤقتة عند الإغلاق إلى حين رفع الحجز رسمياً.",
       "closedRightsPreservedNote": "تظل بيانات الطلب، الاتفاق المالي، إيصالات الدفع، التسليمات الرسمية، والتقييم محفوظة لحفظ حقوق الطرفين.",
       "capacityNearWarning": "اقتربت المحادثة من الحد الأقصى ({max} رسالة). يتبقى {remaining} رسالة متاحة قبل توقف الإرسال الجديد في هذا الطلب.",
       "capacityReachedNotice": "وصلت محادثة هذا الطلب إلى الحد الأقصى ({max} رسالة). لم يتم حذف أي رسائل نشطة، ويُرجى استكمال التسليم أو الاتفاق عبر الأقسام الرسمية في الطلب.",
@@ -1993,6 +2011,46 @@
         "unavailable": "خدمة محادثة الطلب غير مفعّلة في قاعدة البيانات بعد.",
         "sendFailed": "تعذّر إرسال الرسالة. يمكنك إعادة المحاولة بأمان دون تكرارها.",
         "genericError": "حدث خطأ أثناء تحميل محادثة الطلب. يرجى المحاولة مجدداً."
+      }
+    },
+    "dispute": {
+      "statusBadgeOpen": "نزاع مفتوح — قيد المراجعة",
+      "activeHoldTitle": "الطلب قيد المراجعة الإدارية (تعليق الإكمال نشط)",
+      "activeHoldDesc": "تم تعليق إكمال الطلب تلقائياً وتفعيل حجز حفظ الأدلة لحين مراجعة الإدارة وحسم الطلب عبر المسار الإداري الموثّق.",
+      "evidenceHoldOnlyTitle": "حجز حفظ الأدلة نشط على هذه المعاملة",
+      "evidenceHoldOnlyDesc": "قررت الإدارة الإبقاء على حجز حفظ الأدلة لهذه المعاملة. جميع الإيصالات والتسليمات وسجل الحالات محفوظة بالكامل.",
+      "resolutionNoteLabel": "ملاحظة القرار الإداري",
+      "assistanceCardTitle": "طلب مساعدة إدارية / فتح نزاع",
+      "assistanceCardDesc": "إذا تعثّر التفاهم حول التسليم أو الدفع، يمكنك طلب تدخل إدارة المنصة لحفظ الأدلة ومراجعة المعاملة.",
+      "requestAssistanceButton": "طلب مساعدة إدارية",
+      "formTitle": "تقديم طلب مساعدة إدارية",
+      "formSubtitle": "يؤدي فتح الطلب إلى تعليق إكمال المعاملة مؤقتاً وتفعيل حجز حفظ الأدلة وإشعار الطرف الآخر.",
+      "categoryLabel": "تصنيف المشكلة",
+      "summaryLabel": "تفاصيل المشكلة (10 أحرف على الأقل)",
+      "summaryPlaceholder": "اشرح المشكلة بوضوح مع ذكر التواريخ أو النقاط الخلافية لمساعدة فريق الإدارة في المراجعة...",
+      "submitAssistanceButton": "إرسال طلب المساعدة الإدارية",
+      "categories": {
+        "delivery_quality": "جودة أو عدم مطابقة التسليم",
+        "non_delivery": "عدم تسليم الخدمة المتفق عليها",
+        "payment_disagreement": "خلاف حول الدفع أو التحويل",
+        "unresponsive_party": "عدم تجاوب الطرف الآخر",
+        "other": "سبب آخر"
+      },
+      "statuses": {
+        "open": "مفتوح",
+        "under_review": "قيد المراجعة",
+        "resolved_resume": "تم الحل — استئناف المسار الطبيعي",
+        "resolved_cancelled": "تم الحل — إلغاء الطلب إدارياً",
+        "resolved_completed": "تم الحل — إكمال استثنائي موثّق",
+        "dismissed": "مُغلق بدون إجراء"
+      },
+      "feedback": {
+        "summaryRequired": "يرجى شرح المشكلة بوضوح (10 أحرف على الأقل).",
+        "migrationRequired": "يلزم تطبيق هجرة قاعدة البيانات (055) لتفعيل نظام المساعدة الإدارية والنزاعات.",
+        "alreadyOpen": "يوجد طلب مساعدة إدارية مفتوح بالفعل على هذا الطلب.",
+        "requestNotEligible": "يتاح طلب المساعدة الإدارية فقط على الطلبات النشطة بعد القبول.",
+        "openFailed": "تعذّر فتح طلب المساعدة الإدارية حالياً. يرجى المحاولة مجدداً.",
+        "openedSuccess": "تم فتح طلب المساعدة الإدارية وتفعيل حجز حفظ الأدلة بنجاح."
       }
     }
   },
@@ -3380,6 +3438,18 @@
       "identifierLabel": "رقم الحساب / المميز / المحفظة / رقم الحوالة",
       "identifierDefaultLabel": "رقم الحساب / التحويل",
       "identifierPlaceholder": "أدخل رقم الحساب أو المميز أو رقم هاتف الحوالة",
+      "identifierPlaceholderByType": {
+        "kuraimi": "مثال: 301234567 أو رقم المميز (حاسب)",
+        "yemeni_bank": "مثال: رقم الحساب البنكي أو IBAN",
+        "exchange_company": "مثال: 771234567 أو اسم/رقم استلام الحوالة",
+        "local_network": "مثال: رقم المحفظة أو الهاتف (771234567)"
+      },
+      "identifierHintByType": {
+        "kuraimi": "أدخل رقم حساب الكريمي أو رقم المميز/حاسب (6 إلى 24 رقماً أو رمزاً بدون حروف عربية).",
+        "yemeni_bank": "أدخل رقم الحساب البنكي المحلي أو IBAN (6 إلى 34 رقماً/حرفاً لاتينياً).",
+        "exchange_company": "يمكن إدخال رقم الهاتف أو رمز الاستلام أو رقم الحساب لدى شركة الصرافة (لا يشترط رقم حساب بنكي تقليدي).",
+        "local_network": "أدخل رقم المحفظة أو رقم الهاتف أو معرّف الشبكة المحلية (4 إلى 40 حرفاً/رقماً)."
+      },
       "accountLabelField": "تسمية حقل الرقم (اختياري)",
       "accountLabelPlaceholder": "مثال: رقم المميز (حاسب) / رقم الحساب / رقم هاتف الحوالة",
       "currencyLabel": "العملة",
@@ -3439,6 +3509,7 @@
     "customerMethods": {
       "title": "وسائل التحويل المتاحة لدى مقدم الخدمة",
       "countBadge": "{count} وسيلة متاحة",
+      "stageLockedUntilApprovalNotice": "حماية لبيانات الحسابات المالية، تظهر تفاصيل أرقام التحويل الخاصة بمقدم الخدمة تلقائياً فور موافقتك على الاتفاق المالي أعلاه.",
       "emptyNotice": "لم يُضف مقدم الخدمة وسائل استقبال تحويل مفعّلة بعد. يرجى التواصل مع مقدم الخدمة لتنسيق طريقة السداد.",
       "verifyBeneficiaryWarning": "تنبيه مهم قبل التحويل: يرجى التحقق بدقة من مطابقة اسم المستفيد ورقم الحساب أو الحوالة والعملة مع مقدم الخدمة قبل إرسال المبلغ. يتم التحويل مباشرة خارج المنصة."
     },
@@ -3472,6 +3543,8 @@
       "removeSelectedFile": "إزالة الملف",
       "openPdfPreview": "معاينة PDF",
       "privateStorageNotice": "يُحفظ الإشعار بشكل خاص ومؤمّن ولا يطلع عليه سوى طرفي الطلب والإدارة المخوّلة.",
+      "currencyMismatchInlineWarning": "تنبيه: العملة المختارة تختلف عن عملة الاتفاق المالي ({agreedCurrency}). لن يُحتسب أي إيصال بعملة مختلفة ضمن بوابات سداد الطلب.",
+      "confirmTransferSentCheckbox": "أقرّ بأنني أرسلت هذه الحوالة فعلياً إلى مقدم الخدمة، وأعلم أن رفع الإشعار يوثّق إقراري فقط ولا يعني تأكيد استلام المبلغ حتى يراجعه مقدم الخدمة.",
       "submitButton": "إرسال إشعار التحويل",
       "submittingButton": "جارٍ رفع الإشعار...",
       "receivedBannerTitle": "تم استلام ملف إشعار التحويل داخل المنصة",
@@ -3485,6 +3558,7 @@
       "title": "إشعارات التحويل المرفوعة ({count})",
       "pendingCountBadge": "{count} بانتظار مراجعتك",
       "uploadedMeta": "رُفع بواسطة {actor} في {date}",
+      "customerDeclaredSentMeta": "أقرّ العميل بإرسال التحويل في {date}",
       "viewReceiptButton": "معاينة الإشعار",
       "hidePreviewButton": "إخفاء المعاينة",
       "openFullFile": "فتح بحجم كامل",
@@ -3531,6 +3605,14 @@
       "providerNameRequired": "يرجى إدخال اسم البنك أو شركة الصرافة أو المحفظة (حرفان على الأقل).",
       "beneficiaryNameRequired": "يرجى إدخال اسم المستفيد بالكامل (حرفان على الأقل).",
       "accountIdentifierRequired": "يرجى إدخال رقم الحساب أو رقم الهاتف أو معرّف التحويل (حرفان على الأقل).",
+      "invalidAccountFormat": {
+        "kuraimi": "صيغة رقم حساب الكريمي أو المميز غير صالحة (يجب أن يتكون من 6 إلى 24 رقماً/حرفاً لاتينياً).",
+        "yemeni_bank": "صيغة رقم الحساب البنكي غير صالحة (يجب أن يتكون من 6 إلى 34 رقماً/حرفاً لاتينياً دون رموز غريبة).",
+        "exchange_company": "يرجى إدخال رقم هاتف أو معرّف استلام حوالة صالح لدى شركة الصرافة (4 إلى 60 حرفاً).",
+        "local_network": "صيغة رقم المحفظة أو معرّف الشبكة المحلية غير صالحة (4 إلى 40 حرفاً/رقماً)."
+      },
+      "remotePaymentMethodRequiredError": "لا يمكن اقتراح اتفاق مالي لخدمة مدفوعة عن بُعد قبل إضافة وتفعيل وسيلة استقبال دفع صالحة.",
+      "transferConfirmationRequiredError": "يرجى تفعيل إقرار إرسال التحويل قبل رفع ملف الإشعار.",
       "transferDateRequired": "يرجى تحديد تاريخ التحويل.",
       "methodSaveError": "تعذر حفظ وسيلة الدفع حالياً.",
       "methodDeleteError": "تعذر حذف وسيلة الدفع حالياً.",
@@ -3792,6 +3874,72 @@
       "free_service": "خدمة مجانية (باتفاق صريح)",
       "not_required_yet": "غير مطلوب حالياً"
     },
+    "agreementStatuses": {
+      "not_set": "غير محدد بعد",
+      "proposed": "مقترح — بانتظار موافقة العميل",
+      "approved": "معتمد ومثبّت"
+    },
+    "deliveryReviewStatuses": {
+      "pending_review": "بانتظار تأكيد العميل",
+      "revision_requested": "طلب العميل تعديل",
+      "accepted": "تم تأكيد الاستلام"
+    },
+    "deliveryModes": {
+      "digital_files": "ملفات رقمية",
+      "external_links": "روابط آمنة",
+      "in_person_proof": "إثبات تنفيذ",
+      "mixed": "تسليم مختلط"
+    },
+    "disputes": {
+      "sectionTitle": "النزاعات وطلبات المساعدة الإدارية",
+      "activeDisputeBadge": "نزاع نشط",
+      "evidenceHoldBadge": "حجز حفظ الأدلة",
+      "activeDisputesCountBadge": "{count} نزاع نشط",
+      "evidenceHoldsCountBadge": "{count} حجز أدلة",
+      "disputeStatusFieldLabel": "حالة النزاع",
+      "noActiveDispute": "لا يوجد نزاع نشط",
+      "evidenceHoldFieldLabel": "حجز حفظ الأدلة",
+      "evidenceHoldActive": "نشط — حفظ الأدلة مفعّل",
+      "evidenceHoldInactive": "غير مفعّل",
+      "enableHoldButton": "تفعيل حجز الأدلة",
+      "liftHoldButton": "رفع الحجز",
+      "enableHoldReasonLabel": "سبب تفعيل حجز حفظ الأدلة (10 أحرف على الأقل)",
+      "liftHoldReasonLabel": "سبب رفع حجز حفظ الأدلة (10 أحرف على الأقل)",
+      "holdReasonPlaceholder": "وثّق السبب الإداري بوضوح ليُحفظ في سجل التدقيق...",
+      "saveHoldButton": "حفظ حالة الحجز",
+      "resolveButton": "معالجة وحسم النزاع",
+      "resolveDialogTitle": "حسم النزاع الإداري الموثّق",
+      "resolveDialogDesc": "اختر قرار المعالجة الإدارية مع توثيق السبب بالكامل في سجل التدقيق وإشعار الطرفين.",
+      "auditedWorkflowTitle": "مسار حسم إداري موثّق ومقيّد",
+      "auditedWorkflowDesc": "لا يمنح هذا الإجراء صلاحية تأكيد الدفع نيابةً عن مقدم الخدمة، ولا يُسمح بالإكمال الاستثنائي إلا بوجود تسليم صالح واستيفاء كامل بوابة الدفع.",
+      "outcomeLabel": "قرار المعالجة",
+      "outcomes": {
+        "resume_normal_workflow": "استئناف المسار الطبيعي ورفع تعليق الإكمال",
+        "dismiss_dispute": "إغلاق النزاع بدون تغيير حالة الطلب",
+        "admin_cancel_order": "إلغاء الطلب إدارياً",
+        "exceptional_complete_order": "إكمال استثنائي موثّق (بعد التحقق من التسليم والدفع)"
+      },
+      "exceptionalCompleteRequirementsHint": "يتاح خيار الإكمال الاستثنائي فقط عندما يكون الطلب بحالة «تم التسليم» وله تسليم صالح بانتظار المراجعة ومبلغ مؤكد بالكامل.",
+      "resolutionNoteLabel": "ملاحظة القرار الإداري (إلزامي)",
+      "resolutionNotePlaceholder": "اكتب تفاصيل القرار ومبرراته (10 أحرف على الأقل)...",
+      "keepEvidenceHoldCheckbox": "الإبقاء على حجز حفظ الأدلة مفعّلاً بعد إغلاق النزاع.",
+      "confirmResolutionButton": "اعتماد قرار الحسم",
+      "categories": {
+        "delivery_quality": "جودة التسليم",
+        "non_delivery": "عدم التسليم",
+        "payment_disagreement": "خلاف دفع",
+        "unresponsive_party": "عدم تجاوب",
+        "other": "أخرى"
+      },
+      "statuses": {
+        "open": "مفتوح",
+        "under_review": "قيد المراجعة",
+        "resolved_resume": "محسوم — استئناف",
+        "resolved_cancelled": "محسوم — إلغاء",
+        "resolved_completed": "محسوم — إكمال استثنائي",
+        "dismissed": "مغلق"
+      }
+    },
     "deliveryTypes": {
       "in_person": "حضوري",
       "remote": "عن بُعد",
@@ -3886,6 +4034,18 @@
       "updatedAtLabel": "آخر تحديث",
       "paymentSectionTitle": "معلومات وشروط الدفع وإيصالات التحويل",
       "agreedAmountLabel": "المبلغ المتفق عليه",
+      "freeAgreementLabel": "خدمة مجانية معتمدة (0)",
+      "agreementStatusLabel": "حالة الاتفاق المالي",
+      "agreementApprovedAtLabel": "تاريخ موافقة العميل على الاتفاق",
+      "confirmedAmountLabel": "المبلغ المؤكد استلامه",
+      "pendingReviewAmountLabel": "بانتظار مراجعة مقدم الخدمة",
+      "outstandingAmountLabel": "المبلغ المتبقي غير المسدّد",
+      "customerDeclaredTransferLabel": "إقرار العميل بالتحويل",
+      "customerConfirmationLabel": "حالة تأكيد العميل للاستلام",
+      "customerConfirmedAt": "مؤكد بتاريخ {date}",
+      "awaitingCustomerConfirmation": "بانتظار تأكيد العميل",
+      "notConfirmedYet": "لم يُؤكَّد بعد",
+      "completedByLabel": "أُكمل بواسطة",
       "notAgreedYet": "لم يتم تحديده بعد",
       "paymentTimingLabel": "توقيت الدفع",
       "receiptsUploadedLabel": "الإيصالات المرفقة",
@@ -3901,6 +4061,8 @@
       "noHistory": "لا توجد تحولات حالة مسجلة حتى الآن.",
       "reasonCodeAdminForceCancel": "إلغاء إداري طارئ",
       "reasonCodeAutoCancel": "إلغاء تلقائي من النظام",
+      "reasonCodeDisputeCancelled": "إلغاء عبر حسم نزاع",
+      "reasonCodeDisputeCompleted": "إكمال استثنائي عبر حسم نزاع",
       "actorByLabel": "بواسطة",
       "auditSectionTitle": "سجل التدقيق الإداري",
       "deliveriesSectionTitle": "إصدارات تسليم العمل (للقراءة فقط)",
@@ -3921,7 +4083,10 @@
       "invalidId": "معرّف طلب الخدمة غير صالح.",
       "reasonRequired": "يرجى إدخال سبب واضح للإلغاء الإداري.",
       "reasonMinLength": "يجب ألا يقل السبب عن 5 أحرف.",
-      "reasonMaxLength": "يجب ألا يتجاوز السبب 500 حرف."
+      "reasonMaxLength": "يجب ألا يتجاوز السبب 500 حرف.",
+      "disputeNoteRequired": "يرجى كتابة ملاحظة توثيقية واضحة للقرار الإداري.",
+      "disputeNoteMinLength": "يجب ألا تقل الملاحظة التوثيقية عن 10 أحرف.",
+      "disputeNoteMaxLength": "تجاوزت الملاحظة التوثيقية الحد الأقصى المسموح به."
     },
     "feedback": {
       "supabaseNotConfigured": "اتصال قاعدة البيانات غير مُعد بعد.",
@@ -3936,12 +4101,22 @@
       "alreadyCancelled": "تم إلغاء هذا الطلب مسبقاً.",
       "terminalStatusForbidden": "لا يمكن إلغاء هذا الطلب لأنه وصل إلى حالة نهائية لا تسمح بالإلغاء.",
       "concurrentStateChange": "تغيّرت حالة الطلب بالتزامن مع طلبك. يرجى تحديث الصفحة ومراجعة الحالة الحالية.",
-      "migrationRequired": "يجب تطبيق هجرة قاعدة البيانات الخاصة بإدارة الطلبات (042) قبل تنفيذ الإلغاء الإداري الطارئ.",
+      "disputeAlreadyResolved": "تم حسم هذا النزاع مسبقاً ولا يمكن تعديل قراره.",
+      "conflictOfInterest": "لا يجوز للمشرف حسم نزاع على معاملة يكون هو طرفاً فيها.",
+      "activeDisputeRequiresHold": "لا يمكن رفع حجز حفظ الأدلة بينما يوجد نزاع مفتوح قيد المراجعة.",
+      "paymentGateBlocked": "لا يمكن الإكمال الاستثنائي قبل استيفاء وتأكيد كامل المبلغ المتفق عليه.",
+      "deliveryEvidenceRequired": "لا يمكن الإكمال الاستثنائي بدون وجود تسليم عمل صالح بانتظار المراجعة.",
+      "invalidStatusTransition": "الحالة الحالية للطلب لا تسمح بهذا الإجراء.",
+      "migrationRequired": "يجب تطبيق هجرة قاعدة البيانات المطلوبة قبل تنفيذ هذا الإجراء.",
       "receiptPreviewFailed": "تعذر إنشاء رابط معاينة مؤقت لإيصال التحويل حالياً.",
+      "deliveryFilePreviewFailed": "تعذر إنشاء رابط تحميل مؤقت لملف التسليم حالياً.",
       "genericError": "تعذر إتمام الإجراء الإداري حالياً. يرجى المحاولة مجدداً.",
       "successBannerTitle": "تم تنفيذ التدخل الإداري",
       "errorBannerTitle": "تعذر التنفيذ",
-      "forceCancelledSuccess": "تم الإلغاء الإداري للطلب بصورة ذرّية، وتوثيقه في سجل الحالات وسجل التدقيق، وإشعار العميل ومقدم الخدمة بنجاح."
+      "forceCancelledSuccess": "تم الإلغاء الإداري للطلب بصورة ذرّية، وتوثيقه في سجل الحالات وسجل التدقيق، وإشعار العميل ومقدم الخدمة بنجاح.",
+      "disputeResolvedSuccess": "تم حسم النزاع وتوثيقه في سجل التدقيق وإشعار الطرفين بنجاح.",
+      "evidenceHoldEnabledSuccess": "تم تفعيل حجز حفظ الأدلة وتوثيقه في سجل التدقيق بنجاح.",
+      "evidenceHoldLiftedSuccess": "تم رفع حجز حفظ الأدلة وتوثيقه في سجل التدقيق بنجاح."
     }
   },
   "AdminSettings": {
@@ -4314,6 +4489,42 @@
       "confirmed": "مؤكد",
       "rejected": "مرفوض"
     },
+    "requestStatuses": {
+      "pending": "قيد الانتظار",
+      "accepted": "مقبول",
+      "in_progress": "قيد التنفيذ",
+      "delivered": "تم التسليم",
+      "revision_requested": "طلب تعديل",
+      "completed": "مكتمل",
+      "rejected": "مرفوض",
+      "cancelled": "ملغي"
+    },
+    "agreementStatuses": {
+      "not_set": "غير محدد بعد",
+      "proposed": "مقترح — بانتظار موافقة العميل",
+      "approved": "معتمد ومثبّت"
+    },
+    "paymentTiming": {
+      "agreed_with_provider": "حسب الاتفاق مع مقدم الخدمة",
+      "upfront_full": "دفع كامل مقدماً",
+      "partial_deposit": "دفعة مقدمة جزئية",
+      "upon_completion": "عند إتمام الخدمة",
+      "free_service": "خدمة مجانية (باتفاق صريح)",
+      "not_required_yet": "غير مطلوب حالياً"
+    },
+    "deliveryReviewStatuses": {
+      "pending_review": "بانتظار تأكيد العميل",
+      "revision_requested": "طلب العميل تعديل",
+      "accepted": "تم تأكيد الاستلام"
+    },
+    "holds": {
+      "activeDisputeBadge": "نزاع نشط",
+      "evidenceHoldBadge": "حجز أدلة",
+      "activeDisputeTitle": "تنبيه: يوجد نزاع إداري مفتوح على الطلب المرتبط",
+      "activeDisputeDesc": "تم تعليق إكمال الطلب وتفعيل حجز حفظ الأدلة حتى يُحسم النزاع عبر وحدة إدارة الطلبات.",
+      "evidenceHoldTitle": "حجز حفظ الأدلة نشط على الطلب المرتبط",
+      "evidenceHoldDesc": "تُحفظ جميع الأدلة والسجلات المرتبطة بهذه المعاملة إلى حين رفع الحجز عبر إجراء إداري موثّق."
+    },
     "methodTypes": {
       "kuraimi": "بنك الكريمي",
       "yemeni_bank": "بنك يمني",
@@ -4391,6 +4602,12 @@
       "auditTrailSubtitle": "تسلسل زمني كامل وغير قابل للتعديل لجميع الإجراءات المرتبطة بالطلب.",
       "auditEmpty": "لا توجد قيود مسجلة في سجل تدقيق الإيصال حتى الآن.",
       "auditActor": "المنفّذ",
+      "freeAgreement": "خدمة مجانية معتمدة (0)",
+      "awaitingCustomerConfirmation": "بانتظار تأكيد العميل",
+      "notConfirmedYet": "لم يُؤكَّد بعد",
+      "deliveriesTitle": "أدلة تسليم العمل المرتبطة (للقراءة فقط)",
+      "deliveriesSubtitle": "إصدارات التسليم والملفات والروابط المرفوعة على الطلب المرتبط.",
+      "orderStatusHistoryTitle": "سجل حالات الطلب المرتبط",
       "fields": {
         "amount": "المبلغ المحوّل",
         "reference": "رقم المرجع",
@@ -4398,6 +4615,7 @@
         "senderName": "اسم المحوّل (المرسل)",
         "transferDate": "تاريخ التحويل",
         "uploadedAt": "وقت رفع الإيصال",
+        "customerDeclaredTransferAt": "وقت إقرار العميل بإرسال التحويل",
         "customerNote": "ملاحظة العميل",
         "reviewedBy": "راجعه",
         "reviewedAt": "وقت المراجعة",
@@ -4405,7 +4623,13 @@
         "providerReviewNote": "ملاحظة مقدم الخدمة",
         "service": "الخدمة",
         "agreedAmount": "المبلغ المتفق عليه",
-        "requestStatus": "حالة الطلب"
+        "requestStatus": "حالة الطلب",
+        "agreementStatus": "حالة الاتفاق المالي",
+        "paymentTiming": "نموذج الدفع",
+        "customerConfirmation": "تأكيد العميل للاستلام",
+        "confirmedAmount": "المبلغ المؤكد استلامه",
+        "pendingAmount": "بانتظار مراجعة مقدم الخدمة",
+        "outstandingAmount": "المتبقي غير المسدّد"
       }
     },
     "audit": {

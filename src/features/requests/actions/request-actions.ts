@@ -22,6 +22,7 @@ import {
   getOrderChatUnreadCountsMap,
 } from "../chat/actions";
 import { getRequestDeliveriesData } from "../delivery/actions";
+import { getRequestDisputesData } from "../disputes/actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -85,6 +86,9 @@ interface RawServiceRequestRow {
   completed_at?: string | null;
   completed_by?: string | null;
   current_delivery_id?: string | null;
+  has_active_dispute?: boolean | null;
+  evidence_preservation_hold?: boolean | null;
+  active_dispute_id?: string | null;
 }
 
 function getServiceRequestsTable(supabase: SupabaseClient<Database>) {
@@ -437,6 +441,9 @@ async function enrichServiceRequests(
       completed_at: row.completed_at ?? null,
       completed_by: row.completed_by ?? null,
       current_delivery_id: row.current_delivery_id ?? null,
+      has_active_dispute: Boolean(row.has_active_dispute),
+      evidence_preservation_hold: Boolean(row.evidence_preservation_hold),
+      active_dispute_id: row.active_dispute_id ?? null,
       service: serviceMap.get(row.service_id) ?? null,
       provider: providerSummary,
       customer: customerSummary,
@@ -778,6 +785,10 @@ export async function createServiceRequestAction(
   }
 
   // 4. Insert request with initial status 'pending'
+  // WP03: Store absent location strictly as NULL for remote requests
+  const storedLocation =
+    values.delivery_type === "remote" ? null : values.location;
+
   const { data: createdRow, error: insertError } = await getServiceRequestsTable(
     supabase,
   )
@@ -787,13 +798,25 @@ export async function createServiceRequestAction(
       service_id: service.id,
       description: values.description,
       delivery_type: values.delivery_type,
-      location: values.location,
+      location: storedLocation,
       status: "pending",
     })
     .select("*")
     .single();
 
   if (insertError || !createdRow) {
+    if (insertError?.message?.includes("LOCATION_REQUIRED_FOR_ONSITE")) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("locationRequiredError"),
+          fieldErrors: {
+            location: [tReq("locationRequiredError")],
+          },
+        },
+      };
+    }
     return {
       success: false,
       error: {
@@ -1282,6 +1305,7 @@ export async function getCustomerRequestById(
       history,
       paymentCoordination,
       deliveriesData,
+      disputesData,
       chatData,
       review,
     ] = await Promise.all([
@@ -1291,6 +1315,7 @@ export async function getCustomerRequestById(
       fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
       getRequestPaymentCoordinationData(typedRow.id),
       getRequestDeliveriesData(typedRow.id),
+      getRequestDisputesData(typedRow.id),
       getOrderChatInitialData(typedRow.id),
       fetchRequestReview(supabase, typedRow.id),
     ]);
@@ -1305,6 +1330,7 @@ export async function getCustomerRequestById(
       status_history: history,
       payment_coordination: paymentCoordination,
       deliveries_data: deliveriesData,
+      disputes_data: disputesData,
       chat_data: chatData,
       review,
     };
@@ -1357,6 +1383,7 @@ export async function getProviderRequestById(
       history,
       paymentCoordination,
       deliveriesData,
+      disputesData,
       chatData,
       review,
     ] = await Promise.all([
@@ -1366,6 +1393,7 @@ export async function getProviderRequestById(
       fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
       getRequestPaymentCoordinationData(typedRow.id),
       getRequestDeliveriesData(typedRow.id),
+      getRequestDisputesData(typedRow.id),
       getOrderChatInitialData(typedRow.id),
       fetchRequestReview(supabase, typedRow.id),
     ]);
@@ -1380,6 +1408,7 @@ export async function getProviderRequestById(
       status_history: history,
       payment_coordination: paymentCoordination,
       deliveries_data: deliveriesData,
+      disputes_data: disputesData,
       chat_data: chatData,
       review,
     };

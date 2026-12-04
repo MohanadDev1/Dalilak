@@ -1,10 +1,18 @@
 import type {
+  DeliveryExternalLink,
+  DeliveryMode,
+  DeliveryReviewStatus,
+  RequestDisputeItem,
+} from "@/types";
+import type {
   AllowedReceiptMimeType,
+  FinancialAgreementStatus,
   PaymentAuditActionType,
   PaymentCurrencyCode,
   PaymentReceiptStatus,
   PaymentTimingOption,
   ProviderPaymentMethodType,
+  RequestPaymentGateSnapshot,
 } from "@/types/payment";
 
 export type AdminPaymentStatusFilter = "all" | PaymentReceiptStatus;
@@ -47,9 +55,54 @@ export interface AdminPaymentRequestSummary {
   agreedAmount: number | null;
   agreedCurrency: PaymentCurrencyCode;
   paymentTiming: PaymentTimingOption;
+  upfrontRequiredAmount?: number;
+  agreementStatus?: FinancialAgreementStatus;
+  agreementVersion?: number;
+  agreementIsFree?: boolean;
+  agreementApprovedAt?: string | null;
+  completedAt?: string | null;
+  hasActiveDispute?: boolean;
+  evidencePreservationHold?: boolean;
+  currentDeliveryId?: string | null;
+  paymentGate?: RequestPaymentGateSnapshot | null;
   serviceId: string | null;
   serviceTitleAr: string | null;
   serviceTitleEn: string | null;
+}
+
+export interface AdminPaymentDeliveryFile {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  createdAt: string;
+}
+
+export interface AdminPaymentDeliverySummary {
+  id: string;
+  versionNumber: number;
+  deliveryMode: DeliveryMode;
+  summary: string;
+  completionProofNote: string | null;
+  externalLinks: DeliveryExternalLink[];
+  reviewStatus: DeliveryReviewStatus;
+  customerFeedback: string | null;
+  submittedByName: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  files: AdminPaymentDeliveryFile[];
+}
+
+export interface AdminPaymentStatusHistoryEntry {
+  id: string;
+  previousStatus: string | null;
+  newStatus: string;
+  actorType: "customer" | "provider" | "admin" | "system";
+  actorName: string | null;
+  reasonCode: string | null;
+  reason: string | null;
+  createdAt: string;
 }
 
 export interface AdminPaymentTriageFlags {
@@ -150,6 +203,7 @@ export interface AdminPaymentReceiptDetail {
   transferDate: string;
   senderName: string;
   customerNote: string | null;
+  customerTransferConfirmedAt?: string | null;
   receiptFileName: string;
   receiptMimeType: AllowedReceiptMimeType;
   receiptFileSize: number;
@@ -169,6 +223,9 @@ export interface AdminPaymentReceiptDetail {
   request: AdminPaymentRequestSummary | null;
   triage: AdminPaymentTriageFlags;
   siblingReceipts: AdminPaymentSiblingReceiptSummary[];
+  deliveries: AdminPaymentDeliverySummary[];
+  disputes: RequestDisputeItem[];
+  statusHistory: AdminPaymentStatusHistoryEntry[];
   auditLogs: AdminPaymentAuditLogEntry[];
 }
 

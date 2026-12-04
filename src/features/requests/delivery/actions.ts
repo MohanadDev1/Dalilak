@@ -226,7 +226,8 @@ async function verifyRequestDeliveryParticipant(
     Boolean(providerRes.data) && providerRes.data?.user_id === userId;
   const isAdminReader = Boolean(
     adminCtx.ok &&
-      hasAdminPermission(adminCtx.admin, ADMIN_PERMISSIONS.REQUESTS_READ),
+      (hasAdminPermission(adminCtx.admin, ADMIN_PERMISSIONS.REQUESTS_READ) ||
+        hasAdminPermission(adminCtx.admin, ADMIN_PERMISSIONS.PAYMENTS_READ)),
   );
 
   return {
@@ -899,6 +900,15 @@ export async function confirmDeliveryAndCompleteAction(
     }
 
     const msg = rpcError.message ?? "";
+    if (msg.includes("DISPUTE_HOLD_ACTIVE")) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.DISPUTE_HOLD_ACTIVE,
+          message: tReq("delivery.feedback.disputeHoldActive"),
+        },
+      };
+    }
     if (msg.includes("PAYMENT_GATE_BLOCKED")) {
       return {
         success: false,

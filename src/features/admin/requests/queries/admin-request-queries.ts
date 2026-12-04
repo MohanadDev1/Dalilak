@@ -1,5 +1,11 @@
+import { evaluateRequestPaymentGate } from "@/features/payments/lib/payment-gates";
 import { deriveOverallPaymentStatus } from "@/features/payments/utils";
-import type { PaymentReceiptStatus, PaymentTimingOption } from "@/features/payments/types";
+import type {
+  FinancialAgreementStatus,
+  PaymentCurrencyCode,
+  PaymentReceiptStatus,
+  PaymentTimingOption,
+} from "@/features/payments/types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   CategoryRow,
@@ -76,11 +82,24 @@ function normalizePaymentTiming(raw: string | null | undefined): PaymentTimingOp
     raw === "upfront_full" ||
     raw === "partial_deposit" ||
     raw === "upon_completion" ||
+    raw === "free_service" ||
     raw === "not_required_yet"
   ) {
     return raw;
   }
   return "agreed_with_provider";
+}
+
+function normalizeCurrencyCode(raw: string | null | undefined): PaymentCurrencyCode {
+  if (raw === "SAR" || raw === "USD") return raw;
+  return "YER";
+}
+
+function normalizeAgreementStatus(
+  raw: string | null | undefined,
+): FinancialAgreementStatus {
+  if (raw === "proposed" || raw === "approved") return raw;
+  return "not_set";
 }
 
 function normalizeDeliveryType(
@@ -261,11 +280,14 @@ async function fallbackQueryAdminRequestsList(
       agreedAmount: sr.agreed_amount,
       agreedCurrency: sr.agreed_currency,
       paymentTiming: normalizePaymentTiming(sr.payment_timing),
+      agreementStatus: normalizeAgreementStatus(sr.agreement_status),
       paymentStatus: deriveOverallPaymentStatus(reqReceipts),
       receiptsCount: reqReceipts.length,
       pendingReceiptsCount: reqReceipts.filter(
         (item) => item.status === "pending_review",
       ).length,
+      hasActiveDispute: Boolean(sr.has_active_dispute),
+      evidencePreservationHold: Boolean(sr.evidence_preservation_hold),
       createdAt: sr.created_at,
       updatedAt: sr.updated_at,
       autoCancelAt: expiry.autoCancelAt,
@@ -307,6 +329,8 @@ async function fallbackQueryAdminRequestsList(
     completed: allItems.filter((i) => i.status === "completed").length,
     rejected: allItems.filter((i) => i.status === "rejected").length,
     cancelled: allItems.filter((i) => i.status === "cancelled").length,
+    activeDisputes: allItems.filter((i) => i.hasActiveDispute).length,
+    evidenceHolds: allItems.filter((i) => i.evidencePreservationHold).length,
     overduePending: allItems.filter((i) => i.expiryState === "overdue").length,
     expiringSoonPending: allItems.filter(
       (i) => i.expiryState === "expiring_soon",
@@ -616,6 +640,26 @@ async function fallbackQueryAdminRequestDetail(
     createdAt: r.created_at,
   }));
 
+  const normalizedCurrency = normalizeCurrencyCode(sr.agreed_currency);
+  const normalizedTiming = normalizePaymentTiming(sr.payment_timing);
+  const normalizedAgreementStatus = normalizeAgreementStatus(sr.agreement_status);
+  const paymentGate = evaluateRequestPaymentGate({
+    requestId: sr.id,
+    agreedAmount: sr.agreed_amount,
+    agreedCurrency: normalizedCurrency,
+    paymentTiming: normalizedTiming,
+    upfrontRequiredAmount: sr.upfront_required_amount ?? 0,
+    agreementStatus: normalizedAgreementStatus,
+    agreementVersion: sr.agreement_version ?? 0,
+    agreementIsFree: Boolean(sr.agreement_is_free),
+    receipts: mappedReceipts.map((r) => ({
+      requestId: sr.id,
+      status: r.status,
+      transferredAmount: r.transferredAmount,
+      currencyCode: normalizeCurrencyCode(r.currencyCode),
+    })),
+  });
+
   return {
     id: sr.id,
     status: normalizedStatus,
@@ -624,6 +668,14 @@ async function fallbackQueryAdminRequestDetail(
     deliveryType: normalizeDeliveryType(sr.delivery_type),
     createdAt: sr.created_at,
     updatedAt: sr.updated_at,
+    completedAt: sr.completed_at ?? null,
+    completedBy: sr.completed_by ?? null,
+    completedByName: sr.completed_by
+      ? (profileMap.get(sr.completed_by)?.full_name ?? null)
+      : null,
+    hasActiveDispute: Boolean(sr.has_active_dispute),
+    evidencePreservationHold: Boolean(sr.evidence_preservation_hold),
+    activeDisputeId: sr.active_dispute_id ?? null,
     autoCancelDays,
     warningHours: expiry.warningHours,
     autoCancelAt: expiry.autoCancelAt,
@@ -665,12 +717,19 @@ async function fallbackQueryAdminRequestDetail(
     },
     payment: {
       agreedAmount: sr.agreed_amount,
-      agreedCurrency: sr.agreed_currency,
-      paymentTiming: normalizePaymentTiming(sr.payment_timing),
+      agreedCurrency: normalizedCurrency,
+      paymentTiming: normalizedTiming,
+      upfrontRequiredAmount: sr.upfront_required_amount ?? 0,
+      agreementStatus: normalizedAgreementStatus,
+      agreementVersion: sr.agreement_version ?? 0,
+      agreementIsFree: Boolean(sr.agreement_is_free),
+      agreementApprovedAt: sr.agreement_approved_at ?? null,
       paymentTermsNote: sr.payment_terms_note,
       overallStatus: deriveOverallPaymentStatus(mappedReceipts),
+      paymentGate,
       receipts: mappedReceipts,
     },
+    disputes: [],
     history: historyRows.map((h) => ({
       id: h.id,
       previousStatus: h.previous_status

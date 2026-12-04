@@ -1,13 +1,21 @@
 import { z } from "zod";
 
 import type {
+  FinancialAgreementStatus,
   OverallRequestPaymentStatus,
+  PaymentCurrencyCode,
+  PaymentGateBlockReason,
   PaymentReceiptStatus,
   PaymentTimingOption,
+  RequestPaymentGateSnapshot,
 } from "@/features/payments/types";
 import type {
+  DisputeReasonCategory,
+  DisputeResolutionOutcome,
+  DisputeStatus,
   ProviderDeliveryPreference,
   ProviderVerificationStatus,
+  RequestDisputeItem,
   ServicePricingModel,
   ServicePublicationStatus,
 } from "@/types";
@@ -27,6 +35,10 @@ export const ADMIN_REQUESTS_DEFAULT_PAGE_SIZE = 20;
 export const ADMIN_REQUESTS_MAX_PAGE_SIZE = 100;
 export const MIN_ADMIN_FORCE_CANCEL_REASON_LENGTH = 5;
 export const MAX_ADMIN_FORCE_CANCEL_REASON_LENGTH = 500;
+export const MIN_ADMIN_DISPUTE_NOTE_LENGTH = 10;
+export const MAX_ADMIN_DISPUTE_NOTE_LENGTH = 2000;
+export const MIN_ADMIN_EVIDENCE_HOLD_REASON_LENGTH = 10;
+export const MAX_ADMIN_EVIDENCE_HOLD_REASON_LENGTH = 1000;
 
 export const ADMIN_REQUESTS_ERROR_CODES = {
   UNAUTHORIZED: "UNAUTHORIZED",
@@ -37,6 +49,12 @@ export const ADMIN_REQUESTS_ERROR_CODES = {
   ALREADY_CANCELLED: "ALREADY_CANCELLED",
   TERMINAL_STATUS_FORBIDDEN: "TERMINAL_STATUS_FORBIDDEN",
   CONCURRENT_STATE_CHANGE: "CONCURRENT_STATE_CHANGE",
+  DISPUTE_ALREADY_RESOLVED: "DISPUTE_ALREADY_RESOLVED",
+  CONFLICT_OF_INTEREST: "CONFLICT_OF_INTEREST",
+  ACTIVE_DISPUTE_REQUIRES_HOLD: "ACTIVE_DISPUTE_REQUIRES_HOLD",
+  PAYMENT_GATE_BLOCKED: "PAYMENT_GATE_BLOCKED",
+  DELIVERY_NOT_FOUND: "DELIVERY_NOT_FOUND",
+  INVALID_STATUS_TRANSITION: "INVALID_STATUS_TRANSITION",
   MIGRATION_REQUIRED: "MIGRATION_REQUIRED",
   SUPABASE_NOT_CONFIGURED: "SUPABASE_NOT_CONFIGURED",
   QUERY_FAILED: "QUERY_FAILED",
@@ -119,6 +137,49 @@ export function createAdminForceCancelSchema(
       .min(1, messages.reasonRequired)
       .min(MIN_ADMIN_FORCE_CANCEL_REASON_LENGTH, messages.reasonMinLength)
       .max(MAX_ADMIN_FORCE_CANCEL_REASON_LENGTH, messages.reasonMaxLength),
+  });
+}
+
+export interface AdminDisputeValidationMessages {
+  invalidId: string;
+  noteRequired: string;
+  noteMinLength: string;
+  noteMaxLength: string;
+}
+
+export function createAdminResolveDisputeSchema(
+  messages: AdminDisputeValidationMessages,
+) {
+  return z.object({
+    disputeId: z.string().trim().uuid(messages.invalidId),
+    resolutionOutcome: z.enum([
+      "resume_normal_workflow",
+      "admin_cancel_order",
+      "exceptional_complete_order",
+      "dismiss_dispute",
+    ]),
+    resolutionNote: z
+      .string()
+      .trim()
+      .min(1, messages.noteRequired)
+      .min(MIN_ADMIN_DISPUTE_NOTE_LENGTH, messages.noteMinLength)
+      .max(MAX_ADMIN_DISPUTE_NOTE_LENGTH, messages.noteMaxLength),
+    keepEvidenceHold: z.boolean().optional().default(false),
+  });
+}
+
+export function createAdminEvidenceHoldSchema(
+  messages: AdminDisputeValidationMessages,
+) {
+  return z.object({
+    requestId: z.string().trim().uuid(messages.invalidId),
+    hold: z.boolean(),
+    reason: z
+      .string()
+      .trim()
+      .min(1, messages.noteRequired)
+      .min(MIN_ADMIN_EVIDENCE_HOLD_REASON_LENGTH, messages.noteMinLength)
+      .max(MAX_ADMIN_EVIDENCE_HOLD_REASON_LENGTH, messages.noteMaxLength),
   });
 }
 
@@ -230,6 +291,27 @@ export function parseAdminRequestRpcError(
   }
   if (msg.includes("CONCURRENT_STATE_CHANGE:")) {
     return { code: ADMIN_REQUESTS_ERROR_CODES.CONCURRENT_STATE_CHANGE };
+  }
+  if (msg.includes("DISPUTE_ALREADY_RESOLVED:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.DISPUTE_ALREADY_RESOLVED };
+  }
+  if (msg.includes("CONFLICT_OF_INTEREST:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.CONFLICT_OF_INTEREST };
+  }
+  if (msg.includes("ACTIVE_DISPUTE_REQUIRES_HOLD:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.ACTIVE_DISPUTE_REQUIRES_HOLD };
+  }
+  if (msg.includes("PAYMENT_GATE_BLOCKED:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.PAYMENT_GATE_BLOCKED };
+  }
+  if (
+    msg.includes("DELIVERY_NOT_FOUND:") ||
+    msg.includes("DELIVERY_NOT_PENDING_REVIEW:")
+  ) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.DELIVERY_NOT_FOUND };
+  }
+  if (msg.includes("INVALID_STATUS_TRANSITION:")) {
+    return { code: ADMIN_REQUESTS_ERROR_CODES.INVALID_STATUS_TRANSITION };
   }
   if (msg.includes("FORBIDDEN:")) {
     return { code: ADMIN_REQUESTS_ERROR_CODES.FORBIDDEN };
@@ -391,6 +473,132 @@ function parseServiceStatus(
   return undefined;
 }
 
+function parseAgreementStatus(value: unknown): FinancialAgreementStatus {
+  if (value === "proposed" || value === "approved") return value;
+  return "not_set";
+}
+
+function parseCurrencyCode(value: unknown): PaymentCurrencyCode {
+  if (value === "SAR" || value === "USD") return value;
+  return "YER";
+}
+
+function parsePaymentGateBlockReason(
+  value: unknown,
+): PaymentGateBlockReason | null {
+  if (
+    value === "agreement_not_configured" ||
+    value === "agreement_pending_customer_approval" ||
+    value === "missing_agreed_amount" ||
+    value === "invalid_deposit_configuration" ||
+    value === "upfront_payment_required" ||
+    value === "deposit_payment_required" ||
+    value === "full_payment_required"
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function parsePaymentGateSnapshot(
+  raw: unknown,
+): RequestPaymentGateSnapshot | null {
+  const rec = asRecord(raw);
+  if (!rec) return null;
+
+  return {
+    agreementStatus: parseAgreementStatus(rec.agreement_status),
+    agreementVersion: asNumber(rec.agreement_version, 0),
+    agreementIsFree: asBoolean(rec.agreement_is_free, false),
+    agreementLocked: asBoolean(rec.agreement_locked, false),
+    paymentTiming: parsePaymentTiming(rec.payment_timing),
+    agreedCurrency: parseCurrencyCode(rec.agreed_currency),
+    totalAgreedAmount: asNullableNumber(rec.total_agreed_amount),
+    upfrontRequiredAmount: asNumber(rec.upfront_required_amount, 0),
+    confirmedAmount: asNumber(rec.confirmed_amount, 0),
+    pendingReviewAmount: asNumber(rec.pending_review_amount, 0),
+    remainingAmount: asNullableNumber(rec.remaining_amount),
+    remainingBeforeStart: asNullableNumber(rec.remaining_before_start),
+    mismatchedCurrencyConfirmedCount: asNumber(
+      rec.mismatched_currency_confirmed_count,
+      0,
+    ),
+    canStartExecution: asBoolean(rec.can_start_execution, false),
+    startBlockReason: parsePaymentGateBlockReason(rec.start_block_reason),
+    canCompleteOrder: asBoolean(rec.can_complete_order, false),
+    completeBlockReason: parsePaymentGateBlockReason(rec.complete_block_reason),
+  };
+}
+
+function parseDisputeCategory(value: unknown): DisputeReasonCategory {
+  if (
+    value === "delivery_quality" ||
+    value === "non_delivery" ||
+    value === "payment_disagreement" ||
+    value === "unresponsive_party" ||
+    value === "other"
+  ) {
+    return value;
+  }
+  return "other";
+}
+
+function parseDisputeStatus(value: unknown): DisputeStatus {
+  if (
+    value === "open" ||
+    value === "under_review" ||
+    value === "resolved_resume" ||
+    value === "resolved_cancelled" ||
+    value === "resolved_completed" ||
+    value === "dismissed"
+  ) {
+    return value;
+  }
+  return "open";
+}
+
+function parseDisputeResolutionOutcome(
+  value: unknown,
+): DisputeResolutionOutcome | null {
+  if (
+    value === "resume_normal_workflow" ||
+    value === "admin_cancel_order" ||
+    value === "exceptional_complete_order" ||
+    value === "dismiss_dispute"
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function parseDisputeItems(raw: unknown): RequestDisputeItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(asRecord)
+    .filter(
+      (d): d is Record<string, unknown> =>
+        d !== null && typeof d.id === "string",
+    )
+    .map((d) => ({
+      id: asString(d.id),
+      requestId: asString(d.request_id),
+      openedBy: asString(d.opened_by),
+      openedByName: asNullableString(d.opened_by_name),
+      openedByRole: d.opened_by_role === "provider" ? "provider" : "customer",
+      reasonCategory: parseDisputeCategory(d.reason_category),
+      summary: asString(d.summary),
+      status: parseDisputeStatus(d.status),
+      preserveEvidenceHold: asBoolean(d.preserve_evidence_hold, true),
+      resolutionOutcome: parseDisputeResolutionOutcome(d.resolution_outcome),
+      resolutionNote: asNullableString(d.resolution_note),
+      resolvedBy: asNullableString(d.resolved_by),
+      resolvedByName: asNullableString(d.resolved_by_name),
+      resolvedAt: asNullableString(d.resolved_at),
+      createdAt: asString(d.created_at),
+      updatedAt: asString(d.updated_at),
+    }));
+}
+
 function mapListItem(raw: unknown): AdminRequestListItem | null {
   const rec = asRecord(raw);
   if (!rec || typeof rec.id !== "string") return null;
@@ -409,9 +617,14 @@ function mapListItem(raw: unknown): AdminRequestListItem | null {
     agreedAmount: asNullableNumber(rec.agreed_amount),
     agreedCurrency: asString(rec.agreed_currency, "YER"),
     paymentTiming: parsePaymentTiming(rec.payment_timing),
+    agreementStatus: parseAgreementStatus(rec.agreement_status),
     paymentStatus: parseOverallPaymentStatus(rec.payment_status),
     receiptsCount: asNumber(rec.receipts_count, 0),
     pendingReceiptsCount: asNumber(rec.pending_receipts_count, 0),
+    deliveriesCount: asNumber(rec.deliveries_count, 0),
+    disputesCount: asNumber(rec.disputes_count, 0),
+    hasActiveDispute: asBoolean(rec.has_active_dispute, false),
+    evidencePreservationHold: asBoolean(rec.evidence_preservation_hold, false),
     createdAt: asString(rec.created_at),
     updatedAt: asString(rec.updated_at),
     autoCancelAt: asNullableString(rec.auto_cancel_at),
@@ -510,6 +723,8 @@ export function parseAdminRequestListRpcPayload(
       completed: asNumber(statsRec?.completed, 0),
       rejected: asNumber(statsRec?.rejected, 0),
       cancelled: asNumber(statsRec?.cancelled, 0),
+      activeDisputes: asNumber(statsRec?.active_disputes, 0),
+      evidenceHolds: asNumber(statsRec?.evidence_holds, 0),
       overduePending: asNumber(statsRec?.overdue_pending, 0),
       expiringSoonPending: asNumber(statsRec?.expiring_soon_pending, 0),
     },
@@ -547,6 +762,9 @@ export function parseAdminRequestDetailRpcPayload(
           transferReference: asNullableString(r.transfer_reference),
           transferDate: asString(r.transfer_date),
           customerNote: asNullableString(r.customer_note),
+          customerTransferConfirmedAt: asNullableString(
+            r.customer_transfer_confirmed_at,
+          ),
           receiptFileName: asString(r.receipt_file_name),
           receiptMimeType: asString(r.receipt_mime_type),
           receiptFileSize: asNumber(r.receipt_file_size, 0),
@@ -609,6 +827,12 @@ export function parseAdminRequestDetailRpcPayload(
     deliveryType: parseDeliveryType(rec.delivery_type),
     createdAt: asString(rec.created_at),
     updatedAt: asString(rec.updated_at),
+    completedAt: asNullableString(rec.completed_at),
+    completedBy: asNullableString(rec.completed_by),
+    completedByName: asNullableString(rec.completed_by_name),
+    hasActiveDispute: asBoolean(rec.has_active_dispute, false),
+    evidencePreservationHold: asBoolean(rec.evidence_preservation_hold, false),
+    activeDisputeId: asNullableString(rec.active_dispute_id),
     autoCancelDays,
     warningHours,
     autoCancelAt: asNullableString(rec.auto_cancel_at),
@@ -668,6 +892,7 @@ export function parseAdminRequestDetailRpcPayload(
       agreementApprovedAt: asNullableString(paymentRec?.agreement_approved_at),
       paymentTermsNote: asNullableString(paymentRec?.payment_terms_note),
       overallStatus: parseOverallPaymentStatus(paymentRec?.overall_status),
+      paymentGate: parsePaymentGateSnapshot(paymentRec?.payment_gate),
       receipts,
     },
     deliveries: Array.isArray(rec.deliveries)
@@ -728,6 +953,7 @@ export function parseAdminRequestDetailRpcPayload(
               : [],
           }))
       : [],
+    disputes: parseDisputeItems(rec.disputes),
     history,
     canReadAudit: asBoolean(rec.can_read_audit, false),
     auditLogs,

@@ -24,6 +24,10 @@ export type NotificationEventType =
   | "agreement_approved"
   | "order_message_for_customer"
   | "order_message_for_provider"
+  | "dispute_opened_for_customer"
+  | "dispute_opened_for_provider"
+  | "dispute_resolved_for_customer"
+  | "dispute_resolved_for_provider"
   | "review_received"
   | "verification_updated"
   | "system_announcement";
@@ -92,6 +96,8 @@ export function resolveNotificationHref(
     notification.type === "agreement_approved" ||
     notification.type === "delivery_revision_requested" ||
     notification.type === "delivery_confirmed" ||
+    notification.type === "dispute_opened_for_provider" ||
+    notification.type === "dispute_resolved_for_provider" ||
     notification.type === "review_received"
   ) {
     return `/provider/requests/${id}`;

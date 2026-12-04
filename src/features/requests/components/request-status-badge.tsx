@@ -15,11 +15,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   normalizeRequestStatus,
+  type RequestActorRole,
   type RequestStatus,
 } from "@/types/request-status";
 
 export interface RequestStatusBadgeProps {
   status: RequestStatus | string;
+  role?: RequestActorRole;
   size?: "sm" | "md";
   className?: string;
 }
@@ -77,6 +79,7 @@ const STATUS_STYLE_MAP: Readonly<
 
 export function RequestStatusBadge({
   status,
+  role,
   size = "md",
   className,
 }: RequestStatusBadgeProps) {
@@ -85,12 +88,19 @@ export function RequestStatusBadge({
   const config = STATUS_STYLE_MAP[normalized];
   const Icon = config.icon;
 
+  const deliveredLabel =
+    role === "provider"
+      ? tReq("statusDeliveredProvider")
+      : role === "customer"
+        ? tReq("statusDeliveredCustomer")
+        : tReq("statusDelivered");
+
   const labelMap: Record<RequestStatus, string> = {
     pending: tReq("statusPending"),
     accepted: tReq("statusAccepted"),
     rejected: tReq("statusRejected"),
     in_progress: tReq("statusInProgress"),
-    delivered: tReq("statusDelivered"),
+    delivered: deliveredLabel,
     revision_requested: tReq("statusRevisionRequested"),
     completed: tReq("statusCompleted"),
     cancelled: tReq("statusCancelled"),

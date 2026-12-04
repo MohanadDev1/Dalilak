@@ -770,6 +770,7 @@
       "publishBlockerTitle": "Service publication is currently unavailable",
       "createServiceBlockedMessage": "You cannot add a service right now. Please complete the following requirements to activate your service provider account.",
       "publishServiceBlockedMessage": "You cannot publish or reactivate this service right now. Please complete the mandatory requirements below first.",
+      "remotePaymentMethodRequiredMessage": "Publishing paid remote services requires at least one valid active local receiving payment method with a valid account or transfer identifier.",
       "cardTitle": "Provider Readiness & Eligibility",
       "cardDesc": "Complete the mandatory requirements below to enable creating and publishing services on Dalilak.",
       "allRequirementsReadyDesc": "Your provider account meets all mandatory requirements and is eligible to create and publish services.",
@@ -1660,6 +1661,8 @@
     "statusDeclined": "Rejected",
     "statusInProgress": "In Progress",
     "statusDelivered": "Delivered",
+    "statusDeliveredProvider": "Delivered — Awaiting Customer Confirmation",
+    "statusDeliveredCustomer": "Delivered — Awaiting Your Confirmation",
     "statusRevisionRequested": "Revision Requested",
     "statusCompleted": "Completed",
     "statusCancelled": "Cancelled",
@@ -1754,6 +1757,7 @@
       "serviceUnavailableError": "This service is currently unavailable or inactive.",
       "providerUnavailableError": "This provider is not currently available for new requests.",
       "deliveryTypeMismatchError": "The selected delivery mode is not supported by this service.",
+      "remotePaymentMethodRequiredError": "You must configure at least one valid active receiving payment method before accepting a paid remote service request.",
       "unauthorizedError": "Please sign in to submit a service request.",
       "genericError": "An error occurred while processing your request. Please try again."
     },
@@ -1832,7 +1836,7 @@
       "nextStepProviderPending": "A new client request is awaiting your decision. Review the requirements below, then accept or decline.",
       "nextStepProviderAccepted": "Request accepted. Propose the financial agreement below; once approved by the client and any required upfront transfer is confirmed, you can start execution.",
       "nextStepProviderInProgress": "Work is in progress. Submit your verified delivery in the Delivery panel below so the client can review and confirm receipt.",
-      "nextStepProviderDelivered": "Delivery submitted and awaiting the client's review and receipt confirmation (or revision request).",
+      "nextStepProviderDelivered": "Delivered — Awaiting Customer Confirmation. The order only completes after the client reviews delivery and confirms receipt (or requests revisions).",
       "nextStepProviderRevisionRequested": "The client requested revisions on the latest delivery. Review their notes below, resume work, and submit a new delivery version.",
       "nextStepProviderCompleted": "The client confirmed receipt and completed this order. Their verified review will appear here once submitted.",
       "cardCueProviderPending": "Awaiting your review & decision",
@@ -1857,7 +1861,7 @@
       "versionsCountBadge": "{count} delivery version(s)",
       "versionLabel": "Version v{version}",
       "historyHeading": "Delivery Version History",
-      "goToSubmitDeliveryButton": "Submit Work Delivery",
+      "goToSubmitDeliveryButton": "Submit Service Completion Request",
       "goToReviewDeliveryButton": "Review Delivery & Confirm Receipt",
       "submitFormTitle": "Submit Work Delivery (Version v{version})",
       "submitFormDesc": "Provide a clear summary of completed work along with files, HTTPS links, or in-person completion proof. Orders complete only after client confirmation.",
@@ -1884,7 +1888,15 @@
       "externalLinksLabel": "External Delivery Links (HTTPS Only)",
       "linkLabelPlaceholder": "Link label (e.g. Figma file)",
       "addLinkButton": "Add",
-      "submitDeliveryButton": "Submit Delivery for Client Review",
+      "submitDeliveryButton": "Submit Service Completion Request",
+      "providerAwaitingCustomerDesc": "You submitted your service completion request with delivery evidence. Waiting for the customer to review and confirm receipt or request revisions; providers cannot self-complete orders.",
+      "paymentSettlementTitle": "Order Payment Settlement Status",
+      "paymentSettlementFree": "Approved free service (no payment required)",
+      "paymentSettlementComplete": "Full agreed amount confirmed received",
+      "paymentSettlementOutstanding": "Remaining balance must be confirmed before order completion",
+      "settlementAgreedLabel": "Agreed Total",
+      "settlementConfirmedLabel": "Confirmed Received",
+      "settlementRemainingLabel": "Remaining Balance",
       "attachedFilesLabel": "Attached Files",
       "openFileButton": "Open / Download",
       "customerReviewTitle": "Delivery v{version} Is Ready for Your Review",
@@ -1928,6 +1940,7 @@
         "onlyCustomerCanConfirmDelivery": "Only the client who owns this order can confirm receipt and complete the order.",
         "staleVersionError": "A newer delivery version exists. Refresh the page to review the latest submission.",
         "fullPaymentRequiredToComplete": "Order cannot be completed until the full agreed payment amount is confirmed.",
+        "disputeHoldActive": "Order completion is paused while an active administrative dispute is open.",
         "alreadyCompleted": "This order has already been completed.",
         "confirmFailed": "Unable to confirm receipt and complete the order right now.",
         "confirmedCompletedSuccess": "Delivery receipt confirmed and order completed! You can now submit a verified review.",
@@ -1949,8 +1962,13 @@
       "ephemeralNoticeTitle": "Private temporary chat scoped to this order only",
       "ephemeralNoticeDesc": "All messages are permanently deleted from the live database as soon as this order closes (completed, rejected, or cancelled). Do not rely on chat in place of formal financial agreements, deliveries, or payment proofs. Infrastructure database backups follow provider retention policies.",
       "closeDeletesChatWarning": "Important: Closing this order will permanently delete all temporary chat messages. Order records, financial agreements, payment receipts, and deliveries remain preserved.",
+      "closeHoldPreservesChatNotice": "Evidence-preservation hold active: temporary chat messages will NOT be automatically purged on closure until the dispute is resolved and the hold is lifted through an audited admin action.",
       "closedTitle": "Temporary chat closed & messages permanently deleted",
       "closedDescription": "Because this order has reached a final status, its private chat has been closed and all messages were permanently deleted.",
+      "closedPreservedUnderHoldTitle": "Chat closed — messages temporarily preserved under evidence hold",
+      "closedPreservedUnderHoldDesc": "This order is closed and new messages are blocked, while prior messages remain temporarily preserved under an active dispute or authorized evidence-preservation hold.",
+      "openHoldNoticeTitle": "Evidence-preservation hold is active on this order",
+      "openHoldNoticeDesc": "Because an active dispute or evidence-preservation hold exists, temporary chat messages will not be deleted on closure until the hold is formally lifted.",
       "closedRightsPreservedNote": "Your order summary, financial agreement, payment receipts, formal deliveries, and verified review remain preserved.",
       "capacityNearWarning": "This chat is approaching its {max}-message limit. {remaining} messages remaining before new messages are paused.",
       "capacityReachedNotice": "This order chat has reached its maximum capacity ({max} messages). Active messages are never silently deleted; please continue formal steps in the Delivery and Payment sections.",
@@ -1993,6 +2011,46 @@
         "unavailable": "Order chat is not yet enabled on the database.",
         "sendFailed": "Failed to send message. You can safely retry without duplicating it.",
         "genericError": "Could not load order chat right now. Please try again."
+      }
+    },
+    "dispute": {
+      "statusBadgeOpen": "Open Dispute — Under Review",
+      "activeHoldTitle": "Order Under Administrative Review (Completion Paused)",
+      "activeHoldDesc": "Order completion is paused and an evidence-preservation hold is active pending formal review and audited administrative resolution.",
+      "evidenceHoldOnlyTitle": "Evidence-Preservation Hold Active",
+      "evidenceHoldOnlyDesc": "Administration kept an evidence-preservation hold on this transaction. All receipts, deliveries, and status history remain intact.",
+      "resolutionNoteLabel": "Administrative Resolution Note",
+      "assistanceCardTitle": "Request Administrative Assistance / Open Dispute",
+      "assistanceCardDesc": "If delivery or payment cannot be resolved directly, request platform administrative assistance to preserve evidence and review the order.",
+      "requestAssistanceButton": "Request Administrative Assistance",
+      "formTitle": "Submit Administrative Assistance Request",
+      "formSubtitle": "Opening a request pauses order completion, activates an evidence-preservation hold, and notifies the other party.",
+      "categoryLabel": "Issue Category",
+      "summaryLabel": "Issue Details (at least 10 characters)",
+      "summaryPlaceholder": "Describe the issue clearly including dates or discrepancies so administration can review...",
+      "submitAssistanceButton": "Submit Assistance Request",
+      "categories": {
+        "delivery_quality": "Delivery quality or mismatch",
+        "non_delivery": "Service not delivered as agreed",
+        "payment_disagreement": "Payment or transfer disagreement",
+        "unresponsive_party": "Unresponsive counterparty",
+        "other": "Other issue"
+      },
+      "statuses": {
+        "open": "Open",
+        "under_review": "Under Review",
+        "resolved_resume": "Resolved — Normal Workflow Resumed",
+        "resolved_cancelled": "Resolved — Admin Cancelled",
+        "resolved_completed": "Resolved — Audited Exceptional Completion",
+        "dismissed": "Dismissed"
+      },
+      "feedback": {
+        "summaryRequired": "Please describe the issue clearly (at least 10 characters).",
+        "migrationRequired": "Database migration (055) must be applied to enable administrative disputes.",
+        "alreadyOpen": "An active administrative dispute is already open for this order.",
+        "requestNotEligible": "Administrative assistance can only be opened on active post-acceptance orders.",
+        "openFailed": "Could not open an administrative assistance request right now.",
+        "openedSuccess": "Administrative assistance request submitted and evidence-preservation hold activated."
       }
     }
   },
@@ -3380,6 +3438,18 @@
       "identifierLabel": "Account / Haseb / Wallet / Transfer Number",
       "identifierDefaultLabel": "Account / Transfer Number",
       "identifierPlaceholder": "Enter account number, wallet ID, or remittance phone number",
+      "identifierPlaceholderByType": {
+        "kuraimi": "e.g. 301234567 or Haseb ID",
+        "yemeni_bank": "e.g. Local bank account number or IBAN",
+        "exchange_company": "e.g. 771234567 or remittance payout reference",
+        "local_network": "e.g. Wallet ID or mobile number (771234567)"
+      },
+      "identifierHintByType": {
+        "kuraimi": "Enter an Al-Kuraimi account or Haseb ID (6–24 digits/alphanumeric characters).",
+        "yemeni_bank": "Enter a Yemeni bank account number or IBAN (6–34 alphanumeric characters).",
+        "exchange_company": "Enter a remittance phone number, payout ID, or exchange account (traditional bank account number is not required).",
+        "local_network": "Enter a local wallet or network identifier / mobile number (4–40 characters)."
+      },
       "accountLabelField": "Identifier Label (Optional)",
       "accountLabelPlaceholder": "e.g. Haseb ID / Account Number / Remittance Phone",
       "currencyLabel": "Currency",
@@ -3439,6 +3509,7 @@
     "customerMethods": {
       "title": "Specialist's Available Transfer Methods",
       "countBadge": "{count} available",
+      "stageLockedUntilApprovalNotice": "To protect financial account identifiers, the specialist's receiving account numbers unlock automatically once you approve the financial agreement above.",
       "emptyNotice": "This specialist has not enabled any transfer accounts yet. Please coordinate directly with the specialist.",
       "verifyBeneficiaryWarning": "Important: Carefully verify the beneficiary full name, account/transfer number, and currency before sending funds. Transfers occur directly outside the platform."
     },
@@ -3472,6 +3543,8 @@
       "removeSelectedFile": "Remove File",
       "openPdfPreview": "Preview PDF",
       "privateStorageNotice": "Stored privately — accessible only to the request client, assigned specialist, and authorized staff.",
+      "currencyMismatchInlineWarning": "Warning: The selected currency differs from the agreed agreement currency ({agreedCurrency}). Receipts in a different currency are excluded from order payment gates.",
+      "confirmTransferSentCheckbox": "I confirm that I have actually sent this transfer to the specialist, and I understand uploading a receipt records my declaration only and does not verify bank settlement until confirmed by the specialist.",
       "submitButton": "Submit Transfer Receipt",
       "submittingButton": "Uploading Receipt...",
       "receivedBannerTitle": "Transfer Receipt File Received on Platform",
@@ -3485,6 +3558,7 @@
       "title": "Submitted Transfer Receipts ({count})",
       "pendingCountBadge": "{count} awaiting review",
       "uploadedMeta": "Uploaded by {actor} on {date}",
+      "customerDeclaredSentMeta": "Customer declared transfer sent on {date}",
       "viewReceiptButton": "Preview Receipt",
       "hidePreviewButton": "Hide Preview",
       "openFullFile": "Open Full File",
@@ -3531,6 +3605,14 @@
       "providerNameRequired": "Please enter the bank, exchange, or wallet name (at least 2 characters).",
       "beneficiaryNameRequired": "Please enter the full beneficiary name (at least 2 characters).",
       "accountIdentifierRequired": "Please enter the account, phone, or transfer number (at least 2 characters).",
+      "invalidAccountFormat": {
+        "kuraimi": "Invalid Al-Kuraimi account or Haseb format (must be 6–24 alphanumeric/digit characters).",
+        "yemeni_bank": "Invalid Yemeni bank account or IBAN format (must be 6–34 alphanumeric characters).",
+        "exchange_company": "Enter a valid exchange remittance phone number or payout identifier (4–60 characters).",
+        "local_network": "Invalid local transfer network or wallet identifier (4–40 characters)."
+      },
+      "remotePaymentMethodRequiredError": "You must configure at least one valid active receiving payment method before proposing a paid remote financial agreement.",
+      "transferConfirmationRequiredError": "Please confirm that you have sent the transfer before uploading the receipt.",
       "transferDateRequired": "Please select the transfer date.",
       "methodSaveError": "Unable to save payment method right now.",
       "methodDeleteError": "Unable to delete payment method right now.",
@@ -3792,6 +3874,72 @@
       "free_service": "Free Service (Explicit Agreement)",
       "not_required_yet": "Not Required Yet"
     },
+    "agreementStatuses": {
+      "not_set": "Not Configured",
+      "proposed": "Proposed — Awaiting Customer",
+      "approved": "Approved & Locked"
+    },
+    "deliveryReviewStatuses": {
+      "pending_review": "Awaiting Customer Confirmation",
+      "revision_requested": "Revision Requested",
+      "accepted": "Receipt Confirmed"
+    },
+    "deliveryModes": {
+      "digital_files": "Digital Files",
+      "external_links": "Secure Links",
+      "in_person_proof": "Execution Proof",
+      "mixed": "Mixed Delivery"
+    },
+    "disputes": {
+      "sectionTitle": "Disputes & Administrative Assistance",
+      "activeDisputeBadge": "Active Dispute",
+      "evidenceHoldBadge": "Evidence Hold",
+      "activeDisputesCountBadge": "{count} Active Dispute(s)",
+      "evidenceHoldsCountBadge": "{count} Evidence Hold(s)",
+      "disputeStatusFieldLabel": "Dispute Status",
+      "noActiveDispute": "No Active Dispute",
+      "evidenceHoldFieldLabel": "Evidence-Preservation Hold",
+      "evidenceHoldActive": "Active — Evidence Preserved",
+      "evidenceHoldInactive": "Not Active",
+      "enableHoldButton": "Enable Hold",
+      "liftHoldButton": "Lift Hold",
+      "enableHoldReasonLabel": "Reason to Enable Evidence-Preservation Hold (10+ chars)",
+      "liftHoldReasonLabel": "Reason to Lift Evidence-Preservation Hold (10+ chars)",
+      "holdReasonPlaceholder": "Document the administrative reason clearly for the audit log...",
+      "saveHoldButton": "Save Hold State",
+      "resolveButton": "Resolve Dispute",
+      "resolveDialogTitle": "Audited Administrative Dispute Resolution",
+      "resolveDialogDesc": "Select a resolution outcome with a documented justification recorded in the audit log and sent to both parties.",
+      "auditedWorkflowTitle": "Restricted & Audited Resolution Workflow",
+      "auditedWorkflowDesc": "Admins never confirm payments on behalf of providers. Exceptional completion is allowed strictly when valid delivery evidence and full confirmed payment exist.",
+      "outcomeLabel": "Resolution Outcome",
+      "outcomes": {
+        "resume_normal_workflow": "Resume Normal Workflow & Unblock Completion",
+        "dismiss_dispute": "Dismiss Dispute Without Changing Order Status",
+        "admin_cancel_order": "Cancel Order Administratively",
+        "exceptional_complete_order": "Audited Exceptional Completion (Verified Delivery & Payment)"
+      },
+      "exceptionalCompleteRequirementsHint": "Exceptional completion is only enabled when the order is Delivered with valid pending delivery evidence and a fully satisfied payment gate.",
+      "resolutionNoteLabel": "Administrative Resolution Note (Required)",
+      "resolutionNotePlaceholder": "Document the decision and rationale (at least 10 characters)...",
+      "keepEvidenceHoldCheckbox": "Keep the evidence-preservation hold active after closing this dispute.",
+      "confirmResolutionButton": "Confirm Resolution",
+      "categories": {
+        "delivery_quality": "Delivery Quality",
+        "non_delivery": "Non-Delivery",
+        "payment_disagreement": "Payment Disagreement",
+        "unresponsive_party": "Unresponsive Party",
+        "other": "Other"
+      },
+      "statuses": {
+        "open": "Open",
+        "under_review": "Under Review",
+        "resolved_resume": "Resolved — Resumed",
+        "resolved_cancelled": "Resolved — Cancelled",
+        "resolved_completed": "Resolved — Exceptional Complete",
+        "dismissed": "Dismissed"
+      }
+    },
     "deliveryTypes": {
       "in_person": "In Person",
       "remote": "Remote",
@@ -3886,6 +4034,18 @@
       "updatedAtLabel": "Last Updated",
       "paymentSectionTitle": "Payment Terms & Local Transfer Receipts",
       "agreedAmountLabel": "Agreed Amount",
+      "freeAgreementLabel": "Approved Free Service (0)",
+      "agreementStatusLabel": "Agreement Status",
+      "agreementApprovedAtLabel": "Customer Approved At",
+      "confirmedAmountLabel": "Confirmed Received",
+      "pendingReviewAmountLabel": "Pending Provider Review",
+      "outstandingAmountLabel": "Outstanding Balance",
+      "customerDeclaredTransferLabel": "Customer Declared Transfer",
+      "customerConfirmationLabel": "Customer Confirmation Status",
+      "customerConfirmedAt": "Confirmed on {date}",
+      "awaitingCustomerConfirmation": "Awaiting Customer Confirmation",
+      "notConfirmedYet": "Not Confirmed Yet",
+      "completedByLabel": "Completed By",
       "notAgreedYet": "Not agreed yet",
       "paymentTimingLabel": "Payment Timing",
       "receiptsUploadedLabel": "Attached Receipts",
@@ -3901,6 +4061,8 @@
       "noHistory": "No status transitions recorded yet.",
       "reasonCodeAdminForceCancel": "Admin Force Cancel",
       "reasonCodeAutoCancel": "System Auto-Cancel",
+      "reasonCodeDisputeCancelled": "Dispute Resolved — Cancelled",
+      "reasonCodeDisputeCompleted": "Dispute Resolved — Completed",
       "actorByLabel": "Performed by",
       "auditSectionTitle": "Administrative Audit Trail",
       "deliveriesSectionTitle": "Work Delivery Versions (Read-Only)",
@@ -3921,7 +4083,10 @@
       "invalidId": "Invalid service request identifier.",
       "reasonRequired": "A clear administrative cancellation reason is required.",
       "reasonMinLength": "Reason must be at least 5 characters long.",
-      "reasonMaxLength": "Reason cannot exceed 500 characters."
+      "reasonMaxLength": "Reason cannot exceed 500 characters.",
+      "disputeNoteRequired": "A documented administrative resolution note is required.",
+      "disputeNoteMinLength": "Note must be at least 10 characters long.",
+      "disputeNoteMaxLength": "Note exceeds the maximum allowed length."
     },
     "feedback": {
       "supabaseNotConfigured": "Database connection is not configured yet.",
@@ -3936,12 +4101,22 @@
       "alreadyCancelled": "This service request has already been cancelled.",
       "terminalStatusForbidden": "This request is in a terminal status and cannot be cancelled.",
       "concurrentStateChange": "The request status changed concurrently. Please refresh and review the latest state.",
-      "migrationRequired": "The administrative requests database migration (042) must be applied before executing emergency force cancellation.",
+      "disputeAlreadyResolved": "This dispute has already been resolved and cannot be modified.",
+      "conflictOfInterest": "An administrator cannot resolve a dispute on their own transaction.",
+      "activeDisputeRequiresHold": "The evidence-preservation hold cannot be lifted while an open dispute remains active.",
+      "paymentGateBlocked": "Exceptional completion is blocked until the full agreed payment is confirmed.",
+      "deliveryEvidenceRequired": "Valid pending delivery evidence is required before exceptional completion.",
+      "invalidStatusTransition": "The current order status does not permit this action.",
+      "migrationRequired": "The required database migration must be applied before executing this action.",
       "receiptPreviewFailed": "Unable to generate a signed preview URL for this transfer receipt.",
+      "deliveryFilePreviewFailed": "Unable to generate a signed URL for this delivery file.",
       "genericError": "Unable to complete this administrative action right now. Please try again.",
       "successBannerTitle": "Intervention Completed",
       "errorBannerTitle": "Action Failed",
-      "forceCancelledSuccess": "Request force-cancelled atomically, recorded in status history and audit logs, and both customer and provider were notified."
+      "forceCancelledSuccess": "Request force-cancelled atomically, recorded in status history and audit logs, and both customer and provider were notified.",
+      "disputeResolvedSuccess": "Dispute resolved atomically, recorded in the audit log, and both parties were notified.",
+      "evidenceHoldEnabledSuccess": "Evidence-preservation hold enabled and recorded in the audit log.",
+      "evidenceHoldLiftedSuccess": "Evidence-preservation hold lifted and recorded in the audit log."
     }
   },
   "AdminSettings": {
@@ -4314,6 +4489,42 @@
       "confirmed": "Confirmed",
       "rejected": "Rejected"
     },
+    "requestStatuses": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "in_progress": "In Progress",
+      "delivered": "Delivered",
+      "revision_requested": "Revision Requested",
+      "completed": "Completed",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "agreementStatuses": {
+      "not_set": "Not Configured",
+      "proposed": "Proposed — Awaiting Customer",
+      "approved": "Approved & Locked"
+    },
+    "paymentTiming": {
+      "agreed_with_provider": "Agreed With Provider",
+      "upfront_full": "Full Payment Upfront",
+      "partial_deposit": "Partial Deposit",
+      "upon_completion": "Upon Completion",
+      "free_service": "Free Service (Explicit Agreement)",
+      "not_required_yet": "Not Required Yet"
+    },
+    "deliveryReviewStatuses": {
+      "pending_review": "Awaiting Customer Confirmation",
+      "revision_requested": "Revision Requested",
+      "accepted": "Receipt Confirmed"
+    },
+    "holds": {
+      "activeDisputeBadge": "Active Dispute",
+      "evidenceHoldBadge": "Evidence Hold",
+      "activeDisputeTitle": "Alert: An Active Administrative Dispute Exists on the Linked Order",
+      "activeDisputeDesc": "Order completion is paused and evidence preservation is active until resolved via the Admin Requests console.",
+      "evidenceHoldTitle": "Evidence-Preservation Hold Active on Linked Order",
+      "evidenceHoldDesc": "All evidence and transaction records remain preserved until the hold is lifted through an audited administrative action."
+    },
     "methodTypes": {
       "kuraimi": "Al-Kuraimi Bank",
       "yemeni_bank": "Yemeni Bank",
@@ -4391,6 +4602,12 @@
       "auditTrailSubtitle": "Complete chronological immutable log of all receipt lifecycle actions on this request.",
       "auditEmpty": "No audit log entries recorded for this receipt yet.",
       "auditActor": "Actor",
+      "freeAgreement": "Approved Free Service (0)",
+      "awaitingCustomerConfirmation": "Awaiting Customer Confirmation",
+      "notConfirmedYet": "Not Confirmed Yet",
+      "deliveriesTitle": "Linked Delivery Evidence (Read-Only)",
+      "deliveriesSubtitle": "Versioned delivery submissions, private files, and external links attached to the linked order.",
+      "orderStatusHistoryTitle": "Linked Order Status History",
       "fields": {
         "amount": "Transferred Amount",
         "reference": "Transfer Reference",
@@ -4398,6 +4615,7 @@
         "senderName": "Sender Name",
         "transferDate": "Transfer Date",
         "uploadedAt": "Uploaded At",
+        "customerDeclaredTransferAt": "Customer Declared Transfer Sent At",
         "customerNote": "Customer Note",
         "reviewedBy": "Reviewed By",
         "reviewedAt": "Reviewed At",
@@ -4405,7 +4623,13 @@
         "providerReviewNote": "Provider Review Note",
         "service": "Service",
         "agreedAmount": "Agreed Amount",
-        "requestStatus": "Request Status"
+        "requestStatus": "Request Status",
+        "agreementStatus": "Financial Agreement Status",
+        "paymentTiming": "Payment Schedule",
+        "customerConfirmation": "Customer Receipt Confirmation",
+        "confirmedAmount": "Confirmed Received",
+        "pendingAmount": "Pending Provider Review",
+        "outstandingAmount": "Outstanding Balance"
       }
     },
     "audit": {

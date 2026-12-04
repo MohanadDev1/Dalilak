@@ -504,6 +504,7 @@ export type Database = {
           currency_code: string;
           customer_id: string;
           customer_note: string | null;
+          customer_transfer_confirmed_at: string | null;
           id: string;
           payment_method_id: string | null;
           provider_id: string;
@@ -531,6 +532,7 @@ export type Database = {
           currency_code?: string;
           customer_id: string;
           customer_note?: string | null;
+          customer_transfer_confirmed_at?: string | null;
           id?: string;
           payment_method_id?: string | null;
           provider_id: string;
@@ -558,6 +560,7 @@ export type Database = {
           currency_code?: string;
           customer_id?: string;
           customer_note?: string | null;
+          customer_transfer_confirmed_at?: string | null;
           id?: string;
           payment_method_id?: string | null;
           provider_id?: string;
@@ -1678,6 +1681,65 @@ export type Database = {
           },
         ];
       };
+      request_disputes: {
+        Row: {
+          created_at: string;
+          id: string;
+          opened_by: string;
+          opened_by_role: string;
+          preserve_evidence_hold: boolean;
+          reason_category: string;
+          request_id: string;
+          resolution_note: string | null;
+          resolution_outcome: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: string;
+          summary: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          opened_by: string;
+          opened_by_role: string;
+          preserve_evidence_hold?: boolean;
+          reason_category: string;
+          request_id: string;
+          resolution_note?: string | null;
+          resolution_outcome?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+          summary: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          opened_by?: string;
+          opened_by_role?: string;
+          preserve_evidence_hold?: boolean;
+          reason_category?: string;
+          request_id?: string;
+          resolution_note?: string | null;
+          resolution_outcome?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+          summary?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fk_request_disputes_request";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       request_messages: {
         Row: {
           body: string;
@@ -1722,6 +1784,7 @@ export type Database = {
       };
       service_requests: {
         Row: {
+          active_dispute_id: string | null;
           agreed_amount: number | null;
           agreed_currency: string;
           agreement_approved_at: string | null;
@@ -1738,6 +1801,8 @@ export type Database = {
           customer_id: string;
           delivery_type: string;
           description: string;
+          evidence_preservation_hold: boolean;
+          has_active_dispute: boolean;
           id: string;
           location: string | null;
           payment_terms_note: string | null;
@@ -1749,6 +1814,7 @@ export type Database = {
           upfront_required_amount: number;
         };
         Insert: {
+          active_dispute_id?: string | null;
           agreed_amount?: number | null;
           agreed_currency?: string;
           agreement_approved_at?: string | null;
@@ -1765,6 +1831,8 @@ export type Database = {
           customer_id: string;
           delivery_type?: string;
           description: string;
+          evidence_preservation_hold?: boolean;
+          has_active_dispute?: boolean;
           id?: string;
           location?: string | null;
           payment_terms_note?: string | null;
@@ -1776,6 +1844,7 @@ export type Database = {
           upfront_required_amount?: number;
         };
         Update: {
+          active_dispute_id?: string | null;
           agreed_amount?: number | null;
           agreed_currency?: string;
           agreement_approved_at?: string | null;
@@ -1792,6 +1861,8 @@ export type Database = {
           customer_id?: string;
           delivery_type?: string;
           description?: string;
+          evidence_preservation_hold?: boolean;
+          has_active_dispute?: boolean;
           id?: string;
           location?: string | null;
           payment_terms_note?: string | null;
@@ -2735,6 +2806,44 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_resolve_request_dispute: {
+        Args: {
+          p_dispute_id: string;
+          p_keep_evidence_hold?: boolean;
+          p_resolution_note: string;
+          p_resolution_outcome: string;
+        };
+        Returns: Json;
+      };
+      admin_set_request_evidence_hold: {
+        Args: {
+          p_hold: boolean;
+          p_reason: string;
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      is_valid_provider_payment_method_identifier: {
+        Args: {
+          p_identifier: string;
+          p_method_type: string;
+        };
+        Returns: boolean;
+      };
+      open_request_dispute: {
+        Args: {
+          p_reason_category: string;
+          p_request_id: string;
+          p_summary: string;
+        };
+        Returns: Json;
+      };
+      provider_has_valid_active_payment_method: {
+        Args: {
+          p_provider_id: string;
+        };
+        Returns: boolean;
+      };
     };
     Enums: {
       location_level: "city" | "district";
@@ -3006,6 +3115,7 @@ export type ReviewRow = Tables<"reviews">;
 export type ServiceRequestRow = Tables<"service_requests">;
 export type RequestDeliveryRow = Tables<"request_deliveries">;
 export type RequestDeliveryFileRow = Tables<"request_delivery_files">;
+export type RequestDisputeRow = Tables<"request_disputes">;
 export type RequestMessageRow = Tables<"request_messages">;
 export type RequestChatReadStateRow = Tables<"request_chat_read_states">;
 export type RequestStatusHistoryRow = Tables<"request_status_history">;

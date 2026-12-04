@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { isPaidRemoteCapableService } from "@/features/payments/lib/payment-method-validation";
 import { parseServiceEligibilityDbError } from "@/features/providers/readiness";
 import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
 import { verifyImageMagicBytes } from "@/features/users/utils";
@@ -330,6 +331,12 @@ export async function createServiceAction(
       };
     }
 
+    const parsedPriceAmount = parseServicePriceAmount(values.priceAmount);
+    const normalizedPriceAmount =
+      parsedPriceAmount !== null && !Number.isNaN(parsedPriceAmount)
+        ? parsedPriceAmount
+        : null;
+
     if (values.status === "published" && !readiness.canPublishService) {
       const tProvider = await getTranslations({
         locale,
@@ -340,6 +347,25 @@ export async function createServiceAction(
         error: {
           code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
           message: tProvider("readiness.publishServiceBlockedMessage"),
+        },
+      };
+    }
+
+    // WP03: Paid remote-capable services ALWAYS require at least one valid active payment method
+    if (
+      values.status === "published" &&
+      isPaidRemoteCapableService(values.deliveryType, normalizedPriceAmount) &&
+      readiness.activePaymentMethodsCount < 1
+    ) {
+      const tProvider = await getTranslations({
+        locale,
+        namespace: "ProviderProfile",
+      });
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+          message: tProvider("readiness.remotePaymentMethodRequiredMessage"),
         },
       };
     }
@@ -413,12 +439,6 @@ export async function createServiceAction(
       normalizedCity,
     );
 
-    const parsedPriceAmount = parseServicePriceAmount(values.priceAmount);
-    const normalizedPriceAmount =
-      parsedPriceAmount !== null && !Number.isNaN(parsedPriceAmount)
-        ? parsedPriceAmount
-        : null;
-
     const slug = generateServiceSlug(
       values.titleEn || values.titleAr,
       `${provider.id.slice(0, 4)}${Date.now().toString(36).slice(-4)}`,
@@ -473,9 +493,11 @@ export async function createServiceAction(
                 ? SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED
                 : SERVICE_ERROR_CODES.SERVICE_READINESS_BLOCKED,
             message:
-              eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH"
-                ? tProvider("readiness.publishServiceBlockedMessage")
-                : tProvider("readiness.createServiceBlockedMessage"),
+              eligibilityErr.reasonCode === "remote_payment_method_required"
+                ? tProvider("readiness.remotePaymentMethodRequiredMessage")
+                : eligibilityErr.code === "PROVIDER_NOT_ELIGIBLE_PUBLISH"
+                  ? tProvider("readiness.publishServiceBlockedMessage")
+                  : tProvider("readiness.createServiceBlockedMessage"),
           },
         };
       }
@@ -639,15 +661,20 @@ export async function updateServiceAction(
       };
     }
 
-    // Strict server-side ownership check (also loads current status for transition gating)
+    // Strict server-side ownership check (also loads current status & delivery type for transition gating)
     const { data: existingService } = await supabase
       .from("services")
-      .select("id, provider_id, cover_image_url, status, is_active")
+      .select("id, provider_id, cover_image_url, status, is_active, delivery_type")
       .eq("id", serviceId)
       .maybeSingle<
         Pick<
           ServiceRow,
-          "id" | "provider_id" | "cover_image_url" | "status" | "is_active"
+          | "id"
+          | "provider_id"
+          | "cover_image_url"
+          | "status"
+          | "is_active"
+          | "delivery_type"
         >
       >();
 
@@ -668,11 +695,13 @@ export async function updateServiceAction(
     const isTransitioningToPublished =
       currentStatus !== "published" && values.status === "published";
 
-    // WP02 Authoritative Publication / Reactivation Gate:
-    // - Draft publication (`draft -> published`) and reactivation (`inactive -> published`)
-    //   strictly require `readiness.canPublishService`.
-    // - Editing an existing draft (staying `draft`) or pausing (`published -> inactive/draft`)
-    //   remains allowed for active providers so existing work is never lost.
+    const parsedPriceAmount = parseServicePriceAmount(values.priceAmount);
+    const normalizedPriceAmount =
+      parsedPriceAmount !== null && !Number.isNaN(parsedPriceAmount)
+        ? parsedPriceAmount
+        : null;
+
+    // WP02 & WP03 Authoritative Publication / Reactivation / Remote-Conversion Gate:
     if (isTransitioningToPublished || values.status === "published") {
       const readiness = await getAuthoritativeProviderReadinessForUser(
         user.id,
@@ -694,6 +723,28 @@ export async function updateServiceAction(
           error: {
             code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
             message: tProvider("readiness.publishServiceBlockedMessage"),
+          },
+        };
+      }
+
+      const isConvertingToRemote =
+        existingService.delivery_type === "in_person" &&
+        values.deliveryType !== "in_person";
+
+      if (
+        (isTransitioningToPublished || isConvertingToRemote) &&
+        isPaidRemoteCapableService(values.deliveryType, normalizedPriceAmount) &&
+        readiness.activePaymentMethodsCount < 1
+      ) {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+            message: tProvider("readiness.remotePaymentMethodRequiredMessage"),
           },
         };
       }
@@ -775,12 +826,6 @@ export async function updateServiceAction(
       normalizedCity,
     );
 
-    const parsedPriceAmount = parseServicePriceAmount(values.priceAmount);
-    const normalizedPriceAmount =
-      parsedPriceAmount !== null && !Number.isNaN(parsedPriceAmount)
-        ? parsedPriceAmount
-        : null;
-
     const { error: updateError } = await supabase
       .from("services")
       .update({
@@ -822,7 +867,10 @@ export async function updateServiceAction(
           success: false,
           error: {
             code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
-            message: tProvider("readiness.publishServiceBlockedMessage"),
+            message:
+              eligibilityErr.reasonCode === "remote_payment_method_required"
+                ? tProvider("readiness.remotePaymentMethodRequiredMessage")
+                : tProvider("readiness.publishServiceBlockedMessage"),
           },
         };
       }
@@ -952,10 +1000,15 @@ export async function updateServiceStatusAction(
     }
 
     if (nextStatus === "published") {
-      const readiness = await getAuthoritativeProviderReadinessForUser(
-        user.id,
-        supabase,
-      );
+      const [readiness, targetServiceRes] = await Promise.all([
+        getAuthoritativeProviderReadinessForUser(user.id, supabase),
+        supabase
+          .from("services")
+          .select("delivery_type, price_amount")
+          .eq("id", serviceId)
+          .eq("provider_id", provider.id)
+          .maybeSingle<Pick<ServiceRow, "delivery_type" | "price_amount">>(),
+      ]);
 
       if (!readiness.canPublishService) {
         const tProvider = await getTranslations({
@@ -967,6 +1020,27 @@ export async function updateServiceStatusAction(
           error: {
             code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
             message: tProvider("readiness.publishServiceBlockedMessage"),
+          },
+        };
+      }
+
+      if (
+        targetServiceRes.data &&
+        isPaidRemoteCapableService(
+          targetServiceRes.data.delivery_type,
+          targetServiceRes.data.price_amount,
+        ) &&
+        readiness.activePaymentMethodsCount < 1
+      ) {
+        const tProvider = await getTranslations({
+          locale,
+          namespace: "ProviderProfile",
+        });
+        return {
+          success: false,
+          error: {
+            code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
+            message: tProvider("readiness.remotePaymentMethodRequiredMessage"),
           },
         };
       }
@@ -994,7 +1068,10 @@ export async function updateServiceStatusAction(
           success: false,
           error: {
             code: SERVICE_ERROR_CODES.SERVICE_PUBLICATION_BLOCKED,
-            message: tProvider("readiness.publishServiceBlockedMessage"),
+            message:
+              eligibilityErr.reasonCode === "remote_payment_method_required"
+                ? tProvider("readiness.remotePaymentMethodRequiredMessage")
+                : tProvider("readiness.publishServiceBlockedMessage"),
           },
         };
       }

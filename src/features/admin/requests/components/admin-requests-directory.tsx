@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  ShieldAlert,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -306,6 +307,22 @@ export function AdminRequestsDirectory({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {(data.stats.activeDisputes ?? 0) > 0 ? (
+            <Badge variant="destructive" className="gap-1.5 py-1 text-xs">
+              <ShieldAlert className="size-3.5" aria-hidden="true" />
+              {t("disputes.activeDisputesCountBadge", {
+                count: data.stats.activeDisputes ?? 0,
+              })}
+            </Badge>
+          ) : null}
+          {(data.stats.evidenceHolds ?? 0) > 0 ? (
+            <Badge variant="warning" className="gap-1.5 py-1 text-xs">
+              <Lock className="size-3.5" aria-hidden="true" />
+              {t("disputes.evidenceHoldsCountBadge", {
+                count: data.stats.evidenceHolds ?? 0,
+              })}
+            </Badge>
+          ) : null}
           {isNavigating ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -738,6 +755,29 @@ export function AdminRequestsDirectory({
                       </Badge>
                     </div>
 
+                    {item.hasActiveDispute || item.evidencePreservationHold ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.hasActiveDispute ? (
+                          <Badge
+                            variant="destructive"
+                            className="gap-1 text-[11px]"
+                          >
+                            <ShieldAlert
+                              className="size-3"
+                              aria-hidden="true"
+                            />
+                            {t("disputes.activeDisputeBadge")}
+                          </Badge>
+                        ) : null}
+                        {item.evidencePreservationHold ? (
+                          <Badge variant="warning" className="gap-1 text-[11px]">
+                            <Lock className="size-3" aria-hidden="true" />
+                            {t("disputes.evidenceHoldBadge")}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     {item.expiryState === "overdue" ? (
                       <Badge variant="destructive" className="gap-1 text-[11px]">
                         <AlertTriangle className="size-3" aria-hidden="true" />
@@ -896,6 +936,27 @@ export function AdminRequestsDirectory({
                             <Badge variant={getStatusBadgeVariant(item.status)}>
                               {t(`statuses.${item.status}`)}
                             </Badge>
+                            {item.hasActiveDispute ? (
+                              <Badge
+                                variant="destructive"
+                                className="gap-1 text-[10px]"
+                              >
+                                <ShieldAlert
+                                  className="size-3"
+                                  aria-hidden="true"
+                                />
+                                {t("disputes.activeDisputeBadge")}
+                              </Badge>
+                            ) : null}
+                            {item.evidencePreservationHold ? (
+                              <Badge
+                                variant="warning"
+                                className="gap-1 text-[10px]"
+                              >
+                                <Lock className="size-3" aria-hidden="true" />
+                                {t("disputes.evidenceHoldBadge")}
+                              </Badge>
+                            ) : null}
                             {item.expiryState === "overdue" ? (
                               <Badge
                                 variant="destructive"

@@ -96,6 +96,7 @@ export type {
   ServiceRequestRow,
   RequestDeliveryRow,
   RequestDeliveryFileRow,
+  RequestDisputeRow,
   RequestMessageRow,
   RequestChatReadStateRow,
   RequestStatusHistoryRow,
@@ -214,4 +215,15 @@ export type {
   SendOrderChatMessageInput,
   SendOrderChatMessageResult,
 } from "./chat";
+
+export type {
+  DisputeReasonCategory,
+  DisputeStatus,
+  DisputeResolutionOutcome,
+  RequestDisputeItem,
+  RequestDisputesData,
+  OpenRequestDisputeInput,
+  AdminResolveDisputeInput,
+  AdminSetEvidenceHoldInput,
+} from "./dispute";
 

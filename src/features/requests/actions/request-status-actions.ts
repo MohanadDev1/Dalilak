@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
+import { hasValidActivePaymentMethod } from "@/features/payments/lib/payment-method-validation";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -235,6 +236,42 @@ export async function updateRequestStatusAction(
     };
   }
 
+  // WP03: Accepting a paid remote request requires at least one valid, active
+  // payment-receiving method configured by the provider.
+  if (
+    actorRole === "provider" &&
+    currentStatus === "pending" &&
+    targetStatus === "accepted" &&
+    existingRequest.delivery_type === "remote"
+  ) {
+    const [servicePriceRes, methodsRes] = await Promise.all([
+      supabase
+        .from("services")
+        .select("price_amount")
+        .eq("id", existingRequest.service_id)
+        .maybeSingle<{ price_amount: number | null }>(),
+      supabase
+        .from("provider_payment_methods")
+        .select(
+          "method_type, provider_name, beneficiary_name, account_identifier, is_active",
+        )
+        .eq("provider_id", existingRequest.provider_id)
+        .eq("is_active", true),
+    ]);
+
+    const servicePrice = servicePriceRes.data?.price_amount ?? null;
+    const isPaidService = servicePrice === null || Number(servicePrice) > 0;
+    if (isPaidService && !hasValidActivePaymentMethod(methodsRes.data ?? [])) {
+      return {
+        success: false,
+        error: {
+          code: "REMOTE_PAYMENT_METHOD_REQUIRED",
+          message: tReq("feedback.remotePaymentMethodRequiredError"),
+        },
+      };
+    }
+  }
+
   // 4. Perform optimistic status update
   const { data: updatedRow, error: updateError } = await getServiceRequestsTable(
     supabase,
@@ -249,6 +286,15 @@ export async function updateRequestStatusAction(
     .maybeSingle();
 
   if (updateError || !updatedRow) {
+    if (updateError?.message?.includes("REMOTE_PAYMENT_METHOD_REQUIRED")) {
+      return {
+        success: false,
+        error: {
+          code: "REMOTE_PAYMENT_METHOD_REQUIRED",
+          message: tReq("feedback.remotePaymentMethodRequiredError"),
+        },
+      };
+    }
     return {
       success: false,
       error: {

@@ -198,13 +198,16 @@ export default async function CustomerNewRequestPage({
     );
   }
 
-  // Pre-fill location from customer profile if available
-  const defaultLocation = [customerProfile?.city, customerProfile?.area]
-    .filter(Boolean)
-    .join(" — ");
-
   const supportedDelivery =
     (service.delivery_type as ServiceRequestDeliveryType) || "in_person";
+
+  // Pre-fill location from customer profile ONLY for on-site / hybrid services
+  const defaultLocation =
+    supportedDelivery === "remote"
+      ? ""
+      : [customerProfile?.city, customerProfile?.area]
+          .filter(Boolean)
+          .join(" — ");
 
   const pricing = getServicePricingPresentation(
     {

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { countValidActivePaymentMethods } from "@/features/payments/lib/payment-method-validation";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -129,7 +130,9 @@ export async function getAuthoritativeProviderReadinessForUser(
       : Promise.resolve({ data: null }),
     supabase
       .from("provider_payment_methods")
-      .select("id", { count: "exact", head: true })
+      .select(
+        "id, method_type, provider_name, beneficiary_name, account_identifier, is_active",
+      )
       .eq("provider_id", provider.id)
       .eq("is_active", true),
     supabase
@@ -204,7 +207,9 @@ export async function getAuthoritativeProviderReadinessForUser(
     providerTermsVersion: provider.provider_terms_version ?? null,
     currentTermsVersion: policy.currentTermsVersion,
     requirePaymentMethod: policy.requirePaymentMethod,
-    activePaymentMethodsCount: paymentMethodsCountRes.count ?? 0,
+    activePaymentMethodsCount: countValidActivePaymentMethods(
+      paymentMethodsCountRes.data ?? [],
+    ),
     serviceCreationRestricted: Boolean(provider.service_creation_restricted),
     servicePublicationRestricted: Boolean(
       provider.service_publication_restricted,
@@ -271,7 +276,9 @@ export async function getAuthoritativeProviderReadinessForAdmin(
       : Promise.resolve({ data: null }),
     supabase
       .from("provider_payment_methods")
-      .select("id", { count: "exact", head: true })
+      .select(
+        "id, method_type, provider_name, beneficiary_name, account_identifier, is_active",
+      )
       .eq("provider_id", provider.id)
       .eq("is_active", true),
     supabase
@@ -320,7 +327,9 @@ export async function getAuthoritativeProviderReadinessForAdmin(
     providerTermsVersion: provider.provider_terms_version ?? null,
     currentTermsVersion: policy.currentTermsVersion,
     requirePaymentMethod: policy.requirePaymentMethod,
-    activePaymentMethodsCount: paymentMethodsCountRes.count ?? 0,
+    activePaymentMethodsCount: countValidActivePaymentMethods(
+      paymentMethodsCountRes.data ?? [],
+    ),
     serviceCreationRestricted: Boolean(provider.service_creation_restricted),
     servicePublicationRestricted: Boolean(
       provider.service_publication_restricted,

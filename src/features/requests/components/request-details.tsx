@@ -39,6 +39,7 @@ import {
 import type { ServiceRequest } from "@/types/service-request";
 import { OrderChatPanel } from "../chat/components/order-chat-panel";
 import { RequestDeliveryPanel } from "../delivery/components/request-delivery-panel";
+import { RequestDisputeBanner } from "../disputes/components/request-dispute-banner";
 import { RequestActions } from "./request-actions";
 import { RequestContactSummary } from "./request-contact-summary";
 import { RequestLifecycleBanner } from "./request-lifecycle-banner";
@@ -177,7 +178,12 @@ export function RequestDetails({
               >
                 {serviceTitle}
               </Heading>
-              <RequestStatusBadge status={status} />
+              <RequestStatusBadge status={status} role={role} />
+              {request.has_active_dispute && (
+                <Badge variant="destructive" className="text-[11px]">
+                  {tReq("dispute.statusBadgeOpen")}
+                </Badge>
+              )}
               {(status === "accepted" ||
                 status === "in_progress" ||
                 status === "delivered" ||
@@ -214,6 +220,31 @@ export function RequestDetails({
         isAutoCancelled={autoCancellationInfo.isAutoCancelled}
         autoCancellationDays={autoCancellationInfo.days}
       />
+
+      {/* Administrative Assistance / Dispute Hold Banner (WP03) */}
+      <RefreshableSectionBoundary
+        componentName="RequestDisputeBanner"
+        sectionKey="dashboard"
+        variant="card"
+      >
+        <RequestDisputeBanner
+          requestId={request.id}
+          requestStatus={status}
+          initialData={request.disputes_data}
+          hasActiveDispute={request.has_active_dispute}
+          evidencePreservationHold={request.evidence_preservation_hold}
+          locale={locale}
+          onDisputesChanged={(nextDisputes) =>
+            setRequest((prev) => ({
+              ...prev,
+              has_active_dispute: nextDisputes.hasActiveDispute,
+              evidence_preservation_hold: nextDisputes.evidencePreservationHold,
+              active_dispute_id: nextDisputes.activeDisputeId,
+              disputes_data: nextDisputes,
+            }))
+          }
+        />
+      </RefreshableSectionBoundary>
 
       {/* Main Layout Grid — Mobile-First: Actions prioritized at top on < lg; classic 2-col on lg+ */}
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-12 items-start">
@@ -288,7 +319,10 @@ export function RequestDetails({
                   <div className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                     <MapPin className="size-3.5 text-primary shrink-0" aria-hidden="true" />
                     <span className="break-words">
-                      {request.location || tReq("notSpecified")}
+                      {request.location ||
+                        (request.delivery_type === "remote"
+                          ? tReq("journey.reviewLocationRemoteNone")
+                          : tReq("notSpecified"))}
                     </span>
                   </div>
                 </div>
@@ -368,6 +402,10 @@ export function RequestDetails({
               counterpartyName={counterpartyName}
               counterpartyAvatar={counterpartyAvatar}
               initialData={request.chat_data}
+              hasActiveDispute={Boolean(request.has_active_dispute)}
+              evidencePreservationHold={Boolean(
+                request.evidence_preservation_hold,
+              )}
               locale={locale}
               onOrderClosed={(nextStatus) => {
                 if (nextStatus) {
@@ -406,8 +444,22 @@ export function RequestDetails({
               locale={locale}
               initialData={request.deliveries_data}
               paymentGate={livePaymentGate}
+              hasActiveDispute={Boolean(request.has_active_dispute)}
+              evidencePreservationHold={Boolean(
+                request.evidence_preservation_hold,
+              )}
               onStatusChanged={(nextStatus) =>
                 setRequest((prev) => ({ ...prev, status: nextStatus }))
+              }
+              onDisputeOpened={(nextDisputes) =>
+                setRequest((prev) => ({
+                  ...prev,
+                  has_active_dispute: nextDisputes.hasActiveDispute,
+                  evidence_preservation_hold:
+                    nextDisputes.evidencePreservationHold,
+                  active_dispute_id: nextDisputes.activeDisputeId,
+                  disputes_data: nextDisputes,
+                }))
               }
             />
           </RefreshableSectionBoundary>

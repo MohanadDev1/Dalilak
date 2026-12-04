@@ -15,6 +15,7 @@ import {
   PlayCircle,
   Receipt,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   Star,
   ThumbsUp,
@@ -115,6 +116,18 @@ function getNotificationVisualConfig(type: string) {
       return {
         icon: MessageSquare,
         iconBg: "bg-primary/10 text-primary",
+      };
+    case "dispute_opened_for_customer":
+    case "dispute_opened_for_provider":
+      return {
+        icon: ShieldAlert,
+        iconBg: "bg-destructive-subtle text-destructive-subtle-foreground",
+      };
+    case "dispute_resolved_for_customer":
+    case "dispute_resolved_for_provider":
+      return {
+        icon: ShieldCheck,
+        iconBg: "bg-info-subtle text-info-subtle-foreground",
       };
     case "review_received":
       return {

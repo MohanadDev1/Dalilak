@@ -10,11 +10,14 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Eye,
   FileText,
+  Gavel,
   History,
   Loader2,
+  Lock,
   MapPin,
   Receipt,
   ShieldAlert,
@@ -37,7 +40,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import type {
   OverallRequestPaymentStatus,
   PaymentReceiptStatus,
@@ -46,13 +51,19 @@ import { formatFileSize, formatTransferAmount } from "@/features/payments/utils"
 import { formatServicePrice } from "@/features/services/utils";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
-import type { Locale } from "@/types";
-import { getAdminPaymentReceiptSignedUrlAction } from "../actions/request-admin-actions";
+import type { Locale, RequestDisputeItem } from "@/types";
+import {
+  adminSetRequestEvidenceHoldAction,
+  getAdminDeliveryFileSignedUrlAction,
+  getAdminPaymentReceiptSignedUrlAction,
+} from "../actions/request-admin-actions";
+import { MIN_ADMIN_EVIDENCE_HOLD_REASON_LENGTH } from "../lib/request-admin-schemas";
 import type {
   AdminRequestDetail,
   AdminRequestHistoryActorType,
   AdminRequestStatus,
 } from "../types";
+import { AdminDisputeResolutionDialog } from "./admin-dispute-resolution-dialog";
 import { AdminForceCancelDialog } from "./admin-force-cancel-dialog";
 
 export interface AdminRequestDetailViewProps {
@@ -149,6 +160,14 @@ export function AdminRequestDetailView({
   const [isRefreshing, startTransition] = React.useTransition();
 
   const [forceCancelOpen, setForceCancelOpen] = React.useState(false);
+  const [activeResolveDispute, setActiveResolveDispute] =
+    React.useState<RequestDisputeItem | null>(null);
+  const [holdFormOpen, setHoldFormOpen] = React.useState(false);
+  const [holdReason, setHoldReason] = React.useState("");
+  const [isUpdatingHold, setIsUpdatingHold] = React.useState(false);
+  const [loadingDeliveryFileId, setLoadingDeliveryFileId] = React.useState<
+    string | null
+  >(null);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     message: string;
@@ -216,6 +235,70 @@ export function AdminRequestDetailView({
     });
   };
 
+  const handleOpenDeliveryFile = async (fileId: string) => {
+    setLoadingDeliveryFileId(fileId);
+    setFeedback(null);
+    const res = await getAdminDeliveryFileSignedUrlAction(fileId, locale);
+    setLoadingDeliveryFileId(null);
+
+    if (!res.success) {
+      setFeedback({ type: "error", message: res.error.message });
+      return;
+    }
+
+    window.open(res.data.signedUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const handleToggleEvidenceHold = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isUpdatingHold) return;
+    const trimmed = holdReason.trim();
+    if (trimmed.length < MIN_ADMIN_EVIDENCE_HOLD_REASON_LENGTH) {
+      setFeedback({
+        type: "error",
+        message: t("validation.disputeNoteMinLength"),
+      });
+      return;
+    }
+
+    setIsUpdatingHold(true);
+    setFeedback(null);
+    const nextHold = !Boolean(detail.evidencePreservationHold);
+    const res = await adminSetRequestEvidenceHoldAction(
+      {
+        requestId: detail.id,
+        hold: nextHold,
+        reason: trimmed,
+      },
+      locale,
+    );
+    setIsUpdatingHold(false);
+
+    if (!res.success) {
+      setFeedback({ type: "error", message: res.error.message });
+      return;
+    }
+
+    setHoldFormOpen(false);
+    setHoldReason("");
+    setFeedback({
+      type: "success",
+      message: nextHold
+        ? t("feedback.evidenceHoldEnabledSuccess")
+        : t("feedback.evidenceHoldLiftedSuccess"),
+    });
+    startTransition(() => {
+      router.refresh();
+    });
+  };
+
+  const latestDelivery = detail.deliveries?.[0] ?? null;
+  const disputes = detail.disputes ?? [];
+  const canExceptionalComplete =
+    detail.status === "delivered" &&
+    latestDelivery?.reviewStatus === "pending_review" &&
+    detail.payment.paymentGate?.canCompleteOrder === true;
+
   return (
     <div className="space-y-6">
       {/* Top Bar: Back + Header + Force Cancel Intervention */}
@@ -239,6 +322,18 @@ export function AdminRequestDetailView({
             <Badge variant={getStatusBadgeVariant(detail.status)}>
               {t(`statuses.${detail.status}`)}
             </Badge>
+            {detail.hasActiveDispute ? (
+              <Badge variant="destructive" className="gap-1">
+                <ShieldAlert className="size-3" aria-hidden="true" />
+                {t("disputes.activeDisputeBadge")}
+              </Badge>
+            ) : null}
+            {detail.evidencePreservationHold ? (
+              <Badge variant="warning" className="gap-1">
+                <Lock className="size-3" aria-hidden="true" />
+                {t("disputes.evidenceHoldBadge")}
+              </Badge>
+            ) : null}
             {isRefreshing ? (
               <Loader2 className="size-4 animate-spin text-muted-foreground" />
             ) : null}
@@ -384,6 +479,128 @@ export function AdminRequestDetailView({
                   </p>
                 </div>
               </div>
+
+              {/* Customer Confirmation Status & Active Holds Summary */}
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-border/75 bg-muted/20 p-3.5 sm:grid-cols-3">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("detail.customerConfirmationLabel")}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">
+                    {detail.status === "completed" && detail.completedAt
+                      ? t("detail.customerConfirmedAt", {
+                          date: formatDateTime(detail.completedAt, locale),
+                        })
+                      : detail.status === "delivered"
+                        ? t("detail.awaitingCustomerConfirmation")
+                        : t("detail.notConfirmedYet")}
+                  </p>
+                  {detail.completedByName ? (
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {t("detail.completedByLabel")}: {detail.completedByName}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("disputes.disputeStatusFieldLabel")}
+                  </p>
+                  <div className="mt-1">
+                    {detail.hasActiveDispute ? (
+                      <Badge variant="destructive" className="text-[11px]">
+                        {t("disputes.activeDisputeBadge")}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[11px]">
+                        {t("disputes.noActiveDispute")}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("disputes.evidenceHoldFieldLabel")}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        detail.evidencePreservationHold ? "warning" : "outline"
+                      }
+                      className="text-[11px]"
+                    >
+                      {detail.evidencePreservationHold
+                        ? t("disputes.evidenceHoldActive")
+                        : t("disputes.evidenceHoldInactive")}
+                    </Badge>
+                    {canManageRequests &&
+                    (!detail.evidencePreservationHold ||
+                      !detail.hasActiveDispute) ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-[11px]"
+                        onClick={() => setHoldFormOpen((prev) => !prev)}
+                      >
+                        {detail.evidencePreservationHold
+                          ? t("disputes.liftHoldButton")
+                          : t("disputes.enableHoldButton")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              {holdFormOpen && canManageRequests ? (
+                <form
+                  onSubmit={handleToggleEvidenceHold}
+                  className="space-y-2.5 rounded-xl border border-warning/40 bg-warning-subtle/20 p-3.5"
+                >
+                  <Label
+                    htmlFor="admin-evidence-hold-reason"
+                    className="text-xs font-semibold"
+                  >
+                    {detail.evidencePreservationHold
+                      ? t("disputes.liftHoldReasonLabel")
+                      : t("disputes.enableHoldReasonLabel")}
+                  </Label>
+                  <Textarea
+                    id="admin-evidence-hold-reason"
+                    value={holdReason}
+                    onChange={(e) => setHoldReason(e.target.value)}
+                    placeholder={t("disputes.holdReasonPlaceholder")}
+                    rows={2}
+                    disabled={isUpdatingHold}
+                    required
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setHoldFormOpen(false)}
+                      disabled={isUpdatingHold}
+                    >
+                      {t("actions.cancel")}
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={isUpdatingHold}
+                      className="gap-1.5"
+                    >
+                      {isUpdatingHold ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Lock className="size-3.5" />
+                      )}
+                      {t("disputes.saveHoldButton")}
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -401,20 +618,49 @@ export function AdminRequestDetailView({
               </Badge>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
                   <p className="text-[11px] text-muted-foreground">
                     {t("detail.agreedAmountLabel")}
                   </p>
                   <p className="mt-1 text-sm font-semibold text-foreground">
-                    {detail.payment.agreedAmount !== null
-                      ? formatTransferAmount(
-                          detail.payment.agreedAmount,
-                          detail.payment.agreedCurrency,
-                          locale,
-                        )
-                      : t("detail.notAgreedYet")}
+                    {detail.payment.agreementIsFree
+                      ? t("detail.freeAgreementLabel")
+                      : detail.payment.agreedAmount !== null
+                        ? formatTransferAmount(
+                            detail.payment.agreedAmount,
+                            detail.payment.agreedCurrency,
+                            locale,
+                          )
+                        : t("detail.notAgreedYet")}
                   </p>
+                </div>
+
+                <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("detail.agreementStatusLabel")}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={
+                        detail.payment.agreementStatus === "approved"
+                          ? "success"
+                          : detail.payment.agreementStatus === "proposed"
+                            ? "warning"
+                            : "outline"
+                      }
+                      className="text-[11px]"
+                    >
+                      {t(
+                        `agreementStatuses.${detail.payment.agreementStatus ?? "not_set"}`,
+                      )}
+                    </Badge>
+                    {(detail.payment.agreementVersion ?? 0) > 0 ? (
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        v{detail.payment.agreementVersion}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
@@ -435,6 +681,58 @@ export function AdminRequestDetailView({
                   </p>
                 </div>
               </div>
+
+              {detail.payment.paymentGate ? (
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-border/75 bg-surface/65 p-3.5 text-xs sm:grid-cols-3">
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("detail.confirmedAmountLabel")}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-success-subtle-foreground">
+                      {formatTransferAmount(
+                        detail.payment.paymentGate.confirmedAmount,
+                        detail.payment.paymentGate.agreedCurrency,
+                        locale,
+                      )}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("detail.pendingReviewAmountLabel")}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-warning-subtle-foreground">
+                      {formatTransferAmount(
+                        detail.payment.paymentGate.pendingReviewAmount,
+                        detail.payment.paymentGate.agreedCurrency,
+                        locale,
+                      )}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("detail.outstandingAmountLabel")}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-foreground">
+                      {detail.payment.paymentGate.remainingAmount !== null
+                        ? formatTransferAmount(
+                            detail.payment.paymentGate.remainingAmount,
+                            detail.payment.paymentGate.agreedCurrency,
+                            locale,
+                          )
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {detail.payment.agreementApprovedAt ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("detail.agreementApprovedAtLabel")}:{" "}
+                  <span className="font-medium text-foreground">
+                    {formatDateTime(detail.payment.agreementApprovedAt, locale)}
+                  </span>
+                </p>
+              ) : null}
 
               {detail.payment.paymentTermsNote ? (
                 <div className="rounded-lg border border-border/70 bg-muted/20 p-3 text-xs">
@@ -520,6 +818,15 @@ export function AdminRequestDetailView({
                             {receipt.receiptFileName} (
                             {formatFileSize(receipt.receiptFileSize)})
                           </span>
+                          {receipt.customerTransferConfirmedAt ? (
+                            <span>
+                              {t("detail.customerDeclaredTransferLabel")}:{" "}
+                              {formatDateTime(
+                                receipt.customerTransferConfirmedAt,
+                                locale,
+                              )}
+                            </span>
+                          ) : null}
                         </div>
 
                         {receipt.customerNote ? (
@@ -625,6 +932,19 @@ export function AdminRequestDetailView({
                                 <Badge variant="warning" className="text-[10px]">
                                   {t("detail.reasonCodeAutoCancel")}
                                 </Badge>
+                              ) : entry.reasonCode ===
+                                "dispute_resolved_cancelled" ? (
+                                <Badge
+                                  variant="destructive"
+                                  className="text-[10px]"
+                                >
+                                  {t("detail.reasonCodeDisputeCancelled")}
+                                </Badge>
+                              ) : entry.reasonCode ===
+                                "dispute_resolved_completed" ? (
+                                <Badge variant="success" className="text-[10px]">
+                                  {t("detail.reasonCodeDisputeCompleted")}
+                                </Badge>
                               ) : null}
                             </div>
 
@@ -656,7 +976,100 @@ export function AdminRequestDetailView({
             </CardContent>
           </Card>
 
-          {/* Read-Only Work Deliveries Oversight (WP-01 — Admins never complete orders) */}
+          {/* Audited Disputes & Administrative Assistance Workflow (WP03) */}
+          {disputes.length > 0 ? (
+            <Card className="border border-destructive/35">
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between gap-2 text-base">
+                  <span className="flex items-center gap-2">
+                    <Gavel className="size-4 text-destructive" aria-hidden="true" />
+                    {t("disputes.sectionTitle")}
+                  </span>
+                  <Badge variant="outline" className="font-mono text-xs">
+                    {disputes.length}
+                  </Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {disputes.map((dispute) => {
+                  const isOpen =
+                    dispute.status === "open" ||
+                    dispute.status === "under_review";
+                  return (
+                    <div
+                      key={dispute.id}
+                      className={cn(
+                        "space-y-2.5 rounded-xl border p-3.5 text-xs",
+                        isOpen
+                          ? "border-destructive/40 bg-destructive/5"
+                          : "border-border/75 bg-muted/20",
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant={isOpen ? "destructive" : "secondary"}
+                            className="text-[11px]"
+                          >
+                            {t(`disputes.statuses.${dispute.status}`)}
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px]">
+                            {t(`disputes.categories.${dispute.reasonCategory}`)}
+                          </Badge>
+                          <Badge variant="outline" className="text-[10px]">
+                            {t(`actorTypes.${dispute.openedByRole}`)}
+                            {dispute.openedByName
+                              ? `: ${dispute.openedByName}`
+                              : ""}
+                          </Badge>
+                        </div>
+                        <span className="text-muted-foreground">
+                          {formatDateTime(dispute.createdAt, locale)}
+                        </span>
+                      </div>
+
+                      <p className="whitespace-pre-line break-words text-foreground">
+                        {dispute.summary}
+                      </p>
+
+                      {dispute.resolutionNote ? (
+                        <div className="space-y-1 rounded-lg border border-border/70 bg-background/80 p-2.5">
+                          <p className="font-semibold text-muted-foreground">
+                            {t("disputes.resolutionNoteLabel")}
+                            {dispute.resolvedByName
+                              ? ` (${dispute.resolvedByName})`
+                              : ""}
+                            {dispute.resolvedAt
+                              ? ` · ${formatDateTime(dispute.resolvedAt, locale)}`
+                              : ""}
+                          </p>
+                          <p className="whitespace-pre-line text-foreground">
+                            {dispute.resolutionNote}
+                          </p>
+                        </div>
+                      ) : null}
+
+                      {isOpen && canManageRequests ? (
+                        <div className="flex justify-end pt-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setActiveResolveDispute(dispute)}
+                            className="gap-1.5"
+                          >
+                            <Gavel className="size-3.5" aria-hidden="true" />
+                            {t("disputes.resolveButton")}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {/* Read-Only Work Deliveries Oversight (WP01 / WP03 — Admins never complete orders outside audited disputes) */}
           {detail.deliveries && detail.deliveries.length > 0 ? (
             <Card className="border border-border/80">
               <CardHeader>
@@ -671,39 +1084,79 @@ export function AdminRequestDetailView({
                 {detail.deliveries.map((del) => (
                   <div
                     key={del.id}
-                    className="rounded-lg border border-border/75 bg-muted/20 p-3.5 space-y-2 text-xs"
+                    className="space-y-2.5 rounded-lg border border-border/75 bg-muted/20 p-3.5 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="secondary" className="font-mono text-[11px]">
                           v{del.versionNumber}
                         </Badge>
-                        <Badge variant="outline" className="text-[11px]">
-                          {del.reviewStatus}
+                        <Badge
+                          variant={
+                            del.reviewStatus === "accepted"
+                              ? "success"
+                              : del.reviewStatus === "revision_requested"
+                                ? "warning"
+                                : "info"
+                          }
+                          className="text-[11px]"
+                        >
+                          {t(`deliveryReviewStatuses.${del.reviewStatus}`)}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          {t(`deliveryModes.${del.deliveryMode}`)}
                         </Badge>
                       </div>
                       <span className="text-muted-foreground">
                         {formatDateTime(del.createdAt, locale)}
                       </span>
                     </div>
-                    <p className="text-foreground whitespace-pre-line break-words">
+                    <p className="whitespace-pre-line break-words text-foreground">
                       {del.summary}
                     </p>
                     {del.completionProofNote ? (
-                      <p className="rounded bg-background/70 p-2 text-muted-foreground whitespace-pre-line">
+                      <p className="whitespace-pre-line rounded bg-background/70 p-2 text-muted-foreground">
                         {del.completionProofNote}
                       </p>
                     ) : null}
                     {del.files.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {del.files.map((f) => (
-                          <Badge
+                          <Button
                             key={f.id}
+                            type="button"
                             variant="outline"
-                            className="font-mono text-[10px]"
+                            size="sm"
+                            disabled={loadingDeliveryFileId === f.id}
+                            onClick={() => void handleOpenDeliveryFile(f.id)}
+                            className="h-7 gap-1.5 font-mono text-[11px]"
                           >
-                            {f.fileName}
-                          </Badge>
+                            {loadingDeliveryFileId === f.id ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <Download className="size-3" aria-hidden="true" />
+                            )}
+                            <span>{f.fileName}</span>
+                            <span className="text-muted-foreground">
+                              ({formatFileSize(f.fileSize)})
+                            </span>
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {del.externalLinks.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {del.externalLinks.map((link, idx) => (
+                          <a
+                            key={`${del.id}-link-${idx}`}
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-primary hover:underline"
+                          >
+                            <ExternalLink className="size-3" aria-hidden="true" />
+                            <span>{link.label || link.url}</span>
+                          </a>
                         ))}
                       </div>
                     ) : null}
@@ -987,6 +1440,17 @@ export function AdminRequestDetailView({
         }}
         locale={locale}
         onOpenChange={setForceCancelOpen}
+        onSuccess={handleForceCancelSuccess}
+      />
+
+      {/* Admin Audited Dispute Resolution Dialog */}
+      <AdminDisputeResolutionDialog
+        open={Boolean(activeResolveDispute)}
+        dispute={activeResolveDispute}
+        canExceptionalComplete={canExceptionalComplete}
+        canCancelOrder={detail.canForceCancel}
+        locale={locale}
+        onOpenChange={(open) => !open && setActiveResolveDispute(null)}
         onSuccess={handleForceCancelSuccess}
       />
     </div>

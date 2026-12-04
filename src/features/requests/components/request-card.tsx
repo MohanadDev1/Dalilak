@@ -148,7 +148,12 @@ export function RequestCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <RequestStatusBadge status={request.status} />
+            <RequestStatusBadge status={request.status} role={role} />
+            {request.has_active_dispute && (
+              <Badge variant="destructive" className="text-[11px]">
+                {tReq("dispute.statusBadgeOpen")}
+              </Badge>
+            )}
             {(request.status === "accepted" ||
               request.status === "in_progress" ||
               request.status === "delivered" ||

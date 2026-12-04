@@ -1,8 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { evaluateRequestPaymentGate } from "@/features/payments/lib/payment-gates";
+import type {
+  DeliveryExternalLink,
+  DeliveryMode,
+  DeliveryReviewStatus,
+  DisputeReasonCategory,
+  DisputeResolutionOutcome,
+  DisputeStatus,
+  RequestDisputeItem,
+} from "@/types";
 import type { Database } from "@/types/database";
 import type {
   AllowedReceiptMimeType,
+  FinancialAgreementStatus,
   PaymentAuditActionType,
   PaymentCurrencyCode,
   PaymentReceiptStatus,
@@ -18,6 +29,7 @@ import {
 } from "../lib/payment-admin-schemas";
 import type {
   AdminPaymentAuditLogEntry,
+  AdminPaymentDeliverySummary,
   AdminPaymentListFilters,
   AdminPaymentListResult,
   AdminPaymentMethodSummary,
@@ -26,6 +38,7 @@ import type {
   AdminPaymentRequestSummary,
   AdminPaymentSiblingReceiptSummary,
   AdminPaymentStats,
+  AdminPaymentStatusHistoryEntry,
 } from "../types";
 
 /**
@@ -58,6 +71,24 @@ const SAFE_RECEIPT_SELECT = [
   "updated_at",
 ].join(", ");
 
+const SAFE_RECEIPT_SELECT_WP03 = `${SAFE_RECEIPT_SELECT}, customer_transfer_confirmed_at`;
+
+const BASE_REQUEST_SELECT =
+  "id, status, agreed_amount, agreed_currency, payment_timing, service_id";
+
+const EXTENDED_REQUEST_SELECT = [
+  BASE_REQUEST_SELECT,
+  "upfront_required_amount",
+  "agreement_status",
+  "agreement_version",
+  "agreement_is_free",
+  "agreement_approved_at",
+  "completed_at",
+  "has_active_dispute",
+  "evidence_preservation_hold",
+  "current_delivery_id",
+].join(", ");
+
 interface RawSafeReceiptRow {
   id: string;
   request_id: string;
@@ -72,6 +103,7 @@ interface RawSafeReceiptRow {
   transfer_date: string;
   sender_name: string;
   customer_note: string | null;
+  customer_transfer_confirmed_at?: string | null;
   receipt_file_name: string;
   receipt_mime_type: AllowedReceiptMimeType;
   receipt_file_size: number;
@@ -115,7 +147,171 @@ interface RawRequestRow {
   agreed_amount: number | string | null;
   agreed_currency: PaymentCurrencyCode;
   payment_timing: PaymentTimingOption;
+  upfront_required_amount?: number | string | null;
+  agreement_status?: FinancialAgreementStatus | null;
+  agreement_version?: number | null;
+  agreement_is_free?: boolean | null;
+  agreement_approved_at?: string | null;
+  completed_at?: string | null;
+  has_active_dispute?: boolean | null;
+  evidence_preservation_hold?: boolean | null;
+  current_delivery_id?: string | null;
   service_id: string;
+}
+
+interface RawDeliveryRow {
+  id: string;
+  version_number: number;
+  delivery_mode: string;
+  summary: string;
+  completion_proof_note: string | null;
+  external_links: unknown;
+  review_status: string;
+  customer_feedback: string | null;
+  submitted_by: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+interface RawDeliveryFileRow {
+  id: string;
+  delivery_id: string;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  created_at: string;
+}
+
+interface RawDisputeRow {
+  id: string;
+  request_id: string;
+  opened_by: string;
+  opened_by_role: string;
+  reason_category: string;
+  summary: string;
+  status: string;
+  preserve_evidence_hold: boolean;
+  resolution_outcome: string | null;
+  resolution_note: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawStatusHistoryRow {
+  id: string;
+  previous_status: string | null;
+  new_status: string;
+  actor_type: string;
+  changed_by: string | null;
+  reason_code: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+function isMissingColumnOrTableError(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "42P01" ||
+    error.code === "PGRST204" ||
+    error.code === "PGRST205" ||
+    Boolean(error.message?.includes("does not exist"))
+  );
+}
+
+function normalizeAgreementStatus(
+  raw: string | null | undefined,
+): FinancialAgreementStatus {
+  if (raw === "proposed" || raw === "approved") return raw;
+  return "not_set";
+}
+
+function normalizeDeliveryMode(raw: string): DeliveryMode {
+  if (
+    raw === "digital_files" ||
+    raw === "external_links" ||
+    raw === "in_person_proof" ||
+    raw === "mixed"
+  ) {
+    return raw;
+  }
+  return "mixed";
+}
+
+function normalizeDeliveryReviewStatus(raw: string): DeliveryReviewStatus {
+  if (raw === "accepted" || raw === "revision_requested") return raw;
+  return "pending_review";
+}
+
+function parseExternalLinks(raw: unknown): DeliveryExternalLink[] {
+  if (!Array.isArray(raw)) return [];
+  const results: DeliveryExternalLink[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.url !== "string" || !rec.url.trim()) continue;
+    results.push({
+      label:
+        typeof rec.label === "string" && rec.label.trim()
+          ? rec.label.trim()
+          : rec.url.trim(),
+      url: rec.url.trim(),
+    });
+  }
+  return results;
+}
+
+function normalizeDisputeCategory(raw: string): DisputeReasonCategory {
+  if (
+    raw === "delivery_quality" ||
+    raw === "non_delivery" ||
+    raw === "payment_disagreement" ||
+    raw === "unresponsive_party" ||
+    raw === "other"
+  ) {
+    return raw;
+  }
+  return "other";
+}
+
+function normalizeDisputeStatus(raw: string): DisputeStatus {
+  if (
+    raw === "open" ||
+    raw === "under_review" ||
+    raw === "resolved_resume" ||
+    raw === "resolved_cancelled" ||
+    raw === "resolved_completed" ||
+    raw === "dismissed"
+  ) {
+    return raw;
+  }
+  return "open";
+}
+
+function normalizeDisputeOutcome(
+  raw: string | null,
+): DisputeResolutionOutcome | null {
+  if (
+    raw === "resume_normal_workflow" ||
+    raw === "admin_cancel_order" ||
+    raw === "exceptional_complete_order" ||
+    raw === "dismiss_dispute"
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+function normalizeHistoryActorType(
+  raw: string,
+): "customer" | "provider" | "admin" | "system" {
+  if (raw === "provider" || raw === "admin" || raw === "system") return raw;
+  return "customer";
 }
 
 interface RawServiceRow {
@@ -275,13 +471,22 @@ export async function queryAdminPaymentReceiptsList(
             .returns<RawPaymentMethodRow[]>()
         : Promise.resolve({ data: [] as RawPaymentMethodRow[] }),
       requestIds.length > 0
-        ? supabase
-            .from("service_requests")
-            .select(
-              "id, status, agreed_amount, agreed_currency, payment_timing, service_id",
-            )
-            .in("id", requestIds)
-            .returns<RawRequestRow[]>()
+        ? (async () => {
+            const ext = await supabase
+              .from("service_requests")
+              .select(EXTENDED_REQUEST_SELECT)
+              .in("id", requestIds)
+              .returns<RawRequestRow[]>();
+            if (!ext.error) return ext;
+            if (isMissingColumnOrTableError(ext.error)) {
+              return supabase
+                .from("service_requests")
+                .select(BASE_REQUEST_SELECT)
+                .in("id", requestIds)
+                .returns<RawRequestRow[]>();
+            }
+            return ext;
+          })()
         : Promise.resolve({ data: [] as RawRequestRow[] }),
     ]);
 
@@ -317,6 +522,19 @@ export async function queryAdminPaymentReceiptsList(
           : null,
       agreedCurrency: rq.agreed_currency,
       paymentTiming: rq.payment_timing,
+      upfrontRequiredAmount:
+        rq.upfront_required_amount !== null &&
+        rq.upfront_required_amount !== undefined
+          ? Number(rq.upfront_required_amount)
+          : 0,
+      agreementStatus: normalizeAgreementStatus(rq.agreement_status),
+      agreementVersion: rq.agreement_version ?? 0,
+      agreementIsFree: Boolean(rq.agreement_is_free),
+      agreementApprovedAt: rq.agreement_approved_at ?? null,
+      completedAt: rq.completed_at ?? null,
+      hasActiveDispute: Boolean(rq.has_active_dispute),
+      evidencePreservationHold: Boolean(rq.evidence_preservation_hold),
+      currentDeliveryId: rq.current_delivery_id ?? null,
       serviceId: rq.service_id,
       serviceTitleAr: svc?.title_ar ?? null,
       serviceTitleEn: svc?.title_en ?? null,
@@ -462,11 +680,21 @@ export async function queryAdminPaymentReceiptDetail(
   | { ok: true; data: AdminPaymentReceiptDetail }
   | { ok: false; code: AdminPaymentErrorCode }
 > {
-  const { data: receipt, error: receiptErr } = await supabase
+  let receiptQuery = await supabase
     .from("payment_receipts")
-    .select(SAFE_RECEIPT_SELECT)
+    .select(SAFE_RECEIPT_SELECT_WP03)
     .eq("id", receiptId)
     .maybeSingle<RawSafeReceiptRow>();
+
+  if (receiptQuery.error && isMissingColumnOrTableError(receiptQuery.error)) {
+    receiptQuery = await supabase
+      .from("payment_receipts")
+      .select(SAFE_RECEIPT_SELECT)
+      .eq("id", receiptId)
+      .maybeSingle<RawSafeReceiptRow>();
+  }
+
+  const { data: receipt, error: receiptErr } = receiptQuery;
 
   if (receiptErr) {
     return {
@@ -491,6 +719,10 @@ export async function queryAdminPaymentReceiptDetail(
     requestRes,
     siblingsRes,
     auditRes,
+    deliveriesRes,
+    deliveryFilesRes,
+    disputesRes,
+    statusHistoryRes,
   ] = await Promise.all([
     supabase
       .from("provider_profiles")
@@ -506,13 +738,22 @@ export async function queryAdminPaymentReceiptDetail(
           .eq("id", receipt.payment_method_id)
           .maybeSingle<RawPaymentMethodRow>()
       : Promise.resolve({ data: null as RawPaymentMethodRow | null }),
-    supabase
-      .from("service_requests")
-      .select(
-        "id, status, agreed_amount, agreed_currency, payment_timing, service_id",
-      )
-      .eq("id", receipt.request_id)
-      .maybeSingle<RawRequestRow>(),
+    (async () => {
+      const ext = await supabase
+        .from("service_requests")
+        .select(EXTENDED_REQUEST_SELECT)
+        .eq("id", receipt.request_id)
+        .maybeSingle<RawRequestRow>();
+      if (!ext.error) return ext;
+      if (isMissingColumnOrTableError(ext.error)) {
+        return supabase
+          .from("service_requests")
+          .select(BASE_REQUEST_SELECT)
+          .eq("id", receipt.request_id)
+          .maybeSingle<RawRequestRow>();
+      }
+      return ext;
+    })(),
     supabase
       .from("payment_receipts")
       .select(
@@ -541,15 +782,64 @@ export async function queryAdminPaymentReceiptDetail(
       .eq("request_id", receipt.request_id)
       .order("created_at", { ascending: true })
       .returns<RawAuditLogRow[]>(),
+    supabase
+      .from("request_deliveries")
+      .select(
+        "id, version_number, delivery_mode, summary, completion_proof_note, external_links, review_status, customer_feedback, submitted_by, reviewed_by, reviewed_at, created_at",
+      )
+      .eq("request_id", receipt.request_id)
+      .order("version_number", { ascending: false })
+      .returns<RawDeliveryRow[]>(),
+    supabase
+      .from("request_delivery_files")
+      .select("id, delivery_id, file_name, mime_type, file_size, created_at")
+      .eq("request_id", receipt.request_id)
+      .order("created_at", { ascending: true })
+      .returns<RawDeliveryFileRow[]>(),
+    supabase
+      .from("request_disputes")
+      .select(
+        "id, request_id, opened_by, opened_by_role, reason_category, summary, status, preserve_evidence_hold, resolution_outcome, resolution_note, resolved_by, resolved_at, created_at, updated_at",
+      )
+      .eq("request_id", receipt.request_id)
+      .order("created_at", { ascending: false })
+      .returns<RawDisputeRow[]>(),
+    supabase
+      .from("request_status_history")
+      .select(
+        "id, previous_status, new_status, actor_type, changed_by, reason_code, reason, created_at",
+      )
+      .eq("request_id", receipt.request_id)
+      .order("created_at", { ascending: true })
+      .returns<RawStatusHistoryRow[]>(),
   ]);
 
   const rawAudit = auditRes.data ?? [];
   const rawSiblings = siblingsRes.data ?? [];
+  const rawDeliveries = deliveriesRes.error ? [] : (deliveriesRes.data ?? []);
+  const rawDeliveryFiles = deliveryFilesRes.error
+    ? []
+    : (deliveryFilesRes.data ?? []);
+  const rawDisputes = disputesRes.error ? [] : (disputesRes.data ?? []);
+  const rawStatusHistory = statusHistoryRes.error
+    ? []
+    : (statusHistoryRes.data ?? []);
 
   const profileIds = new Set<string>([receipt.customer_id, receipt.uploaded_by]);
   if (receipt.reviewed_by) profileIds.add(receipt.reviewed_by);
   for (const a of rawAudit) {
     profileIds.add(a.actor_id);
+  }
+  for (const d of rawDeliveries) {
+    profileIds.add(d.submitted_by);
+    if (d.reviewed_by) profileIds.add(d.reviewed_by);
+  }
+  for (const dp of rawDisputes) {
+    profileIds.add(dp.opened_by);
+    if (dp.resolved_by) profileIds.add(dp.resolved_by);
+  }
+  for (const h of rawStatusHistory) {
+    if (h.changed_by) profileIds.add(h.changed_by);
   }
 
   const [profilesRes, serviceRes] = await Promise.all([
@@ -580,6 +870,27 @@ export async function queryAdminPaymentReceiptDetail(
     requestRejectedReceiptsCount: requestRejectedCount,
   });
 
+  const paymentGate = requestRes.data
+    ? evaluateRequestPaymentGate({
+        requestId: requestRes.data.id,
+        agreedAmount: requestRes.data.agreed_amount,
+        agreedCurrency: requestRes.data.agreed_currency,
+        paymentTiming: requestRes.data.payment_timing,
+        upfrontRequiredAmount: requestRes.data.upfront_required_amount ?? 0,
+        agreementStatus: normalizeAgreementStatus(
+          requestRes.data.agreement_status,
+        ),
+        agreementVersion: requestRes.data.agreement_version ?? 0,
+        agreementIsFree: Boolean(requestRes.data.agreement_is_free),
+        receipts: rawSiblings.map((s) => ({
+          requestId: receipt.request_id,
+          status: s.status,
+          transferredAmount: s.transferred_amount,
+          currencyCode: s.currency_code,
+        })),
+      })
+    : null;
+
   const requestSummary: AdminPaymentRequestSummary | null = requestRes.data
     ? {
         id: requestRes.data.id,
@@ -591,11 +902,96 @@ export async function queryAdminPaymentReceiptDetail(
             : null,
         agreedCurrency: requestRes.data.agreed_currency,
         paymentTiming: requestRes.data.payment_timing,
+        upfrontRequiredAmount:
+          requestRes.data.upfront_required_amount !== null &&
+          requestRes.data.upfront_required_amount !== undefined
+            ? Number(requestRes.data.upfront_required_amount)
+            : 0,
+        agreementStatus: normalizeAgreementStatus(
+          requestRes.data.agreement_status,
+        ),
+        agreementVersion: requestRes.data.agreement_version ?? 0,
+        agreementIsFree: Boolean(requestRes.data.agreement_is_free),
+        agreementApprovedAt: requestRes.data.agreement_approved_at ?? null,
+        completedAt: requestRes.data.completed_at ?? null,
+        hasActiveDispute: Boolean(requestRes.data.has_active_dispute),
+        evidencePreservationHold: Boolean(
+          requestRes.data.evidence_preservation_hold,
+        ),
+        currentDeliveryId: requestRes.data.current_delivery_id ?? null,
+        paymentGate,
         serviceId: requestRes.data.service_id,
         serviceTitleAr: serviceRes.data?.title_ar ?? null,
         serviceTitleEn: serviceRes.data?.title_en ?? null,
       }
     : null;
+
+  const filesByDelivery = new Map<string, RawDeliveryFileRow[]>();
+  for (const f of rawDeliveryFiles) {
+    const bucket = filesByDelivery.get(f.delivery_id) ?? [];
+    bucket.push(f);
+    filesByDelivery.set(f.delivery_id, bucket);
+  }
+
+  const deliveries: AdminPaymentDeliverySummary[] = rawDeliveries.map((d) => ({
+    id: d.id,
+    versionNumber: d.version_number,
+    deliveryMode: normalizeDeliveryMode(d.delivery_mode),
+    summary: d.summary,
+    completionProofNote: d.completion_proof_note,
+    externalLinks: parseExternalLinks(d.external_links),
+    reviewStatus: normalizeDeliveryReviewStatus(d.review_status),
+    customerFeedback: d.customer_feedback,
+    submittedByName: profileById.get(d.submitted_by)?.full_name ?? null,
+    reviewedByName: d.reviewed_by
+      ? (profileById.get(d.reviewed_by)?.full_name ?? null)
+      : null,
+    reviewedAt: d.reviewed_at,
+    createdAt: d.created_at,
+    files: (filesByDelivery.get(d.id) ?? []).map((f) => ({
+      id: f.id,
+      fileName: f.file_name,
+      mimeType: f.mime_type,
+      fileSize: f.file_size,
+      createdAt: f.created_at,
+    })),
+  }));
+
+  const disputes: RequestDisputeItem[] = rawDisputes.map((dp) => ({
+    id: dp.id,
+    requestId: dp.request_id,
+    openedBy: dp.opened_by,
+    openedByName: profileById.get(dp.opened_by)?.full_name ?? null,
+    openedByRole: dp.opened_by_role === "provider" ? "provider" : "customer",
+    reasonCategory: normalizeDisputeCategory(dp.reason_category),
+    summary: dp.summary,
+    status: normalizeDisputeStatus(dp.status),
+    preserveEvidenceHold: Boolean(dp.preserve_evidence_hold),
+    resolutionOutcome: normalizeDisputeOutcome(dp.resolution_outcome),
+    resolutionNote: dp.resolution_note,
+    resolvedBy: dp.resolved_by,
+    resolvedByName: dp.resolved_by
+      ? (profileById.get(dp.resolved_by)?.full_name ?? null)
+      : null,
+    resolvedAt: dp.resolved_at,
+    createdAt: dp.created_at,
+    updatedAt: dp.updated_at,
+  }));
+
+  const statusHistory: AdminPaymentStatusHistoryEntry[] = rawStatusHistory.map(
+    (h) => ({
+      id: h.id,
+      previousStatus: h.previous_status,
+      newStatus: h.new_status,
+      actorType: normalizeHistoryActorType(h.actor_type),
+      actorName: h.changed_by
+        ? (profileById.get(h.changed_by)?.full_name ?? null)
+        : null,
+      reasonCode: h.reason_code,
+      reason: h.reason,
+      createdAt: h.created_at,
+    }),
+  );
 
   const siblingReceipts: AdminPaymentSiblingReceiptSummary[] = rawSiblings.map(
     (s) => ({
@@ -639,6 +1035,7 @@ export async function queryAdminPaymentReceiptDetail(
       transferDate: receipt.transfer_date,
       senderName: receipt.sender_name,
       customerNote: receipt.customer_note,
+      customerTransferConfirmedAt: receipt.customer_transfer_confirmed_at ?? null,
       receiptFileName: receipt.receipt_file_name,
       receiptMimeType: receipt.receipt_mime_type,
       receiptFileSize: receipt.receipt_file_size,
@@ -677,6 +1074,9 @@ export async function queryAdminPaymentReceiptDetail(
       request: requestSummary,
       triage,
       siblingReceipts,
+      deliveries,
+      disputes,
+      statusHistory,
       auditLogs,
     },
   };

@@ -10,37 +10,52 @@ import {
   PROVIDER_PAYMENT_METHOD_TYPES,
 } from "./constants";
 import type { AllowedReceiptMimeType } from "./types";
+import { validatePaymentMethodIdentifier } from "./lib/payment-method-validation";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const providerPaymentMethodSchema = z.object({
-  id: z
-    .string()
-    .trim()
-    .regex(UUID_REGEX)
-    .optional(),
-  methodType: z.enum(PROVIDER_PAYMENT_METHOD_TYPES),
-  providerName: z.string().trim().min(2).max(160),
-  beneficiaryName: z.string().trim().min(2).max(160),
-  accountIdentifier: z.string().trim().min(2).max(120),
-  accountLabel: z
-    .string()
-    .trim()
-    .max(80)
-    .optional()
-    .nullable()
-    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
-  currencyCode: z.enum(PAYMENT_CURRENCIES).default("YER"),
-  instructions: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .nullable()
-    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
-  isActive: z.boolean().default(true),
-});
+export const providerPaymentMethodSchema = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .regex(UUID_REGEX)
+      .optional(),
+    methodType: z.enum(PROVIDER_PAYMENT_METHOD_TYPES),
+    providerName: z.string().trim().min(2).max(160),
+    beneficiaryName: z.string().trim().min(2).max(160),
+    accountIdentifier: z.string().trim().min(4).max(120),
+    accountLabel: z
+      .string()
+      .trim()
+      .max(80)
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+    currencyCode: z.enum(PAYMENT_CURRENCIES).default("YER"),
+    instructions: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+    isActive: z.boolean().default(true),
+  })
+  .superRefine((val, ctx) => {
+    const check = validatePaymentMethodIdentifier(
+      val.methodType,
+      val.accountIdentifier,
+    );
+    if (!check.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["accountIdentifier"],
+        message: `INVALID_PAYMENT_ACCOUNT_FORMAT:${val.methodType}`,
+      });
+    }
+  });
 
 export const updateRequestPaymentTermsSchema = z.object({
   requestId: z.string().trim().regex(UUID_REGEX),
@@ -160,6 +175,9 @@ export const uploadPaymentReceiptFieldsSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  transferSentConfirmed: z.literal(true, {
+    errorMap: () => ({ message: "TRANSFER_CONFIRMATION_REQUIRED" }),
+  }),
 });
 
 export const reviewPaymentReceiptSchema = z

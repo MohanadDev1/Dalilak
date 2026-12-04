@@ -78,6 +78,8 @@ export interface OrderChatPanelProps {
   counterpartyName: string;
   counterpartyAvatar?: string | null;
   initialData?: OrderChatInitialData | null;
+  hasActiveDispute?: boolean;
+  evidencePreservationHold?: boolean;
   locale?: Locale;
   onOrderClosed?: (nextStatus?: RequestStatus) => void;
 }
@@ -203,6 +205,8 @@ export function OrderChatPanel({
   counterpartyName,
   counterpartyAvatar,
   initialData,
+  hasActiveDispute = false,
+  evidencePreservationHold = false,
   locale = "ar",
   onOrderClosed,
 }: OrderChatPanelProps) {
@@ -855,7 +859,7 @@ export function OrderChatPanel({
                   />
                   <span>{tChat("panelTitle")}</span>
                 </CardTitle>
-                <RequestStatusBadge status={requestStatus} />
+                <RequestStatusBadge status={requestStatus} role={role} />
                 {!isClosed && unreadCount > 0 && (
                   <Badge
                     variant="default"
@@ -928,21 +932,29 @@ export function OrderChatPanel({
       </CardHeader>
 
       <CardContent className="px-4 py-4 sm:px-6 sm:py-5 space-y-3.5">
-        {/* Closed / Permanently Deleted Ephemeral State */}
+        {/* Closed / Permanently Deleted (or Preserved Under Evidence Hold) State */}
         {isClosed ? (
           <div
             data-chat-closed-banner="true"
             className="rounded-xl border border-border/80 bg-muted/40 p-4 sm:p-5 text-center space-y-2.5"
           >
             <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <Trash2 className="size-5" aria-hidden="true" />
+              {hasActiveDispute || evidencePreservationHold ? (
+                <Lock className="size-5" aria-hidden="true" />
+              ) : (
+                <Trash2 className="size-5" aria-hidden="true" />
+              )}
             </div>
             <div className="space-y-1 max-w-md mx-auto">
               <p className="text-sm font-semibold text-foreground">
-                {tChat("closedTitle")}
+                {hasActiveDispute || evidencePreservationHold
+                  ? tChat("closedPreservedUnderHoldTitle")
+                  : tChat("closedTitle")}
               </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {tChat("closedDescription")}
+                {hasActiveDispute || evidencePreservationHold
+                  ? tChat("closedPreservedUnderHoldDesc")
+                  : tChat("closedDescription")}
               </p>
               <p className="text-[11px] leading-relaxed text-muted-foreground/85 pt-1">
                 {tChat("closedRightsPreservedNote")}
@@ -958,18 +970,29 @@ export function OrderChatPanel({
           </Alert>
         ) : (
           <>
-            {/* Ephemeral Privacy & Auto-Deletion Notice Banner */}
+            {/* Ephemeral Privacy & Auto-Deletion (or Evidence Hold) Notice Banner */}
             <div className="flex items-start gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.04] p-3 text-xs leading-relaxed text-foreground">
-              <ShieldCheck
-                className="mt-0.5 size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
+              {hasActiveDispute || evidencePreservationHold ? (
+                <Lock
+                  className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ShieldCheck
+                  className="mt-0.5 size-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+              )}
               <div className="space-y-1 min-w-0">
                 <p className="font-semibold text-foreground">
-                  {tChat("ephemeralNoticeTitle")}
+                  {hasActiveDispute || evidencePreservationHold
+                    ? tChat("openHoldNoticeTitle")
+                    : tChat("ephemeralNoticeTitle")}
                 </p>
                 <p className="text-muted-foreground">
-                  {tChat("ephemeralNoticeDesc")}
+                  {hasActiveDispute || evidencePreservationHold
+                    ? tChat("openHoldNoticeDesc")
+                    : tChat("ephemeralNoticeDesc")}
                 </p>
               </div>
             </div>
