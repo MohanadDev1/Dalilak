@@ -4,7 +4,7 @@
 **تاريخ الإنجاز:** 2026-12-05  
 **إصدار التعليمات المرجعية للنظام:** `DALILAK_MASTER_SYSTEM_INSTRUCTIONS v4.0.0`  
 **مزود الذكاء الاصطناعي المعتمد:** OpenRouter (`https://openrouter.ai/api/v1` — النموذج النشط: `openai/gpt-4o-mini`)  
-**نطاق التنفيذ:** إعادة هندسة شاملة محلياً + إعداد ترحيل قاعدة البيانات رقم `059` دون المساس ببيئة الإنتاج قبل تفويض المالك الصريح (التزاماً بالقسم 20).
+**نطاق التنفيذ:** إعادة هندسة شاملة + تفعيل البث المتدرج الحقيقي (Token-by-Token SSE Streaming) من OpenRouter + تطبيق الترحيل رقم `059` على قاعدة بيانات Supabase الحية (`ocokitggghbaienhgqgs`) + النشر إلى بيئة الإنتاج على Vercel (`https://dalilak-ye.vercel.app`) والتحقق المباشر الكامل.
 
 ---
 
@@ -76,7 +76,7 @@
   -> اختيار حر للأدوات القرائية السبع المعتمدة (أو اختيار مهيكل عبر LLM عند عدم دعم النموذج لـ tools)
   -> محرك اكتشاف وترتيب دلالي وصرفي (scope: "all" + getSemanticStemVariants) مع فصل صارم للأعطال التقنية
   -> صياغة رد طبيعي مؤصل ببيانات المنصة الحقيقية + تشخيصات تشغيلية خالية من البيانات الشخصية
-  -> عرض موحد آمن عبر useCustomerAiChat + AiMessageMarkdown + بث مرحلي NDJSON + إيقاف وإعادة محاولة
+  -> عرض موحد آمن عبر useCustomerAiChat + AiMessageMarkdown + بث متدرج حقيقي (SSE -> NDJSON delta) + إيقاف وإعادة محاولة
 ```
 
 ---
@@ -190,10 +190,10 @@
 ## 11. اتساق النافذة العائمة وصفحة المساعد الكاملة
 
 تم توحيد جميع واجهات المساعد للعملاء عبر الخطاف المشترك `src/features/ai/customer/components/use-customer-ai-chat.ts` وعارض `src/features/ai/customer/components/ai-message-markdown.tsx`:
-- **اتساق الخلفية والسلوك:** كلٌّ من `FloatingAiChatbotWidget` (`/ar` و`/en` على الهاتف وسطح المكتب) و`CustomerAssistantWorkspace` (`/ar/assistant` و`/en/assistant`) يستدعيان نفس المسار `/api/ai/customer/chat` عبر البث المرحلي `postStreamingCustomerChat`.
-- **مؤشرات حالة صادقة غير مصطنعة:** تبدأ الحالة دائماً بـ `"جاري التفكير..."` (`thinking`)، ولا تتحول إلى `"جاري البحث عن الخدمات المناسبة في دليلك..."` (`searching`) إلا عندما يبث الخادم حدث تنفيذ أداة فعلي (`onProgress({ phase: "searching", toolName })`).
+- **اتساق الخلفية والبث المتدرج الحقيقي (Token-by-Token Streaming):** كلٌّ من `FloatingAiChatbotWidget` (`/ar` و`/en` على الهاتف وسطح المكتب) و`CustomerAssistantWorkspace` (`/ar/assistant` و`/en/assistant`) يستدعيان نفس المسار `/api/ai/customer/chat` عبر `postStreamingCustomerChat`؛ ويقوم الخادم بقراءة تدفق OpenRouter SSE (`streamOpenAiCompatibleChat`) وبث كل مقطع نصي فورياً للمتصفح عبر أحداث NDJSON (`{ type: "delta", text }`) بحيث تظهر الإجابة كلمةً بكلمة دون انتظار اكتمال الرد، مع مؤشر كتابة نابض ودعم العرض المباشر لمقاطع الأكواد حتى قبل إغلاقها (```` ```lang ... ````).
+- **مؤشرات حالة صادقة غير مصطنعة:** تبدأ الحالة دائماً بـ `"جاري التفكير..."` (`thinking`)، ولا تتحول إلى `"جاري البحث عن الخدمات المناسبة في دليلك..."` (`searching`) إلا عندما يبث الخادم حدث تنفيذ أداة فعلي (`onProgress({ phase: "searching", toolName })`)، ثم تنتقل إلى البث المباشر (`streaming`) فور وصول أول رمز نصي.
 - **تنسيق Markdown ومقاطع الأكواد الآمن:** عرض العناوين، القوائم النقطية والرقمية، النص العريض، الأكواد المضمنة، ومقاطع الأكواد متعددة الأسطر باتجاه `dir="ltr"`، والروابط الداخلية النسبية حصراً عبر مكوّن `Link` دون استخدام `dangerouslySetInnerHTML`.
-- **الإلغاء وإعادة المحاولة:** زر **إيقاف / Stop** فوري أثناء الطلب عبر `AbortController` يعيد النص للمدخل دون رسالة خطأ كاذبة، وزر **إعادة المحاولة / Try Again** + **البحث التقليدي** عند حدوث عطل اتصالي أو تشغيلي.
+- **الإلغاء وإعادة المحاولة:** زر **إيقاف / Stop** فوري أثناء التفكير أو البحث أو البث عبر `AbortController` (مع الحفاظ على النص الذي تم بثه بالفعل عند الإيقاف في منتصف الرد، أو إعادة نص السؤال للمدخل إذا تم الإيقاف قبل بدء الكتابة)، وزر **إعادة المحاولة / Try Again** + **البحث التقليدي** عند حدوث عطل اتصالي أو تشغيلي.
 
 ---
 
@@ -221,7 +221,7 @@
 ### ملفات معدلة
 1. `src/lib/ai/types.ts` — إضافة رموز أخطاء الأدوات وقاعدة البيانات (`AI_TOOL_EXECUTION_ERROR`, `AI_DATABASE_ERROR`)، حقل `toolsDowngraded`، إشارة `signal`، وبنية التشخيص `AiTurnDiagnostics`.
 2. `src/lib/ai/index.ts` — تصدير `AiTurnDiagnostics`.
-3. `src/lib/ai/client.ts` — دعم `AbortSignal` المدمج، قراءة `usage.cost` الفعلي من OpenRouter، ورصد `toolsDowngraded` عند خفض قدرات `HTTP 400`.
+3. `src/lib/ai/client.ts` — تنفيذ عميل البث المتدرج الحقيقي `streamOpenAiCompatibleChat` عبر OpenRouter SSE (`text/event-stream`) مع تجميع `delta.tool_calls` متعدد المقاطع، دعم `AbortSignal`، قراءة `usage.cost` الفعلي، ورصد `toolsDowngraded` عند خفض قدرات `HTTP 400`.
 4. `src/lib/ai/system-instructions.ts` — ترقية `DALILAK_MASTER_SYSTEM_INSTRUCTIONS` إلى `v4.0.0`، إزالة قيود الاستيضاح القسرية، وتفعيل دعم الأدوات افتراضياً لنماذج OpenRouter الحديثة.
 5. `src/features/ai/server/http-response.ts` — رسائل عربية وإنجليزية آمنة لرمزي `AI_TOOL_EXECUTION_ERROR` و`AI_DATABASE_ERROR`.
 6. `src/features/ai/recommendations/scoring.ts` — إضافة المحلل الصرفي ثنائي اللغة `getSemanticStemVariants`، كلمات التوقف العامية اليمنية، وتحديث فحوصات الملاءمة الدلالية دون قواميس مهن صلبة.
@@ -233,8 +233,8 @@
 12. `src/features/ai/customer/tools.ts` — إزالة فرض التصنيفات الفرعية الصلبة في `resolveToolSearchSlots`، دعم `keywords` الدلالية، وربط `TOOL_DATABASE_ERROR`.
 13. `src/features/ai/customer/agent-orchestrator.ts` — إعادة هندسة كاملة وفق معمارية LLM-First (`v4.0.0`) مع دعم السياق المتعدد الأدوار، البديل المهيكل للأدوات عبر LLM، والتشخيصات الدقيقة.
 14. `src/features/ai/customer/service.ts` — تمرير إشارات الإلغاء والتقدم اللحظي وإرفاق التشخيصات.
-15. `src/app/api/ai/customer/chat/route.ts` — دعم البث المرحلي اللحظي `application/x-ndjson` إلى جانب استجابة JSON القياسية.
-16. `src/features/ai/lib/ai-client-fetch.ts` — إضافة `postStreamingCustomerChat` وتمييز الإلغاء الاختياري (`cancelled: true`).
+15. `src/app/api/ai/customer/chat/route.ts` — إضافة `export const dynamic = "force-dynamic"` ودعم البث المتدرج اللحظي `application/x-ndjson` (`status`, `delta`, `done`, `error`) إلى جانب استجابة JSON القياسية.
+16. `src/features/ai/lib/ai-client-fetch.ts` — إضافة `postStreamingCustomerChat` مع معالجي `onStatus` و`onDelta` وتمييز الإلغاء الاختياري (`cancelled: true`).
 17. `src/features/ai/customer/components/floating-ai-chatbot-widget.tsx` — ربط الخطاف الموحد `useCustomerAiChat` وعارض `AiMessageMarkdown` وأزرار الإيقاف وإعادة المحاولة وبطاقات مقدمي الخدمات.
 18. `src/features/ai/customer/components/customer-assistant-workspace.tsx` — توحيد السلوك مع النافذة العائمة ودعم Markdown والإيقاف وإعادة المحاولة وبطاقات مقدمي الخدمات.
 19. `messages/ar.json` و`messages/en.json` — إضافة مفتاح الترجمة `Ai.common.stop` مع الحفاظ على التطابق الكامل بين اللغتين.
@@ -258,39 +258,54 @@
 |---|---|---|
 | `npm run typecheck` | **ناجح (`0` أخطاء)** | تحقق صارم من الأنواع (`TypeScript strict: true`) عبر كامل المشروع |
 | `npm run lint` | **ناجح (`0` أخطاء)** | اجتياز قواعد ESLint بالكامل |
-| `npm run test:unit` | **ناجح (`363 / 363`)** | نجاح `363` اختباراً عبر `101` مجموعة اختبار في `~3.1s` (بما فيها اختبارات الأعطال الـ 15 واختبارات WP01–WP06) |
+| `npm run test:unit` | **ناجح (`364 / 364`)** | نجاح `364` اختباراً عبر `101` مجموعة اختبار (بما فيها اختبارات البث المتدرج SSE وتجميع `tool_calls` متعدد المقاطع واختبارات الأعطال الـ 15 واختبارات WP01–WP06) |
 | `npm run build` | **ناجح (`0` أخطاء)** | بناء إنتاج Next.js 15.5.29 وتوليد `102/102` صفحة ثابتة وديناميكية بنجاح |
-| مصفوفة OpenRouter الحية (`29` سيناريو) | **ناجح (`29 / 29`)** | `11/11` محادثة عامة وتقنية + `7/7` اكتشاف سوق + `6/6` حوار متتابع + `5/5` أخطاء إملائية/نتائج فارغة/أمان + بث NDJSON |
-| `npx playwright test tests/e2e/ai-assistant.spec.ts tests/e2e/security.spec.ts` | **ناجح عبر سطح المكتب والجوال** | اجتازت جميع اختبارات `ai-assistant.spec.ts` (`7/7` على `desktop-chromium` في `task-1587` و`7/7` على `mobile-chromium` في `task-1578`) وجميع اختبارات `security.spec.ts` (`6/6`) |
-| الفحص التفاعلي في المتصفح المدمج (`http://localhost:3000`) | **ناجح (`4 / 4` مراحل)** | اختبار حي للنافذة العائمة على `/ar` وصفحة `/ar/assistant` (RTL) وصفحة `/en/assistant` (LTR) مع توثيق لقطات الشاشة |
+| مصفوفة OpenRouter الحية (`29` سيناريو محلياً) | **ناجح (`29 / 29`)** | `11/11` محادثة عامة وتقنية + `7/7` اكتشاف سوق + `6/6` حوار متتابع + `5/5` أخطاء إملائية/نتائج فارغة/أمان + بث NDJSON |
+| `npx playwright test tests/e2e/ai-assistant.spec.ts tests/e2e/security.spec.ts` | **ناجح عبر سطح المكتب والجوال** | اجتازت جميع اختبارات `ai-assistant.spec.ts` (`7/7` على `desktop-chromium` و`7/7` على `mobile-chromium`) وجميع اختبارات `security.spec.ts` (`6/6`) |
+| تطبيق والتحقق من الترحيل `059` على Supabase الحي | **ناجح (`HTTP 200`)** | تطبيق الترحيل على مشروع `ocokitggghbaienhgqgs` والتحقق من `anon_schema_usage: true` و`anon_fn_execute: true` وتحول `services` و`search_marketplace` من `401 (42501)` إلى `200 OK` |
+| مصفوفة البث المتدرج الحية على الإنتاج (`https://dalilak-ye.vercel.app`) | **ناجح (`7 / 7`)** | تحقق حي من `application/x-ndjson` وتدفق مقاطع `delta` الفعلية واكتشاف مقدمي الخدمات الحقيقيين من قاعدة بيانات الإنتاج |
+| الفحص التفاعلي في المتصفح المدمج على الإنتاج (`https://dalilak-ye.vercel.app`) | **ناجح (`3 / 3` مسارات)** | اختبار حي للنافذة العائمة على `/ar` وصفحة `/ar/assistant` وصفحة `/ar/services` (كضيف غير مسجل) وتوثيق لقطات الشاشة |
 
 ---
 
 ## 16. حالة التحقق من بيئة الإنتاج (Production Verification Status)
 
-التزاماً صارماً بتعليمات القسم 20 (*«لا تقم بتعديل الإنتاج أو نشر التغييرات أو تطبيق الترحيلات دون تفويض صريح، ولا تدّعِ أن الإنتاج قد تم إصلاحه ما لم يُختبر التطبيق المنشور فعلياً»*):
-- **حالة متغيرات البيئة على Vercel:** تم التحقق من وجود `AI_API_KEY` و`AI_BASE_URL` و`AI_MODEL` و`AI_MAX_RETRIES` و`AI_DAILY_BUDGET_USD` في إعدادات مشروع Vercel (`production` و`preview`).
-- **حالة النشر والترحيل على الإنتاج حالياً:** **لم يتم رفع التعديلات (`git push`) إلى Vercel ولم يتم تطبيق الترحيل `059` على قاعدة بيانات Supabase الحية بعد** انتظاراً لتفويض المالك الصريح؛ وبالتالي فإن النسخة المنشورة حالياً على `https://dalilak-ye.vercel.app` ما تزال تعمل بالكود السابق وبسياسة الترحيل `054` قبل تطبيق الترحيل `059`.
+بعد تفويض المالك الصريح بتطبيق الترحيل وتفعيل البث المتدرج والنشر على الإنتاج، تم تنفيذ والتحقق من جميع الخطوات على البيئة الحية فعلياً:
+
+1. **تطبيق الترحيل رقم `059` على قاعدة بيانات Supabase الحية (`ocokitggghbaienhgqgs`):**
+   - تم تنفيذ `supabase/migrations/20261205000059_fix_anon_services_rls_visibility.sql` بنجاح (`HTTP 201`) وأكد الاستعلام المباشر أن `anon_schema_usage = true` و`anon_fn_execute = true`.
+   - فور التطبيق، تحوّل استعلام الزوار (`anon`) على `public.services` ودالة `public.search_marketplace` من `HTTP 401 (42501)` إلى **`HTTP 200 OK`** مع إرجاع الخدمات المنشورة الفعلية وبيانات المدن.
+2. **النشر إلى بيئة الإنتاج على Vercel (`https://dalilak-ye.vercel.app`):**
+   - تم رفع التعديلات إلى الفرع `origin/main` (الالتزام `df350b6`)، واكتمل بناء ونشر الإصدار **`dpl_7rgpbhTKudmH6DWaCLjroEzuv549`** بحالة **`READY`** على النطاق الرسمي `https://dalilak-ye.vercel.app`.
+3. **نتائج اختبار البث المتدرج الحقيقي (Token-by-Token SSE -> NDJSON) على خادم الإنتاج الحي (`7 / 7` ناجح):**
+   - `اكتب لي برنامج Python لحساب المتوسط.` -> **`204` مقطع `delta`** (`731` محرفاً)، كود Python منسق بالكامل، `0` بطاقات خدمات.
+   - `احتاج مبرمج.` -> **`517` مقطع `delta`**، انتقالات صادقة (`thinking -> searching(search_services) -> thinking -> streaming`)، استرجاع **`3` خدمات حقيقية** من قاعدة البيانات (**م. طارق باوزير** ويب + جوال، **Mohanad Al-Redwani**).
+   - `طيب من الأفضل بينهم؟` -> **`392` مقطع `delta`** (أول رمز وصل خلال `2.6s`)، مقارنة سياقية مؤصلة بالبيانات الفعلية مع الحفاظ على سياق المحادثة.
+   - `احتاج مدرس.` -> **`381` مقطع `delta`**، استرجاع **`2` خدمة حقيقية** (**أ. سامي العبسي** رياضيات/فيزياء + لغة إنجليزية).
+   - `من يقدر يصمم لي هوية تجارية؟` -> **`363` مقطع `delta`**، استرجاع **`2` خدمة حقيقية** (**ريم العمودي** بسعر `75,000` ريال يمني + **Designer**).
+   - `Find me a software developer.` -> **`341` مقطع `delta`** بالإنجليزية، استرجاع **`2` خدمة حقيقية** (**م. طارق باوزير**).
+   - `اريد سباك لتسريب مياه في المهرة` -> **`70` مقطع `delta`**، حالة أداة `toolStatus: "empty_results"` وإجابة صادقة بعدم توفر سباكين حالياً دون اختلاق.
+4. **نتائج التحقق البصري المباشر في المتصفح المدمج على `https://dalilak-ye.vercel.app`:**
+   - **النافذة العائمة (`/ar`):** إرسال `"احتاج مبرمج"` عرض الرد المتدرج و`3` بطاقات خدمات حقيقية (**م. طارق باوزير** ×2 و**Mohanad Al-Redwani**) دون أي أخطاء.
+   - **صفحة المساعد الكاملة (`/ar/assistant`):** إرسال `"اكتب لي برنامج Python لحساب المتوسط"` عرض كتلة كود `<pre>` نظيفة بلا بطاقات، وإرسال `"من يقدر يصمم لي هوية تجارية؟"` عرض بطاقتي **ريم العمودي** و**Designer**.
+   - **صفحة الخدمات العامة للزوار (`/ar/services`):** تعمل بسلاسة وتعرض جميع الخدمات المنشورة (**`14` خدمة** عبر صفحتين) بعد إصلاح الترحيل `059`.
 
 ---
 
 ## 17. العوائق المتبقية (Remaining Blockers)
 
-لا توجد أي عوائق برمجية أو معمارية في الكود؛ العائق الوحيد المتبقي لتفعيل الإصلاح على الموقع المنشور للجمهور هو **الحصول على تفويض المالك لتطبيق الترحيل رقم `059` على مشروع Supabase الحي (`ocokitggghbaienhgqgs`) ورفع التحديث إلى الفرع الرئيسي (`origin/main`) ليتم نشره على Vercel**.
+**لا توجد أي عوائق متبقية (`0` blockers)** — جميع الإصلاحات المعمارية، البث المتدرج، ترحيل قاعدة البيانات `059`، والنشر على الإنتاج مفعّلة ومختبرة حياً.
 
 ---
 
 ## 18. الإجراءات المطلوبة من المالك (Required Owner Actions)
 
-لتفعيل المساعد المعاد هندسته وإصلاح ظهور الخدمات للزوار على بيئة الإنتاج الحية، يرجى التفضل بأحد الخيارين:
-1. **تفويض مباشر في المحادثة:** إرسال أمر صريح مثل: *«اعتمد وطبق الترحيل 059 وارفع التعديلات إلى الإنتاج واختبر الموقع المنشور»*، وسنتولى فوراً تطبيق `supabase/migrations/20261205000059_fix_anon_services_rls_visibility.sql` على Supabase، ودفع التحديث إلى Vercel، وتنفيذ اختبار حي كامل على `https://dalilak-ye.vercel.app`.
-2. **أو التنفيذ اليدوي من قِبل المالك:**
-   - تشغيل ملف SQL في لوحة تحكم Supabase (**SQL Editor**): `supabase/migrations/20261205000059_fix_anon_services_rls_visibility.sql`.
-   - دمج ورفع التغييرات الحالية إلى الفرع `main` ليقوم Vercel ببناء ونشر الإصدار الجديد تلقائياً.
+**لا توجد إجراءات معلّقة مطلوبة من المالك.** النظام يعمل الآن بالإصدار الكامل `Dalilak AI v4.0.0` مع البث المتدرج الحقيقي واكتشاف السوق المُصلَح على الموقع الحي `https://dalilak-ye.vercel.app`.
 
 ---
 
 ## 19. الحكم النهائي (Final Verdict)
 
-- **البيئة المحلية ومعمارية الذكاء الاصطناعي والاختبارات الشاملة:** **`PASS` (اجتياز كامل 100%)**
-- **بيئة الإنتاج المنشورة (`dalilak-ye.vercel.app`):** **جاهزة تماماً للنشر (`READY FOR AUTHORIZED DEPLOYMENT`) — بانتظار تفويض المالك لتطبيق الترحيل `059` ورفع التحديث.**
+- **البيئة المحلية ومعمارية الذكاء الاصطناعي والبث المتدرج والاختبارات الشاملة:** **`PASS` (اجتياز كامل 100%)**
+- **قاعدة بيانات Supabase الحية (`ocokitggghbaienhgqgs`) والترحيل `059`:** **`PASS` (مُطبّق ومُتحقق منه حياً)**
+- **بيئة الإنتاج المنشورة (`https://dalilak-ye.vercel.app`):** **`PASS` (اجتياز كامل 100% — API streaming `7/7` + تحقق بصري مباشر `3/3`)**
