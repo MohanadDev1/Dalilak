@@ -11,8 +11,13 @@ import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloatingAiChatbotWidget } from "@/features/ai/customer/components/floating-ai-chatbot-widget";
 import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
+import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
+import { CallToAction } from "@/features/home/components/call-to-action";
+import { CategorySection } from "@/features/home/components/category-section";
+import { FeaturedProviders } from "@/features/home/components/featured-providers";
 import { FloatingShowcaseCarousel } from "@/features/home/components/floating-showcase-carousel";
+import { HeroSection } from "@/features/home/components/hero-section";
 import { HomepageScrollExperience } from "@/features/home/components/homepage-scroll-experience";
 import { HowItWorks } from "@/features/home/components/how-it-works";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
@@ -50,41 +55,67 @@ export async function generateMetadata({
   };
 }
 
-async function HomeShowcaseSection({ locale }: { locale: Locale }) {
+async function HomeDynamicSections({ locale }: { locale: Locale }) {
   const landingData = await getHomeLandingDataAction();
+  const favoriteContext = await getFavoriteProviderIds(
+    landingData.featuredProviders.map((provider) => provider.id),
+  );
 
   return (
-    <RefreshableSectionBoundary
-      componentName="FloatingShowcaseCarousel"
-      sectionKey="homeShowcase"
-      className="mx-4"
-    >
-      <FloatingShowcaseCarousel
-        items={landingData.showcaseItems}
-        locale={locale}
-        standalone
-      />
-    </RefreshableSectionBoundary>
+    <>
+      <RefreshableSectionBoundary
+        componentName="FloatingShowcaseCarousel"
+        sectionKey="homeShowcase"
+        className="mx-4"
+      >
+        <FloatingShowcaseCarousel
+          items={landingData.showcaseItems}
+          locale={locale}
+        />
+      </RefreshableSectionBoundary>
+
+      <RefreshableSectionBoundary
+        componentName="CategorySection"
+        sectionKey="homeCategories"
+        className="mx-4"
+      >
+        <CategorySection
+          categories={landingData.categories}
+          locale={locale}
+        />
+      </RefreshableSectionBoundary>
+
+      <RefreshableSectionBoundary
+        componentName="FeaturedProviders"
+        sectionKey="homeProviders"
+        className="mx-4"
+      >
+        <FeaturedProviders
+          providers={landingData.featuredProviders}
+          favoriteContext={favoriteContext}
+          locale={locale}
+        />
+      </RefreshableSectionBoundary>
+    </>
   );
 }
 
-function HomeShowcaseFallback() {
+function HomeDynamicSectionsFallback() {
   return (
-    <section className="relative z-20 py-12 sm:py-16 lg:py-20">
+    <div className="relative z-20 -mt-14 pb-10 sm:-mt-20 sm:pb-14 lg:-mt-24 lg:pb-16">
       <Container>
         <div className="mx-auto flex min-h-[436px] items-center justify-center sm:min-h-[460px] lg:min-h-[472px]">
           <Skeleton className="h-[416px] w-full max-w-[400px] rounded-[22px] sm:h-[436px]" />
         </div>
       </Container>
-    </section>
+    </div>
   );
 }
 
 /**
- * Simplified Main Public Landing Page (`/[locale]`).
- * Retains only the core platform workflow (`HowItWorks`) and the existing
- * animated services showcase (`FloatingShowcaseCarousel`), while preserving
- * navigation, search entry, footer, AI assistant access, and SEO metadata.
+ * Main Public Landing Page (`/[locale]`).
+ * Introduces the Dalilak marketplace, integrates live search, showcases active
+ * database categories and real published providers, and explains the request workflow.
  */
 export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
@@ -118,13 +149,14 @@ export default async function HomePage({ params }: HomePageProps) {
     : null;
 
   const isAuthenticated = Boolean(authContext);
+  const hasProviderProfile = Boolean(authContext?.hasProviderProfile);
   const homeClientNamespaces = isAuthenticated
     ? ["Ai", "Search", "Home", "Authentication", "Notifications"]
     : ["Ai", "Search", "Home"];
 
   // Start authenticated notifications fetch without awaiting so homepage streaming
   // stays non-blocking; `NotificationBellSlot` awaits it inside `<Suspense>` while
-  // public `HomeShowcaseSection` remains purely cached via `unstable_cache`.
+  // public `HomeDynamicSections` remains purely cached via `unstable_cache`.
   const initialNotificationsPromise = user
     ? getUserNotificationsAction(15, resolvedLocale)
         .then((res) => (res.success ? res.data : null))
@@ -156,23 +188,35 @@ export default async function HomePage({ params }: HomePageProps) {
             locale={resolvedLocale}
           >
             <HomepageScrollExperience isRtl={resolvedLocale === "ar"}>
+              <HeroSection
+                locale={resolvedLocale}
+                isAuthenticated={isAuthenticated}
+                hasProviderProfile={hasProviderProfile}
+              />
+
+              <RefreshableSectionBoundary
+                componentName="HomeDynamicSections"
+                sectionKey="homeDynamic"
+                className="mx-4"
+              >
+                <React.Suspense fallback={<HomeDynamicSectionsFallback />}>
+                  <HomeDynamicSections locale={resolvedLocale} />
+                </React.Suspense>
+              </RefreshableSectionBoundary>
+
               <RefreshableSectionBoundary
                 componentName="HowItWorks"
                 sectionKey="homeHowItWorks"
                 className="mx-4"
               >
-                <HowItWorks locale={resolvedLocale} isPrimarySection />
+                <HowItWorks locale={resolvedLocale} />
               </RefreshableSectionBoundary>
 
-              <RefreshableSectionBoundary
-                componentName="HomeShowcaseSection"
-                sectionKey="homeDynamic"
-                className="mx-4"
-              >
-                <React.Suspense fallback={<HomeShowcaseFallback />}>
-                  <HomeShowcaseSection locale={resolvedLocale} />
-                </React.Suspense>
-              </RefreshableSectionBoundary>
+              <CallToAction
+                locale={resolvedLocale}
+                isAuthenticated={isAuthenticated}
+                hasProviderProfile={hasProviderProfile}
+              />
             </HomepageScrollExperience>
           </PublicLayout>
           <FloatingAiChatbotWidget locale={resolvedLocale} />

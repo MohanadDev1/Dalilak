@@ -24,8 +24,6 @@ import { HomeWorkflowStory } from "./home-scroll-choreography";
 
 export interface HowItWorksProps {
   locale: Locale;
-  /** When rendered as the opening section of the simplified homepage. */
-  isPrimarySection?: boolean;
 }
 
 const FLOW_STEPS = [
@@ -224,10 +222,7 @@ function DesktopRowTransitionConnector() {
  *   with inline-start hexagonal step badges linked by a continuous dashed Petrol
  *   rail so every step stays spacious, scannable, and free of narrow-column squishing.
  */
-export async function HowItWorks({
-  locale,
-  isPrimarySection = false,
-}: HowItWorksProps) {
+export async function HowItWorks({ locale }: HowItWorksProps) {
   const tHome = await getTranslations({ locale, namespace: "Home" });
   const isRtl = locale === "ar";
 
@@ -237,19 +232,12 @@ export async function HowItWorks({
       data-home-chapter="workflow"
       isRtl={isRtl}
       aria-labelledby="home-how-it-works-heading"
-      className={cn(
-        "scroll-mt-24 bg-surface/52",
-        isPrimarySection
-          ? "border-b border-border/75 pt-9 pb-12 sm:pt-14 sm:pb-16 lg:pt-16 lg:pb-20"
-          : "border-y border-border/75 py-11 sm:py-16 lg:py-20",
-      )}
+      className="scroll-mt-24 border-y border-border/75 bg-surface/52 py-11 sm:py-16 lg:py-20"
     >
-      {/* Signature geometric top chapter divider (omitted when opening the page under floating header) */}
-      {!isPrimarySection && (
-        <div className="absolute inset-x-0 top-0">
-          <HexSectionDivider />
-        </div>
-      )}
+      {/* Signature geometric top chapter divider */}
+      <div className="absolute inset-x-0 top-0">
+        <HexSectionDivider />
+      </div>
 
       {/* Subtle atmospheric radial depth behind the journey canvas */}
       <div
@@ -282,8 +270,8 @@ export async function HowItWorks({
           <Heading
             id="home-how-it-works-heading"
             variant="section"
-            as={isPrimarySection ? "h1" : "h2"}
-            className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-[2.15rem]"
+            as="h2"
+            className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-[2rem]"
           >
             {tHome("howItWorks.title")}
           </Heading>

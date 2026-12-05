@@ -34,8 +34,6 @@ import type { Locale } from "@/types";
 export interface FloatingShowcaseCarouselProps {
   items: readonly HomeShowcaseCardItem[];
   locale: Locale;
-  /** Renders with balanced standalone section spacing and header instead of hero overlap. */
-  standalone?: boolean;
 }
 
 // Continuous luxury glide speed in cards per second on desktop (~7.4s per card)
@@ -160,7 +158,6 @@ function computeCardTransform(
 export function FloatingShowcaseCarousel({
   items,
   locale,
-  standalone = false,
 }: FloatingShowcaseCarouselProps) {
   const tShowcase = useTranslations("Home.showcase");
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -169,7 +166,7 @@ export function FloatingShowcaseCarousel({
 
   const [activeIndex, setActiveIndex] = React.useState(0);
 
-  const sectionRef = React.useRef<HTMLElement | null>(null);
+  const sectionRef = React.useRef<HTMLDivElement | null>(null);
   const stageRef = React.useRef<HTMLDivElement | null>(null);
   const cardElsRef = React.useRef<Array<HTMLDivElement | null>>([]);
   const wakeEngineRef = React.useRef<(() => void) | null>(null);
@@ -626,31 +623,12 @@ export function FloatingShowcaseCarousel({
   const safeActiveIndex = activeIndex % total;
 
   return (
-    <section
+    <div
       ref={sectionRef}
       data-floating-showcase-section="true"
-      aria-labelledby={standalone ? "home-showcase-heading" : undefined}
-      className={cn(
-        "relative z-20 overflow-x-clip",
-        standalone
-          ? "py-12 sm:py-16 lg:py-20"
-          : "-mt-10 pb-6 sm:-mt-18 sm:pb-12 lg:-mt-22 lg:pb-14",
-      )}
+      className="relative z-20 -mt-10 overflow-x-clip pb-6 sm:-mt-18 sm:pb-12 lg:-mt-22 lg:pb-14"
     >
       <Container>
-        {standalone && (
-          <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-10">
-            <Heading
-              id="home-showcase-heading"
-              variant="section"
-              as="h2"
-              className="text-xl font-bold tracking-tight text-foreground sm:text-2xl lg:text-3xl"
-            >
-              {tShowcase("regionLabel")}
-            </Heading>
-          </div>
-        )}
-
         {/* Outer GSAP ScrollTrigger target (GSAP settles overlap into page layout; zero conflict with inner cards) */}
         <div
           data-gsap-floating-deck=""
@@ -828,7 +806,7 @@ export function FloatingShowcaseCarousel({
           </div>
         </div>
       </Container>
-    </section>
+    </div>
   );
 }
 
