@@ -56,11 +56,10 @@ export function DashboardOverview({
 
   const fieldLabelMap: Record<ProfileCompletionFieldKey, string> = {
     full_name: tDash("fieldFullName"),
-    phone: tDash("fieldPhone"),
-    city: tDash("fieldCity"),
-    area: tDash("fieldArea"),
-    bio: tDash("fieldBio"),
     avatar_url: tDash("fieldAvatar"),
+    bio: tDash("fieldBio"),
+    location: tDash("fieldLocation"),
+    contact: tDash("fieldContact"),
   };
 
   return (

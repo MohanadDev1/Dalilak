@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
+import { resolveProviderEnrollmentTarget } from "@/lib/constants/provider-cta";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 
@@ -16,6 +17,7 @@ export interface CallToActionProps {
   locale: Locale;
   isAuthenticated: boolean;
   hasProviderProfile: boolean;
+  isProviderPublished?: boolean;
 }
 
 /**
@@ -27,19 +29,27 @@ export async function CallToAction({
   locale,
   isAuthenticated,
   hasProviderProfile,
+  isProviderPublished = false,
 }: CallToActionProps) {
   const tHome = await getTranslations({ locale, namespace: "Home" });
   const isRtl = locale === "ar";
 
-  const providerCtaHref = isAuthenticated
-    ? ROUTES.provider.root
-    : ROUTES.auth.register;
+  const providerCta = resolveProviderEnrollmentTarget({
+    isAuthenticated,
+    hasProviderProfile,
+    isProviderPublished,
+  });
 
-  const providerCtaLabel = hasProviderProfile
-    ? tHome("cta.manageProviderCta")
-    : isAuthenticated
-      ? tHome("cta.becomeProviderCta")
-      : tHome("cta.joinPlatformCta");
+  const providerCtaHref = providerCta.href;
+
+  const providerCtaLabel =
+    providerCta.variant === "manage_workspace"
+      ? tHome("cta.manageProviderCta")
+      : providerCta.variant === "continue_setup"
+        ? tHome("cta.continueProviderSetupCta")
+        : providerCta.variant === "activate_profile"
+          ? tHome("cta.becomeProviderCta")
+          : tHome("cta.joinPlatformCta");
 
   return (
     <HomeCtaShowcase

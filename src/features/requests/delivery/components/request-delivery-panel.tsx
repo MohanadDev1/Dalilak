@@ -539,20 +539,41 @@ export function RequestDeliveryPanel({
         {showReceiptSection && role === "provider" && requestStatus === "delivered" && (
           <div
             data-provider-delivered-banner="true"
-            className="flex items-start gap-2.5 rounded-xl border border-brand/35 bg-brand-subtle/40 p-4 text-xs leading-relaxed"
+            className="rounded-xl border border-brand/35 bg-brand-subtle/40 p-4 space-y-3 text-xs leading-relaxed"
           >
-            <PackageCheck
-              className="mt-0.5 size-4.5 shrink-0 text-brand"
-              aria-hidden="true"
-            />
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-foreground">
-                {tReq("statusDeliveredProvider")}
-              </p>
-              <p className="text-muted-foreground">
-                {tReq("delivery.providerAwaitingCustomerDesc")}
-              </p>
+            <div className="flex items-start gap-2.5">
+              <PackageCheck
+                className="mt-0.5 size-4.5 shrink-0 text-brand"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-foreground">
+                  {tReq("statusDeliveredProvider")}
+                </p>
+                <p className="text-muted-foreground">
+                  {tReq("delivery.providerAwaitingCustomerDesc")}
+                </p>
+              </div>
             </div>
+
+            {paymentGate && !paymentGate.canCompleteOrder && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-card/85 px-3 py-2">
+                <span className="text-muted-foreground">
+                  {tReq("delivery.paymentSettlementOutstanding")}
+                </span>
+                {onNavigateStep && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onNavigateStep("payment")}
+                    className="h-7 px-2.5 text-[11px]"
+                  >
+                    {tReq("steps.actions.goToPayment")}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -825,8 +846,55 @@ export function RequestDeliveryPanel({
           </div>
         )}
 
+        {/* Customer top action to jump to Receipt Confirmation when inspecting Delivery tab */}
+        {section === "delivery" &&
+          role === "customer" &&
+          requestStatus === "delivered" &&
+          onNavigateStep && (
+            <div
+              data-delivery-top-receipt-cta="true"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-brand/40 bg-brand-subtle/40 p-3.5 text-xs"
+            >
+              <span className="font-semibold text-foreground">
+                {tReq("steps.hints.deliveredCustomer")}
+              </span>
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                onClick={() => onNavigateStep("receipt")}
+                className="min-h-10 gap-1.5 text-xs shrink-0"
+              >
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+                <span>{tReq("steps.actions.goToReceipt")}</span>
+              </Button>
+            </div>
+          )}
+
+        {/* Provider prompt when inspecting Delivery tab before Execution starts */}
+        {section === "delivery" &&
+          role === "provider" &&
+          requestStatus === "accepted" &&
+          onNavigateStep && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-card p-3.5 text-xs">
+              <span className="text-muted-foreground">
+                {tReq("delivery.feedback.mustBeInProgress")}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigateStep("execution")}
+                className="min-h-9 gap-1.5 text-xs shrink-0"
+              >
+                <PlayCircle className="size-3.5" aria-hidden="true" />
+                <span>{tReq("steps.actions.goToExecution")}</span>
+              </Button>
+            </div>
+          )}
+
         {/* Provider Resume Work Callout when Customer Requested Revisions */}
-        {section === "all" && role === "provider" && requestStatus === "revision_requested" && (
+        {showDeliverySection && role === "provider" && requestStatus === "revision_requested" && (
           <div className="rounded-xl border border-warning/45 bg-warning-subtle p-4 space-y-3">
             <div className="space-y-1">
               <p className="text-sm font-bold text-foreground">
@@ -1083,25 +1151,6 @@ export function RequestDeliveryPanel({
             )}
           </div>
         )}
-
-        {/* Customer quick jump to Receipt Confirmation when reviewing Delivery tab */}
-        {section === "delivery" &&
-          role === "customer" &&
-          requestStatus === "delivered" &&
-          onNavigateStep && (
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="brand"
-                size="sm"
-                onClick={() => onNavigateStep("receipt")}
-                className="min-h-10 gap-1.5 text-xs"
-              >
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-                <span>{tReq("steps.actions.goToReceipt")}</span>
-              </Button>
-            </div>
-          )}
 
         {/* Immutable Delivery Versions History (latest visible; older versions collapsed) */}
         {(showDeliverySection || (section === "receipt" && latestDelivery)) && (

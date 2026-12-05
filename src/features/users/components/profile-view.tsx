@@ -2,10 +2,12 @@ import {
   Calendar,
   Edit3,
   Globe,
+  KeyRound,
   Lock,
   Mail,
   MapPin,
   Phone,
+  ShieldAlert,
   ShieldCheck,
   User,
 } from "lucide-react";
@@ -281,6 +283,55 @@ export function ProfileView({ profile, locale }: ProfileViewProps) {
               />
               <span>{tProfile("sections.publicSafetyNotice")}</span>
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 4. Security & Trust Center Quick Access */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <KeyRound className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <CardTitle>{tProfile("sections.securityTitle")}</CardTitle>
+                <CardDescription>
+                  {tProfile("sections.securitySummaryDesc")}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`${ROUTES.profile.edit}#security`}>
+                {tProfile("sections.changePasswordLink")}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <ShieldAlert className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <CardTitle>{tProfile("sections.trustCenterTitle")}</CardTitle>
+                <CardDescription>
+                  {tProfile("sections.trustCenterDesc")}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" size="sm">
+              <Link href={ROUTES.customer.trustCenter}>
+                {tProfile("sections.openTrustCenterCta")}
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       </div>

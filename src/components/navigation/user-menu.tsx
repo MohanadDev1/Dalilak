@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Layers,
   LogOut,
+  ShieldAlert,
   ShieldCheck,
   User,
   UserPen,
@@ -196,6 +197,16 @@ export function UserMenu({
             <Link href={ROUTES.profile.edit} className="flex items-center gap-2">
               <UserPen className="size-4 text-muted-foreground" />
               <span>{tNav("editProfile")}</span>
+            </Link>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link
+              href={ROUTES.customer.trustCenter}
+              className="flex items-center gap-2"
+            >
+              <ShieldAlert className="size-4 text-muted-foreground" />
+              <span>{tNav("trustCenter")}</span>
             </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>

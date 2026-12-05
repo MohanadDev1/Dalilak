@@ -59,6 +59,7 @@ export default async function ProviderDashboardPage({
   await requireAuthenticatedUser(resolvedLocale, "/provider/dashboard");
 
   const dashboardRes = await getProviderDashboardDataAction(resolvedLocale);
+  const initialError = !dashboardRes.success ? dashboardRes.error.message : null;
 
   const initialData: ProviderDashboardData = dashboardRes.success
     ? dashboardRes.data
@@ -79,7 +80,11 @@ export default async function ProviderDashboardPage({
 
   return (
     <Container as="div" className="py-6 sm:py-10">
-      <ProviderDashboard initialData={initialData} locale={resolvedLocale} />
+      <ProviderDashboard
+        initialData={initialData}
+        initialError={initialError}
+        locale={resolvedLocale}
+      />
     </Container>
   );
 }

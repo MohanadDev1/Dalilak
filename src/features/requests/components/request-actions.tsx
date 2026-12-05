@@ -5,7 +5,9 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
+  Clock,
   Lock,
+  MessageSquare,
   PackageCheck,
   PlayCircle,
   ShieldAlert,
@@ -15,11 +17,12 @@ import {
 import { useTranslations } from "next-intl";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Text } from "@/components/ui/typography";
 import { formatTransferAmount } from "@/features/payments/utils";
-import { useRouter } from "@/lib/i18n/navigation";
+import { Link, useRouter } from "@/lib/i18n/navigation";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import type { Locale } from "@/types";
 import type { RequestPaymentGateSnapshot } from "@/types/payment";
@@ -43,6 +46,8 @@ export interface RequestActionsProps {
   role: RequestActorRole;
   locale?: Locale;
   paymentGate?: RequestPaymentGateSnapshot | null;
+  chatHref?: string;
+  unreadChatCount?: number;
   compact?: boolean;
   onNavigateStep?: (step: OrderStepId) => void;
   onStatusUpdated?: (updated: ServiceRequest) => void;
@@ -54,6 +59,8 @@ export function RequestActions({
   role,
   locale = "ar",
   paymentGate,
+  chatHref,
+  unreadChatCount = 0,
   compact = false,
   onNavigateStep,
   onStatusUpdated,
@@ -212,9 +219,21 @@ export function RequestActions({
       className="scroll-mt-24 border border-border/90 bg-emerald-card-gradient shadow-xs"
     >
       <CardHeader className="px-4 pt-4 pb-2.5 sm:px-6 sm:pt-5 sm:pb-3">
-        <CardTitle className="text-sm font-semibold text-foreground">
-          {tReq("actionsCardTitle")}
-        </CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-sm font-semibold text-foreground">
+            {tReq("actionsCardTitle")}
+          </CardTitle>
+          {status === "pending" && (
+            <Badge
+              variant="outline"
+              className="gap-1 border-warning/45 bg-warning-subtle/60 text-[11px] font-semibold text-warning-subtle-foreground"
+              data-pending-acceptance-status="true"
+            >
+              <Clock className="size-3" aria-hidden="true" />
+              <span>{statusLabels.pending}</span>
+            </Badge>
+          )}
+        </div>
         {!compact && (
           <Text variant="muted" className="text-xs">
             {role === "customer"
@@ -308,28 +327,52 @@ export function RequestActions({
           <div className="flex flex-col gap-2.5">
             {role === "provider" && status === "pending" && (
               <>
-                <Button
-                  type="button"
-                  isLoading={isUpdating}
-                  onClick={() => executeTransition("accepted")}
-                  className="w-full min-h-11 gap-2"
-                >
-                  {!isUpdating && (
-                    <ThumbsUp className="size-4" aria-hidden="true" />
-                  )}
-                  <span>{tReq("acceptRequest")}</span>
-                </Button>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    isLoading={isUpdating}
+                    onClick={() => executeTransition("accepted")}
+                    className="w-full min-h-11 gap-2"
+                  >
+                    {!isUpdating && (
+                      <ThumbsUp className="size-4" aria-hidden="true" />
+                    )}
+                    <span>{tReq("acceptRequest")}</span>
+                  </Button>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isUpdating}
-                  onClick={() => setConfirmingTarget("rejected")}
-                  className="w-full min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
-                >
-                  <XCircle className="size-4" aria-hidden="true" />
-                  <span>{tReq("rejectRequest")}</span>
-                </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isUpdating}
+                    onClick={() => setConfirmingTarget("rejected")}
+                    className="w-full min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                  >
+                    <XCircle className="size-4" aria-hidden="true" />
+                    <span>{tReq("rejectRequest")}</span>
+                  </Button>
+                </div>
+
+                {chatHref && (
+                  <Button
+                    asChild
+                    variant={unreadChatCount > 0 ? "brand" : "outline"}
+                    className="w-full min-h-10 gap-2 text-xs"
+                    data-pending-stage-chat-cta="true"
+                  >
+                    <Link href={chatHref}>
+                      <MessageSquare className="size-4 shrink-0" aria-hidden="true" />
+                      <span>{tReq("steps.pendingDiscussInChatButton")}</span>
+                      {unreadChatCount > 0 && (
+                        <Badge
+                          variant="secondary"
+                          className="h-4.5 px-1.5 text-[10px] font-bold"
+                        >
+                          {unreadChatCount}
+                        </Badge>
+                      )}
+                    </Link>
+                  </Button>
+                )}
               </>
             )}
 
@@ -414,16 +457,46 @@ export function RequestActions({
             )}
 
             {role === "customer" && status === "pending" && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isUpdating}
-                onClick={() => setConfirmingTarget("cancelled")}
-                className="w-full min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
-              >
-                <Ban className="size-4" aria-hidden="true" />
-                <span>{tReq("cancelRequest")}</span>
-              </Button>
+              <div className="space-y-2.5">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {tReq("steps.hints.pendingCustomer")}
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  {chatHref && (
+                    <Button
+                      asChild
+                      variant="brand"
+                      className="flex-1 min-h-11 gap-2"
+                      data-pending-stage-chat-cta="true"
+                    >
+                      <Link href={chatHref}>
+                        <MessageSquare className="size-4 shrink-0" aria-hidden="true" />
+                        <span>{tReq("steps.pendingDiscussInChatButton")}</span>
+                        {unreadChatCount > 0 && (
+                          <Badge
+                            variant="secondary"
+                            className="h-4.5 px-1.5 text-[10px] font-bold"
+                          >
+                            {unreadChatCount}
+                          </Badge>
+                        )}
+                      </Link>
+                    </Button>
+                  )}
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isUpdating}
+                    onClick={() => setConfirmingTarget("cancelled")}
+                    className="sm:w-auto min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:border-destructive/60 hover:bg-destructive-subtle hover:text-destructive-subtle-foreground"
+                  >
+                    <Ban className="size-4" aria-hidden="true" />
+                    <span>{tReq("cancelRequest")}</span>
+                  </Button>
+                </div>
+              </div>
             )}
           </div>
         )}

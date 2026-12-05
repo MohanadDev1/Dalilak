@@ -10,6 +10,7 @@ import type {
   ProviderVerificationStatus,
   ServicePricingModel,
 } from "@/types";
+import type { PublicProviderTrustMetrics } from "@/types/trust";
 import type {
   SEARCH_ERROR_CODES,
   SEARCH_MATCH_REASONS,
@@ -135,6 +136,8 @@ export interface SearchProviderResultItem {
   /** Real average of visible reviews (1-5), or `null` when unrated. */
   averageRating?: number | null;
   reviewCount?: number;
+  /** Real WP06 transaction trust metrics hydrated from `get_public_provider_trust_metrics`. */
+  trustMetrics?: PublicProviderTrustMetrics | null;
 }
 
 /**

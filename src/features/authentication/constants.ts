@@ -1,3 +1,5 @@
+import { ROUTES } from "@/lib/constants";
+
 /**
  * Authentication feature constants and validation limits.
  * Aligned with PostgreSQL constraints in `20261110000003_foundation_profiles_and_providers.sql`.
@@ -23,16 +25,17 @@ export const CURRENT_TERMS_OF_SERVICE_VERSION = "2026-12-v1";
 export const CURRENT_SERVICE_POLICY_VERSION = "2026-12-v1";
 
 /**
- * Official public legal page routes. Keep `null` until approved Terms of Service
- * and Service Policy pages are published so registration never links to 404 routes
- * or invented legal text.
+ * Approved public legal policy routes displayed alongside the mandatory
+ * registration consent checkbox.
  */
 export const REGISTRATION_POLICY_LINKS: {
   readonly termsOfServiceHref: string | null;
   readonly servicePolicyHref: string | null;
+  readonly isDraftPendingApproval: boolean;
 } = {
-  termsOfServiceHref: null,
-  servicePolicyHref: null,
+  termsOfServiceHref: ROUTES.terms,
+  servicePolicyHref: ROUTES.servicePolicy,
+  isDraftPendingApproval: false,
 };
 
 export const AUTH_ERROR_CODES = {

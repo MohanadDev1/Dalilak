@@ -128,7 +128,18 @@
       "companyHeading": "About Dalilak",
       "designSystemLink": "Design System",
       "profileLink": "Account Profile",
-      "privacyNotice": "Built with enterprise-grade data protection and strict Row Level Security."
+      "privacyNotice": "Built with enterprise-grade data protection and strict Row Level Security.",
+      "platformHeading": "Platform",
+      "aboutLink": "About Us",
+      "faqLink": "FAQ",
+      "contactLink": "Contact Us",
+      "assistantLink": "AI Assistant",
+      "continueProviderSetupLink": "Complete Provider Setup",
+      "supportLegalHeading": "Support & Legal",
+      "termsLink": "Terms of Use",
+      "privacyLink": "Privacy Policy",
+      "servicePolicyLink": "Service Policy",
+      "paymentCancellationLink": "Payment & Cancellation Policy"
     },
     "skipToContent": "Skip to main content",
     "roleBadge": {
@@ -136,7 +147,19 @@
       "provider": "Provider"
     },
     "favorites": "Favorites",
-    "trustCenter": "Trust & Safety Center"
+    "trustCenter": "Trust & Safety Center",
+    "mobileBottom": {
+      "ariaLabel": "Mobile quick navigation",
+      "home": "Home",
+      "explore": "Explore",
+      "myRequests": "Requests",
+      "favorites": "Favorites",
+      "account": "Account",
+      "dashboard": "Dashboard",
+      "orders": "Orders",
+      "addService": "Add Service",
+      "myServices": "Services"
+    }
   },
   "Authentication": {
     "signInTitle": "Sign in to your account",
@@ -151,9 +174,9 @@
     "resetSessionExpiredDescription": "Your password reset link or session is invalid or has expired. Please request a new verification code to continue safely.",
     "requestNewResetCode": "Request a New Verification Code",
     "fullNameLabel": "Full Name",
-    "fullNamePlaceholder": "e.g., مهند هاني",
+    "fullNamePlaceholder": "e.g., Full Name",
     "emailLabel": "Email Address",
-    "emailPlaceholder": "mohaned@example.com",
+    "emailPlaceholder": "name@example.com",
     "passwordLabel": "Password",
     "passwordPlaceholder": "Enter your password",
     "newPasswordLabel": "New Password",
@@ -182,7 +205,7 @@
     "tryDifferentEmail": "Use a different email address",
     "singleAccountBadge": "Unified Identity",
     "singleAccountTitle": "One Account for Everything on Dalilak",
-    "singleAccountNotice": "A single account lets you both request services and offer services as an independent provider without separate credentials.",
+    "singleAccountNotice": "One account lets you request services and activate a provider profile anytime.",
     "configRequiredTitle": "Supabase Configuration Required",
     "configRequiredDescription": "Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local to enable live authentication requests.",
     "feedback": {
@@ -298,7 +321,20 @@
     },
     "termsAcceptance": {
       "label": "I agree to Dalilak's <terms>Terms of Service</terms> and <policy>Service Policy</policy>.",
-      "policyPagesPendingNote": "Note: Links to the official Terms of Service and Service Policy pages will be connected once published by administration."
+      "policyPagesPendingNote": "Note: Links to the official Terms of Service and Service Policy pages will be connected once published by administration.",
+      "policyDraftReviewNote": "Note: The Terms of Use and Service Policy pages currently show drafts awaiting final approval from the platform owner. Your acceptance is recorded with the current reference version."
+    },
+    "changePassword": {
+      "sectionTitle": "Security & Password",
+      "sectionDescription": "Update your account password after verifying your current password to keep your account secure.",
+      "currentPasswordLabel": "Current Password",
+      "newPasswordLabel": "New Password",
+      "currentPasswordRequired": "Please enter your current password.",
+      "invalidCurrentPassword": "Your current password is incorrect.",
+      "passwordMustDiffer": "Your new password must be different from your current password.",
+      "submitButton": "Update Password",
+      "successTitle": "Password Updated Successfully",
+      "successDescription": "You can now use your new password the next time you sign in."
     }
   },
   "Errors": {
@@ -514,9 +550,9 @@
       "identitySectionTitle": "Professional Identity & Specialization",
       "identitySectionDesc": "How clients discover and recognize your professional profile.",
       "displayNameLabel": "Professional Display Name",
-      "displayNamePlaceholder": "e.g., مهند هاني",
+      "displayNamePlaceholder": "e.g., Provider or Studio Name",
       "slugLabel": "Public Profile URL Slug",
-      "slugPlaceholder": "mohaned",
+      "slugPlaceholder": "provider-name",
       "slugHint": "Your public profile link: /providers/{slug}",
       "primaryCategoryLabel": "Primary Category",
       "primaryCategoryPlaceholder": "Select primary category",
@@ -609,7 +645,7 @@
       "emptyReviewsDesc": "Reviews on Dalilak are strictly verified and can only be submitted after a completed service request.",
       "requestServiceAction": "Request Service",
       "requestThisService": "Request Service",
-      "viewServiceDetails": "View Service Details",
+      "viewServiceDetails": "View Details",
       "allServices": "All Services",
       "servicesCount": "Services ({count})",
       "portfolioCount": "Portfolio ({count})",
@@ -657,7 +693,8 @@
         "title": "Provider Profile Unavailable",
         "desc": "The requested specialist profile could not be found, is unpublished, or is temporarily unavailable.",
         "retry": "Try Again"
-      }
+      },
+      "manageServicesAction": "Manage My Services"
     },
     "feedback": {
       "profileSavedTitle": "Professional Profile Saved",
@@ -920,7 +957,7 @@
       "authEmailLabel": "Primary Account Email (Login)",
       "authEmailHint": "Used for authentication and security alerts. Never exposed publicly.",
       "contactEmailLabel": "Contact Email Address",
-      "contactEmailPlaceholder": "mohaned@example.com",
+      "contactEmailPlaceholder": "name@example.com",
       "phoneLabel": "Phone Number",
       "phonePlaceholder": "7730300064",
       "phoneHint": "7–15 digits with optional country code (e.g., +967...).",
@@ -930,7 +967,20 @@
       "emailPrivacyHint": "When enabled, providers you contact can view your contact email. Never shown to the public.",
       "privacyVisibleToProviders": "Shared with active request providers only",
       "privacyPrivateOnly": "Private (Visible only to you)",
-      "publicSafetyNotice": "Your phone number and email address are protected by Row Level Security (RLS) and are never exposed on public pages."
+      "publicSafetyNotice": "Your phone number and email address are protected by Row Level Security (RLS) and are never exposed on public pages.",
+      "contactInfoTitle": "Contact Information",
+      "contactInfoDesc": "Your login email, public contact email, and phone number.",
+      "privacyTitle": "Privacy Controls",
+      "privacyDesc": "Control whether your phone number or contact email is visible.",
+      "languageTitle": "Language Preference",
+      "languageDesc": "Choose your preferred display language for Dalilak and notifications.",
+      "securityTitle": "Security",
+      "securitySummaryDesc": "Change your password and keep your account credentials secure.",
+      "changePasswordLink": "Change Password",
+      "trustCenterTitle": "Trust & Safety Center",
+      "trustCenterDesc": "Review account standing, active points, restrictions, or appeals.",
+      "trustCenterBody": "The Trust & Safety Center gives you full transparency into your account standing, any active restrictions, and appeal submissions.",
+      "openTrustCenterCta": "Open Trust Center"
     },
     "avatar": {
       "sectionTitle": "Profile Picture",
@@ -999,7 +1049,11 @@
       "slugConflict": "A category or subcategory with this URL slug or name already exists.",
       "categoryHasDependencies": "Cannot delete a category that has linked subcategories or services. Deactivate it instead.",
       "genericError": "Unable to complete the category operation right now. Please try again."
-    }
+    },
+    "contextualSubcategoriesHint": "Showing specializations for the selected category",
+    "emptyPageTitle": "No items on this page",
+    "emptyPageDesc": "This page number is beyond the available results for this section. Return to page 1 to view items.",
+    "backToFirstPageCta": "Back to Page 1"
   },
   "Services": {
     "title": "Professional Services",
@@ -1204,7 +1258,11 @@
       "providerRequiredError": "Please activate your provider profile before creating services.",
       "supabaseNotConfigured": "Supabase is not configured yet. Configure .env.local and run migration 000009 to persist services.",
       "genericError": "Unable to save service changes right now. Please try again."
-    }
+    },
+    "advancedFiltersCta": "Advanced Filters",
+    "publicNoMatchTitle": "No Matching Services Found",
+    "publicNoMatchForQueryDesc": "No published services match \"{query}\". Try adjusting your keywords or clearing filters.",
+    "publicNoMatchForFilterDesc": "No published services match the selected category filters. Try resetting filters or opening advanced search."
   },
   "Profile": {
     "specializationLabel": "Specialization Title",
@@ -1233,9 +1291,9 @@
     "defaultSortLabel": "Default Sort",
     "sortHighestRated": "Highest Rated",
     "sortMostRecent": "Most Recent",
-    "sampleProviderName": "مهند هاني",
+    "sampleProviderName": "Verified Service Provider",
     "sampleProviderMeta": "Architectural Design & BIM Modeling · Sana'a",
-    "sampleProviderInitials": "MH",
+    "sampleProviderInitials": "VP",
     "sampleProviderRating": "4.9 ★ (42)",
     "verifiedReviewRule": "Verified reviews require a completed service request"
   },
@@ -1455,7 +1513,8 @@
     "summary": {
       "resultsForQuery": "Showing {count} matching results for \"{query}\"",
       "resultsForCategory": "Showing {count} published results in {category}",
-      "matchedCategoriesLabel": "Matching Categories & Specializations"
+      "matchedCategoriesLabel": "Matching Categories & Specializations",
+      "resultsForFilters": "Found {count} results matching your active filters"
     },
     "sections": {
       "servicesTitle": "Matching Services",
@@ -1674,8 +1733,8 @@
     "prefilledNotice": "Pre-filled from your profile location.",
     "noPaymentNotice": "Submitting a request is free. Service fees are agreed upon and settled directly with the specialist.",
     "confirmationTitle": "Service Request Sent Successfully!",
-    "confirmationSubtitle": "Your request has been sent to {provider} and is now pending review. You will be notified in Dalilak when its status changes.",
-    "statusPending": "Pending Review",
+    "confirmationSubtitle": "Your request has been sent to {provider} and is awaiting provider acceptance. You will receive an in-platform notification once updated.",
+    "statusPending": "Awaiting Provider Acceptance",
     "statusAccepted": "Accepted",
     "statusRejected": "Rejected",
     "statusDeclined": "Rejected",
@@ -1866,7 +1925,8 @@
       "cardCueCustomerDelivered": "Delivered — review & confirm receipt",
       "cardCueCustomerCompleted": "Completed — ready for your review",
       "closedBannerAutoCancelled": "This request expired and was automatically cancelled because the provider did not accept it within the waiting period. You can submit a new request anytime.",
-      "closedBannerAutoCancelledDays": "This request expired and was automatically cancelled because the provider did not accept it within the {days}-day waiting period. You can submit a new request anytime."
+      "closedBannerAutoCancelledDays": "This request expired and was automatically cancelled because the provider did not accept it within the {days}-day waiting period. You can submit a new request anytime.",
+      "openOrderChat": "Open Order Chat"
     },
     "paymentGate": {
       "agreementNotConfigured": "Propose and finalize the financial agreement (agreed price and payment model) before starting execution.",
@@ -1925,7 +1985,7 @@
       "confirmReceiptButton": "Confirm Receipt & Complete Order",
       "requestRevisionButton": "Request Revisions",
       "completeBlockedByPaymentTitle": "Order Completion Protected by Payment Gate",
-      "completeBlockedByRemaining": "You must pay and have the remaining balance ({amount}) confirmed in the Payment section below before completing this order.",
+      "completeBlockedByRemaining": "You must pay and have the remaining balance ({amount}) confirmed in the Payment stage before completing this order.",
       "completeBlockedByAgreement": "Order completion requires an approved financial agreement and satisfied payment terms.",
       "confirmReceiptDialogTitle": "Confirm delivery receipt and finalize this order?",
       "confirmReceiptDialogDesc": "Confirming receipt permanently marks this order as Completed and unlocks your one-time verified review.",
@@ -1937,7 +1997,7 @@
       "resumeWorkButton": "Resume Work on Revisions",
       "customerRevisionFeedbackLabel": "Client Revision Notes",
       "emptyCustomerNotice": "No work delivery has been submitted yet. All delivery versions and files will appear here once submitted.",
-      "emptyProviderNotice": "No delivery versions submitted yet. Use the form above to submit your first verified delivery.",
+      "emptyProviderNotice": "No delivery versions submitted yet. The delivery submission form appears here while the order is in progress.",
       "feedback": {
         "validationError": "Please review all required delivery fields.",
         "summaryRequired": "Please enter a clear summary of completed work (at least 10 characters).",
@@ -1968,7 +2028,8 @@
         "fileNotFound": "The requested delivery file was not found.",
         "filePreviewFailed": "Unable to generate a temporary signed link for this delivery file.",
         "migrationRequired": "Database migration (049) must be applied to enable secure deliveries and financial agreements."
-      }
+      },
+      "customerRevisionBannerTitle": "You requested revisions on the latest delivery"
     },
     "actorSystem": "System (Automatic)",
     "actorAdmin": "Platform Admin",
@@ -1992,7 +2053,7 @@
       "openHoldNoticeDesc": "Because an active dispute or evidence-preservation hold exists, temporary chat messages will not be deleted on closure until the hold is formally lifted.",
       "closedRightsPreservedNote": "Your order summary, financial agreement, payment receipts, formal deliveries, and verified review remain preserved.",
       "capacityNearWarning": "This chat is approaching its {max}-message limit. {remaining} messages remaining before new messages are paused.",
-      "capacityReachedNotice": "This order chat has reached its maximum capacity ({max} messages). Active messages are never silently deleted; please continue formal steps in the Delivery and Payment sections.",
+      "capacityReachedNotice": "This order chat has reached its maximum capacity ({max} messages). Active messages are never silently deleted; please continue formal steps through the order stages.",
       "messagesListAriaLabel": "Temporary order chat messages",
       "loadOlderButton": "Load older messages",
       "loadingOlder": "Loading older messages...",
@@ -2002,7 +2063,7 @@
       "composerPlaceholder": "Type a text message... (Press Enter to send, Shift+Enter for a new line)",
       "composerAriaLabel": "Order chat message input",
       "sendButton": "Send",
-      "textOnlyHint": "Text-only chat — file uploads are disabled here (use the Delivery or Payment sections for official files).",
+      "textOnlyHint": "Text-only chat — upload official files in the Payment or Delivery stages of order details.",
       "retryButton": "Retry",
       "dismissFailedAria": "Dismiss failed message",
       "connection": {
@@ -2032,10 +2093,11 @@
         "unavailable": "Order chat is not yet enabled on the database.",
         "sendFailed": "Failed to send message. You can safely retry without duplicating it.",
         "genericError": "Could not load order chat right now. Please try again."
-      }
+      },
+      "unreadDividerLabel": "Unread messages"
     },
     "dispute": {
-      "statusBadgeOpen": "Under Review",
+      "statusBadgeOpen": "Under Administrative Review",
       "activeHoldTitle": "Order Under Administrative Review (Active Dispute)",
       "activeHoldDesc": "Final completion and applicable participant timers are paused while all payment, delivery, and communication evidence is preserved for review.",
       "evidenceHoldOnlyTitle": "Evidence Preservation Hold Active",
@@ -2069,7 +2131,7 @@
         "submitted": "Submitted",
         "open": "Open",
         "awaiting_response": "Awaiting Response",
-        "under_review": "Under Review",
+        "under_review": "Under Administrative Review",
         "awaiting_evidence": "Awaiting Evidence",
         "resolved": "Resolved",
         "resolved_resume": "Resolved — Resumed",
@@ -2139,6 +2201,15 @@
         "pending": "Appeal pending independent review",
         "upheld": "Original decision upheld on appeal",
         "overturned": "Original decision overturned — reopened for review"
+      },
+      "evidenceHoldShortBadge": "Evidence Hold Active",
+      "nextActionLabel": "Expected Next Step",
+      "noEntriesYet": "No responses recorded yet — you may submit a clarification below.",
+      "nextActions": {
+        "awaitingEvidence": "Administration requested additional evidence to review this case. Please upload supporting files in the private evidence section.",
+        "awaitingResponse": "Awaiting participant clarification on the case details before administrative resolution.",
+        "appealed": "Your appeal is under review by an independent administrator separate from the initial reviewer.",
+        "underReview": "This case is under neutral administrative review while stage timers are paused. You may attach clarifications or supporting evidence if needed."
       }
     },
     "deadlines": {
@@ -2297,11 +2368,20 @@
         "deliveredProvider": "Work delivered — waiting for customer receipt confirmation.",
         "completedCustomer": "Order completed — you can leave a verified review below.",
         "completedProvider": "Order completed and confirmed by the customer."
-      }
+      },
+      "pendingDiscussInChatButton": "Discuss in Order Chat"
     },
     "duplicateActive": {
       "pageTitle": "You already have an active request for this service",
       "viewActiveRequestButton": "Go to active request"
+    },
+    "groups": {
+      "ariaLabel": "Primary request groups",
+      "all": "All",
+      "active": "Active",
+      "actionRequired": "Requires Action",
+      "closed": "Closed",
+      "detailedStatusesToggle": "Filter by Detailed Status"
     }
   },
   "Notifications": {
@@ -2367,12 +2447,18 @@
       "sectionTitle": "Request Overview",
       "totalRequests": "Total Requests",
       "totalRequestsDesc": "All submitted service requests",
-      "pendingRequests": "Pending Review",
+      "pendingRequests": "Awaiting Acceptance",
       "pendingRequestsDesc": "Awaiting specialist response",
       "acceptedRequests": "Accepted Requests",
       "acceptedRequestsDesc": "Accepted by service providers",
       "completedRequests": "Completed",
-      "completedRequestsDesc": "Successfully delivered services"
+      "completedRequestsDesc": "Successfully delivered services",
+      "activeRequests": "Active Requests",
+      "activeRequestsDesc": "Requests currently in progress",
+      "actionRequired": "Requires Your Action",
+      "actionRequiredDesc": "Awaiting approval, payment, or confirmation",
+      "favoriteProviders": "Favorite Providers",
+      "favoriteProvidersDesc": "Saved for quick access"
     },
     "recentRequests": {
       "title": "Recent Service Requests",
@@ -2398,7 +2484,10 @@
       "editProfileTitle": "Edit My Profile",
       "editProfileDesc": "Update your contact info, location, and bio",
       "favoritesTitle": "Saved Providers",
-      "favoritesDesc": "Quickly revisit providers you saved to your favorites"
+      "favoritesDesc": "Quickly revisit providers you saved to your favorites",
+      "notificationsTitle": "Recent Notifications",
+      "unreadNotificationsSummary": "{count} unread notifications",
+      "allNotificationsRead": "All caught up"
     },
     "recentNotifications": {
       "title": "Recent Notifications",
@@ -2409,6 +2498,33 @@
     "feedback": {
       "unauthorizedError": "Please sign in to view your dashboard.",
       "loadError": "Unable to load dashboard data right now. Please try again."
+    },
+    "fieldLocation": "Location (City & Area)",
+    "fieldContact": "Contact Info",
+    "loadErrorTitle": "Unable to Load Dashboard Data",
+    "retryButton": "Retry",
+    "actionRequired": {
+      "title": "Action Required Now",
+      "subtitle": "Pending steps that need your approval or confirmation to keep orders moving.",
+      "emptyMessage": "You have no pending actions right now.",
+      "kinds": {
+        "approve_agreement": {
+          "label": "Financial Agreement Approval",
+          "cta": "Review & Approve"
+        },
+        "submit_payment": {
+          "label": "Transfer Receipt Required",
+          "cta": "Upload Receipt"
+        },
+        "review_delivery": {
+          "label": "Delivery Review & Confirmation",
+          "cta": "Review Delivery"
+        },
+        "decide_extension": {
+          "label": "Deadline Extension Request",
+          "cta": "Review Extension"
+        }
+      }
     }
   },
   "ProviderDashboard": {
@@ -2446,7 +2562,7 @@
       "sectionTitle": "Workspace Metrics",
       "publishedServices": "Published Services",
       "publishedServicesDesc": "Active service packages visible to clients",
-      "pendingRequests": "Pending Requests",
+      "pendingRequests": "Awaiting Acceptance",
       "pendingRequestsDesc": "New client inquiries awaiting your response",
       "acceptedRequests": "Accepted Requests",
       "acceptedRequestsDesc": "Approved client requests",
@@ -2495,7 +2611,9 @@
     "feedback": {
       "unauthorizedError": "Please sign in to access the provider dashboard.",
       "loadError": "Unable to load provider dashboard data right now."
-    }
+    },
+    "loadErrorTitle": "Unable to Load Provider Dashboard",
+    "retryButton": "Retry"
   },
   "Admin": {
     "title": "Admin Console",
@@ -3521,7 +3639,8 @@
         "verified": "Transparent specialist profiles & credentials",
         "delivery": "In-person across cities or remote delivery",
         "tracking": "Direct requests with clear status tracking"
-      }
+      },
+      "continueProviderSetupCta": "Complete Provider Setup"
     },
     "search": {
       "scopeLabel": "Choose search scope",
@@ -3580,7 +3699,8 @@
       "discoverServicesCta": "Explore Services",
       "becomeProviderCta": "Activate Provider Profile",
       "manageProviderCta": "Open Provider Workspace",
-      "joinPlatformCta": "Join as a Provider"
+      "joinPlatformCta": "Join as a Provider",
+      "continueProviderSetupCta": "Complete Provider Setup"
     },
     "showcase": {
       "regionLabel": "Live Dalilak services, specialists, and portfolio highlights",
@@ -3598,6 +3718,76 @@
       "pauseAutoplay": "Pause automatic motion",
       "resumeAutoplay": "Resume automatic motion",
       "yearsExp": "{years} yrs exp"
+    },
+    "whyDalilak": {
+      "badge": "Why Dalilak?",
+      "title": "Built for Clear, Structured Service Transactions",
+      "subtitle": "Dalilak combines organized service discovery with step-by-step order tracking tailored for local workflows in Yemen.",
+      "items": {
+        "verified": {
+          "title": "Identity Verification & Provider Readiness",
+          "description": "Service providers complete structured profile setup and identity document review before displaying verification badges and publishing services."
+        },
+        "stages": {
+          "title": "Structured Stage-by-Stage Order Tracking",
+          "description": "Every request moves through clear stages—from request and acceptance to financial agreement, delivery, and receipt confirmation."
+        },
+        "payments": {
+          "title": "Transparent Direct Local Transfers",
+          "description": "Amounts and payment terms are locked inside the order, with direct local transfer receipt uploads and provider confirmation."
+        },
+        "protection": {
+          "title": "Order-Scoped Chat & Dispute Handling",
+          "description": "Customers and providers coordinate inside a dedicated order chat, with structured dispute filing and evidence preservation when needed."
+        }
+      }
+    },
+    "providerBenefits": {
+      "badge": "For Service Providers",
+      "title": "Showcase Your Services and Manage Orders in One Workspace",
+      "subtitle": "Whether you work independently or offer local services, Dalilak gives you practical tools to present your work and manage requests clearly.",
+      "ctaJoin": "Join as a Provider",
+      "ctaContinue": "Complete Your Setup",
+      "ctaManage": "Manage Provider Workspace",
+      "items": {
+        "storefront": {
+          "title": "Public Profile & Portfolio Showcase",
+          "description": "Present your specializations, service listings, pricing ranges, and previous work in a searchable public profile."
+        },
+        "orders": {
+          "title": "Structured Request & Payment Tracking",
+          "description": "Receive organized service requests, lock financial agreements, confirm transfer receipts, and submit deliveries from one place."
+        },
+        "account": {
+          "title": "One Unified Account",
+          "description": "No second account needed—activate your provider profile and switch seamlessly between customer and provider modes anytime."
+        },
+        "verification": {
+          "title": "Clear Readiness & Verification Flow",
+          "description": "Follow a transparent readiness checklist covering profile details, identity verification with private storage, and service publishing."
+        }
+      }
+    },
+    "faq": {
+      "badge": "FAQ",
+      "title": "Quick Answers About Using Dalilak",
+      "subtitle": "Key answers explaining how orders, direct local transfers, and provider verification work on the platform.",
+      "viewAllCta": "View All FAQs",
+      "contactCta": "Contact Us",
+      "items": {
+        "q1": "Do I need two separate accounts to request and offer services?",
+        "a1": "No. Dalilak uses a single unified account. You can browse and request services as a customer and activate your provider profile from the same account whenever you are ready.",
+        "q2": "How do payments work on Dalilak?",
+        "a2": "Dalilak uses direct local transfers between the customer and provider rather than online payment gateways or platform escrow. Financial terms are approved inside the order, and the customer uploads a transfer receipt for provider confirmation.",
+        "q3": "What does provider identity verification mean?",
+        "a3": "It indicates that the provider submitted identity documents for administrative review. Verification supports account authenticity and is not a financial guarantee of individual service execution.",
+        "q4": "Can I message the provider after creating a request?",
+        "a4": "Yes. Every order includes a dedicated order chat for coordinating details and delivery, subject to platform retention rules and evidence preservation during disputes.",
+        "q5": "What should I do if there is an issue with my order?",
+        "a5": "From the order details page, you can request a revision upon delivery or open a structured complaint/dispute with supporting evidence for administrative review.",
+        "q6": "How do I join Dalilak as a service provider?",
+        "a6": "Create an account or sign in, open Provider Profile Setup, complete your details and identity verification, and add your services once readiness requirements are met."
+      }
     }
   },
   "ContactActions": {
@@ -3635,7 +3825,8 @@
     "requestProviderProtected": "Direct phone and email contact details are not publicly shared by this specialist. Continue tracking status updates on this request page.",
     "requestCustomerProtected": "Customer direct contact details remain private according to their account privacy settings.",
     "requestPendingContactLocked": "Available customer contact details unlock only after you accept this request (when shared by the customer).",
-    "requestTerminalNoContact": "Direct contact actions are closed because this request was declined or cancelled."
+    "requestTerminalNoContact": "Direct contact actions are closed because this request was declined or cancelled.",
+    "noPublishedServicesNotice": "This provider currently has no published services available to request."
   },
   "Payments": {
     "common": {
@@ -3734,7 +3925,12 @@
       "statusPendingProviderTitle": "{count} Transfer Receipt Awaiting Your Review",
       "statusPendingProviderDesc": "Preview the receipt file and verify funds arrived in your account before confirming or rejecting.",
       "statusConfirmedTitle": "Payment Receipt Confirmed",
-      "statusConfirmedDesc": "The specialist confirmed receiving your transfer. Service execution continues independently until completion."
+      "statusConfirmedDesc": "The specialist confirmed receiving your transfer. Service execution continues independently until completion.",
+      "statusPartialConfirmedTitle": "Previous installment confirmed — remaining balance open",
+      "statusPartialConfirmedDesc": "Your previous transfer was confirmed. A remaining balance of {remaining} can be transferred and uploaded when the next installment is due.",
+      "customerActionRequiredTitle": "Payment transfer & receipt upload required",
+      "customerActionRequiredDesc": "Transfer the currently due amount ({amount}) to one of the provider's receiving channels, then upload your transfer receipt.",
+      "providerAwaitingCustomerReceiptNotice": "Awaiting the client's transfer receipt upload so you can review and confirm receipt."
     },
     "terms": {
       "sectionTitle": "Financial Agreement & Payment Gates",
@@ -3773,7 +3969,7 @@
     "customerMethods": {
       "title": "Specialist's Available Transfer Methods",
       "countBadge": "{count} available",
-      "stageLockedUntilApprovalNotice": "To protect financial account identifiers, the specialist's receiving account numbers unlock automatically once you approve the financial agreement above.",
+      "stageLockedUntilApprovalNotice": "To protect financial account identifiers, the specialist's receiving account numbers unlock automatically once you approve the financial agreement in the Financial Agreement stage.",
       "emptyNotice": "This specialist has not enabled any transfer accounts yet. Please coordinate directly with the specialist.",
       "verifyBeneficiaryWarning": "Important: Carefully verify the beneficiary full name, account/transfer number, and currency before sending funds. Transfers occur directly outside the platform."
     },
@@ -6227,6 +6423,276 @@
       "duplicateIncident": "A violation has already been recorded for this incident key.",
       "differentReviewerRequired": "Appeals must be adjudicated by a different authorized reviewer than the original decision-maker.",
       "actionFailed": "Unable to complete the administrative trust action."
+    }
+  },
+  "PublicPages": {
+    "common": {
+      "home": "Home",
+      "relatedLinks": "Related Pages",
+      "draftBadge": "Draft for Review",
+      "draftTitle": "Draft Awaiting Owner Approval — Not Yet Binding",
+      "draftDescription": "This page is an initial draft reflecting current platform behavior for review and approval by the platform owner. It is not a binding legal agreement until formally approved.",
+      "draftVersion": "Current recorded reference version: {version}",
+      "links": {
+        "services": "Browse Services",
+        "providers": "Service Providers",
+        "faq": "FAQ",
+        "contact": "Contact Us",
+        "about": "About Us",
+        "assistant": "AI Assistant",
+        "terms": "Terms of Use",
+        "privacy": "Privacy Policy",
+        "servicePolicy": "Service Policy",
+        "paymentCancellationPolicy": "Payment & Cancellation Policy"
+      },
+      "approvedBadge": "Active",
+      "policyVersion": "Version {version}"
+    },
+    "about": {
+      "metaTitle": "About Us | Dalilak",
+      "metaDescription": "Learn about Dalilak, the Yemeni services marketplace connecting customers and providers through structured order tracking.",
+      "badge": "About the Platform",
+      "title": "About Dalilak",
+      "subtitle": "Dalilak is a digital platform connecting customers with professional and local service providers across Yemen through structured discovery and order workflows.",
+      "sections": {
+        "mission": {
+          "title": "Our Mission",
+          "body": "To make finding services in Yemen clearer and more organized by pairing structured service listings with a stage-based order workflow that documents agreements and delivery."
+        },
+        "platform": {
+          "title": "What Dalilak Provides",
+          "body": "Dalilak brings practical tools for both customers and providers into a single unified account:",
+          "bullet1": "Service and provider discovery by category, city, and delivery mode (remote or on-site).",
+          "bullet2": "An AI assistant that helps visitors and customers locate relevant services and navigate platform steps.",
+          "bullet3": "Stage-based order tracking covering acceptance, financial agreements, local transfer receipts, delivery, and confirmation.",
+          "bullet4": "Dedicated order-scoped chat and a structured complaint/dispute workflow with evidence preservation."
+        },
+        "trust": {
+          "title": "Transparency & Trust",
+          "body": "We stay transparent about how the platform operates and what safeguards are built in:",
+          "bullet1": "Providers go through a readiness flow including identity document review before receiving verification badges.",
+          "bullet2": "Payments happen via direct local transfers between customers and providers; Dalilak does not hold user funds in escrow.",
+          "bullet3": "Identity documents and payment receipts are stored in private storage protected by server-side access controls."
+        },
+        "scope": {
+          "title": "Regional Focus",
+          "body": "Dalilak is built for local workflows in Yemen, with full Arabic and English support and responsive mobile and desktop experiences."
+        }
+      }
+    },
+    "terms": {
+      "metaTitle": "Terms of Use | Dalilak",
+      "metaDescription": "Official Terms of Use for Dalilak governing accounts, listings, and service orders.",
+      "badge": "Terms of Use",
+      "title": "Terms of Use",
+      "subtitle": "These Terms of Use govern access to and use of Dalilak and outline the responsibilities of customers and service providers.",
+      "sections": {
+        "role": {
+          "title": "Platform Role",
+          "body": "Dalilak operates as a digital marketplace platform that connects customers with service providers and records order stages and communications. Dalilak does not directly execute services or hold user funds."
+        },
+        "accounts": {
+          "title": "Accounts & Eligibility",
+          "body": "Each user creates one unified account to request services or activate a provider profile:",
+          "bullet1": "Users must provide accurate, up-to-date information and safeguard their login credentials.",
+          "bullet2": "Account holders are responsible for all activity carried out under their account.",
+          "bullet3": "Email verification and explicit consent to platform terms and policies are required at registration."
+        },
+        "conduct": {
+          "title": "Acceptable Use & Prohibited Conduct",
+          "body": "All users agree to act professionally and avoid conduct that harms the platform or other users:",
+          "bullet1": "Publishing misleading or unlawful services, impersonation, or submitting falsified identity documents is prohibited.",
+          "bullet2": "Circumventing order workflows, abusing chat, or manipulating reviews is prohibited.",
+          "bullet3": "Attempting unauthorized access to other users' data or platform systems is prohibited."
+        },
+        "enforcement": {
+          "title": "Enforcement & Appeals",
+          "body": "Platform administrators may restrict or suspend accounts or hide violating listings when policy breaches are confirmed. Users may submit appeals through the in-app Trust Center."
+        },
+        "liability": {
+          "title": "Updates & Scope of Liability",
+          "body": "These terms may be updated as platform features evolve. Whenever a new version takes effect, it is published with an updated version reference and communicated to users."
+        }
+      }
+    },
+    "privacy": {
+      "metaTitle": "Privacy Policy | Dalilak",
+      "metaDescription": "Dalilak Privacy Policy covering account data, identity verification documents, and order communications.",
+      "badge": "Privacy Policy",
+      "title": "Privacy Policy",
+      "subtitle": "This Privacy Policy explains how Dalilak collects, uses, and safeguards your data across the platform.",
+      "sections": {
+        "collection": {
+          "title": "Information We Collect",
+          "body": "Dalilak collects only the data necessary to operate accounts, discovery, and order workflows:",
+          "bullet1": "Account details such as full name, email address, phone number, and city.",
+          "bullet2": "Provider profile, service listings, and portfolio items published by providers.",
+          "bullet3": "Order records, financial agreements, order-scoped messages, and policy acceptance records."
+        },
+        "identity": {
+          "title": "Identity Verification Documents",
+          "body": "Identity documents submitted by providers are handled with strict access restrictions:",
+          "bullet1": "Documents are stored in private storage buckets and are never publicly exposed to customers.",
+          "bullet2": "Access is restricted to authorized administrative review using short-lived signed URLs.",
+          "bullet3": "Documents are used solely for identity verification, readiness review, and safety investigations."
+        },
+        "communications": {
+          "title": "Contact Visibility & Order Chat",
+          "body": "Privacy controls govern contact details and order messaging:",
+          "bullet1": "Private contact details are protected by row-level security (RLS) and only shared within permitted order contexts.",
+          "bullet2": "Order chat messages follow defined retention rules and may be placed on temporary evidence hold during an open dispute."
+        },
+        "security": {
+          "title": "Payment Receipts & Data Protection",
+          "body": "Uploaded transfer receipts are stored privately and accessible only to the order participants and authorized administrators during review, enforced via server-side and database access controls."
+        },
+        "controls": {
+          "title": "User Controls",
+          "body": "You can update your profile and account preferences from Account Settings, or contact our official support email (info.dalilak.softdevs@gmail.com) for privacy-related inquiries."
+        }
+      }
+    },
+    "servicePolicy": {
+      "metaTitle": "Service Policy | Dalilak",
+      "metaDescription": "Dalilak Service Policy covering provider readiness, service listings, and order lifecycle rules.",
+      "badge": "Service Policy",
+      "title": "Service Policy",
+      "subtitle": "This policy defines provider readiness standards, service listing rules, and the stage-based order lifecycle on Dalilak.",
+      "sections": {
+        "readiness": {
+          "title": "Provider Readiness & Verification",
+          "body": "To maintain clarity before receiving customer requests:",
+          "bullet1": "Providers must complete profile details, location, and delivery preferences.",
+          "bullet2": "Publishing requires meeting identity verification and administrative review criteria.",
+          "bullet3": "Verification confirms document review and does not constitute a platform guarantee of individual execution outcomes."
+        },
+        "listings": {
+          "title": "Service Listing Standards",
+          "body": "Providers are responsible for keeping service details accurate and transparent:",
+          "bullet1": "Provide clear titles, descriptions, pricing ranges, and available delivery modes.",
+          "bullet2": "Avoid misleading claims or services that violate applicable laws."
+        },
+        "lifecycle": {
+          "title": "Order Lifecycle",
+          "body": "Every service request follows a documented stage-based workflow:",
+          "bullet1": "Customers submit a request; duplicate active requests for the same service from the same provider are prevented.",
+          "bullet2": "Providers review and accept requests, define the financial agreement, and proceed with execution.",
+          "bullet3": "Providers submit delivery details, and customers confirm completion or request a justified revision."
+        },
+        "disputes": {
+          "title": "Disputes & Reviews",
+          "body": "If a disagreement arises regarding execution or delivery, either party may open a complaint or dispute from the order page for administrative review based on the recorded agreement, messages, and attachments."
+        }
+      }
+    },
+    "paymentCancellation": {
+      "metaTitle": "Payment & Cancellation Policy | Dalilak",
+      "metaDescription": "Dalilak Payment and Cancellation Policy covering direct local transfers, transfer receipts, and cancellation rules.",
+      "badge": "Payment & Cancellation",
+      "title": "Payment & Cancellation Policy",
+      "subtitle": "This policy explains direct local transfers, receipt confirmation, cancellation rules, and payment dispute handling on Dalilak.",
+      "sections": {
+        "model": {
+          "title": "Direct Local Transfer Model",
+          "body": "Dalilak is not an online payment gateway and does not hold user funds in escrow:",
+          "bullet1": "All payments occur via direct local transfers between the customer and the provider.",
+          "bullet2": "Dalilak documents the agreed amount, transfer receipts, and provider confirmations to keep both parties aligned.",
+          "bullet3": "The sender is responsible for verifying transfer destination details before sending funds."
+        },
+        "agreement": {
+          "title": "In-Order Financial Agreement",
+          "body": "Financial terms are recorded inside the order before payment is sent:",
+          "bullet1": "Upon accepting a request, the provider sets the agreed amount and payment structure (single payment or installments).",
+          "bullet2": "The customer explicitly reviews and approves the financial agreement before uploading a transfer receipt."
+        },
+        "receipts": {
+          "title": "Transfer Receipts & Confirmation",
+          "body": "Each transfer is documented inside the order in two clear steps:",
+          "bullet1": "The customer uploads the transfer receipt; duplicate submissions for the same pending payment obligation are prevented.",
+          "bullet2": "The provider confirms receipt or rejects it with a clear reason so a replacement receipt can be uploaded."
+        },
+        "cancellation": {
+          "title": "Cancellation & Stage Timeouts",
+          "body": "Cancellation options depend on the current order stage:",
+          "bullet1": "Customers may cancel before execution starts or according to the rules shown in the active order stage.",
+          "bullet2": "Pending requests may auto-cancel if stage deadlines pass without provider response or financial agreement approval.",
+          "bullet3": "Once a confirmed transfer has been made or execution has started, refund disagreements are handled directly or through a documented order dispute."
+        },
+        "disputes": {
+          "title": "Payment Disputes",
+          "body": "If a dispute arises over a transfer receipt or financial obligation, open a dispute from the order details page and attach supporting receipts for administrative review."
+        }
+      }
+    },
+    "faq": {
+      "metaTitle": "Frequently Asked Questions | Dalilak",
+      "metaDescription": "Clear answers to common questions about using Dalilak as a customer or service provider.",
+      "badge": "Help Center",
+      "title": "Frequently Asked Questions",
+      "subtitle": "Direct answers on how Dalilak works for customers, providers, orders, and local transfers.",
+      "groups": {
+        "general": {
+          "heading": "General & Platform",
+          "q1": "What is Dalilak?",
+          "a1": "Dalilak is a Yemeni services marketplace connecting customers with professional and local providers, featuring bilingual Arabic/English discovery and structured order tracking.",
+          "q2": "Do I need separate accounts as a customer and a provider?",
+          "a2": "No. Dalilak uses a single unified account—you can request services as a customer and activate your provider profile from the same account.",
+          "q3": "How does the AI Assistant help?",
+          "a3": "The AI Assistant helps you discover relevant services and providers and points you to the right pages and steps inside the platform."
+        },
+        "orders": {
+          "heading": "Orders & Local Transfers",
+          "q1": "How do payments and transfers work?",
+          "a1": "Payments are made via direct local transfers between the customer and provider after approving the in-order financial agreement. The customer uploads the transfer receipt for the provider to confirm.",
+          "q2": "What stages does an order go through?",
+          "a2": "An order progresses through submission, provider acceptance and financial agreement, transfer confirmation (when applicable), execution and delivery, and final receipt confirmation or revision.",
+          "q3": "How do I message the other party or report an issue?",
+          "a3": "The order chat is available prominently at the top of the order details page throughout the permitted lifecycle, and you can open a complaint or dispute directly from the same page if needed."
+        },
+        "providers": {
+          "heading": "Providers & Verification",
+          "q1": "How do I register as a service provider?",
+          "a1": "Sign in or create an account, open Provider Profile Setup, complete your profile and identity verification documents, and add your services.",
+          "q2": "Are my identity documents visible to customers?",
+          "a2": "No. Identity documents are stored in private protected storage and are only accessible to authorized administrative reviewers.",
+          "q3": "When do my services become publicly visible?",
+          "a3": "Your services appear in public directories and search results once your provider profile readiness requirements are met and your profile and services are published."
+        }
+      }
+    },
+    "contact": {
+      "metaTitle": "Contact Us | Dalilak",
+      "metaDescription": "In-platform support channels on Dalilak for order disputes, safety reports, and assistance.",
+      "badge": "Support & Contact",
+      "title": "Contact Us",
+      "subtitle": "Use Dalilak's built-in support channels for documented handling of orders, disputes, and account inquiries.",
+      "channelsHeading": "Available In-Platform Support Channels",
+      "channels": {
+        "orders": {
+          "title": "Order Support & Disputes",
+          "description": "For any issue with an active order, transfer, or delivery, open the order details page and file a complaint or dispute linked directly to your order history.",
+          "cta": "Go to My Requests"
+        },
+        "trust": {
+          "title": "Trust Center & Appeals",
+          "description": "Review account standing or follow up on administrative reports and appeals linked to your account.",
+          "cta": "Open Trust Center"
+        },
+        "assistant": {
+          "title": "AI Assistant",
+          "description": "Get quick guidance on finding services, navigating features, or understanding platform steps.",
+          "cta": "Open AI Assistant"
+        },
+        "faq": {
+          "title": "Frequently Asked Questions",
+          "description": "Browse detailed answers covering the unified account, order stages, and direct local transfers.",
+          "cta": "Browse FAQ"
+        }
+      },
+      "officialEmail": {
+        "title": "Official Support Email",
+        "description": "For general inquiries, privacy requests, partnerships, or assistance outside an active order, you can reach us directly at our official email address:"
+      }
     }
   }
 }

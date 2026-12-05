@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Inbox, Search } from "lucide-react";
+import { ChevronDown, Inbox, Search, SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { StateTransition } from "@/components/shared/motion-primitives";
@@ -25,6 +25,12 @@ import {
 import type { ServiceRequest } from "@/types/service-request";
 import { RequestCard } from "./request-card";
 
+export type RequestListFilterGroup =
+  | "all"
+  | "active"
+  | "action_required"
+  | "closed";
+
 export interface RequestListProps {
   requests: ServiceRequest[];
   role: RequestActorRole;
@@ -33,6 +39,7 @@ export interface RequestListProps {
   totalPages?: number;
   totalCount?: number;
   currentStatus?: RequestStatus | "all";
+  currentGroup?: RequestListFilterGroup;
   statusCounts?: Record<RequestStatus | "all", number>;
   basePath?: string;
 }
@@ -45,6 +52,7 @@ export function RequestList({
   totalPages = 1,
   totalCount,
   currentStatus = "all",
+  currentGroup = "all",
   statusCounts: statusCountsProp,
   basePath,
 }: RequestListProps) {
@@ -53,10 +61,22 @@ export function RequestList({
   const [selectedFilter, setSelectedFilter] = React.useState<
     RequestStatus | "all"
   >(currentStatus);
+  const [selectedGroup, setSelectedGroup] =
+    React.useState<RequestListFilterGroup>(currentGroup);
+  const [showDetailedStatuses, setShowDetailedStatuses] = React.useState(
+    currentStatus !== "all",
+  );
 
   React.useEffect(() => {
     setSelectedFilter(currentStatus);
+    if (currentStatus !== "all") {
+      setShowDetailedStatuses(true);
+    }
   }, [currentStatus]);
+
+  React.useEffect(() => {
+    setSelectedGroup(currentGroup);
+  }, [currentGroup]);
 
   const statusLabels: Record<RequestStatus, string> = {
     pending: tReq("statusPending"),
@@ -99,13 +119,39 @@ export function RequestList({
     if (basePath) {
       return requests;
     }
-    if (selectedFilter === "all") {
-      return requests;
+    if (selectedFilter !== "all") {
+      return requests.filter(
+        (req) => normalizeRequestStatus(req.status) === selectedFilter,
+      );
     }
-    return requests.filter(
-      (req) => normalizeRequestStatus(req.status) === selectedFilter,
-    );
-  }, [basePath, requests, selectedFilter]);
+    if (selectedGroup === "active") {
+      return requests.filter((req) => {
+        const st = normalizeRequestStatus(req.status);
+        return (
+          st === "pending" ||
+          st === "accepted" ||
+          st === "in_progress" ||
+          st === "delivered" ||
+          st === "revision_requested"
+        );
+      });
+    }
+    if (selectedGroup === "action_required") {
+      return requests.filter((req) => {
+        const st = normalizeRequestStatus(req.status);
+        return role === "customer"
+          ? st === "accepted" || st === "delivered"
+          : st === "pending" || st === "revision_requested";
+      });
+    }
+    if (selectedGroup === "closed") {
+      return requests.filter((req) => {
+        const st = normalizeRequestStatus(req.status);
+        return st === "completed" || st === "rejected" || st === "cancelled";
+      });
+    }
+    return requests;
+  }, [basePath, requests, role, selectedFilter, selectedGroup]);
 
   const totalAll = effectiveStatusCounts.all ?? requests.length;
 
@@ -143,6 +189,62 @@ export function RequestList({
   }
 
   const activeFilterKey = basePath ? currentStatus : selectedFilter;
+  const activeGroupKey: RequestListFilterGroup =
+    activeFilterKey !== "all"
+      ? "all"
+      : basePath
+        ? currentGroup
+        : selectedGroup;
+
+  const activeGroupCount =
+    effectiveStatusCounts.pending +
+    effectiveStatusCounts.accepted +
+    effectiveStatusCounts.in_progress +
+    effectiveStatusCounts.delivered +
+    effectiveStatusCounts.revision_requested;
+
+  const actionRequiredGroupCount =
+    role === "customer"
+      ? effectiveStatusCounts.accepted + effectiveStatusCounts.delivered
+      : effectiveStatusCounts.pending +
+        effectiveStatusCounts.revision_requested;
+
+  const closedGroupCount =
+    effectiveStatusCounts.completed +
+    effectiveStatusCounts.rejected +
+    effectiveStatusCounts.cancelled;
+
+  const primaryGroups: Array<{
+    key: RequestListFilterGroup;
+    label: string;
+    count: number;
+    href?: string;
+  }> = [
+    {
+      key: "all",
+      label: tReq("groups.all"),
+      count: effectiveStatusCounts.all,
+      href: basePath || undefined,
+    },
+    {
+      key: "active",
+      label: tReq("groups.active"),
+      count: activeGroupCount,
+      href: basePath ? `${basePath}?group=active` : undefined,
+    },
+    {
+      key: "action_required",
+      label: tReq("groups.actionRequired"),
+      count: actionRequiredGroupCount,
+      href: basePath ? `${basePath}?group=action_required` : undefined,
+    },
+    {
+      key: "closed",
+      label: tReq("groups.closed"),
+      count: closedGroupCount,
+      href: basePath ? `${basePath}?group=closed` : undefined,
+    },
+  ];
 
   const filterTabs: Array<{
     key: RequestStatus | "all";
@@ -166,86 +268,185 @@ export function RequestList({
 
   const listStateKey =
     filteredRequests.length === 0
-      ? `empty:${activeFilterKey}`
-      : `list:${activeFilterKey}:${currentPage}:${filteredRequests.length}`;
+      ? `empty:${activeGroupKey}:${activeFilterKey}`
+      : `list:${activeGroupKey}:${activeFilterKey}:${currentPage}:${filteredRequests.length}`;
 
   return (
-    <div className="min-w-0 space-y-6">
-      {/* Status Filter Tabs (horizontally scrollable on small mobile viewports) */}
-      <div
-        role="tablist"
-        aria-label={tReq("filterAll")}
-        className="flex max-w-full flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 border-b border-border/80 pb-3"
-      >
-        {filterTabs.map((tab) => {
-          const isSelected = activeFilterKey === tab.key;
-          const tabContent = (
-            <>
-              {isSelected && (
-                <motion.span
-                  layoutId={
-                    prefersReducedMotion
-                      ? undefined
-                      : `request-filter-tab-${role}`
-                  }
-                  transition={
-                    prefersReducedMotion
-                      ? REDUCED_MOTION_TRANSITION
-                      : { duration: 0.2, ease: MOTION_EASING.standard }
-                  }
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-lg bg-primary shadow-2xs ring-1 ring-brand/35"
-                />
+    <div className="min-w-0 space-y-5">
+      {/* 4 Primary Group Tabs (All, Active, Requires Action, Closed) */}
+      <div className="space-y-3 border-b border-border/80 pb-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label={tReq("groups.ariaLabel")}
+            data-request-primary-groups="true"
+            className="flex max-w-full flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2"
+          >
+            {primaryGroups.map((group) => {
+              const isSelected =
+                activeFilterKey === "all" && activeGroupKey === group.key;
+              const groupClass = cn(
+                "relative inline-flex shrink-0 min-h-9 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
+                isSelected
+                  ? "bg-primary text-primary-foreground shadow-2xs ring-1 ring-brand/35"
+                  : "border border-border/75 bg-surface/65 text-muted-foreground hover:border-brand/30 hover:bg-surface hover:text-foreground",
+              );
+
+              const content = (
+                <>
+                  <span className="whitespace-nowrap">{group.label}</span>
+                  <Badge
+                    variant={isSelected ? "secondary" : "outline"}
+                    className={cn(
+                      "font-numeric px-1.5 py-0 text-[10px]",
+                      isSelected &&
+                        "border-transparent bg-primary-foreground/20 text-primary-foreground",
+                    )}
+                  >
+                    {group.count}
+                  </Badge>
+                </>
+              );
+
+              if (group.href) {
+                return (
+                  <Link
+                    key={group.key}
+                    href={group.href}
+                    role="tab"
+                    scroll={false}
+                    aria-selected={isSelected}
+                    className={groupClass}
+                  >
+                    {content}
+                  </Link>
+                );
+              }
+
+              return (
+                <button
+                  key={group.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setSelectedFilter("all");
+                    setSelectedGroup(group.key);
+                  }}
+                  className={groupClass}
+                >
+                  {content}
+                </button>
+              );
+            })}
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowDetailedStatuses((prev) => !prev)}
+            aria-expanded={showDetailedStatuses}
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            <span>{tReq("groups.detailedStatusesToggle")}</span>
+            <ChevronDown
+              className={cn(
+                "size-3.5 transition-transform duration-150",
+                showDetailedStatuses && "rotate-180",
               )}
-              <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
-              <Badge
-                variant={isSelected ? "secondary" : "outline"}
-                className={cn(
-                  "font-numeric relative z-10 px-1.5 py-0 text-[10px]",
-                  isSelected &&
-                    "border-transparent bg-primary-foreground/20 text-primary-foreground",
-                )}
-              >
-                {tab.count}
-              </Badge>
-            </>
-          );
+              aria-hidden="true"
+            />
+          </Button>
+        </div>
 
-          const tabClass = cn(
-            "relative inline-flex shrink-0 min-h-9 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
-            isSelected
-              ? "text-primary-foreground"
-              : "border border-border/75 bg-surface/65 text-muted-foreground hover:border-brand/30 hover:bg-surface hover:text-foreground",
-          );
+        {/* Detailed Status Filter Tabs (preserved for granular filtering & deep links) */}
+        {showDetailedStatuses && (
+          <div
+            role="tablist"
+            aria-label={tReq("filterAll")}
+            data-request-detailed-statuses="true"
+            className="flex max-w-full flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pt-1"
+          >
+            {filterTabs.map((tab) => {
+              const isSelected =
+                activeFilterKey === tab.key &&
+                (tab.key !== "all" || activeGroupKey === "all");
+              const tabContent = (
+                <>
+                  {isSelected && (
+                    <motion.span
+                      layoutId={
+                        prefersReducedMotion
+                          ? undefined
+                          : `request-filter-tab-${role}`
+                      }
+                      transition={
+                        prefersReducedMotion
+                          ? REDUCED_MOTION_TRANSITION
+                          : { duration: 0.2, ease: MOTION_EASING.standard }
+                      }
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-lg bg-brand/90 shadow-2xs"
+                    />
+                  )}
+                  <span className="relative z-10 whitespace-nowrap">
+                    {tab.label}
+                  </span>
+                  <Badge
+                    variant={isSelected ? "secondary" : "outline"}
+                    className={cn(
+                      "font-numeric relative z-10 px-1.5 py-0 text-[10px]",
+                      isSelected &&
+                        "border-transparent bg-brand-foreground/20 text-brand-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </Badge>
+                </>
+              );
 
-          if (tab.href) {
-            return (
-              <Link
-                key={tab.key}
-                href={tab.href}
-                role="tab"
-                scroll={false}
-                aria-selected={isSelected}
-                className={tabClass}
-              >
-                {tabContent}
-              </Link>
-            );
-          }
+              const tabClass = cn(
+                "relative inline-flex shrink-0 min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
+                isSelected
+                  ? "text-brand-foreground"
+                  : "border border-border/75 bg-card/75 text-muted-foreground hover:border-brand/30 hover:text-foreground",
+              );
 
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => setSelectedFilter(tab.key)}
-              className={tabClass}
-            >
-              {tabContent}
-            </button>
-          );
-        })}
+              if (tab.href) {
+                return (
+                  <Link
+                    key={tab.key}
+                    href={tab.href}
+                    role="tab"
+                    scroll={false}
+                    aria-selected={isSelected}
+                    className={tabClass}
+                  >
+                    {tabContent}
+                  </Link>
+                );
+              }
+
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setSelectedGroup("all");
+                    setSelectedFilter(tab.key);
+                  }}
+                  className={tabClass}
+                >
+                  {tabContent}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Filtered Results */}
@@ -302,6 +503,8 @@ export function RequestList({
               const params = new URLSearchParams();
               if (activeFilterKey !== "all") {
                 params.set("status", activeFilterKey);
+              } else if (activeGroupKey !== "all") {
+                params.set("group", activeGroupKey);
               }
               if (p > 1) {
                 params.set("page", String(p));

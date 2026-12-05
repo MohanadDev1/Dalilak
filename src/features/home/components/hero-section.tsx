@@ -15,6 +15,7 @@ import { HexIconBadge } from "@/components/shared/geometric/hex-surface";
 import { Button } from "@/components/ui/button";
 import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
+import { resolveProviderEnrollmentTarget } from "@/lib/constants/provider-cta";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 
@@ -24,6 +25,7 @@ export interface HeroSectionProps {
   locale: Locale;
   isAuthenticated: boolean;
   hasProviderProfile: boolean;
+  isProviderPublished?: boolean;
 }
 
 /**
@@ -37,13 +39,24 @@ export interface HeroSectionProps {
  */
 export async function HeroSection({
   locale,
+  isAuthenticated,
   hasProviderProfile,
+  isProviderPublished = false,
 }: HeroSectionProps) {
   const tHome = await getTranslations({ locale, namespace: "Home" });
 
-  const providerCtaLabel = hasProviderProfile
-    ? tHome("hero.manageProviderCta")
-    : tHome("hero.becomeProviderCta");
+  const providerCta = resolveProviderEnrollmentTarget({
+    isAuthenticated,
+    hasProviderProfile,
+    isProviderPublished,
+  });
+
+  const providerCtaLabel =
+    providerCta.variant === "manage_workspace"
+      ? tHome("hero.manageProviderCta")
+      : providerCta.variant === "continue_setup"
+        ? tHome("hero.continueProviderSetupCta")
+        : tHome("hero.becomeProviderCta");
 
   const trustPillars = [
     {
@@ -163,7 +176,7 @@ export async function HeroSection({
                 variant="outline"
                 className="gap-2 bg-card/85 px-6 sm:px-7"
               >
-                <Link href={ROUTES.provider.root}>
+                <Link href={providerCta.href}>
                   <UserPlus className="size-4 shrink-0" aria-hidden="true" />
                   <span>{providerCtaLabel}</span>
                 </Link>

@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import { fetchPublicProviderTrustMetricsByIds } from "@/features/providers/queries";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
@@ -324,18 +325,23 @@ async function executeMarketplaceSearchCore(
     const cityByUserId = new Map<string, string | null>();
     const areaByUserId = new Map<string, string | null>();
 
-    if (userIds.length > 0) {
-      const { data: publicProfiles } = await supabase
-        .from("public_profiles")
-        .select(PUBLIC_PROFILE_SEARCH_COLUMNS)
-        .in("id", userIds)
-        .returns<PublicProfileViewRow[]>();
+    const [publicProfilesRes, trustMetricsByProviderId] = await Promise.all([
+      userIds.length > 0
+        ? supabase
+            .from("public_profiles")
+            .select(PUBLIC_PROFILE_SEARCH_COLUMNS)
+            .in("id", userIds)
+            .returns<PublicProfileViewRow[]>()
+        : Promise.resolve({ data: [] as PublicProfileViewRow[] }),
+      providerIds.length > 0
+        ? fetchPublicProviderTrustMetricsByIds(supabase, providerIds)
+        : Promise.resolve(new Map()),
+    ]);
 
-      for (const pub of publicProfiles ?? []) {
-        avatarByUserId.set(pub.id, pub.avatar_url);
-        cityByUserId.set(pub.id, pub.city);
-        areaByUserId.set(pub.id, pub.area);
-      }
+    for (const pub of publicProfilesRes.data ?? []) {
+      avatarByUserId.set(pub.id, pub.avatar_url);
+      cityByUserId.set(pub.id, pub.city);
+      areaByUserId.set(pub.id, pub.area);
     }
 
     // Hydrate ONLY the current page. All filtering already happened in the database,
@@ -405,6 +411,7 @@ async function executeMarketplaceSearchCore(
         matchedReasons: normalizeReasons(entry.reasons),
         averageRating: toNumberOrNull(entry.avg_rating),
         reviewCount: Number(entry.review_count) || 0,
+        trustMetrics: trustMetricsByProviderId.get(entry.id) ?? null,
       });
     }
 

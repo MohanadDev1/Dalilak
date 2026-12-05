@@ -13,7 +13,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,11 +49,13 @@ import { ServiceOverview } from "./service-overview";
 
 export interface ProviderDashboardProps {
   initialData: ProviderDashboardData;
+  initialError?: string | null;
   locale?: Locale;
 }
 
 export function ProviderDashboard({
   initialData,
+  initialError = null,
   locale = "ar",
 }: ProviderDashboardProps) {
   const tDash = useTranslations("ProviderDashboard");
@@ -64,11 +66,21 @@ export function ProviderDashboard({
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [isTogglingStatus, setIsTogglingStatus] = React.useState(false);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(
+    initialError,
+  );
+  const [hasLoadFailure, setHasLoadFailure] = React.useState<boolean>(
+    Boolean(initialError),
+  );
 
   React.useEffect(() => {
     setData(initialData);
   }, [initialData]);
+
+  React.useEffect(() => {
+    setErrorMessage(initialError);
+    setHasLoadFailure(Boolean(initialError));
+  }, [initialError]);
 
   const handleToggleProviderStatus = async (updates: {
     isAvailable?: boolean;
@@ -169,6 +181,7 @@ export function ProviderDashboard({
       const result = await getProviderDashboardDataAction(locale);
       if (result.success) {
         setData(result.data);
+        setHasLoadFailure(false);
       } else {
         setErrorMessage(
           resolveUserFacingErrorMessage(result.error, locale, {
@@ -258,6 +271,46 @@ export function ProviderDashboard({
     router.push(href);
   };
 
+  // Explicit Error + Retry state (never silently misleads existing providers into onboarding!)
+  if (hasLoadFailure && (!data.hasProviderProfile || !data.provider)) {
+    return (
+      <Card
+        data-dashboard-load-error="true"
+        className="mx-auto max-w-xl border-destructive/40 bg-card p-6 sm:p-8 text-center shadow-xs"
+      >
+        <CardContent className="space-y-4 pt-2">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+            <AlertCircle className="size-6" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <Heading variant="section" as="h1" className="text-lg font-bold">
+              {tDash("loadErrorTitle")}
+            </Heading>
+            <Text variant="muted" className="text-xs sm:text-sm leading-relaxed">
+              {errorMessage}
+            </Text>
+          </div>
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={isRefreshing}
+              disabled={isRefreshing}
+              onClick={() => void handleRefresh()}
+              className="gap-1.5"
+            >
+              {!isRefreshing && (
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{tDash("retryButton")}</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   // Onboarding state when user has not created a provider profile yet
   if (!data.hasProviderProfile || !data.provider) {
     return (
@@ -306,9 +359,34 @@ export function ProviderDashboard({
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
       {errorMessage && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertDescription>{errorMessage}</AlertDescription>
+        <Alert
+          variant="destructive"
+          data-dashboard-load-error="true"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-0.5 min-w-0">
+              <AlertTitle>{tDash("loadErrorTitle")}</AlertTitle>
+              <AlertDescription className="break-words">
+                {errorMessage}
+              </AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            isLoading={isRefreshing}
+            disabled={isRefreshing}
+            onClick={() => void handleRefresh()}
+            className="shrink-0 gap-1.5 bg-background text-foreground"
+          >
+            {!isRefreshing && (
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{tDash("retryButton")}</span>
+          </Button>
         </Alert>
       )}
 

@@ -18,8 +18,11 @@ import { CategorySection } from "@/features/home/components/category-section";
 import { FeaturedProviders } from "@/features/home/components/featured-providers";
 import { FloatingShowcaseCarousel } from "@/features/home/components/floating-showcase-carousel";
 import { HeroSection } from "@/features/home/components/hero-section";
+import { HomeFaqSection } from "@/features/home/components/home-faq-section";
 import { HomepageScrollExperience } from "@/features/home/components/homepage-scroll-experience";
 import { HowItWorks } from "@/features/home/components/how-it-works";
+import { ProviderBenefitsSection } from "@/features/home/components/provider-benefits";
+import { WhyDalilakSection } from "@/features/home/components/why-dalilak";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
@@ -150,6 +153,7 @@ export default async function HomePage({ params }: HomePageProps) {
 
   const isAuthenticated = Boolean(authContext);
   const hasProviderProfile = Boolean(authContext?.hasProviderProfile);
+  const isProviderPublished = Boolean(providerProfile?.isPublished);
   const homeClientNamespaces = isAuthenticated
     ? ["Ai", "Search", "Home", "Authentication", "Notifications"]
     : ["Ai", "Search", "Home"];
@@ -192,6 +196,7 @@ export default async function HomePage({ params }: HomePageProps) {
                 locale={resolvedLocale}
                 isAuthenticated={isAuthenticated}
                 hasProviderProfile={hasProviderProfile}
+                isProviderPublished={isProviderPublished}
               />
 
               <RefreshableSectionBoundary
@@ -212,10 +217,22 @@ export default async function HomePage({ params }: HomePageProps) {
                 <HowItWorks locale={resolvedLocale} />
               </RefreshableSectionBoundary>
 
+              <WhyDalilakSection locale={resolvedLocale} />
+
+              <ProviderBenefitsSection
+                locale={resolvedLocale}
+                isAuthenticated={isAuthenticated}
+                hasProviderProfile={hasProviderProfile}
+                isProviderPublished={isProviderPublished}
+              />
+
+              <HomeFaqSection locale={resolvedLocale} />
+
               <CallToAction
                 locale={resolvedLocale}
                 isAuthenticated={isAuthenticated}
                 hasProviderProfile={hasProviderProfile}
+                isProviderPublished={isProviderPublished}
               />
             </HomepageScrollExperience>
           </PublicLayout>

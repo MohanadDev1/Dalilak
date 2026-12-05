@@ -77,6 +77,7 @@ export default async function CustomerDashboardPage({
   ]);
 
   let initialData: CustomerDashboardData;
+  const initialError = !dashboardRes.success ? dashboardRes.error.message : null;
 
   if (dashboardRes.success) {
     initialData = dashboardRes.data;
@@ -88,6 +89,7 @@ export default async function CustomerDashboardPage({
         authContext.email?.split("@")[0] ||
         tDash("welcomeFallbackName"),
       email: authContext.email ?? null,
+      contact_email: authContext.profile?.contact_email ?? null,
       avatar_url: authContext.profile?.avatar_url ?? null,
       bio: authContext.profile?.bio ?? null,
       city: authContext.profile?.city ?? null,
@@ -99,6 +101,8 @@ export default async function CustomerDashboardPage({
       profile: fallbackProfile,
       profileCompletion: calculateProfileCompletion(fallbackProfile),
       stats: calculateCustomerRequestStats([]),
+      actionableTasks: [],
+      favoriteProvidersCount: 0,
       recentRequests: [],
       recentNotifications: [],
       unreadNotificationsCount: 0,
@@ -109,6 +113,7 @@ export default async function CustomerDashboardPage({
     <Container as="div" className="py-6 sm:py-10">
       <CustomerDashboard
         initialData={initialData}
+        initialError={initialError}
         locale={resolvedLocale}
         adminAccessDenied={adminAccessDenied}
       />

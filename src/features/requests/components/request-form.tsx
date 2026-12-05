@@ -11,7 +11,6 @@ import {
   Edit3,
   FileText,
   Globe,
-  Info,
   MapPin,
   Send,
   ShieldCheck,
@@ -293,13 +292,6 @@ export function RequestForm({
     { id: "submitted", num: 3, label: tReq("journey.stepSubmitted") },
   ];
 
-  const postRequestRoadmap = [
-    tReq("journey.roadmapStep1"),
-    tReq("journey.roadmapStep2"),
-    tReq("journey.roadmapStep3"),
-    tReq("journey.roadmapStep4"),
-  ];
-
   const activeStepIndex = step === "details" ? 0 : 1;
 
   return (
@@ -374,26 +366,6 @@ export function RequestForm({
           })}
         </ol>
       </nav>
-
-      {/* Compact 4-Step Post-Request Roadmap Strip */}
-      <div
-        aria-label={tReq("journey.postRequestRoadmapAria")}
-        className="rounded-xl border border-brand/20 bg-brand-subtle/30 px-3 py-2.5 sm:px-4"
-      >
-        <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {postRequestRoadmap.map((label, idx) => (
-            <li
-              key={label}
-              className="flex min-w-0 items-center gap-1.5 text-[11px] text-foreground/90"
-            >
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand-text font-numeric text-[10px] font-bold">
-                {idx + 1}
-              </span>
-              <span className="truncate font-medium">{label}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
 
       {/* ================================================================= */}
       {/* STEP 1: Simplified, Grouped & Guided Request Details              */}
@@ -724,16 +696,8 @@ export function RequestForm({
                 </div>
               </div>
 
-              {/* Next-Step Expectation + Touch-Friendly Action Bar */}
-              <div className="space-y-3 pt-2 border-t border-border/80">
-                <p className="flex items-start gap-2 text-xs text-muted-foreground leading-relaxed">
-                  <Info
-                    className="mt-0.5 size-3.5 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>{tReq("journey.nextStepReviewHint")}</span>
-                </p>
-
+              {/* Touch-Friendly Action Bar */}
+              <div className="pt-2 border-t border-border/80">
                 <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
                   {onCancel && (
                     <Button
@@ -818,7 +782,7 @@ export function RequestForm({
             {/* Structured Request Summary */}
             <div className="rounded-xl border border-border/80 bg-card/80 p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
               {serviceSummary && (
-                <>
+                <div className="space-y-3.5 lg:hidden">
                   <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <span className="text-[11px] font-medium text-muted-foreground block">
@@ -849,7 +813,7 @@ export function RequestForm({
                     </div>
                   </div>
                   <Separator />
-                </>
+                </div>
               )}
 
               <div className="grid gap-4 sm:grid-cols-2 text-xs">

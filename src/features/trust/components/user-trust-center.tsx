@@ -114,7 +114,7 @@ export function UserTrustCenter({
   };
 
   return (
-    <div className="space-y-6" data-user-trust-center="true">
+    <div className="min-w-0 space-y-6" data-user-trust-center="true">
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-primary">
           <ShieldCheck className="size-5 shrink-0" aria-hidden="true" />

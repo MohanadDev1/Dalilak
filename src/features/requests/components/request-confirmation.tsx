@@ -4,16 +4,14 @@ import * as React from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  Bell,
   Check,
   CheckCircle2,
-  ClipboardCheck,
   Eye,
   FileText,
   Globe,
   ListChecks,
   MapPin,
-  ShieldCheck,
+  MessageSquare,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -58,29 +56,12 @@ export function RequestConfirmation({
   const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
 
   const requestDetailsHref = `${ROUTES.customer.requests}/${request.id}`;
+  const requestChatHref = `${ROUTES.customer.requests}/${request.id}/chat`;
 
   const journeySteps = [
     tReq("journey.stepDetails"),
     tReq("journey.stepReview"),
     tReq("journey.stepSubmitted"),
-  ];
-
-  const whatHappensNext = [
-    {
-      icon: ClipboardCheck,
-      title: tReq("journey.nextStep1Title"),
-      desc: tReq("journey.nextStep1Desc"),
-    },
-    {
-      icon: Bell,
-      title: tReq("journey.nextStep2Title"),
-      desc: tReq("journey.nextStep2Desc"),
-    },
-    {
-      icon: ShieldCheck,
-      title: tReq("journey.nextStep3Title"),
-      desc: tReq("journey.nextStep3Desc"),
-    },
   ];
 
   return (
@@ -205,39 +186,26 @@ export function RequestConfirmation({
             )}
           </div>
 
-          {/* What Happens Next Roadmap (Honest, Zero False Promises) */}
-          <div className="rounded-xl border border-brand/25 bg-brand-subtle/30 p-4 sm:p-5 text-start space-y-3.5">
-            <h3 className="text-xs font-bold text-foreground">
-              {tReq("journey.whatHappensNextTitle")}
-            </h3>
-            <ol className="space-y-3">
-              {whatHappensNext.map((item, idx) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.title} className="flex items-start gap-3">
-                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-brand/30 bg-card text-brand-text text-[11px] font-bold">
-                      <Icon className="size-3.5" aria-hidden="true" />
-                    </span>
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="text-xs font-semibold text-foreground">
-                        {idx + 1}. {item.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {item.desc}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-
-          {/* Primary & Secondary Action Routes */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+          {/* Primary & Secondary Action Routes (Direct Order Chat + Order Details + My Requests) */}
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-2.5 pt-1">
             <Button
               asChild
               size="lg"
+              variant="brand"
               className="w-full sm:w-auto min-h-11 gap-2 shadow-xs"
+              data-confirmation-open-chat="true"
+            >
+              <Link href={requestChatHref}>
+                <MessageSquare className="size-4" aria-hidden="true" />
+                <span>{tReq("journey.openOrderChat")}</span>
+              </Link>
+            </Button>
+
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="w-full sm:w-auto min-h-11 gap-2"
               data-confirmation-view-details="true"
             >
               <Link href={requestDetailsHref}>
@@ -249,7 +217,7 @@ export function RequestConfirmation({
 
             <Button
               asChild
-              variant="outline"
+              variant="ghost"
               size="lg"
               className="w-full sm:w-auto min-h-11 gap-2"
             >

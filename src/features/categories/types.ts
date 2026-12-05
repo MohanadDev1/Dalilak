@@ -1,4 +1,5 @@
 import type { ServiceItemViewModel } from "@/features/services/types";
+import type { PublicProviderTrustMetrics } from "@/types/trust";
 
 export type CategoryIconName =
   | "GraduationCap"
@@ -62,11 +63,15 @@ export interface CategoryProviderPreviewItem {
   headlineAr: string | null;
   headlineEn: string | null;
   primarySpecialization: string | null;
+  skills: readonly string[];
   city: string | null;
   area: string | null;
   yearsOfExperience: number;
   isAvailable: boolean;
   isVerified: boolean;
+  rating: number | null;
+  reviewCount: number;
+  trustMetrics: PublicProviderTrustMetrics | null;
 }
 
 export interface CategoryDetailViewModel {
@@ -75,10 +80,14 @@ export interface CategoryDetailViewModel {
   providers: readonly CategoryProviderPreviewItem[];
   services: readonly ServiceItemViewModel[];
   page?: number;
+  servicesPage?: number;
+  providersPage?: number;
   pageSize?: number;
   totalProviders?: number;
   totalServices?: number;
   totalPages?: number;
+  servicesTotalPages?: number;
+  providersTotalPages?: number;
 }
 
 export type CategoryAdminActionResult<T = undefined> =

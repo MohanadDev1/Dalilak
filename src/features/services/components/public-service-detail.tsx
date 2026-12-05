@@ -51,12 +51,14 @@ import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { PublicServiceDetailViewModel } from "../types";
 import {
   getServicePricingPresentation,
   resolveLocalizedServiceText,
 } from "../utils";
+import { RequestServiceButton } from "./request-service-button";
 import { ServiceCard } from "./service-card";
 import { ServiceContactActions } from "./service-contact-actions";
 
@@ -145,6 +147,8 @@ export function PublicServiceDetail({
     providerReviewCount > 0;
 
   const isProviderAvailable = service.provider.isAvailable;
+  const isEligibleForStickyRequest =
+    !isOwner && !isOwnerPreview && isProviderAvailable;
 
   const coverLightboxItems = React.useMemo<MediaLightboxItem[]>(
     () =>
@@ -162,7 +166,12 @@ export function PublicServiceDetail({
   );
 
   return (
-    <div className="space-y-10">
+    <div
+      className={cn(
+        "space-y-10",
+        isEligibleForStickyRequest && "pb-24 lg:pb-0",
+      )}
+    >
       {/* Breadcrumb Navigation & Back Link */}
       <nav
         aria-label="Breadcrumb"
@@ -375,6 +384,37 @@ export function PublicServiceDetail({
                 >
                   {title}
                 </Heading>
+
+                {/* Key Decision Summary Strip: Delivery Mode, Location & Pricing Model */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Badge
+                    variant="outline"
+                    className="gap-1.5 border-brand/30 bg-brand-subtle/50 text-brand-text font-medium"
+                  >
+                    <Sparkles className="size-3 shrink-0" aria-hidden="true" />
+                    <span>{deliveryLabel}</span>
+                  </Badge>
+                  {locationDisplay && (
+                    <Badge
+                      variant="outline"
+                      className="gap-1.5 border-border/80 bg-surface/65 text-foreground/90 font-normal"
+                    >
+                      {service.deliveryType === "remote" ? (
+                        <Globe className="size-3 text-brand shrink-0" aria-hidden="true" />
+                      ) : (
+                        <MapPin className="size-3 text-brand shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{locationDisplay}</span>
+                    </Badge>
+                  )}
+                  <Badge
+                    variant="outline"
+                    className="gap-1 border-border/80 bg-surface/65 text-foreground/90 font-normal"
+                  >
+                    <Tag className="size-3 text-brand shrink-0" aria-hidden="true" />
+                    <span>{pricing.modelBadgeLabel}</span>
+                  </Badge>
+                </div>
 
                 {/* Mobile Direct Price & Request Bar (eliminates redundant jump-and-tap) */}
                 <div className="space-y-2.5 rounded-xl border border-brand/25 bg-surface/65 p-3.5 lg:hidden">
@@ -610,6 +650,7 @@ export function PublicServiceDetail({
                 isOwner={isOwner}
                 isOwnerPreview={isOwnerPreview}
                 isProviderAvailable={isProviderAvailable}
+                hideProviderSummaryBanner
               />
             </CardContent>
           </Card>
@@ -786,6 +827,36 @@ export function PublicServiceDetail({
             ))}
           </StaggerContainer>
         </FadeIn>
+      )}
+
+      {/* Mobile Sticky Bottom Request Action Bar (Eligible Visitors Only; Reserves Inline-End Space for Floating AI Launcher) */}
+      {isEligibleForStickyRequest && (
+        <div
+          data-mobile-sticky-request-bar="true"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border/90 bg-card/95 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.2)] lg:hidden"
+        >
+          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2.5 pe-20">
+            <div className="min-w-0">
+              <span className="block truncate text-[11px] text-muted-foreground">
+                {deliveryLabel}
+              </span>
+              <span className="block truncate font-numeric text-base font-bold text-brand-text">
+                {pricing.displayPrice}
+              </span>
+            </div>
+
+            <RequestServiceButton
+              serviceId={service.id}
+              serviceSlug={service.slug}
+              providerUserId={service.provider.userId}
+              isOwner={isOwner}
+              size="sm"
+              className="shrink-0 min-h-10 px-4 shadow-[var(--glow-turquoise-sm)]"
+            >
+              {tReq("requestServiceAction")}
+            </RequestServiceButton>
+          </div>
+        </div>
       )}
 
       {/* Full-Resolution Uploaded Cover Image Lightbox (dynamically loaded on click) */}

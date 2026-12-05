@@ -31,6 +31,8 @@ export interface ServiceContactActionsProps {
   isOwner?: boolean;
   isOwnerPreview?: boolean;
   isProviderAvailable?: boolean;
+  /** Hides the mini provider identity strip when a full Provider Summary Card is rendered directly below. */
+  hideProviderSummaryBanner?: boolean;
   className?: string;
 }
 
@@ -52,6 +54,7 @@ export function ServiceContactActions({
   isOwner = false,
   isOwnerPreview = false,
   isProviderAvailable = true,
+  hideProviderSummaryBanner = false,
   className,
 }: ServiceContactActionsProps) {
   const tContact = useTranslations("ContactActions");
@@ -132,47 +135,49 @@ export function ServiceContactActions({
 
       {/* Clear Provider + Service Context & Validated Public Contact Options */}
       <div className="space-y-3 pt-3 border-t border-border/70">
-        <div className="flex items-center gap-2.5 rounded-lg bg-surface/80 border border-border/70 p-2.5">
-          <Avatar size="sm">
-            {provider.avatarUrl && (
-              <AvatarImage
-                src={provider.avatarUrl}
-                alt={provider.displayName}
-              />
-            )}
-            <AvatarFallback>
-              {getContactInitials(provider.displayName)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1 min-w-0">
-              {provider.slug ? (
-                <Link
-                  href={`${ROUTES.providers}/${provider.slug}`}
-                  className="text-xs font-semibold text-foreground hover:text-primary transition-colors truncate"
-                >
-                  {provider.displayName}
-                </Link>
-              ) : (
-                <span className="text-xs font-semibold text-foreground truncate">
-                  {provider.displayName}
-                </span>
-              )}
-              {provider.isVerified && (
-                <ShieldCheck
-                  className="size-3.5 text-primary shrink-0"
-                  aria-label={tContact("verifiedBadge")}
+        {!hideProviderSummaryBanner && (
+          <div className="flex items-center gap-2.5 rounded-lg bg-surface/80 border border-border/70 p-2.5">
+            <Avatar size="sm">
+              {provider.avatarUrl && (
+                <AvatarImage
+                  src={provider.avatarUrl}
+                  alt={provider.displayName}
                 />
               )}
+              <AvatarFallback>
+                {getContactInitials(provider.displayName)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0">
+                {provider.slug ? (
+                  <Link
+                    href={`${ROUTES.providers}/${provider.slug}`}
+                    className="text-xs font-semibold text-foreground hover:text-primary transition-colors truncate"
+                  >
+                    {provider.displayName}
+                  </Link>
+                ) : (
+                  <span className="text-xs font-semibold text-foreground truncate">
+                    {provider.displayName}
+                  </span>
+                )}
+                {provider.isVerified && (
+                  <ShieldCheck
+                    className="size-3.5 text-primary shrink-0"
+                    aria-label={tContact("verifiedBadge")}
+                  />
+                )}
+              </div>
+              <p className="text-[11px] text-muted-foreground line-clamp-1">
+                {tContact("contactingForService", {
+                  providerName: provider.displayName,
+                  serviceTitle,
+                })}
+              </p>
             </div>
-            <p className="text-[11px] text-muted-foreground line-clamp-1">
-              {tContact("contactingForService", {
-                providerName: provider.displayName,
-                serviceTitle,
-              })}
-            </p>
           </div>
-        </div>
+        )}
 
         <div className="space-y-2">
           <span className="text-xs font-semibold text-foreground block">

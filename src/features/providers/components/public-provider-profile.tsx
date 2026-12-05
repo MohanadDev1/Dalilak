@@ -41,7 +41,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -446,19 +445,60 @@ export function PublicProviderProfile({
                 </div>
               </div>
 
-              {/* Header Primary Request Action Button */}
+              {/* Header Primary Request Action Button (reflects ownership, availability & published services) */}
               <div className="flex items-center gap-3 shrink-0">
-                <Button
-                  asChild
-                  size="lg"
-                  variant="brand"
-                  className="shadow-[var(--glow-turquoise-md)]"
-                  onClick={handleJumpToServices}
-                >
-                  <a href="#services">
-                    {tProvider("publicProfile.requestServiceAction")}
-                  </a>
-                </Button>
+                {profile.isOwner || profile.isOwnerPreview ? (
+                  <Button asChild size="lg" variant="outline">
+                    <Link href={ROUTES.provider.services}>
+                      {tProvider("publicProfile.manageServicesAction")}
+                    </Link>
+                  </Button>
+                ) : !profile.isAvailable ? (
+                  <Button
+                    type="button"
+                    size="lg"
+                    variant="outline"
+                    disabled
+                    className="opacity-70"
+                  >
+                    {tProvider("status.unavailable")}
+                  </Button>
+                ) : profile.services.length === 0 ? (
+                  <Button
+                    type="button"
+                    size="lg"
+                    variant="outline"
+                    disabled
+                    className="opacity-75"
+                  >
+                    {tProvider("publicProfile.emptyServicesTitle")}
+                  </Button>
+                ) : profile.services.length === 1 && profile.services[0] ? (
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="brand"
+                    className="shadow-[var(--glow-turquoise-md)]"
+                  >
+                    <Link
+                      href={`/customer/requests/new?serviceId=${encodeURIComponent(profile.services[0].id)}`}
+                    >
+                      {tProvider("publicProfile.requestServiceAction")}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="brand"
+                    className="shadow-[var(--glow-turquoise-md)]"
+                    onClick={handleJumpToServices}
+                  >
+                    <a href="#services">
+                      {tProvider("publicProfile.requestServiceAction")}
+                    </a>
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -492,6 +532,9 @@ export function PublicProviderProfile({
                   </span>
                   <span className="font-medium text-foreground block">
                     {deliveryLabel}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground block leading-relaxed">
+                    {deliveryDesc}
                   </span>
                 </div>
               </div>
@@ -558,6 +601,11 @@ export function PublicProviderProfile({
                       ? tProvider("status.verified")
                       : tProvider("status.unverified")}
                   </span>
+                  <p className="text-[10px] leading-relaxed text-muted-foreground">
+                    {profile.verificationStatus === "verified"
+                      ? tProvider("publicProfile.verifiedProviderDesc")
+                      : tProvider("publicProfile.unverifiedProviderDesc")}
+                  </p>
                   <p className="text-[10px] leading-relaxed text-muted-foreground">
                     {tProvider("trustMetrics.identityNonGuaranteeNote")}
                   </p>
@@ -815,14 +863,18 @@ export function PublicProviderProfile({
                                   <Button
                                     asChild
                                     size="sm"
-                                    variant="brand"
+                                    variant={
+                                      profile.isAvailable && !profile.isOwner && !profile.isOwnerPreview
+                                        ? "brand"
+                                        : "outline"
+                                    }
                                     className="h-9 gap-1.5"
                                   >
                                     <Link href={`${ROUTES.services}/${service.id}`}>
                                       <span>
-                                        {tProvider(
-                                          "publicProfile.requestThisService",
-                                        )}
+                                        {profile.isAvailable && !profile.isOwner && !profile.isOwnerPreview
+                                          ? tProvider("publicProfile.requestThisService")
+                                          : tProvider("publicProfile.viewServiceDetails")}
                                       </span>
                                       <ArrowRight
                                         className="size-3.5 rtl:rotate-180"
@@ -1136,7 +1188,8 @@ export function PublicProviderProfile({
             contactEmail={profile.contactEmail}
             isPhoneVisible={profile.isPhoneVisible}
             isEmailVisible={profile.isEmailVisible}
-            isOwner={Boolean(profile.isOwner)}
+            isOwner={Boolean(profile.isOwner || profile.isOwnerPreview)}
+            hasPublishedServices={profile.services.length > 0}
             providerUserId={profile.userId}
             primaryServiceId={
               profile.services.length === 1
@@ -1179,40 +1232,6 @@ export function PublicProviderProfile({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Service Delivery Preference Details */}
-          <Card className="border-border/90 bg-emerald-card-gradient shadow-xs">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">
-                {tProvider("deliveryTypes.label")}
-              </CardTitle>
-              <CardDescription className="text-brand-text font-medium">
-                {deliveryLabel}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs text-muted-foreground leading-relaxed">
-              <p>{deliveryDesc}</p>
-            </CardContent>
-          </Card>
-
-          {/* Trust & Verification Card */}
-          <Card className="border-border/90 bg-emerald-card-gradient shadow-xs">
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
-                <CardTitle className="text-base">
-                  {tProvider("publicProfile.trustCardTitle")}
-                </CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs text-muted-foreground leading-relaxed">
-              <p>
-                {profile.verificationStatus === "verified"
-                  ? tProvider("publicProfile.verifiedProviderDesc")
-                  : tProvider("publicProfile.unverifiedProviderDesc")}
-              </p>
             </CardContent>
           </Card>
         </FadeIn>

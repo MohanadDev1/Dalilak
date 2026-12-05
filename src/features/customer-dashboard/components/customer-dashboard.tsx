@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, ShieldAlert, X } from "lucide-react";
+import { AlertCircle, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { RefreshableSectionBoundary } from "@/components/shared/component-error-boundary";
@@ -16,6 +16,7 @@ import { useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 import { getCustomerDashboardDataAction } from "../actions/dashboard-actions";
 import type { CustomerDashboardData } from "../lib/dashboard-data";
+import { ActionRequiredSection } from "./action-required-section";
 import { CustomerStats } from "./customer-stats";
 import { DashboardOverview } from "./dashboard-overview";
 import { QuickActions } from "./quick-actions";
@@ -23,12 +24,14 @@ import { RecentRequests } from "./recent-requests";
 
 export interface CustomerDashboardProps {
   initialData: CustomerDashboardData;
+  initialError?: string | null;
   locale?: Locale;
   adminAccessDenied?: boolean;
 }
 
 export function CustomerDashboard({
   initialData,
+  initialError = null,
   locale = "ar",
   adminAccessDenied = false,
 }: CustomerDashboardProps) {
@@ -38,13 +41,23 @@ export function CustomerDashboard({
   const [data, setData] = React.useState<CustomerDashboardData>(initialData);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(
+    initialError,
+  );
+  const [hasLoadFailure, setHasLoadFailure] = React.useState<boolean>(
+    Boolean(initialError),
+  );
   const [showAdminDeniedBanner, setShowAdminDeniedBanner] =
     React.useState(adminAccessDenied);
 
   React.useEffect(() => {
     setData(initialData);
   }, [initialData]);
+
+  React.useEffect(() => {
+    setErrorMessage(initialError);
+    setHasLoadFailure(Boolean(initialError));
+  }, [initialError]);
 
   React.useEffect(() => {
     setShowAdminDeniedBanner(adminAccessDenied);
@@ -59,6 +72,7 @@ export function CustomerDashboard({
       const result = await getCustomerDashboardDataAction(locale);
       if (result.success) {
         setData(result.data);
+        setHasLoadFailure(false);
       } else {
         setErrorMessage(
           resolveUserFacingErrorMessage(result.error, locale, {
@@ -180,9 +194,34 @@ export function CustomerDashboard({
       )}
 
       {errorMessage && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertDescription>{errorMessage}</AlertDescription>
+        <Alert
+          variant="destructive"
+          data-dashboard-load-error="true"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-0.5 min-w-0">
+              <AlertTitle>{tDash("loadErrorTitle")}</AlertTitle>
+              <AlertDescription className="break-words">
+                {errorMessage}
+              </AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            isLoading={isRefreshing}
+            disabled={isRefreshing}
+            onClick={() => void handleRefresh()}
+            className="shrink-0 gap-1.5 bg-background text-foreground"
+          >
+            {!isRefreshing && (
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{tDash("retryButton")}</span>
+          </Button>
         </Alert>
       )}
 
@@ -194,50 +233,60 @@ export function CustomerDashboard({
         onRefresh={handleRefresh}
       />
 
-      {/* Key Request Statistics */}
-      <RefreshableSectionBoundary
-        componentName="CustomerStats"
-        sectionKey="dashboard"
-        variant="card"
-      >
-        <CustomerStats stats={data.stats} isLoading={isRefreshing} />
-      </RefreshableSectionBoundary>
+      {!hasLoadFailure && (
+        <>
+          {/* Prioritized Actionable Customer Tasks ("مطلوب منك الآن") */}
+          <ActionRequiredSection
+            tasks={data.actionableTasks}
+            locale={locale}
+          />
 
-      {/* Main Content Grid: Recent Requests + Quick Actions & Notifications */}
-      <div className="grid gap-6 lg:grid-cols-12 items-start">
-        <div className="min-w-0 lg:col-span-7 xl:col-span-8">
+          {/* Key Request & Favorites Indicators */}
           <RefreshableSectionBoundary
-            componentName="CustomerRecentRequests"
+            componentName="CustomerStats"
             sectionKey="dashboard"
             variant="card"
           >
-            <RecentRequests
-              requests={data.recentRequests}
-              locale={locale}
-              isLoading={isRefreshing}
-            />
+            <CustomerStats stats={data.stats} isLoading={isRefreshing} />
           </RefreshableSectionBoundary>
-        </div>
 
-        <div className="min-w-0 lg:col-span-5 xl:col-span-4">
-          <RefreshableSectionBoundary
-            componentName="CustomerQuickActions"
-            sectionKey="notifications"
-            variant="card"
-          >
-            <QuickActions
-              recentNotifications={data.recentNotifications}
-              unreadNotificationsCount={data.unreadNotificationsCount}
-              locale={locale}
-              isLoadingNotifications={isRefreshing}
-              isMarkingAllNotifications={isMarkingAll}
-              onMarkNotificationRead={handleMarkNotificationRead}
-              onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-              onNotificationNavigate={handleNotificationNavigate}
-            />
-          </RefreshableSectionBoundary>
-        </div>
-      </div>
+          {/* Main Content Grid: Recent Requests + Quick Actions & Notifications */}
+          <div className="grid gap-6 lg:grid-cols-12 items-start">
+            <div className="min-w-0 lg:col-span-7 xl:col-span-8">
+              <RefreshableSectionBoundary
+                componentName="CustomerRecentRequests"
+                sectionKey="dashboard"
+                variant="card"
+              >
+                <RecentRequests
+                  requests={data.recentRequests}
+                  locale={locale}
+                  isLoading={isRefreshing}
+                />
+              </RefreshableSectionBoundary>
+            </div>
+
+            <div className="min-w-0 lg:col-span-5 xl:col-span-4">
+              <RefreshableSectionBoundary
+                componentName="CustomerQuickActions"
+                sectionKey="notifications"
+                variant="card"
+              >
+                <QuickActions
+                  recentNotifications={data.recentNotifications}
+                  unreadNotificationsCount={data.unreadNotificationsCount}
+                  locale={locale}
+                  isLoadingNotifications={isRefreshing}
+                  isMarkingAllNotifications={isMarkingAll}
+                  onMarkNotificationRead={handleMarkNotificationRead}
+                  onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+                  onNotificationNavigate={handleNotificationNavigate}
+                />
+              </RefreshableSectionBoundary>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

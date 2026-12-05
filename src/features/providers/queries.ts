@@ -749,7 +749,7 @@ interface RpcProviderSearchPayload {
   };
 }
 
-async function fetchPublicProviderTrustMetricsByIds(
+export async function fetchPublicProviderTrustMetricsByIds(
   supabase: ReturnType<typeof createSupabasePublicClient>,
   providerIds: readonly string[],
 ): Promise<Map<string, PublicProviderTrustMetrics>> {
@@ -803,7 +803,7 @@ async function fetchPublicProviderTrustMetricsByIds(
   return result;
 }
 
-async function fetchVisibleReviewAggregatesByProviderIds(
+export async function fetchVisibleReviewAggregatesByProviderIds(
   supabase: ReturnType<typeof createSupabasePublicClient>,
   providerIds: readonly string[],
 ): Promise<Map<string, { rating: number | null; reviewCount: number }>> {

@@ -35,7 +35,10 @@ import type {
 } from "../types";
 import { buildSearchHref } from "../utils";
 import { ProviderSearchCard } from "./provider-search-card";
-import { SearchActiveFiltersBar } from "./search-active-filters-bar";
+import {
+  SearchActiveFiltersBar,
+  type ClearableSearchFilterKey,
+} from "./search-active-filters-bar";
 import { SearchBar } from "./search-bar";
 import {
   SearchEmptyQueryState,
@@ -266,7 +269,7 @@ export function UnifiedSearchView({
     navigateWithParams({ sort: newSort });
   };
 
-  const handleClearSingleFilter = (key: keyof NormalizedSearchCriteria) => {
+  const handleClearSingleFilter = (key: ClearableSearchFilterKey) => {
     switch (key) {
       case "categorySlug":
         navigateWithParams({ categorySlug: null, subcategorySlug: null });
@@ -282,6 +285,9 @@ export function UnifiedSearchView({
         break;
       case "deliveryType":
         navigateWithParams({ deliveryType: null });
+        break;
+      case "priceRange":
+        navigateWithParams({ minPrice: null, maxPrice: null });
         break;
       case "minPrice":
         navigateWithParams({ minPrice: null });
@@ -479,30 +485,21 @@ export function UnifiedSearchView({
                           count: totalResultsCount,
                           query: criteria.sanitizedQuery,
                         })
-                      : tSearch("summary.resultsForCategory", {
-                          count: totalResultsCount,
-                          category:
-                            activeSubcategoryDisplayName ||
-                            activeCategoryDisplayName ||
-                            tSearch("allCategoriesFilter"),
-                        })}
+                      : activeSubcategoryDisplayName || activeCategoryDisplayName
+                        ? tSearch("summary.resultsForCategory", {
+                            count: totalResultsCount,
+                            category:
+                              activeSubcategoryDisplayName ||
+                              activeCategoryDisplayName ||
+                              "",
+                          })
+                        : tSearch("summary.resultsForFilters", {
+                            count: totalResultsCount,
+                          })}
                   </Text>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Mobile Filter Drawer (Hidden on Desktop) */}
-                  <div className="lg:hidden">
-                    <SearchFilterDrawer
-                      criteria={criteria}
-                      categories={categories}
-                      metadata={metadata}
-                      locale={locale}
-                      totalResultsCount={totalResultsCount}
-                      onApplyFilter={handleApplyFilters}
-                      onResetAll={handleResetAllFilters}
-                    />
-                  </div>
-
                   {/* Scope Selection Tabs */}
                   <div className="inline-flex rounded-lg border border-border/90 p-0.5 bg-surface/70">
                     <Button
@@ -807,7 +804,7 @@ export function UnifiedSearchView({
                                 <Heading variant="subsection" as="h2">
                                   {tSearch("states.noServicesInTabTitle")}
                                 </Heading>
-                                {totalProvidersCount > 0 && (
+                                {totalProvidersCount > 0 ? (
                                   <>
                                     <Text
                                       variant="muted"
@@ -838,6 +835,25 @@ export function UnifiedSearchView({
                                       </Button>
                                     </div>
                                   </>
+                                ) : (
+                                  <>
+                                    <Text
+                                      variant="muted"
+                                      className="text-sm max-w-md mx-auto"
+                                    >
+                                      {tSearch("states.noResultsForFilterDesc")}
+                                    </Text>
+                                    <div className="pt-1">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={handleResetAllFilters}
+                                      >
+                                        {tSearch("filters.resetAll")}
+                                      </Button>
+                                    </div>
+                                  </>
                                 )}
                               </CardContent>
                             </Card>
@@ -865,7 +881,7 @@ export function UnifiedSearchView({
                                 <Heading variant="subsection" as="h2">
                                   {tSearch("states.noProvidersInTabTitle")}
                                 </Heading>
-                                {totalServicesCount > 0 && (
+                                {totalServicesCount > 0 ? (
                                   <>
                                     <Text
                                       variant="muted"
@@ -893,6 +909,25 @@ export function UnifiedSearchView({
                                             count: totalServicesCount,
                                           },
                                         )}
+                                      </Button>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Text
+                                      variant="muted"
+                                      className="text-sm max-w-md mx-auto"
+                                    >
+                                      {tSearch("states.noResultsForFilterDesc")}
+                                    </Text>
+                                    <div className="pt-1">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={handleResetAllFilters}
+                                      >
+                                        {tSearch("filters.resetAll")}
                                       </Button>
                                     </div>
                                   </>

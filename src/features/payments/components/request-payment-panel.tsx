@@ -1075,29 +1075,40 @@ export function RequestPaymentPanel({
             {/* 1. Financial Agreement & Payment Gate Summary Box (WP-01) */}
             {showAgreementSection && (
             <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3.5">
+              {(section === "all" ||
+                data.terms.agreementVersion > 0 ||
+                data.terms.agreementLocked ||
+                (role === "provider" &&
+                  (requestStatus === "accepted" ||
+                    requestStatus === "in_progress") &&
+                  !data.terms.agreementLocked)) && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Settings2
-                    className="size-4 text-brand shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="text-xs font-bold text-foreground">
-                    {tPay("terms.sectionTitle")}
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className={
-                      data.terms.agreementStatus === "approved"
-                        ? "border-success/40 bg-success-subtle text-success-subtle-foreground text-[10px]"
-                        : data.terms.agreementStatus === "proposed"
-                          ? "border-warning/45 bg-warning-subtle text-warning-subtle-foreground text-[10px]"
-                          : "border-border bg-muted/60 text-muted-foreground text-[10px]"
-                    }
-                  >
-                    {tPay(`agreementStatuses.${data.terms.agreementStatus}`)}
-                  </Badge>
+                  {section === "all" && (
+                    <>
+                      <Settings2
+                        className="size-4 text-brand shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-bold text-foreground">
+                        {tPay("terms.sectionTitle")}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={
+                          data.terms.agreementStatus === "approved"
+                            ? "border-success/40 bg-success-subtle text-success-subtle-foreground text-[10px]"
+                            : data.terms.agreementStatus === "proposed"
+                              ? "border-warning/45 bg-warning-subtle text-warning-subtle-foreground text-[10px]"
+                              : "border-border bg-muted/60 text-muted-foreground text-[10px]"
+                        }
+                      >
+                        {tPay(`agreementStatuses.${data.terms.agreementStatus}`)}
+                      </Badge>
+                    </>
+                  )}
                   {data.terms.agreementVersion > 0 && (
-                    <span className="font-mono text-[10px] text-muted-foreground">
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       v{data.terms.agreementVersion}
                     </span>
                   )}
@@ -1130,6 +1141,7 @@ export function RequestPaymentPanel({
                   </span>
                 )}
               </div>
+              )}
 
               {!isEditingTerms ? (
                 <div className="space-y-3 text-xs">
@@ -1554,20 +1566,109 @@ export function RequestPaymentPanel({
               </div>
             )}
 
-            {!hasPendingReceipt && data.overallPaymentStatus === "confirmed" && (
-              <div
-                data-payment-status-callout="confirmed"
-                className="rounded-xl border border-success/40 bg-success-subtle/75 p-3.5 sm:p-4 space-y-1"
-              >
-                <div className="flex items-center gap-2 text-xs font-bold text-success-subtle-foreground">
-                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{tPay("requestPanel.statusConfirmedTitle")}</span>
+            {!hasPendingReceipt &&
+              data.overallPaymentStatus === "confirmed" &&
+              !hasOutstandingObligation && (
+                <div
+                  data-payment-status-callout="confirmed"
+                  className="rounded-xl border border-success/40 bg-success-subtle/75 p-3.5 sm:p-4 space-y-1"
+                >
+                  <div className="flex items-center gap-2 text-xs font-bold text-success-subtle-foreground">
+                    <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                    <span>{tPay("requestPanel.statusConfirmedTitle")}</span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-foreground/90">
+                    {tPay("requestPanel.statusConfirmedDesc")}
+                  </p>
                 </div>
-                <p className="text-xs leading-relaxed text-foreground/90">
-                  {tPay("requestPanel.statusConfirmedDesc")}
-                </p>
-              </div>
-            )}
+              )}
+
+            {!hasPendingReceipt &&
+              data.overallPaymentStatus === "confirmed" &&
+              hasOutstandingObligation && (
+                <div
+                  data-payment-status-callout="partial_confirmed"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/40 bg-brand-subtle/45 p-3.5 sm:p-4"
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+                      <CheckCircle2
+                        className="size-4 shrink-0 text-success"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {tPay("requestPanel.statusPartialConfirmedTitle")}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {tPay("requestPanel.statusPartialConfirmedDesc", {
+                        remaining: formatTransferAmount(
+                          data.paymentGate.remainingAmount ?? 0,
+                          data.terms.agreedCurrency,
+                          locale,
+                        ),
+                      })}
+                    </p>
+                  </div>
+
+                  {canUploadReceiptNow && !isUploadFormOpen && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="brand"
+                      onClick={handleOpenUploadForm}
+                      className="w-full sm:w-auto min-h-10 gap-1.5 shrink-0 text-xs"
+                      data-upload-installment-cta="true"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                      <span>{tPay("upload.uploadAdditionalInstallment")}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+
+            {!hasPendingReceipt &&
+              canUploadReceiptNow &&
+              data.receipts.length === 0 && (
+                <div
+                  data-payment-status-callout="payment_required"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/40 bg-brand-subtle/40 p-3.5 sm:p-4 text-xs"
+                >
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <p className="font-bold text-foreground">
+                      {tPay("requestPanel.customerActionRequiredTitle")}
+                    </p>
+                    <p className="text-muted-foreground leading-relaxed">
+                      {tPay("requestPanel.customerActionRequiredDesc", {
+                        amount: formatTransferAmount(
+                          data.paymentGate.remainingBeforeStart !== null &&
+                            data.paymentGate.remainingBeforeStart > 0
+                            ? data.paymentGate.remainingBeforeStart
+                            : (data.paymentGate.remainingAmount ?? 0),
+                          data.terms.agreedCurrency,
+                          locale,
+                        ),
+                      })}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+            {role === "provider" &&
+              !hasPendingReceipt &&
+              data.terms.agreementStatus === "approved" &&
+              hasOutstandingObligation &&
+              data.overallPaymentStatus !== "confirmed" && (
+                <div
+                  data-payment-status-callout="awaiting_customer_receipt"
+                  className="flex items-center gap-2 rounded-xl border border-border/80 bg-card px-4 py-3 text-xs text-muted-foreground"
+                >
+                  <Clock className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    {tPay("requestPanel.providerAwaitingCustomerReceiptNotice")}
+                  </span>
+                </div>
+              )}
 
             {role === "customer" &&
               !hasPendingReceipt &&

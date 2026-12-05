@@ -17,6 +17,8 @@ export const LOCALE_DIRECTIONS: Readonly<Record<Locale, Direction>> = {
 export const DEFAULT_PAGE_SIZE = 12;
 export const MAX_PAGE_SIZE = 50;
 
+export const OFFICIAL_SUPPORT_EMAIL = "info.dalilak.softdevs@gmail.com" as const;
+
 /**
  * Centralized top-level application route paths.
  * Route groups `(public)`, `(auth)`, `(customer)`, `(provider)`, and `(admin)`
@@ -29,6 +31,13 @@ export const ROUTES = {
   categories: "/categories",
   providers: "/providers",
   services: "/services",
+  about: "/about",
+  terms: "/terms",
+  privacy: "/privacy",
+  servicePolicy: "/service-policy",
+  paymentCancellationPolicy: "/payment-cancellation-policy",
+  faq: "/faq",
+  contact: "/contact",
   auth: {
     login: "/login",
     register: "/register",
@@ -43,6 +52,7 @@ export const ROUTES = {
     dashboard: "/customer/dashboard",
     account: "/account",
     requests: "/customer/requests",
+    trustCenter: "/customer/trust-center",
     favorites: "/customer/favorites",
     profile: "/profile",
     profileEdit: "/profile/edit",

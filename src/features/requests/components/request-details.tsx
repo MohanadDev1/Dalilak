@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Briefcase,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -49,6 +50,11 @@ import type { ServiceRequest } from "@/types/service-request";
 import { countUnreadMessages, isOrderChatOpenStatus } from "../chat/schemas";
 import { DeadlineExtensionPanel } from "../deadlines/components/deadline-extension-panel";
 import { StageCountdownBanner } from "../deadlines/components/stage-countdown-banner";
+import {
+  canActorRequestStageExtension,
+  canActorRespondToExtension,
+  resolveDeadlineStageOrderStep,
+} from "../deadlines/deadline-engine";
 import { RequestDeliveryPanel } from "../delivery/components/request-delivery-panel";
 import {
   ORDER_STEP_IDS,
@@ -137,6 +143,7 @@ export function RequestDetails({
     () =>
       resolveOrderSteps({
         rawStatus: status,
+        viewerRole: role,
         paymentCoordination: request.payment_coordination,
         paymentGate: livePaymentGate,
         overallPaymentStatus: livePaymentStatus,
@@ -147,6 +154,7 @@ export function RequestDetails({
       livePaymentStatus,
       request.deliveries_data,
       request.payment_coordination,
+      role,
       status,
     ],
   );
@@ -283,6 +291,50 @@ export function RequestDetails({
       ) ?? deliveries[0]
     );
   }, [request.deliveries_data]);
+
+  const actorUserId =
+    request.chat_data?.currentUserId ??
+    (role === "customer" ? request.customer_id : "");
+
+  const deadlineStageStep = React.useMemo(
+    () =>
+      resolveDeadlineStageOrderStep(request.deadline_data?.currentStageType),
+    [request.deadline_data?.currentStageType],
+  );
+
+  const hasVisibleExtensionPanel = React.useMemo(() => {
+    const snap = request.deadline_data;
+    if (!snap) return false;
+    const activeDispute = Boolean(request.has_active_dispute);
+    const canReq = canActorRequestStageExtension({
+      snapshot: snap,
+      actorRole: role,
+      hasActiveDispute: activeDispute,
+    });
+    const pendingExt =
+      snap.extensions.find((e) => e.status === "pending_approval") ?? null;
+    const canResp = pendingExt
+      ? canActorRespondToExtension({
+          extension: pendingExt,
+          actorUserId,
+          actorRole: role,
+          hasActiveDispute: activeDispute,
+        })
+      : false;
+    return (
+      canReq || Boolean(pendingExt) || canResp || snap.extensions.length > 0
+    );
+  }, [actorUserId, request.deadline_data, request.has_active_dispute, role]);
+
+  const eligibleExtensionStep: OrderStepId | null = React.useMemo(() => {
+    if (!hasVisibleExtensionPanel) return null;
+    if (deadlineStageStep) return deadlineStageStep;
+    return resolvedSteps.currentStepId;
+  }, [
+    deadlineStageStep,
+    hasVisibleExtensionPanel,
+    resolvedSteps.currentStepId,
+  ]);
 
   // Concise single-line contextual guidance tailored to the active lifecycle stage
   const contextualHint = React.useMemo(() => {
@@ -556,22 +608,23 @@ export function RequestDetails({
         onSelectStep={handleSelectStep}
       />
 
-      {/* Server-Authoritative Stage Countdown (preserved on active stages) */}
-      {request.deadline_data?.currentStageType && (
-        <RefreshableSectionBoundary
-          componentName="StageCountdownBanner"
-          sectionKey="dashboard"
-          variant="card"
-        >
-          <StageCountdownBanner
-            snapshot={request.deadline_data}
-            actorRole={role}
-            locale={locale}
-            hasActiveDispute={Boolean(request.has_active_dispute)}
-            compact
-          />
-        </RefreshableSectionBoundary>
-      )}
+      {/* Server-Authoritative Stage Countdown when inspecting a non-deadline stage */}
+      {request.deadline_data?.currentStageType &&
+        activeStepId !== deadlineStageStep && (
+          <RefreshableSectionBoundary
+            componentName="StageCountdownBanner"
+            sectionKey="dashboard"
+            variant="card"
+          >
+            <StageCountdownBanner
+              snapshot={request.deadline_data}
+              actorRole={role}
+              locale={locale}
+              hasActiveDispute={Boolean(request.has_active_dispute)}
+              compact
+            />
+          </RefreshableSectionBoundary>
+        )}
 
       {/* Provider Top Action Shortcut when a Pending Payment Receipt Awaits Review on Another Step */}
       {role === "provider" &&
@@ -606,10 +659,85 @@ export function RequestDetails({
         data-active-order-step={activeStepId}
         className="min-w-0 space-y-4"
       >
+        {/* Eligible Stage Countdown + Counterparty Deadline Extension Panel Side-by-Side */}
+        {((request.deadline_data?.currentStageType &&
+          activeStepId === deadlineStageStep) ||
+          activeStepId === eligibleExtensionStep) && (
+          <div
+            data-stage-deadline-row="true"
+            data-deadline-step={activeStepId}
+            className={
+              request.deadline_data?.currentStageType &&
+              activeStepId === deadlineStageStep &&
+              activeStepId === eligibleExtensionStep
+                ? "grid gap-3 lg:grid-cols-12 lg:items-start"
+                : "space-y-3"
+            }
+          >
+            {request.deadline_data?.currentStageType &&
+              activeStepId === deadlineStageStep && (
+                <div
+                  className={
+                    activeStepId === eligibleExtensionStep
+                      ? "min-w-0 lg:col-span-7"
+                      : "min-w-0"
+                  }
+                >
+                  <RefreshableSectionBoundary
+                    componentName="StageCountdownBanner"
+                    sectionKey="dashboard"
+                    variant="card"
+                  >
+                    <StageCountdownBanner
+                      snapshot={request.deadline_data}
+                      actorRole={role}
+                      locale={locale}
+                      hasActiveDispute={Boolean(request.has_active_dispute)}
+                      compact
+                    />
+                  </RefreshableSectionBoundary>
+                </div>
+              )}
+
+            {activeStepId === eligibleExtensionStep && (
+              <div
+                className={
+                  request.deadline_data?.currentStageType &&
+                  activeStepId === deadlineStageStep
+                    ? "min-w-0 lg:col-span-5"
+                    : "min-w-0"
+                }
+              >
+                <RefreshableSectionBoundary
+                  componentName="DeadlineExtensionPanel"
+                  sectionKey="dashboard"
+                  variant="card"
+                >
+                  <DeadlineExtensionPanel
+                    requestId={request.id}
+                    snapshot={request.deadline_data}
+                    actorRole={role}
+                    actorUserId={actorUserId}
+                    hasActiveDispute={Boolean(request.has_active_dispute)}
+                    compact
+                    locale={locale}
+                    onSnapshotUpdated={(nextDeadline) =>
+                      setRequest((prev) => ({
+                        ...prev,
+                        deadline_data: nextDeadline,
+                      }))
+                    }
+                  />
+                </RefreshableSectionBoundary>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* STEP 1: REQUEST & ACCEPTANCE */}
         {activeStepId === "request" && (
           <div className="min-w-0 space-y-4">
-            {status === "pending" && (
+            {status === "pending" ? (
               <RefreshableSectionBoundary
                 componentName="RequestActions"
                 sectionKey="dashboard"
@@ -621,11 +749,53 @@ export function RequestDetails({
                   role={role}
                   locale={locale}
                   paymentGate={livePaymentGate}
+                  chatHref={chatHref}
+                  unreadChatCount={unreadChatCount}
                   compact
                   onNavigateStep={handleSelectStep}
                   onStatusUpdated={(updated) => setRequest(updated)}
                 />
               </RefreshableSectionBoundary>
+            ) : (
+              <div
+                data-request-acceptance-summary="true"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-card px-4 py-3 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <CheckCircle2
+                    className="size-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span className="font-semibold text-foreground">
+                    {tReq("steps.labels.request")}:
+                  </span>
+                  <RequestStatusBadge status={status} role={role} />
+                </div>
+                {isChatOpen && (
+                  <Button
+                    asChild
+                    variant={unreadChatCount > 0 ? "brand" : "outline"}
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                  >
+                    <Link href={chatHref}>
+                      <MessageSquare
+                        className="size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{tReq("steps.openChatButton")}</span>
+                      {unreadChatCount > 0 && (
+                        <Badge
+                          variant="secondary"
+                          className="h-4.5 px-1.5 text-[10px] font-bold"
+                        >
+                          {unreadChatCount}
+                        </Badge>
+                      )}
+                    </Link>
+                  </Button>
+                )}
+              </div>
             )}
 
             <Card className="border border-border/80 bg-surface shadow-2xs">
@@ -821,13 +991,17 @@ export function RequestDetails({
         {/* STEP 4: EXECUTION */}
         {activeStepId === "execution" && (
           <div className="min-w-0 space-y-4">
-            {/* Customer Revision Feedback Notice (when revision requested) */}
+            {/* Revision Feedback Notice (role-aware copy) */}
             {status === "revision_requested" &&
               latestDelivery?.customerFeedback && (
                 <div className="rounded-xl border border-warning/45 bg-warning-subtle/60 p-4 space-y-2 text-xs">
                   <div className="flex items-center gap-2 font-bold text-warning-subtle-foreground">
                     <RotateCcw className="size-4 shrink-0" aria-hidden="true" />
-                    <span>{tReq("delivery.providerRevisionBannerTitle")}</span>
+                    <span>
+                      {role === "customer"
+                        ? tReq("delivery.customerRevisionBannerTitle")
+                        : tReq("delivery.providerRevisionBannerTitle")}
+                    </span>
                   </div>
                   <p className="rounded-lg border border-border/70 bg-card p-3 leading-relaxed text-foreground whitespace-pre-line break-words">
                     {latestDelivery.customerFeedback}
@@ -835,49 +1009,94 @@ export function RequestDetails({
                 </div>
               )}
 
-            {/* Primary Execution Action Card (Start / Resume / Proceed to Delivery) */}
-            {(status === "accepted" ||
-              status === "in_progress" ||
-              status === "revision_requested") && (
-              <RefreshableSectionBoundary
-                componentName="RequestActions"
-                sectionKey="dashboard"
-                variant="card"
-              >
-                <RequestActions
-                  requestId={request.id}
-                  currentStatus={status}
-                  role={role}
-                  locale={locale}
-                  paymentGate={livePaymentGate}
-                  compact
-                  onNavigateStep={handleSelectStep}
-                  onStatusUpdated={(updated) => setRequest(updated)}
-                />
-              </RefreshableSectionBoundary>
-            )}
+            {/* Primary Execution Action Card for Provider (Start / Resume / Proceed to Delivery) */}
+            {role === "provider" &&
+              (status === "accepted" ||
+                status === "in_progress" ||
+                status === "revision_requested") && (
+                <RefreshableSectionBoundary
+                  componentName="RequestActions"
+                  sectionKey="dashboard"
+                  variant="card"
+                >
+                  <RequestActions
+                    requestId={request.id}
+                    currentStatus={status}
+                    role={role}
+                    locale={locale}
+                    paymentGate={livePaymentGate}
+                    chatHref={chatHref}
+                    unreadChatCount={unreadChatCount}
+                    compact
+                    onNavigateStep={handleSelectStep}
+                    onStatusUpdated={(updated) => setRequest(updated)}
+                  />
+                </RefreshableSectionBoundary>
+              )}
 
-            {/* Compact Execution Summary Card */}
-            <Card className="border border-border/80 bg-surface shadow-2xs">
+            {/* Compact Execution Summary & Permitted Actions Card */}
+            <Card
+              data-execution-summary-card="true"
+              className="border border-border/80 bg-surface shadow-2xs"
+            >
               <CardContent className="p-4 sm:p-5 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-semibold text-foreground">
                     <Clock className="size-4 text-primary shrink-0" aria-hidden="true" />
                     <span>{tReq("steps.executionSummaryTitle")}</span>
                   </div>
-                  {typeof request.payment_coordination?.terms
-                    .executionDurationHours === "number" &&
-                    request.payment_coordination.terms.executionDurationHours >
-                      0 && (
-                      <Badge variant="secondary" className="font-numeric text-[11px]">
-                        {tPay("terms.executionDurationHoursValue", {
-                          hours:
-                            request.payment_coordination.terms
-                              .executionDurationHours,
-                        })}
-                      </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {typeof request.payment_coordination?.terms
+                      .executionDurationHours === "number" &&
+                      request.payment_coordination.terms.executionDurationHours >
+                        0 && (
+                        <Badge variant="secondary" className="font-numeric text-[11px]">
+                          {tPay("terms.executionDurationHoursValue", {
+                            hours:
+                              request.payment_coordination.terms
+                                .executionDurationHours,
+                          })}
+                        </Badge>
+                      )}
+                    {role === "customer" && isChatOpen && (
+                      <Button
+                        asChild
+                        variant={unreadChatCount > 0 ? "brand" : "outline"}
+                        size="sm"
+                        className="h-8 gap-1.5 px-2.5 text-xs"
+                      >
+                        <Link href={chatHref}>
+                          <MessageSquare
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{tReq("steps.openChatButton")}</span>
+                          {unreadChatCount > 0 && (
+                            <Badge
+                              variant="secondary"
+                              className="h-4.5 px-1.5 text-[10px] font-bold"
+                            >
+                              {unreadChatCount}
+                            </Badge>
+                          )}
+                        </Link>
+                      </Button>
                     )}
+                  </div>
                 </div>
+
+                {role === "customer" &&
+                  (status === "accepted" ||
+                    status === "in_progress" ||
+                    status === "revision_requested") && (
+                    <p className="text-muted-foreground leading-relaxed">
+                      {status === "accepted"
+                        ? tReq("steps.hints.readyExecutionCustomer")
+                        : status === "revision_requested"
+                          ? tReq("steps.hints.revisionCustomer")
+                          : tReq("steps.hints.inProgressCustomer")}
+                    </p>
+                  )}
 
                 {livePaymentGate &&
                   !livePaymentGate.agreementIsFree &&
@@ -913,32 +1132,6 @@ export function RequestDetails({
                 ) : null}
               </CardContent>
             </Card>
-
-            {/* Counterparty-Approved Deadline Extension Panel (WP04) */}
-            <RefreshableSectionBoundary
-              componentName="DeadlineExtensionPanel"
-              sectionKey="dashboard"
-              variant="card"
-            >
-              <DeadlineExtensionPanel
-                requestId={request.id}
-                snapshot={request.deadline_data}
-                actorRole={role}
-                actorUserId={
-                  request.chat_data?.currentUserId ??
-                  (role === "customer" ? request.customer_id : "")
-                }
-                hasActiveDispute={Boolean(request.has_active_dispute)}
-                compact
-                locale={locale}
-                onSnapshotUpdated={(nextDeadline) =>
-                  setRequest((prev) => ({
-                    ...prev,
-                    deadline_data: nextDeadline,
-                  }))
-                }
-              />
-            </RefreshableSectionBoundary>
           </div>
         )}
 

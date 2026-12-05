@@ -6,6 +6,7 @@ import type {
 } from "@/types/payment";
 import {
   normalizeRequestStatus,
+  type RequestActorRole,
   type RequestStatus,
 } from "@/types/request-status";
 
@@ -55,6 +56,7 @@ export function parseOrderStepParam(
 
 export interface ResolveOrderStepsInput {
   rawStatus: RequestStatus | string;
+  viewerRole?: RequestActorRole | null;
   paymentCoordination?: RequestPaymentCoordinationData | null;
   paymentGate?: RequestPaymentGateSnapshot | null;
   overallPaymentStatus?: OverallRequestPaymentStatus | null;
@@ -79,6 +81,7 @@ export interface ResolvedOrderStepsResult {
  */
 export function resolveOrderSteps({
   rawStatus,
+  viewerRole = null,
   paymentCoordination,
   paymentGate: explicitGate,
   overallPaymentStatus,
@@ -98,10 +101,21 @@ export function resolveOrderSteps({
     gate?.paymentTiming ?? terms?.paymentTiming ?? "agreed_with_provider";
 
   const receiptsCount = paymentCoordination?.receipts.length ?? 0;
+  const pendingReceiptsCount = paymentCoordination?.pendingReceiptsCount ?? 0;
+  const effectivePaymentStatus =
+    overallPaymentStatus ??
+    paymentCoordination?.overallPaymentStatus ??
+    "not_uploaded";
+  const hasPendingReceiptReview =
+    pendingReceiptsCount > 0 || effectivePaymentStatus === "pending_review";
   const hasConfirmedPayment =
     (gate?.confirmedAmount ?? 0) > 0 ||
-    overallPaymentStatus === "confirmed" ||
-    paymentCoordination?.overallPaymentStatus === "confirmed";
+    effectivePaymentStatus === "confirmed";
+  const hasOutstandingObligation =
+    !agreementIsFree &&
+    (gate?.remainingAmount === null ||
+      gate?.remainingAmount === undefined ||
+      gate.remainingAmount > 0);
   const canStartExecution = Boolean(gate?.canStartExecution);
   const canCompleteOrder = Boolean(gate?.canCompleteOrder);
 
@@ -109,10 +123,26 @@ export function resolveOrderSteps({
 
   const isClosedEarly = status === "rejected" || status === "cancelled";
 
-  // 1. Determine the current actionable stage
+  // 1. Determine the current actionable stage according to actual transaction state & viewer role
   let currentStepId: OrderStepId;
   if (status === "pending" || isClosedEarly) {
     currentStepId = "request";
+  } else if (status === "completed") {
+    currentStepId = "receipt";
+  } else if (viewerRole === "provider" && hasPendingReceiptReview) {
+    // Provider has an unreviewed transfer receipt awaiting confirmation/rejection
+    currentStepId = "payment";
+  } else if (
+    viewerRole === "customer" &&
+    (status === "accepted" ||
+      status === "in_progress" ||
+      status === "revision_requested") &&
+    agreementApproved &&
+    hasOutstandingObligation &&
+    effectivePaymentStatus === "rejected"
+  ) {
+    // Customer's latest transfer receipt was rejected while an obligation remains -> replace receipt
+    currentStepId = "payment";
   } else if (status === "accepted") {
     if (!agreementApproved) {
       currentStepId = "agreement";
@@ -125,10 +155,8 @@ export function resolveOrderSteps({
     }
   } else if (status === "in_progress" || status === "revision_requested") {
     currentStepId = "execution";
-  } else if (status === "delivered") {
-    currentStepId = "receipt";
   } else {
-    // completed
+    // delivered
     currentStepId = "receipt";
   }
 

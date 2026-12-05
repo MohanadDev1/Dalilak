@@ -229,6 +229,7 @@ export interface ProviderContactActionsProps {
   isPhoneVisible?: boolean | null;
   isEmailVisible?: boolean | null;
   isOwner?: boolean;
+  hasPublishedServices?: boolean;
   requestServiceHref?: string;
   primaryServiceId?: string | null;
   primaryServiceSlug?: string | null;
@@ -248,6 +249,7 @@ export function ProviderContactActions({
   isPhoneVisible,
   isEmailVisible,
   isOwner = false,
+  hasPublishedServices = true,
   requestServiceHref = "#services",
   primaryServiceId,
   primaryServiceSlug,
@@ -358,6 +360,12 @@ export function ProviderContactActions({
           <Alert variant="warning" className="py-2.5">
             <AlertDescription className="text-xs leading-relaxed">
               {tContact("unavailableNotice")}
+            </AlertDescription>
+          </Alert>
+        ) : !hasPublishedServices ? (
+          <Alert variant="info" className="py-2.5">
+            <AlertDescription className="text-xs leading-relaxed">
+              {tContact("noPublishedServicesNotice")}
             </AlertDescription>
           </Alert>
         ) : primaryServiceId ? (

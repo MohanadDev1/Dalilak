@@ -74,11 +74,15 @@ function resolveLocalizedAreaLabel(
   return trimmed;
 }
 
+export type ClearableSearchFilterKey =
+  | keyof NormalizedSearchCriteria
+  | "priceRange";
+
 export interface SearchActiveFiltersBarProps {
   criteria: NormalizedSearchCriteria;
   categories: readonly CategoryWithSubcategories[];
   locale: Locale;
-  onClearFilter: (key: keyof NormalizedSearchCriteria) => void;
+  onClearFilter: (key: ClearableSearchFilterKey) => void;
   onResetAll: () => void;
   className?: string;
 }
@@ -97,7 +101,7 @@ export function SearchActiveFiltersBar({
   const tSearch = useTranslations("Search");
 
   const chips: {
-    key: keyof NormalizedSearchCriteria;
+    key: ClearableSearchFilterKey;
     label: string;
   }[] = [];
 
@@ -178,7 +182,7 @@ export function SearchActiveFiltersBar({
   // 6. Price Range
   if (criteria.minPrice !== null && criteria.maxPrice !== null) {
     chips.push({
-      key: "minPrice",
+      key: "priceRange",
       label: tSearch("filters.activeChips.priceRange", {
         min: criteria.minPrice.toLocaleString(),
         max: criteria.maxPrice.toLocaleString(),

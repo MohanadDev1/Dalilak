@@ -87,12 +87,12 @@ export function OrderDisputesView({
 
   return (
     <div className="min-w-0 space-y-4">
-      {/* Compact Dedicated Disputes Header */}
-      <div className="space-y-2.5 border-b border-border/80 pb-4">
+      {/* Compact Dedicated Disputes Header (No Duplicate Dispute Status Badge) */}
+      <div className="space-y-2 border-b border-border/80 pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href={orderHref}
-            className="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border/75 bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             <BackIcon className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{tReq("steps.backToOrderDetails")}</span>
@@ -100,7 +100,7 @@ export function OrderDisputesView({
 
           <Button
             asChild
-            variant={unreadChatCount > 0 ? "default" : "outline"}
+            variant={unreadChatCount > 0 ? "brand" : "outline"}
             size="sm"
             className="h-8 gap-1.5 text-xs"
           >
@@ -129,11 +129,6 @@ export function OrderDisputesView({
             {tReq("steps.disputesPageTitle")}
           </Heading>
           <RequestStatusBadge status={status} role={role} />
-          {request.has_active_dispute && (
-            <Badge variant="destructive" className="text-[11px]">
-              {tReq("dispute.statusBadgeOpen")}
-            </Badge>
-          )}
         </div>
 
         <p className="text-xs text-muted-foreground truncate">
@@ -141,7 +136,7 @@ export function OrderDisputesView({
         </p>
       </div>
 
-      {/* Reused Dispute & Evidence Workspace */}
+      {/* Structured Dispute & Evidence Case Workspace */}
       {hasDisputeContent ? (
         <RefreshableSectionBoundary
           componentName="RequestDisputeBanner"
@@ -151,6 +146,7 @@ export function OrderDisputesView({
           <RequestDisputeBanner
             requestId={request.id}
             requestStatus={status}
+            role={role}
             initialData={request.disputes_data}
             hasActiveDispute={request.has_active_dispute}
             evidencePreservationHold={request.evidence_preservation_hold}

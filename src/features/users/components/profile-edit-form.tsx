@@ -5,10 +5,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  Globe,
+  KeyRound,
   Lock,
+  Mail,
   MapPin,
   Save,
+  ShieldAlert,
   ShieldCheck,
   User,
 } from "lucide-react";
@@ -59,6 +64,7 @@ import {
 import type { CityCatalogItem, PersonalProfileViewModel } from "../types";
 import { calculateProfileCompletion } from "../utils";
 import { AvatarUploadField } from "./avatar-upload-field";
+import { ChangePasswordCard } from "./change-password-card";
 import { ProfileCompletionCard } from "./profile-completion-card";
 
 export interface ProfileEditFormProps {
@@ -232,6 +238,34 @@ export function ProfileEditForm({
       {/* Live Profile Completion Tracker */}
       <ProfileCompletionCard completion={liveCompletion} />
 
+      {/* Account Settings Section Jump Navigation */}
+      <nav
+        aria-label={tProfile("editPageTitle")}
+        data-account-settings-nav="true"
+        className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-surface/65 p-1.5 text-xs"
+      >
+        {[
+          { id: "personal-info", label: tProfile("sections.personalInfoTitle"), icon: User },
+          { id: "contact-info", label: tProfile("sections.contactInfoTitle"), icon: Mail },
+          { id: "privacy", label: tProfile("sections.privacyTitle"), icon: Lock },
+          { id: "language", label: tProfile("sections.languageTitle"), icon: Globe },
+          { id: "security", label: tProfile("sections.securityTitle"), icon: KeyRound },
+          { id: "trust-center", label: tProfile("sections.trustCenterTitle"), icon: ShieldAlert },
+        ].map((sec) => {
+          const Icon = sec.icon;
+          return (
+            <a
+              key={sec.id}
+              href={`#${sec.id}`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Icon className="size-3.5 text-brand shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{sec.label}</span>
+            </a>
+          );
+        })}
+      </nav>
+
       {serverError && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -249,8 +283,8 @@ export function ProfileEditForm({
         </Alert>
       )}
 
-      {/* 1. Profile Picture Upload Section */}
-      <Card>
+      {/* 1. Personal Information — Avatar Upload */}
+      <Card id="personal-info" className="scroll-mt-24">
         <CardHeader>
           <CardTitle>{tProfile("avatar.sectionTitle")}</CardTitle>
           <CardDescription>{tProfile("avatar.sectionDesc")}</CardDescription>
@@ -266,7 +300,7 @@ export function ProfileEditForm({
         </CardContent>
       </Card>
 
-      {/* 2. Personal Information, Geographic Info, and Contact Privacy Form */}
+      {/* 2. Personal Information, Contact Information, Privacy & Language Form */}
       <form
         ref={formRef}
         onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
@@ -290,57 +324,27 @@ export function ProfileEditForm({
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="profile-full-name" required>
-                  {tAuth("fullNameLabel")}
-                </Label>
-                <Input
-                  id="profile-full-name"
-                  type="text"
-                  autoComplete="name"
-                  placeholder={tAuth("fullNamePlaceholder")}
-                  disabled={isSubmitting}
-                  aria-required="true"
-                  aria-invalid={Boolean(errors.fullName)}
-                  aria-describedby={
-                    errors.fullName ? "profile-full-name-error" : undefined
-                  }
-                  {...register("fullName")}
-                />
-                <FormFieldError
-                  id="profile-full-name-error"
-                  message={errors.fullName?.message}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="profile-preferred-locale">
-                  {tProfile("preferredLanguageLabel")}
-                </Label>
-                <Controller
-                  name="preferredLocale"
-                  control={control}
-                  render={({ field }) => (
-                    <Select
-                      value={field.value}
-                      onValueChange={(value) => field.onChange(value as Locale)}
-                      disabled={isSubmitting}
-                    >
-                      <SelectTrigger
-                        id="profile-preferred-locale"
-                        className="min-h-11 sm:min-h-10"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ar">{tCommon("locale.ar")}</SelectItem>
-                        <SelectItem value="en">{tCommon("locale.en")}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="profile-full-name" required>
+                {tAuth("fullNameLabel")}
+              </Label>
+              <Input
+                id="profile-full-name"
+                type="text"
+                autoComplete="name"
+                placeholder={tAuth("fullNamePlaceholder")}
+                disabled={isSubmitting}
+                aria-required="true"
+                aria-invalid={Boolean(errors.fullName)}
+                aria-describedby={
+                  errors.fullName ? "profile-full-name-error" : undefined
+                }
+                {...register("fullName")}
+              />
+              <FormFieldError
+                id="profile-full-name-error"
+                message={errors.fullName?.message}
+              />
             </div>
 
             <div className="space-y-2">
@@ -442,7 +446,7 @@ export function ProfileEditForm({
                           })
                         }
                         className={cn(
-                          "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                          "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-surface text-muted-foreground hover:text-foreground",
@@ -533,19 +537,17 @@ export function ProfileEditForm({
           </CardContent>
         </Card>
 
-        {/* Contact Information & Privacy Controls */}
-        <Card>
+        {/* 2. Contact Information */}
+        <Card id="contact-info" className="scroll-mt-24">
           <CardHeader>
             <div className="flex items-center gap-2.5">
               <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <Lock className="size-5" aria-hidden="true" />
+                <Mail className="size-5" aria-hidden="true" />
               </div>
               <div>
-                <CardTitle>
-                  {tProfile("sections.contactPrivacyTitle")}
-                </CardTitle>
+                <CardTitle>{tProfile("sections.contactInfoTitle")}</CardTitle>
                 <CardDescription>
-                  {tProfile("sections.contactPrivacyDesc")}
+                  {tProfile("sections.contactInfoDesc")}
                 </CardDescription>
               </div>
             </div>
@@ -624,70 +626,128 @@ export function ProfileEditForm({
                 )}
               </div>
             </div>
+          </CardContent>
+        </Card>
 
-            <Separator />
-
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
-                <div className="space-y-1">
-                  <Label
-                    htmlFor="profile-phone-privacy"
-                    className="cursor-pointer font-semibold"
-                  >
-                    {tProfile("sections.phonePrivacyLabel")}
-                  </Label>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {tProfile("sections.phonePrivacyHint")}
-                  </p>
-                </div>
-                <Controller
-                  control={control}
-                  name="isPhoneVisible"
-                  render={({ field }) => (
-                    <Switch
-                      id="profile-phone-privacy"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      disabled={isSubmitting}
-                    />
-                  )}
-                />
+        {/* 3. Privacy Controls */}
+        <Card id="privacy" className="scroll-mt-24">
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <Lock className="size-5" aria-hidden="true" />
               </div>
-
-              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
-                <div className="space-y-1">
-                  <Label
-                    htmlFor="profile-email-privacy"
-                    className="cursor-pointer font-semibold"
-                  >
-                    {tProfile("sections.emailPrivacyLabel")}
-                  </Label>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {tProfile("sections.emailPrivacyHint")}
-                  </p>
-                </div>
-                <Controller
-                  control={control}
-                  name="isEmailVisible"
-                  render={({ field }) => (
-                    <Switch
-                      id="profile-email-privacy"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      disabled={isSubmitting}
-                    />
-                  )}
-                />
-              </div>
-
-              <div className="rounded-md border border-border bg-surface p-3.5 text-xs text-muted-foreground flex items-start gap-2.5">
-                <ShieldCheck
-                  className="size-4 shrink-0 text-primary mt-0.5"
-                  aria-hidden="true"
-                />
-                <span>{tProfile("sections.publicSafetyNotice")}</span>
+              <div>
+                <CardTitle>{tProfile("sections.privacyTitle")}</CardTitle>
+                <CardDescription>
+                  {tProfile("sections.privacyDesc")}
+                </CardDescription>
               </div>
             </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="profile-phone-privacy"
+                  className="cursor-pointer font-semibold"
+                >
+                  {tProfile("sections.phonePrivacyLabel")}
+                </Label>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {tProfile("sections.phonePrivacyHint")}
+                </p>
+              </div>
+              <Controller
+                control={control}
+                name="isPhoneVisible"
+                render={({ field }) => (
+                  <Switch
+                    id="profile-phone-privacy"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="profile-email-privacy"
+                  className="cursor-pointer font-semibold"
+                >
+                  {tProfile("sections.emailPrivacyLabel")}
+                </Label>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {tProfile("sections.emailPrivacyHint")}
+                </p>
+              </div>
+              <Controller
+                control={control}
+                name="isEmailVisible"
+                render={({ field }) => (
+                  <Switch
+                    id="profile-email-privacy"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+            </div>
+
+            <div className="rounded-md border border-border bg-surface p-3.5 text-xs text-muted-foreground flex items-start gap-2.5">
+              <ShieldCheck
+                className="size-4 shrink-0 text-primary mt-0.5"
+                aria-hidden="true"
+              />
+              <span>{tProfile("sections.publicSafetyNotice")}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 4. Language Preference */}
+        <Card id="language" className="scroll-mt-24">
+          <CardHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <Globe className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <CardTitle>{tProfile("sections.languageTitle")}</CardTitle>
+                <CardDescription>
+                  {tProfile("sections.languageDesc")}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2 max-w-sm">
+            <Label htmlFor="profile-preferred-locale">
+              {tProfile("preferredLanguageLabel")}
+            </Label>
+            <Controller
+              name="preferredLocale"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  value={field.value}
+                  onValueChange={(value) => field.onChange(value as Locale)}
+                  disabled={isSubmitting}
+                >
+                  <SelectTrigger
+                    id="profile-preferred-locale"
+                    className="min-h-11 sm:min-h-10"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ar">{tCommon("locale.ar")}</SelectItem>
+                    <SelectItem value="en">{tCommon("locale.en")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </CardContent>
         </Card>
 
@@ -708,6 +768,42 @@ export function ProfileEditForm({
           </Button>
         </div>
       </form>
+
+      <Separator />
+
+      {/* 5. Security — Authenticated Password Change */}
+      <ChangePasswordCard locale={locale} />
+
+      {/* 6. Trust & Safety Center */}
+      <Card id="trust-center" className="scroll-mt-24">
+        <CardHeader>
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <ShieldAlert className="size-5" aria-hidden="true" />
+            </div>
+            <div>
+              <CardTitle>{tProfile("sections.trustCenterTitle")}</CardTitle>
+              <CardDescription>
+                {tProfile("sections.trustCenterDesc")}
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <Text variant="muted" className="text-xs leading-relaxed">
+            {tProfile("sections.trustCenterBody")}
+          </Text>
+          <Button asChild variant="outline" size="sm" className="shrink-0 gap-1.5">
+            <Link href={ROUTES.customer.trustCenter}>
+              <span>{tProfile("sections.openTrustCenterCta")}</span>
+              <ArrowRight
+                className="size-3.5 rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }

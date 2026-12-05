@@ -7,6 +7,7 @@ import type {
 } from "@/types/deadline";
 import type { Locale } from "@/types";
 import type { RequestActorRole } from "@/types/request-status";
+import type { OrderStepId } from "../lib/order-steps";
 
 export const EXTENDABLE_STAGE_TYPES: ReadonlySet<TransactionDeadlineStageType> =
   new Set<ExtendableDeadlineStageType>([
@@ -15,6 +16,30 @@ export const EXTENDABLE_STAGE_TYPES: ReadonlySet<TransactionDeadlineStageType> =
     "delivery_review",
     "revision_delivery",
   ]);
+
+/**
+ * Maps an authoritative transaction deadline stage to the corresponding
+ * 6-stage order UI step so countdowns and `DeadlineExtensionPanel` render
+ * directly inside the currently eligible stage.
+ */
+export function resolveDeadlineStageOrderStep(
+  stageType: TransactionDeadlineStageType | null | undefined,
+): OrderStepId | null {
+  switch (stageType) {
+    case "provider_response":
+      return "request";
+    case "customer_payment":
+    case "provider_payment_review":
+      return "payment";
+    case "service_execution":
+    case "revision_delivery":
+      return "execution";
+    case "delivery_review":
+      return "receipt";
+    default:
+      return null;
+  }
+}
 
 export interface ComputedCountdownState {
   urgency: DeadlineUrgencyState;

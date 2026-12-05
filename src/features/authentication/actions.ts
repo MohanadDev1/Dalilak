@@ -9,7 +9,11 @@ import { isOtpMailerConfigured } from "@/lib/email/otp-mailer";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { checkRateLimit, extractClientIp } from "@/lib/security/rate-limit";
-import { createSupabaseServerClient, sanitizeRedirectPath } from "@/lib/supabase";
+import {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+  sanitizeRedirectPath,
+} from "@/lib/supabase";
 import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
@@ -28,12 +32,14 @@ import {
   verifyFourDigitOtpChallenge,
 } from "./otp-service";
 import {
+  createChangePasswordSchema,
   createForgotPasswordSchema,
   createLoginSchema,
   createRegisterSchema,
   createRequestOtpSchema,
   createUpdatePasswordSchema,
   createVerifyOtpSchema,
+  type ChangePasswordFormValues,
   type ForgotPasswordFormValues,
   type LoginFormValues,
   type RegisterFormValues,
@@ -567,6 +573,152 @@ export async function updatePasswordAction(
       data: {
         redirectTo: ROUTES.customer.root,
       },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: mapSupabaseAuthError(error, authErrorMessages),
+    };
+  }
+}
+
+/**
+ * Server Action: Authenticated password change with current-password reauthentication.
+ *
+ * Security:
+ * - Rate-limited per client IP.
+ * - Verifies active session and active non-suspended profile on the server.
+ * - Verifies `currentPassword` against Supabase Auth using a stateless public client
+ *   (so failed reauthentication never mutates or drops active session cookies).
+ * - Updates password via `supabase.auth.updateUser` only after reauthentication succeeds.
+ */
+export async function changePasswordAction(
+  rawInput: ChangePasswordFormValues,
+  locale?: Locale,
+): Promise<ActionResult<{ updated: true }>> {
+  const resolvedLocale = resolveSafeLocale(locale);
+  const [validationMessages, authErrorMessages, tAuth] = await Promise.all([
+    getLocalizedValidationMessages(resolvedLocale),
+    getLocalizedAuthErrors(resolvedLocale),
+    getTranslations({ locale: resolvedLocale, namespace: "Authentication" }),
+  ]);
+
+  const parsed = createChangePasswordSchema({
+    ...validationMessages,
+    currentPasswordRequired: tAuth("changePassword.currentPasswordRequired"),
+    passwordMustDiffer: tAuth("changePassword.passwordMustDiffer"),
+  }).safeParse(rawInput);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.VALIDATION_ERROR,
+        message: validationMessages.required,
+        fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  const rateAllowed = await enforceAuthIpRateLimit("change_password", 8);
+  if (!rateAllowed) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.RATE_LIMITED,
+        message: authErrorMessages.rateLimited,
+      },
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      error: {
+        code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+        message: authErrorMessages.supabaseNotConfigured,
+      },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user || !user.email) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SESSION_EXPIRED,
+          message: authErrorMessages.sessionExpired,
+        },
+      };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("is_active, account_status")
+      .eq("id", user.id)
+      .maybeSingle<Pick<ProfileRow, "is_active" | "account_status">>();
+
+    const isAccountActive = Boolean(
+      !profileError &&
+        profile &&
+        profile.is_active === true &&
+        profile.account_status !== "suspended",
+    );
+
+    if (!isAccountActive) {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED,
+          message: authErrorMessages.accountDeactivated,
+        },
+      };
+    }
+
+    // Reauthenticate with current password via stateless client (does not alter session cookies)
+    const verifierClient = createSupabasePublicClient();
+    const { error: reauthError } = await verifierClient.auth.signInWithPassword({
+      email: user.email,
+      password: parsed.data.currentPassword,
+    });
+
+    if (reauthError) {
+      const invalidCurrentMsg = tAuth("changePassword.invalidCurrentPassword");
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.INVALID_CREDENTIALS,
+          message: invalidCurrentMsg,
+          fieldErrors: {
+            currentPassword: [invalidCurrentMsg],
+          },
+        },
+      };
+    }
+
+    const { error: updateError } = await supabase.auth.updateUser({
+      password: parsed.data.newPassword,
+    });
+
+    if (updateError) {
+      return {
+        success: false,
+        error: mapSupabaseAuthError(updateError, authErrorMessages),
+      };
+    }
+
+    revalidatePath("/", "layout");
+
+    return {
+      success: true,
+      data: { updated: true },
     };
   } catch (error) {
     return {

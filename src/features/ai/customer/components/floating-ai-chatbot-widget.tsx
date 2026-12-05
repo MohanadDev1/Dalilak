@@ -390,8 +390,20 @@ export function FloatingAiChatbotWidget({
     .reverse()
     .find((m) => m.role === "assistant");
 
+  const hasMobileBottomNav =
+    pathname.startsWith("/customer") ||
+    pathname.startsWith("/profile") ||
+    pathname.startsWith("/account") ||
+    pathname.startsWith("/provider") ||
+    pathname.startsWith("/workspace");
+
   return (
-    <div className="fixed bottom-4 end-4 sm:bottom-6 sm:end-6 z-50 flex flex-col items-end gap-3">
+    <div
+      className={cn(
+        "fixed end-4 sm:end-6 z-50 flex flex-col items-end gap-3",
+        hasMobileBottomNav ? "bottom-20 md:bottom-6" : "bottom-4 sm:bottom-6",
+      )}
+    >
       {isOpen && (
         <section
           role="dialog"

@@ -2,6 +2,10 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
+import {
+  fetchPublicProviderTrustMetricsByIds,
+  fetchVisibleReviewAggregatesByProviderIds,
+} from "@/features/providers/queries";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
@@ -44,7 +48,7 @@ const SUBCATEGORY_SELECT_COLUMNS =
   "id, category_id, slug, name_ar, name_en, description_ar, description_en, sort_order, is_active";
 
 const CATEGORY_PROVIDER_PREVIEW_COLUMNS =
-  "id, user_id, slug, display_name, headline_ar, headline_en, primary_specialization, city, area, years_of_experience, is_available, verification_status";
+  "id, user_id, slug, display_name, headline_ar, headline_en, primary_specialization, skills, city, area, years_of_experience, is_available, verification_status";
 
 const CATEGORY_SERVICE_SELECT_COLUMNS =
   "id, slug, provider_id, category_id, subcategory_id, title_ar, title_en, description_ar, description_en, pricing_model, price_amount, currency_code, pricing_unit, delivery_mode, delivery_type, city, area, cover_image_url, status, is_active, created_at, updated_at";
@@ -322,35 +326,49 @@ const getCrossRequestCategoryProvidersPage = unstable_cache(
     }
 
     const userIds = Array.from(new Set(providerRows.map((p) => p.user_id)));
-    const { data: publicProfiles } = await supabase
-      .from("public_profiles")
-      .select("id, avatar_url")
-      .in("id", userIds)
-      .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>();
+    const providerIds = providerRows.map((p) => p.id);
+
+    const [publicProfilesRes, reviewStatsByProviderId, trustMetricsByProviderId] =
+      await Promise.all([
+        supabase
+          .from("public_profiles")
+          .select("id, avatar_url")
+          .in("id", userIds)
+          .returns<Array<Pick<PublicProfileViewRow, "id" | "avatar_url">>>(),
+        fetchVisibleReviewAggregatesByProviderIds(supabase, providerIds),
+        fetchPublicProviderTrustMetricsByIds(supabase, providerIds),
+      ]);
 
     const avatarByUserId = new Map<string, string | null>();
-    for (const pub of publicProfiles ?? []) {
+    for (const pub of publicProfilesRes.data ?? []) {
       avatarByUserId.set(pub.id, pub.avatar_url);
     }
 
-    const providers: CategoryProviderPreviewItem[] = providerRows.map((p) => ({
-      id: p.id,
-      slug: p.slug,
-      displayName: p.display_name,
-      avatarUrl: avatarByUserId.get(p.user_id) ?? null,
-      headlineAr: p.headline_ar,
-      headlineEn: p.headline_en,
-      primarySpecialization: p.primary_specialization,
-      city: p.city,
-      area: p.area,
-      yearsOfExperience: p.years_of_experience,
-      isAvailable: p.is_available,
-      isVerified: p.verification_status === "verified",
-    }));
+    const providers: CategoryProviderPreviewItem[] = providerRows.map((p) => {
+      const reviewStats = reviewStatsByProviderId.get(p.id);
+      return {
+        id: p.id,
+        slug: p.slug,
+        displayName: p.display_name,
+        avatarUrl: avatarByUserId.get(p.user_id) ?? null,
+        headlineAr: p.headline_ar,
+        headlineEn: p.headline_en,
+        primarySpecialization: p.primary_specialization,
+        skills: Array.isArray(p.skills) ? p.skills : [],
+        city: p.city,
+        area: p.area,
+        yearsOfExperience: p.years_of_experience,
+        isAvailable: p.is_available,
+        isVerified: p.verification_status === "verified",
+        rating: reviewStats?.rating ?? null,
+        reviewCount: reviewStats?.reviewCount ?? 0,
+        trustMetrics: trustMetricsByProviderId.get(p.id) ?? null,
+      };
+    });
 
     return { providers, totalProviders };
   },
-  ["public-category-providers-page-v2"],
+  ["public-category-providers-page-v3"],
   {
     revalidate: 60,
     tags: [
@@ -505,7 +523,8 @@ const getCrossRequestCategoryServicesPage = unstable_cache(
 const getCachedActiveCategoryDetailBySlug = cache(
   async (
     normalizedSlug: string,
-    page: number,
+    servicesPage: number,
+    providersPage: number,
     pageSize: number,
   ): Promise<CategoryDetailViewModel | null> => {
     const allCategoriesWithSubs = await getActiveCategoriesWithSubcategories();
@@ -558,12 +577,12 @@ const getCachedActiveCategoryDetailBySlug = cache(
         const [providersResult, servicesResult] = await Promise.all([
           getCrossRequestCategoryProvidersPage(
             matchedCategory.id,
-            page,
+            providersPage,
             pageSize,
           ),
           getCrossRequestCategoryServicesPage(
             matchedCategory.id,
-            page,
+            servicesPage,
             pageSize,
           ),
         ]);
@@ -585,39 +604,61 @@ const getCachedActiveCategoryDetailBySlug = cache(
       }
     }
 
-    const totalPages = Math.max(
+    const servicesTotalPages = Math.max(1, Math.ceil(totalServices / pageSize));
+    const providersTotalPages = Math.max(
       1,
-      Math.ceil(Math.max(totalProviders, totalServices) / pageSize),
+      Math.ceil(totalProviders / pageSize),
     );
+    const totalPages = Math.max(servicesTotalPages, providersTotalPages);
 
     return {
       category: matchedCategory,
       allCategories,
       providers,
       services,
-      page,
+      page: servicesPage,
+      servicesPage,
+      providersPage,
       pageSize,
       totalProviders,
       totalServices,
       totalPages,
+      servicesTotalPages,
+      providersTotalPages,
     };
   },
 );
 
 /**
  * Retrieves the detail view model for a single active category by its `slug`.
+ * Supports independent pagination for services (`servicesPage`) and providers
+ * (`providersPage`) while remaining backward compatible with legacy `page`.
  * Deduplicated per HTTP request via `React.cache()` so `generateMetadata` and
  * the page share a single lookup, and cached across requests via `unstable_cache`.
  * Returns `null` if the category does not exist or is inactive (`is_active = false`).
  */
 export async function getActiveCategoryDetailBySlug(
   slug: string,
-  pagination?: { page?: number; pageSize?: number },
+  pagination?: {
+    page?: number;
+    servicesPage?: number;
+    providersPage?: number;
+    pageSize?: number;
+  },
 ): Promise<CategoryDetailViewModel | null> {
   const normalizedSlug = slug.trim().toLowerCase();
-  const page = Math.max(1, pagination?.page ?? 1);
+  const servicesPage = Math.max(
+    1,
+    pagination?.servicesPage ?? pagination?.page ?? 1,
+  );
+  const providersPage = Math.max(1, pagination?.providersPage ?? 1);
   const pageSize = Math.max(1, Math.min(pagination?.pageSize ?? 12, 48));
-  return getCachedActiveCategoryDetailBySlug(normalizedSlug, page, pageSize);
+  return getCachedActiveCategoryDetailBySlug(
+    normalizedSlug,
+    servicesPage,
+    providersPage,
+    pageSize,
+  );
 }
 
 /**

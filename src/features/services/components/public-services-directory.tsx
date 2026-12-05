@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, RotateCcw, X } from "lucide-react";
+import { Compass, Plus, RotateCcw, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { PaginationNav } from "@/components/shared/pagination-nav";
@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import { SearchBar } from "@/features/search/components/search-bar";
+import { buildSearchHref } from "@/features/search/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
@@ -129,6 +130,13 @@ export function PublicServicesDirectory({
   const hasActiveFilters =
     Boolean(query) || Boolean(categorySlug) || Boolean(subcategorySlug);
 
+  const unifiedSearchHref = buildSearchHref({
+    query,
+    scope: "services",
+    categorySlug,
+    subcategorySlug,
+  });
+
   return (
     <div className="space-y-5 sm:space-y-7">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
@@ -186,50 +194,66 @@ export function PublicServicesDirectory({
           isLoading={isPending}
         />
 
-        {hasActiveFilters && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            {activeCategory && (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate({ categorySlug: null, subcategorySlug: null })
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-brand/35 bg-brand-subtle px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:border-brand/60 cursor-pointer"
-              >
-                <span>
-                  {locale === "ar"
-                    ? activeCategory.nameAr
-                    : activeCategory.nameEn}
-                </span>
-                <X className="size-3" aria-hidden="true" />
-              </button>
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hasActiveFilters && (
+              <>
+                {activeCategory && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate({ categorySlug: null, subcategorySlug: null })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full border border-brand/35 bg-brand-subtle px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:border-brand/60 cursor-pointer"
+                  >
+                    <span>
+                      {locale === "ar"
+                        ? activeCategory.nameAr
+                        : activeCategory.nameEn}
+                    </span>
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                )}
 
-            {activeSubcategory && (
-              <button
-                type="button"
-                onClick={() => navigate({ subcategorySlug: null })}
-                className="inline-flex items-center gap-1.5 rounded-full border border-brand/45 bg-brand text-brand-foreground px-2.5 py-1 text-xs font-medium transition-colors hover:bg-brand-hover cursor-pointer"
-              >
-                <span>
-                  {locale === "ar"
-                    ? activeSubcategory.nameAr
-                    : activeSubcategory.nameEn}
-                </span>
-                <X className="size-3" aria-hidden="true" />
-              </button>
-            )}
+                {activeSubcategory && (
+                  <button
+                    type="button"
+                    onClick={() => navigate({ subcategorySlug: null })}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-brand/45 bg-brand text-brand-foreground px-2.5 py-1 text-xs font-medium transition-colors hover:bg-brand-hover cursor-pointer"
+                  >
+                    <span>
+                      {locale === "ar"
+                        ? activeSubcategory.nameAr
+                        : activeSubcategory.nameEn}
+                    </span>
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                )}
 
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-            >
-              <RotateCcw className="size-3" aria-hidden="true" />
-              <span>{tServices("resetFiltersButton")}</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+                >
+                  <RotateCcw className="size-3" aria-hidden="true" />
+                  <span>{tServices("resetFiltersButton")}</span>
+                </button>
+              </>
+            )}
           </div>
-        )}
+
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 px-2.5 text-xs border-border/85 bg-card/80 hover:border-brand/45 hover:text-brand-text"
+          >
+            <Link href={unifiedSearchHref}>
+              <SlidersHorizontal className="size-3.5 text-brand" aria-hidden="true" />
+              <span>{tServices("advancedFiltersCta")}</span>
+            </Link>
+          </Button>
+        </div>
       </FadeIn>
 
       <StateTransition
@@ -244,23 +268,46 @@ export function PublicServicesDirectory({
         {services.length === 0 ? (
           <Card className="border-dashed border-border/90 bg-emerald-card-gradient">
             <CardContent className="p-6 sm:p-10 text-center space-y-3 sm:space-y-4">
-              <Heading variant="section" as="h2" className="text-lg sm:text-2xl">
-                {tServices("publicEmptyTitle")}
-              </Heading>
-              <Text variant="muted" className="max-w-md mx-auto text-xs sm:text-sm">
-                {tServices("publicEmptyDesc")}
-              </Text>
-              {hasActiveFilters && (
-                <div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleResetFilters}
-                  >
-                    {tServices("resetFiltersButton")}
-                  </Button>
-                </div>
+              {hasActiveFilters ? (
+                <>
+                  <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-surface text-brand ring-1 ring-border">
+                    <SearchX className="size-6" aria-hidden="true" />
+                  </div>
+                  <Heading variant="section" as="h2" className="text-lg sm:text-2xl">
+                    {tServices("publicNoMatchTitle")}
+                  </Heading>
+                  <Text variant="muted" className="max-w-md mx-auto text-xs sm:text-sm">
+                    {query
+                      ? tServices("publicNoMatchForQueryDesc", { query })
+                      : tServices("publicNoMatchForFilterDesc")}
+                  </Text>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    <Button
+                      type="button"
+                      variant="brand"
+                      size="sm"
+                      onClick={handleResetFilters}
+                    >
+                      <RotateCcw className="size-3.5 me-1.5" aria-hidden="true" />
+                      <span>{tServices("resetFiltersButton")}</span>
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={unifiedSearchHref}>
+                        <Compass className="size-3.5 me-1.5" aria-hidden="true" />
+                        <span>{tServices("advancedFiltersCta")}</span>
+                      </Link>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Heading variant="section" as="h2" className="text-lg sm:text-2xl">
+                    {tServices("publicEmptyTitle")}
+                  </Heading>
+                  <Text variant="muted" className="max-w-md mx-auto text-xs sm:text-sm">
+                    {tServices("publicEmptyDesc")}
+                  </Text>
+                </>
               )}
             </CardContent>
           </Card>

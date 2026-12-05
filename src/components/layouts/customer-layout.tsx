@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { DashboardHeader } from "@/components/layouts/dashboard-header";
 import { DashboardSidebar } from "@/components/layouts/dashboard-sidebar";
+import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
 import type {
   UserMenuProfile,
   UserMenuProviderProfile,
@@ -42,7 +43,12 @@ export function CustomerLayout({
   };
 
   return (
-    <div className={cn("flex min-h-screen flex-col bg-background", className)}>
+    <div
+      className={cn(
+        "flex min-h-screen flex-col overflow-x-clip bg-background",
+        className,
+      )}
+    >
       <SkipToContentLink />
       <DashboardHeader
         role="customer"
@@ -66,11 +72,13 @@ export function CustomerLayout({
         <main
           id="main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 focus:outline-none"
+          className="min-w-0 flex-1 pb-20 md:pb-0 focus:outline-none"
         >
           {children}
         </main>
       </div>
+
+      <MobileBottomNav role="customer" />
     </div>
   );
 }

@@ -7,7 +7,6 @@ import {
   ArrowDown,
   Check,
   CheckCheck,
-  Clock,
   Loader2,
   Lock,
   MessageSquare,
@@ -80,6 +79,7 @@ export interface OrderChatPanelProps {
   initialData?: OrderChatInitialData | null;
   hasActiveDispute?: boolean;
   evidencePreservationHold?: boolean;
+  standalone?: boolean;
   locale?: Locale;
   onOrderClosed?: (nextStatus?: RequestStatus) => void;
 }
@@ -207,6 +207,7 @@ export function OrderChatPanel({
   initialData,
   hasActiveDispute = false,
   evidencePreservationHold = false,
+  standalone = false,
   locale = "ar",
   onOrderClosed,
 }: OrderChatPanelProps) {
@@ -268,6 +269,8 @@ export function OrderChatPanel({
   const [hasNewMessagesBelow, setHasNewMessagesBelow] = React.useState(false);
 
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const composerTextareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const sendLockRef = React.useRef<boolean>(false);
   const isNearBottomRef = React.useRef<boolean>(true);
   const lastResyncAtRef = React.useRef<number>(0);
   const lastMarkedReadIdRef = React.useRef<string | null>(
@@ -276,6 +279,27 @@ export function OrderChatPanel({
   const hadConnectedOnceRef = React.useRef<boolean>(false);
   const previousDisconnectedRef = React.useRef<boolean>(false);
   const didInitialScrollRef = React.useRef<boolean>(false);
+
+  // Capture initial first-unread counterparty message ID so a clear Unread divider stays visible during the visit
+  const [initialUnreadAnchorId] = React.useState<string | null>(() => {
+    if (!initialOpen || !initialData?.isAvailable || !currentUserId) return null;
+    const sorted = dedupeAndSortChatMessages(initialData.messages);
+    const readState = initialData.ownReadState;
+    const lastReadTime = readState?.lastReadAt
+      ? Date.parse(readState.lastReadAt)
+      : NaN;
+    const firstUnread = sorted.find((m) => {
+      if (m.senderId === currentUserId) return false;
+      if (!readState) return true;
+      if (readState.lastReadMessageId === m.id) return false;
+      const msgTime = Date.parse(m.createdAt);
+      if (Number.isFinite(lastReadTime) && Number.isFinite(msgTime)) {
+        return msgTime > lastReadTime;
+      }
+      return false;
+    });
+    return firstUnread?.id ?? null;
+  });
 
   /**
    * Immediately purges ALL ephemeral chat messages and state from browser RAM.
@@ -326,6 +350,21 @@ export function OrderChatPanel({
       scrollToBottom("auto");
     }
   }, [isClosed, messages.length, scrollToBottom]);
+
+  // Keep latest messages visible when mobile virtual keyboard resizes visualViewport
+  React.useEffect(() => {
+    if (isClosed || typeof window === "undefined" || !window.visualViewport) {
+      return;
+    }
+    const vp = window.visualViewport;
+    const handleViewportResize = () => {
+      if (isNearBottomRef.current) {
+        requestAnimationFrame(() => scrollToBottom("auto"));
+      }
+    };
+    vp.addEventListener("resize", handleViewportResize);
+    return () => vp.removeEventListener("resize", handleViewportResize);
+  }, [isClosed, scrollToBottom]);
 
   const unreadCount = React.useMemo(() => {
     if (isClosed || !currentUserId) return 0;
@@ -698,13 +737,21 @@ export function OrderChatPanel({
     bodyText: string,
     clientMessageId: string,
   ) => {
-    if (isClosed || !isAvailable || !currentUserId) return;
+    if (
+      sendLockRef.current ||
+      isClosed ||
+      !isAvailable ||
+      !currentUserId
+    ) {
+      return;
+    }
 
     const normalized = normalizeOrderChatBody(bodyText);
     if (!normalized || normalized.length > ORDER_CHAT_MAX_MESSAGE_LENGTH) {
       return;
     }
 
+    sendLockRef.current = true;
     setErrorMessage(null);
     setIsSending(true);
 
@@ -771,13 +818,14 @@ export function OrderChatPanel({
         lastReadAt: result.data.message.createdAt,
       });
     } finally {
+      sendLockRef.current = false;
       setIsSending(false);
     }
   };
 
   const handleSubmit = async (event?: React.FormEvent) => {
     event?.preventDefault();
-    if (isSending || isClosed || !isAvailable) return;
+    if (sendLockRef.current || isSending || isClosed || !isAvailable) return;
 
     const normalized = normalizeOrderChatBody(draft);
     if (!normalized) {
@@ -796,6 +844,9 @@ export function OrderChatPanel({
     const clientMessageId = createClientMessageId();
     setDraft("");
     await dispatchMessage(normalized, clientMessageId);
+    requestAnimationFrame(() => {
+      composerTextareaRef.current?.focus({ preventScroll: true });
+    });
   };
 
   const handleRetryFailedMessage = (failedMsg: OrderChatMessage) => {
@@ -830,18 +881,25 @@ export function OrderChatPanel({
   const isAtCapacity = !isClosed && totalCount >= maxMessages;
   const charCount = draft.length;
 
+  const isOpenChatViewport = standalone && !isClosed && isAvailable;
+
   return (
     <Card
       id="order-chat-panel"
       data-order-chat-panel="true"
       data-chat-state={isClosed ? "closed" : "open"}
-      className="scroll-mt-24 min-w-0 overflow-hidden border border-border/85 bg-surface shadow-2xs"
+      data-chat-standalone={standalone ? "true" : undefined}
+      className={cn(
+        "scroll-mt-24 min-w-0 overflow-hidden border border-border/85 bg-surface shadow-2xs",
+        isOpenChatViewport &&
+          "flex flex-col h-[calc(100dvh-14.5rem)] min-h-[380px] max-h-[680px] sm:h-[calc(100dvh-12.5rem)]",
+      )}
     >
-      {/* Header: Counterparty, Service Title, Order Status & Connection Indicator */}
-      <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5 border-b border-border/65 bg-card/40">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Avatar size="sm" className="ring-1 ring-border">
+      {/* Compact Header: Counterparty Identity & Connection Status (No Duplicate Status Badge when standalone) */}
+      <CardHeader className="shrink-0 px-3.5 py-3 sm:px-5 sm:py-3.5 border-b border-border/65 bg-card/50">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Avatar size="sm" className="ring-1 ring-border shrink-0">
               {counterpartyAvatar && (
                 <AvatarImage src={counterpartyAvatar} alt={counterpartyName} />
               )}
@@ -852,14 +910,18 @@ export function OrderChatPanel({
 
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="text-sm sm:text-base font-bold text-foreground flex items-center gap-1.5">
+                <CardTitle className="text-sm font-bold text-foreground flex items-center gap-1.5 min-w-0">
                   <MessageSquare
-                    className="size-4 shrink-0 text-primary"
+                    className="size-3.5 shrink-0 text-primary"
                     aria-hidden="true"
                   />
-                  <span>{tChat("panelTitle")}</span>
+                  <span className="truncate">
+                    {standalone ? counterpartyName : tChat("panelTitle")}
+                  </span>
                 </CardTitle>
-                <RequestStatusBadge status={requestStatus} role={role} />
+                {!standalone && (
+                  <RequestStatusBadge status={requestStatus} role={role} />
+                )}
                 {!isClosed && unreadCount > 0 && (
                   <Badge
                     variant="default"
@@ -871,21 +933,27 @@ export function OrderChatPanel({
                 )}
               </div>
 
-              <CardDescription className="text-xs truncate">
-                {role === "customer"
-                  ? tChat("counterpartyProvider", {
-                      name: counterpartyName,
-                      service: serviceTitle,
-                    })
-                  : tChat("counterpartyCustomer", {
-                      name: counterpartyName,
-                      service: serviceTitle,
-                    })}
-              </CardDescription>
+              {!standalone ? (
+                <CardDescription className="text-xs truncate">
+                  {role === "customer"
+                    ? tChat("counterpartyProvider", {
+                        name: counterpartyName,
+                        service: serviceTitle,
+                      })
+                    : tChat("counterpartyCustomer", {
+                        name: counterpartyName,
+                        service: serviceTitle,
+                      })}
+                </CardDescription>
+              ) : (
+                <CardDescription className="text-[11px] truncate">
+                  {tChat("panelTitle")}
+                </CardDescription>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {isClosed ? (
               <Badge
                 variant="outline"
@@ -931,7 +999,13 @@ export function OrderChatPanel({
         </div>
       </CardHeader>
 
-      <CardContent className="px-4 py-4 sm:px-6 sm:py-5 space-y-3.5">
+      <CardContent
+        className={cn(
+          isOpenChatViewport
+            ? "flex flex-1 min-h-0 flex-col p-0"
+            : "px-4 py-4 sm:px-6 sm:py-5 space-y-3.5",
+        )}
+      >
         {/* Closed / Permanently Deleted (or Preserved Under Evidence Hold) State */}
         {isClosed ? (
           <div
@@ -970,76 +1044,94 @@ export function OrderChatPanel({
           </Alert>
         ) : (
           <>
-            {/* Ephemeral Privacy & Auto-Deletion (or Evidence Hold) Notice Banner */}
-            <div className="flex items-start gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.04] p-3 text-xs leading-relaxed text-foreground">
-              {hasActiveDispute || evidencePreservationHold ? (
-                <Lock
-                  className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
-                  aria-hidden="true"
-                />
-              ) : (
-                <ShieldCheck
-                  className="mt-0.5 size-4 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
+            {/* Compact Top Notices Area (Retention / Evidence Hold + Capacity / Error) */}
+            <div
+              className={cn(
+                "shrink-0 space-y-2",
+                isOpenChatViewport &&
+                  "border-b border-border/60 bg-card/30 px-3.5 py-2 sm:px-5",
               )}
-              <div className="space-y-1 min-w-0">
-                <p className="font-semibold text-foreground">
-                  {hasActiveDispute || evidencePreservationHold
-                    ? tChat("openHoldNoticeTitle")
-                    : tChat("ephemeralNoticeTitle")}
-                </p>
-                <p className="text-muted-foreground">
+            >
+              <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2 text-[11px] sm:text-xs leading-relaxed text-foreground">
+                {hasActiveDispute || evidencePreservationHold ? (
+                  <Lock
+                    className="mt-0.5 size-3.5 shrink-0 text-warning-subtle-foreground"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <ShieldCheck
+                    className="mt-0.5 size-3.5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                )}
+                <p className="min-w-0 text-muted-foreground">
+                  <strong className="font-semibold text-foreground">
+                    {hasActiveDispute || evidencePreservationHold
+                      ? tChat("openHoldNoticeTitle")
+                      : tChat("ephemeralNoticeTitle")}
+                    :{" "}
+                  </strong>
                   {hasActiveDispute || evidencePreservationHold
                     ? tChat("openHoldNoticeDesc")
                     : tChat("ephemeralNoticeDesc")}
                 </p>
               </div>
+
+              {isNearCapacity && (
+                <div className="flex items-start gap-2 rounded-lg border border-warning/45 bg-warning-subtle px-3 py-2 text-xs text-foreground">
+                  <AlertTriangle
+                    className="mt-0.5 size-3.5 shrink-0 text-warning-subtle-foreground"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {tChat("capacityNearWarning", {
+                      remaining: remainingCapacity,
+                      max: maxMessages,
+                    })}
+                  </span>
+                </div>
+              )}
+
+              {isAtCapacity && (
+                <Alert variant="destructive" className="py-2">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="text-xs leading-relaxed">
+                    {tChat("capacityReachedNotice", { max: maxMessages })}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {errorMessage && (
+                <Alert variant="destructive" className="py-2">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="text-xs">
+                    {errorMessage}
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
 
-            {/* Soft Warning (90%+) or Hard Capacity Notice (500 messages) */}
-            {isNearCapacity && (
-              <div className="flex items-start gap-2 rounded-lg border border-warning/45 bg-warning-subtle p-3 text-xs text-foreground">
-                <AlertTriangle
-                  className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
-                  aria-hidden="true"
-                />
-                <span>
-                  {tChat("capacityNearWarning", {
-                    remaining: remainingCapacity,
-                    max: maxMessages,
-                  })}
-                </span>
-              </div>
-            )}
-
-            {isAtCapacity && (
-              <Alert variant="destructive">
-                <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription className="text-xs leading-relaxed">
-                  {tChat("capacityReachedNotice", { max: maxMessages })}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {errorMessage && (
-              <Alert variant="destructive">
-                <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription className="text-xs">
-                  {errorMessage}
-                </AlertDescription>
-              </Alert>
-            )}
-
             {/* Message Feed Viewport */}
-            <div className="relative rounded-xl border border-border/75 bg-background/70">
+            <div
+              className={cn(
+                "relative",
+                isOpenChatViewport
+                  ? "flex-1 min-h-0 bg-background/70"
+                  : "rounded-xl border border-border/75 bg-background/70",
+              )}
+            >
               <div
                 ref={scrollContainerRef}
                 onScroll={handleScrollViewport}
                 role="log"
                 aria-live="polite"
                 aria-label={tChat("messagesListAriaLabel")}
-                className="max-h-[380px] sm:max-h-[440px] min-h-[200px] overflow-y-auto px-3 py-3 sm:px-4 sm:py-4 space-y-2.5"
+                className={cn(
+                  "overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-4 space-y-2.5",
+                  isOpenChatViewport
+                    ? "h-full"
+                    : "max-h-[380px] sm:max-h-[440px] min-h-[200px]",
+                )}
               >
                 {/* Load Older Messages Pagination Button */}
                 {hasMore && oldestCursor && (
@@ -1093,136 +1185,188 @@ export function OrderChatPanel({
                       msg.createdAt,
                       locale,
                     );
+                    const showUnreadDivider =
+                      Boolean(initialUnreadAnchorId) &&
+                      msg.id === initialUnreadAnchorId;
 
                     return (
-                      <div
-                        key={msg.clientMessageId ?? msg.id}
-                        className={cn(
-                          "flex flex-col max-w-[88%] sm:max-w-[78%]",
-                          isOwn ? "ms-auto items-end" : "me-auto items-start",
+                      <React.Fragment key={msg.clientMessageId ?? msg.id}>
+                        {showUnreadDivider && (
+                          <div
+                            data-chat-unread-divider="true"
+                            className="flex items-center gap-2 py-1.5"
+                          >
+                            <div className="h-px flex-1 bg-primary/30" />
+                            <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
+                              {tChat("unreadDividerLabel")}
+                            </span>
+                            <div className="h-px flex-1 bg-primary/30" />
+                          </div>
                         )}
-                      >
+
                         <div
+                          data-message-delivery-state={msg.deliveryState ?? "sent"}
                           className={cn(
-                            "rounded-2xl px-3.5 py-2.5 shadow-2xs",
-                            isOwn
-                              ? "bg-primary text-primary-foreground rounded-ee-sm"
-                              : "bg-card border border-border/80 text-foreground rounded-es-sm",
-                            msg.deliveryState === "failed" &&
-                              "border border-destructive/70 bg-destructive-subtle text-foreground",
+                            "flex flex-col max-w-[88%] sm:max-w-[78%]",
+                            isOwn ? "ms-auto items-end" : "me-auto items-start",
+                            msg.deliveryState === "sending" && "opacity-85",
                           )}
                         >
-                          <SafeMessageBody
-                            body={msg.body}
-                            isOwn={isOwn && msg.deliveryState !== "failed"}
-                          />
-                        </div>
+                          <div
+                            className={cn(
+                              "rounded-2xl px-3.5 py-2.5 shadow-2xs",
+                              isOwn
+                                ? "bg-primary text-primary-foreground rounded-ee-sm"
+                                : "bg-card border border-border/80 text-foreground rounded-es-sm",
+                              msg.deliveryState === "failed" &&
+                                "border border-destructive/70 bg-destructive-subtle text-foreground",
+                            )}
+                          >
+                            <SafeMessageBody
+                              body={msg.body}
+                              isOwn={isOwn && msg.deliveryState !== "failed"}
+                            />
+                          </div>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 px-1 text-[10px] text-muted-foreground">
-                          {formattedTime && <span>{formattedTime}</span>}
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 px-1 text-[10px] text-muted-foreground">
+                            {formattedTime && <span>{formattedTime}</span>}
 
-                          {isOwn && msg.deliveryState === "sending" && (
-                            <span className="inline-flex items-center gap-1 text-muted-foreground">
-                              <Clock className="size-3" aria-hidden="true" />
-                              <span>{tChat("deliveryState.sending")}</span>
-                            </span>
-                          )}
-
-                          {isOwn &&
-                            msg.deliveryState !== "sending" &&
-                            msg.deliveryState !== "failed" && (
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-0.5",
-                                  isSeen
-                                    ? "text-primary font-medium"
-                                    : "text-muted-foreground",
-                                )}
-                              >
-                                {isSeen ? (
-                                  <>
-                                    <CheckCheck
-                                      className="size-3.5"
-                                      aria-hidden="true"
-                                    />
-                                    <span>{tChat("deliveryState.seen")}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Check
-                                      className="size-3"
-                                      aria-hidden="true"
-                                    />
-                                    <span>{tChat("deliveryState.sent")}</span>
-                                  </>
-                                )}
+                            {isOwn && msg.deliveryState === "sending" && (
+                              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                                <Loader2
+                                  className="size-3 animate-spin"
+                                  aria-hidden="true"
+                                />
+                                <span>{tChat("deliveryState.sending")}</span>
                               </span>
                             )}
 
-                          {isOwn && msg.deliveryState === "failed" && (
-                            <span className="inline-flex items-center gap-1.5 text-destructive">
-                              <span>{tChat("deliveryState.failed")}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleRetryFailedMessage(msg)}
-                                className="inline-flex items-center gap-0.5 font-semibold underline hover:opacity-80"
-                              >
-                                <RefreshCw
-                                  className="size-3"
-                                  aria-hidden="true"
-                                />
-                                <span>{tChat("retryButton")}</span>
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={tChat("dismissFailedAria")}
-                                onClick={() => handleDismissFailedMessage(msg)}
-                                className="inline-flex items-center text-muted-foreground hover:text-foreground"
-                              >
-                                <X className="size-3" aria-hidden="true" />
-                              </button>
-                            </span>
-                          )}
+                            {isOwn &&
+                              msg.deliveryState !== "sending" &&
+                              msg.deliveryState !== "failed" && (
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-0.5",
+                                    isSeen
+                                      ? "text-primary font-medium"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {isSeen ? (
+                                    <>
+                                      <CheckCheck
+                                        className="size-3.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{tChat("deliveryState.seen")}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Check
+                                        className="size-3"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{tChat("deliveryState.sent")}</span>
+                                    </>
+                                  )}
+                                </span>
+                              )}
+
+                            {isOwn && msg.deliveryState === "failed" && (
+                              <span className="inline-flex flex-wrap items-center gap-1.5 text-destructive">
+                                <span className="font-semibold">
+                                  {msg.errorMessage ||
+                                    tChat("deliveryState.failed")}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isSending}
+                                  data-chat-retry-button="true"
+                                  onClick={() => handleRetryFailedMessage(msg)}
+                                  className="inline-flex items-center gap-0.5 rounded border border-destructive/40 bg-card px-1.5 py-0.5 font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                                >
+                                  <RefreshCw
+                                    className="size-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{tChat("retryButton")}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={tChat("dismissFailedAria")}
+                                  data-chat-dismiss-failed="true"
+                                  onClick={() => handleDismissFailedMessage(msg)}
+                                  className="inline-flex items-center rounded p-0.5 text-muted-foreground hover:text-foreground"
+                                >
+                                  <X className="size-3" aria-hidden="true" />
+                                </button>
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      </React.Fragment>
                     );
                   })
                 )}
               </div>
 
               {/* Unread Jump-to-Latest Pill when user scrolled up reading history */}
-              {hasNewMessagesBelow && (
-                <div className="absolute bottom-3 inset-x-0 flex justify-center pointer-events-none">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => scrollToBottom("smooth")}
-                    className="pointer-events-auto h-8 rounded-full shadow-md gap-1.5 text-xs"
-                  >
-                    <ArrowDown className="size-3.5" aria-hidden="true" />
-                    <span>{tChat("jumpToLatest")}</span>
-                  </Button>
-                </div>
-              )}
+              {(hasNewMessagesBelow || unreadCount > 0) &&
+                hasNewMessagesBelow && (
+                  <div className="absolute bottom-3 inset-x-0 flex justify-center pointer-events-none">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => scrollToBottom("smooth")}
+                      className="pointer-events-auto h-8 rounded-full shadow-md gap-1.5 text-xs"
+                    >
+                      <ArrowDown className="size-3.5" aria-hidden="true" />
+                      <span>{tChat("jumpToLatest")}</span>
+                      {unreadCount > 0 && (
+                        <Badge
+                          variant="secondary"
+                          className="h-4.5 px-1.5 text-[10px] font-bold"
+                        >
+                          {unreadCount}
+                        </Badge>
+                      )}
+                    </Button>
+                  </div>
+                )}
             </div>
 
-            {/* Text-Only Message Composer */}
-            <form onSubmit={handleSubmit} className="space-y-2">
-              <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+            {/* Stable Pinned Text-Only Message Composer */}
+            <form
+              onSubmit={handleSubmit}
+              data-chat-composer="true"
+              className={cn(
+                "shrink-0 space-y-1.5",
+                isOpenChatViewport &&
+                  "border-t border-border/75 bg-card/95 p-3 sm:px-4 sm:py-3",
+              )}
+            >
+              <div className="flex items-end gap-2">
                 <div className="flex-1 min-w-0">
                   <Textarea
+                    ref={composerTextareaRef}
                     value={draft}
                     onChange={(e) => {
                       setDraft(e.target.value);
                       if (errorMessage) setErrorMessage(null);
                     }}
+                    onFocus={() => {
+                      if (isNearBottomRef.current) {
+                        window.setTimeout(() => scrollToBottom("smooth"), 120);
+                      }
+                    }}
                     onKeyDown={handleKeyDown}
                     placeholder={tChat("composerPlaceholder")}
-                    rows={2}
+                    rows={1}
                     maxLength={ORDER_CHAT_MAX_MESSAGE_LENGTH}
+                    enterKeyHint="send"
                     disabled={isAtCapacity || !isAvailable}
                     aria-label={tChat("composerAriaLabel")}
-                    className="min-h-[56px] max-h-36 resize-y text-sm"
+                    className="min-h-11 max-h-28 resize-none py-2.5 text-base sm:text-sm"
                   />
                 </div>
 
@@ -1234,7 +1378,7 @@ export function OrderChatPanel({
                     !isAvailable ||
                     normalizeOrderChatBody(draft).length === 0
                   }
-                  className="w-full sm:w-auto min-h-11 sm:min-h-[56px] px-4 gap-2 shrink-0"
+                  className="min-h-11 px-3.5 sm:px-4 gap-1.5 shrink-0"
                 >
                   {isSending ? (
                     <Loader2
@@ -1244,15 +1388,17 @@ export function OrderChatPanel({
                   ) : (
                     <Send className="size-4" aria-hidden="true" />
                   )}
-                  <span>{tChat("sendButton")}</span>
+                  <span className="hidden xs:inline sm:inline">
+                    {tChat("sendButton")}
+                  </span>
                 </Button>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>{tChat("textOnlyHint")}</span>
+                <span className="truncate">{tChat("textOnlyHint")}</span>
                 <span
                   className={cn(
-                    "font-mono",
+                    "font-mono shrink-0",
                     charCount >= ORDER_CHAT_MAX_MESSAGE_LENGTH - 200 &&
                       "text-warning-subtle-foreground font-semibold",
                   )}

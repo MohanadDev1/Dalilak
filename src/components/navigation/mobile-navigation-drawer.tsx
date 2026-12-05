@@ -14,6 +14,7 @@ import {
   Layers,
   LogOut,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   User,
@@ -307,6 +308,20 @@ export function MobileNavigationDrawer({
               >
                 <UserPen className="size-4 shrink-0" />
                 <span>{tNav("editProfile")}</span>
+              </Link>
+
+              <Link
+                href={ROUTES.customer.trustCenter}
+                onClick={onClose}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition-colors",
+                  pathname.startsWith(ROUTES.customer.trustCenter)
+                    ? "bg-primary/10 text-primary font-semibold"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <ShieldAlert className="size-4 shrink-0" />
+                <span>{tNav("trustCenter")}</span>
               </Link>
             </div>
 

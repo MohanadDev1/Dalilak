@@ -54,7 +54,12 @@ export function PublicLayout({
       >
         {children}
       </main>
-      <PublicFooter locale={locale} />
+      <PublicFooter
+        locale={locale}
+        isAuthenticated={Boolean(user)}
+        hasProviderProfile={Boolean(providerProfile)}
+        isProviderPublished={Boolean(providerProfile?.isPublished)}
+      />
     </div>
   );
 }

@@ -3,32 +3,56 @@ import { getTranslations } from "next-intl/server";
 import { Container } from "@/components/layout/container";
 import { LanguageSwitcher } from "@/components/navigation/language-switcher";
 import { BrandLogo } from "@/components/shared/brand-logo";
-import { Badge } from "@/components/ui/badge";
-import { ROUTES } from "@/lib/constants";
+import { OFFICIAL_SUPPORT_EMAIL, ROUTES } from "@/lib/constants";
+import { resolveProviderEnrollmentTarget } from "@/lib/constants/provider-cta";
 import { Link } from "@/lib/i18n/navigation";
 import type { Locale } from "@/types";
 
 export interface PublicFooterProps {
   locale?: Locale;
+  isAuthenticated?: boolean;
+  hasProviderProfile?: boolean;
+  isProviderPublished?: boolean;
 }
 
 /**
  * Public Footer (`src/components/layouts/public-footer.tsx`).
- * Server component rendering structured footer links, marketplace categories,
- * language switcher, and legal notices.
+ * Server component rendering structured footer columns:
+ * 1) Platform Information
+ * 2) Marketplace Discovery
+ * 3) Provider Resources (with unified account-aware CTA)
+ * 4) Support & Legal
  */
-export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
+export async function PublicFooter({
+  locale = "ar",
+  isAuthenticated = false,
+  hasProviderProfile = false,
+  isProviderPublished = false,
+}: PublicFooterProps) {
   const [tCommon, tNav] = await Promise.all([
     getTranslations({ locale, namespace: "Common" }),
     getTranslations({ locale, namespace: "Navigation" }),
   ]);
 
+  const providerCta = resolveProviderEnrollmentTarget({
+    isAuthenticated,
+    hasProviderProfile,
+    isProviderPublished,
+  });
+
+  const providerCtaLabel =
+    providerCta.variant === "manage_workspace"
+      ? tNav("footer.providerDashboardLink")
+      : providerCta.variant === "continue_setup"
+        ? tNav("footer.continueProviderSetupLink")
+        : tNav("footer.joinAsProviderLink");
+
   return (
     <footer className="relative z-10 border-t border-border bg-surface/95 text-sm text-muted-foreground backdrop-blur-md">
       <Container className="py-12 space-y-10">
-        <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-4">
-          {/* Brand Column */}
-          <div className="space-y-3 sm:col-span-2">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-12">
+          {/* Column 1: Brand & Platform Information */}
+          <div className="space-y-4 sm:col-span-2 lg:col-span-4">
             <Link
               href={ROUTES.home}
               aria-label={tCommon("appName")}
@@ -41,13 +65,45 @@ export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
               {tNav("footer.tagline")}
             </p>
 
-            <div className="pt-2 flex items-center gap-2">
+            <div className="space-y-2 pt-1">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                {tNav("footer.platformHeading")}
+              </h3>
+              <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                <li>
+                  <Link
+                    href={ROUTES.about}
+                    className="hover:text-foreground transition-colors"
+                  >
+                    {tNav("footer.aboutLink")}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={ROUTES.faq}
+                    className="hover:text-foreground transition-colors"
+                  >
+                    {tNav("footer.faqLink")}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={ROUTES.contact}
+                    className="hover:text-foreground transition-colors"
+                  >
+                    {tNav("footer.contactLink")}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="pt-1 flex items-center gap-2">
               <LanguageSwitcher size="sm" />
             </div>
           </div>
 
-          {/* Column 1: Marketplace Discovery */}
-          <div className="space-y-3">
+          {/* Column 2: Marketplace Discovery */}
+          <div className="space-y-3 lg:col-span-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
               {tNav("footer.discoveryHeading")}
             </h3>
@@ -84,34 +140,44 @@ export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
                   {tNav("footer.searchLink")}
                 </Link>
               </li>
+              <li>
+                <Link
+                  href={ROUTES.assistant}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {tNav("footer.assistantLink")}
+                </Link>
+              </li>
             </ul>
           </div>
 
-          {/* Column 2: For Providers */}
-          <div className="space-y-3">
+          {/* Column 3: Provider Resources */}
+          <div className="space-y-3 lg:col-span-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
               {tNav("footer.providerHeading")}
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link
-                  href={ROUTES.provider.profile}
-                  className="hover:text-foreground transition-colors"
+                  href={providerCta.href}
+                  className="hover:text-foreground transition-colors font-medium text-foreground/90"
                 >
-                  {tNav("footer.joinAsProviderLink")}
+                  {providerCtaLabel}
                 </Link>
               </li>
+              {providerCta.variant !== "manage_workspace" && (
+                <li>
+                  <Link
+                    href={ROUTES.provider.dashboard}
+                    className="hover:text-foreground transition-colors"
+                  >
+                    {tNav("footer.providerDashboardLink")}
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link
-                  href="/provider/dashboard"
-                  className="hover:text-foreground transition-colors"
-                >
-                  {tNav("footer.providerDashboardLink")}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/provider/portfolio"
+                  href={ROUTES.provider.portfolio}
                   className="hover:text-foreground transition-colors"
                 >
                   {tNav("footer.portfolioLink")}
@@ -127,6 +193,64 @@ export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
               </li>
             </ul>
           </div>
+
+          {/* Column 4: Support & Legal */}
+          <div className="space-y-3 lg:col-span-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+              {tNav("footer.supportLegalHeading")}
+            </h3>
+            <ul className="space-y-2 text-xs">
+              <li>
+                <Link
+                  href={ROUTES.terms}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {tNav("footer.termsLink")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.privacy}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {tNav("footer.privacyLink")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.servicePolicy}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {tNav("footer.servicePolicyLink")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.paymentCancellationPolicy}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {tNav("footer.paymentCancellationLink")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={ROUTES.contact}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {tNav("footer.contactLink")}
+                </Link>
+              </li>
+              <li className="pt-1">
+                <a
+                  href={`mailto:${OFFICIAL_SUPPORT_EMAIL}`}
+                  dir="ltr"
+                  className="inline-block font-mono text-[11px] text-foreground/85 hover:text-brand-text transition-colors"
+                >
+                  {OFFICIAL_SUPPORT_EMAIL}
+                </a>
+              </li>
+            </ul>
+          </div>
         </div>
 
         {/* Bottom Bar: Copyright & SoftDevs Team Attribution */}
@@ -136,9 +260,6 @@ export async function PublicFooter({ locale = "ar" }: PublicFooterProps) {
           </p>
 
           <div className="flex items-center gap-3">
-            <Badge variant="outline" className="font-mono text-[10px]">
-              {tCommon("locale.currentDirection")}
-            </Badge>
             <span>{tCommon("footer.builtWith")}</span>
           </div>
         </div>

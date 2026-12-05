@@ -167,6 +167,56 @@ export function createUpdatePasswordSchema(
 export const updatePasswordSchema = createUpdatePasswordSchema();
 export type UpdatePasswordFormValues = z.infer<typeof updatePasswordSchema>;
 
+export interface ChangePasswordValidationMessages
+  extends Partial<AuthValidationMessages> {
+  currentPasswordRequired?: string;
+  passwordMustDiffer?: string;
+}
+
+/**
+ * Creates a localized Authenticated Password Change validation schema
+ * requiring the current password for reauthentication and enforcing
+ * existing password strength rules.
+ */
+export function createChangePasswordSchema(
+  messages?: ChangePasswordValidationMessages,
+) {
+  const m = resolveMessages(messages);
+  const currentPasswordRequired =
+    messages?.currentPasswordRequired ?? m.passwordRequired;
+  const passwordMustDiffer =
+    messages?.passwordMustDiffer ??
+    "New password must be different from your current password.";
+
+  return z
+    .object({
+      currentPassword: z
+        .string()
+        .min(1, { message: currentPasswordRequired })
+        .max(MAX_PASSWORD_LENGTH, { message: m.passwordMaxLength }),
+      newPassword: z
+        .string()
+        .min(1, { message: m.passwordRequired })
+        .min(MIN_PASSWORD_LENGTH, { message: m.passwordMinLength })
+        .max(MAX_PASSWORD_LENGTH, { message: m.passwordMaxLength })
+        .regex(PASSWORD_COMPLEXITY_REGEX, { message: m.passwordComplexity }),
+      confirmPassword: z
+        .string()
+        .min(1, { message: m.confirmPasswordRequired }),
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+      path: ["confirmPassword"],
+      message: m.passwordMismatch,
+    })
+    .refine((data) => data.newPassword !== data.currentPassword, {
+      path: ["newPassword"],
+      message: passwordMustDiffer,
+    });
+}
+
+export const changePasswordSchema = createChangePasswordSchema();
+export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
+
 /**
  * Creates a localized schema for requesting or resending an Email OTP code.
  */

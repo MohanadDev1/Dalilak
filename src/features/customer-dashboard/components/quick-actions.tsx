@@ -4,6 +4,8 @@ import * as React from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Bell,
+  ChevronDown,
   Compass,
   Heart,
   Inbox,
@@ -13,11 +15,13 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Text } from "@/components/ui/typography";
 import { NotificationList } from "@/features/notifications/components/notification-list";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
+import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type { NotificationItem } from "@/types/notification";
 
@@ -48,6 +52,9 @@ export function QuickActions({
 }: QuickActionsProps) {
   const tDash = useTranslations("CustomerDashboard");
   const ForwardIcon = locale === "ar" ? ArrowLeft : ArrowRight;
+  const [showNotifications, setShowNotifications] = React.useState(
+    unreadNotificationsCount > 0,
+  );
 
   const actions = [
     {
@@ -137,18 +144,65 @@ export function QuickActions({
         </CardContent>
       </Card>
 
-      {/* Recent Notifications Panel */}
-      <Card className="min-w-0 overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs">
-        <NotificationList
-          notifications={recentNotifications}
-          unreadCount={unreadNotificationsCount}
-          locale={locale}
-          isLoading={isLoadingNotifications}
-          isMarkingAll={isMarkingAllNotifications}
-          onMarkAsRead={onMarkNotificationRead}
-          onMarkAllAsRead={onMarkAllNotificationsRead}
-          onNavigate={onNotificationNavigate}
-        />
+      {/* Consolidated Collapsible Notifications Card (avoids duplicating the global header bell panel while preserving full access) */}
+      <Card
+        data-compact-notifications-card="true"
+        className="min-w-0 overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs"
+      >
+        <button
+          type="button"
+          onClick={() => setShowNotifications((prev) => !prev)}
+          aria-expanded={showNotifications}
+          className="flex w-full items-center justify-between gap-3 p-4 text-start transition-colors hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text">
+              <Bell className="size-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <span className="block text-xs font-semibold text-foreground">
+                {tDash("quickActions.notificationsTitle")}
+              </span>
+              <span className="block text-[11px] text-muted-foreground">
+                {unreadNotificationsCount > 0
+                  ? tDash("quickActions.unreadNotificationsSummary", {
+                      count: unreadNotificationsCount,
+                    })
+                  : tDash("quickActions.allNotificationsRead")}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {unreadNotificationsCount > 0 && (
+              <Badge variant="brand" className="font-numeric text-[10px] px-1.5">
+                {unreadNotificationsCount}
+              </Badge>
+            )}
+            <ChevronDown
+              className={cn(
+                "size-4 text-muted-foreground transition-transform duration-200",
+                showNotifications && "rotate-180",
+              )}
+              aria-hidden="true"
+            />
+          </div>
+        </button>
+
+        {showNotifications && (
+          <div className="border-t border-border/70">
+            <NotificationList
+              notifications={recentNotifications}
+              unreadCount={unreadNotificationsCount}
+              locale={locale}
+              isLoading={isLoadingNotifications}
+              isMarkingAll={isMarkingAllNotifications}
+              onMarkAsRead={onMarkNotificationRead}
+              onMarkAllAsRead={onMarkAllNotificationsRead}
+              onNavigate={onNotificationNavigate}
+            />
+          </div>
+        )}
       </Card>
     </div>
   );

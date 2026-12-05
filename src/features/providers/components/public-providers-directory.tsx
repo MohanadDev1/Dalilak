@@ -5,6 +5,7 @@ import {
   Compass,
   RotateCcw,
   SearchX,
+  SlidersHorizontal,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -16,17 +17,9 @@ import {
   StaggerItem,
   StateTransition,
 } from "@/components/shared/motion-primitives";
+import { PaginationNav } from "@/components/shared/pagination-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
 import { Heading, Text } from "@/components/ui/typography";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { FavoriteBatchContext } from "@/features/favorites/types";
@@ -139,46 +132,6 @@ export function PublicProvidersDirectory({
     });
   };
 
-  const handlePageChange = (targetPage: number) => {
-    if (targetPage < 1 || targetPage > totalPages || targetPage === page) {
-      return;
-    }
-    startTransition(() => {
-      router.push(buildProvidersUrl({ query, page: targetPage }));
-    });
-  };
-
-  // Generate pagination window
-  const paginationRange = React.useMemo(() => {
-    const delta = 1;
-    const range: number[] = [];
-    const rangeWithDots: (number | "ellipsis")[] = [];
-
-    for (
-      let i = Math.max(2, page - delta);
-      i <= Math.min(totalPages - 1, page + delta);
-      i++
-    ) {
-      range.push(i);
-    }
-
-    if (page - delta > 2) {
-      rangeWithDots.push(1, "ellipsis");
-    } else {
-      rangeWithDots.push(1);
-    }
-
-    rangeWithDots.push(...range);
-
-    if (page + delta < totalPages - 1) {
-      rangeWithDots.push("ellipsis", totalPages);
-    } else if (totalPages > 1) {
-      rangeWithDots.push(totalPages);
-    }
-
-    return rangeWithDots;
-  }, [page, totalPages]);
-
   const unifiedSearchHref = buildSearchHref({
     query,
     scope: "providers",
@@ -283,7 +236,7 @@ export function PublicProvidersDirectory({
           </div>
         </FadeIn>
       ) : totalCount > 0 ? (
-        <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground px-1">
           <span>
             {tProvider("directory.showingRange", {
               from: fromItem,
@@ -291,9 +244,22 @@ export function PublicProvidersDirectory({
               total: totalCount,
             })}
           </span>
-          <span className="tabular-nums font-medium">
-            {tProvider("directory.pagination.page", { page })} / {totalPages}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="tabular-nums font-medium">
+              {tProvider("directory.pagination.page", { page })} / {totalPages}
+            </span>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 px-2.5 text-xs border-border/85 bg-card/80 hover:border-brand/45 hover:text-brand-text"
+            >
+              <Link href={unifiedSearchHref}>
+                <SlidersHorizontal className="size-3.5 text-brand" aria-hidden="true" />
+                <span>{tProvider("directory.searchInMarketplace")}</span>
+              </Link>
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -394,58 +360,15 @@ export function PublicProvidersDirectory({
               ))}
             </StaggerContainer>
 
-            {/* 5. Pagination Controls */}
-            {totalPages > 1 && (
-              <div className="pt-4">
-                <Pagination aria-label={tProvider("directory.pagination.ariaLabel")}>
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevious
-                        label={tProvider("directory.pagination.previous")}
-                        onClick={() => handlePageChange(page - 1)}
-                        disabled={page <= 1}
-                        className={cn(page <= 1 && "pointer-events-none opacity-50")}
-                      />
-                    </PaginationItem>
-
-                    {paginationRange.map((item, idx) => {
-                      if (item === "ellipsis") {
-                        return (
-                          <PaginationItem key={`ellipsis-${idx}`}>
-                            <PaginationEllipsis />
-                          </PaginationItem>
-                        );
-                      }
-
-                      const pageNum = item as number;
-                      const isActive = pageNum === page;
-
-                      return (
-                        <PaginationItem key={pageNum}>
-                          <PaginationLink
-                            isActive={isActive}
-                            onClick={() => handlePageChange(pageNum)}
-                          >
-                            {pageNum}
-                          </PaginationLink>
-                        </PaginationItem>
-                      );
-                    })}
-
-                    <PaginationItem>
-                      <PaginationNext
-                        label={tProvider("directory.pagination.next")}
-                        onClick={() => handlePageChange(page + 1)}
-                        disabled={page >= totalPages}
-                        className={cn(
-                          page >= totalPages && "pointer-events-none opacity-50",
-                        )}
-                      />
-                    </PaginationItem>
-                  </PaginationContent>
-                </Pagination>
-              </div>
-            )}
+            {/* 5. SEO-Friendly Linkable Pagination Controls */}
+            <PaginationNav
+              page={page}
+              totalPages={totalPages}
+              totalCount={totalCount}
+              hrefForPage={(targetPage) =>
+                buildProvidersUrl({ query, page: targetPage })
+              }
+            />
           </div>
         )}
       </StateTransition>

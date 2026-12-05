@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { Container } from "@/components/layout/container";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getMyTrustCenterAction } from "@/features/trust/actions";
@@ -40,12 +41,20 @@ export default async function CustomerTrustCenterPage({
 
   if (!res.success) {
     return (
-      <Alert variant="destructive">
-        <AlertCircle className="size-4" aria-hidden="true" />
-        <AlertDescription className="text-xs">{res.error.message}</AlertDescription>
-      </Alert>
+      <Container as="div" className="py-6 sm:py-10">
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" aria-hidden="true" />
+          <AlertDescription className="text-xs">
+            {res.error.message}
+          </AlertDescription>
+        </Alert>
+      </Container>
     );
   }
 
-  return <UserTrustCenter initialData={res.data} locale={resolvedLocale} />;
+  return (
+    <Container as="div" className="py-6 sm:py-10">
+      <UserTrustCenter initialData={res.data} locale={resolvedLocale} />
+    </Container>
+  );
 }

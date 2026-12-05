@@ -6,7 +6,10 @@ import { Container } from "@/components/layout/container";
 import { Button } from "@/components/ui/button";
 import { Heading, Text } from "@/components/ui/typography";
 import { requireAuthenticatedUser } from "@/features/authentication/queries";
-import { getPaginatedCustomerRequests } from "@/features/requests/actions/request-actions";
+import {
+  getPaginatedCustomerRequests,
+  type RequestFilterGroup,
+} from "@/features/requests/actions/request-actions";
 import { RequestList } from "@/features/requests/components/request-list";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -16,7 +19,7 @@ import { ALL_REQUEST_STATUSES, type RequestStatus } from "@/types/request-status
 
 interface CustomerRequestsPageProps {
   params: Promise<{ locale: string }>;
-  searchParams?: Promise<{ page?: string; status?: string }>;
+  searchParams?: Promise<{ page?: string; status?: string; group?: string }>;
 }
 
 export async function generateMetadata({
@@ -61,6 +64,20 @@ export default async function CustomerRequestsPage({
       ? (rawStatus as RequestStatus)
       : "all";
 
+  const rawGroup = resolvedSearchParams.group;
+  const VALID_GROUPS: readonly RequestFilterGroup[] = [
+    "all",
+    "active",
+    "action_required",
+    "closed",
+  ];
+  const group: RequestFilterGroup =
+    status === "all" &&
+    rawGroup &&
+    VALID_GROUPS.includes(rawGroup as RequestFilterGroup)
+      ? (rawGroup as RequestFilterGroup)
+      : "all";
+
   const resolvedLocale: Locale = isValidLocale(locale)
     ? (locale as Locale)
     : (routing.defaultLocale as Locale);
@@ -72,6 +89,7 @@ export default async function CustomerRequestsPage({
     getTranslations({ locale: resolvedLocale, namespace: "Requests" }),
     getPaginatedCustomerRequests({
       status,
+      group,
       page,
       pageSize: 10,
     }),
@@ -105,6 +123,7 @@ export default async function CustomerRequestsPage({
         totalPages={paginatedData.totalPages}
         totalCount={paginatedData.totalCount}
         currentStatus={status}
+        currentGroup={group}
         statusCounts={paginatedData.statusCounts}
         basePath={ROUTES.customer.requests}
       />

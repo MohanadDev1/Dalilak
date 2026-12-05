@@ -964,8 +964,15 @@ export async function createServiceRequestAction(
   };
 }
 
+export type RequestFilterGroup =
+  | "all"
+  | "active"
+  | "action_required"
+  | "closed";
+
 export interface GetCustomerRequestsOptions {
   status?: RequestStatus | "all";
+  group?: RequestFilterGroup;
   page?: number;
   pageSize?: number;
 }
@@ -1130,6 +1137,7 @@ export async function getPaginatedCustomerRequests(
     const page = Math.max(1, options?.page ?? 1);
     const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
     const effectiveStatus = options?.status ?? "all";
+    const effectiveGroup: RequestFilterGroup = options?.group ?? "all";
 
     const supabase = await createSupabaseServerClient();
 
@@ -1143,6 +1151,23 @@ export async function getPaginatedCustomerRequests(
       query = query.in("status", ["rejected", "declined"]);
     } else if (effectiveStatus !== "all") {
       query = query.eq("status", effectiveStatus);
+    } else if (effectiveGroup === "active") {
+      query = query.in("status", [
+        "pending",
+        "accepted",
+        "in_progress",
+        "delivered",
+        "revision_requested",
+      ]);
+    } else if (effectiveGroup === "action_required") {
+      query = query.in("status", ["accepted", "delivered"]);
+    } else if (effectiveGroup === "closed") {
+      query = query.in("status", [
+        "completed",
+        "rejected",
+        "declined",
+        "cancelled",
+      ]);
     }
 
     const from = (page - 1) * pageSize;

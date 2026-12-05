@@ -15,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import { Heading, Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
@@ -220,14 +219,14 @@ export function CategoriesDirectory({
         )}
       </FadeIn>
 
-      {/* Main Category Cards Grid with Smooth Filter State Transitions */}
+      {/* Main Category Cards Grid & Contextual Subcategories */}
       <StateTransition
         stateKey={
           filteredCategories.length === 0
-            ? `empty:${selectedSlug}`
-            : `grid:${selectedSlug}`
+            ? `empty:${selectedSlug}:${normalizedQuery}`
+            : `grid:${selectedSlug}:${Boolean(normalizedQuery)}`
         }
-        className="space-y-6 sm:space-y-10"
+        className="space-y-6 sm:space-y-8"
       >
         {filteredCategories.length === 0 ? (
           <Card className="border-dashed border-border/90 bg-emerald-card-gradient">
@@ -252,35 +251,63 @@ export function CategoriesDirectory({
           </Card>
         ) : (
           <>
-            <StaggerContainer
-              staggerChildren={0.04}
-              delayChildren={0.01}
-              className="hidden sm:grid sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
+            {/* Desktop Editorial Bento Grid (shown when browsing all categories without repeating a second full list below) */}
+            {selectedSlug === "all" && !normalizedQuery && (
+              <StaggerContainer
+                staggerChildren={0.04}
+                delayChildren={0.01}
+                className="hidden sm:grid sm:grid-cols-2 sm:gap-5 lg:grid-cols-12 lg:gap-6"
+              >
+                {filteredCategories.map((category, index) => {
+                  const layout = getCategoryBentoLayout(
+                    index,
+                    filteredCategories.length,
+                  );
+                  return (
+                    <StaggerItem
+                      key={category.id}
+                      className={layout.colSpanClass}
+                    >
+                      <CategoryCard
+                        category={category}
+                        locale={locale}
+                        variant={layout.variant}
+                      />
+                    </StaggerItem>
+                  );
+                })}
+              </StaggerContainer>
+            )}
+
+            {/* Contextual Subcategories Breakdown:
+                - On desktop (`sm+`): shown contextually when a category pill is selected or search query is active
+                  (eliminating redundant second full-catalog listing beneath the Bento cards).
+                - On mobile (`<sm`): shown directly beneath the interactive Honeycomb selector. */}
+            <div
+              data-contextual-subcategories="true"
+              className={
+                selectedSlug === "all" && !normalizedQuery
+                  ? "space-y-6 sm:hidden"
+                  : "space-y-6 sm:space-y-8"
+              }
             >
-              {filteredCategories.map((category, index) => {
-                const layout = getCategoryBentoLayout(
-                  index,
-                  filteredCategories.length,
-                );
-                return (
-                  <StaggerItem
-                    key={category.id}
-                    className={layout.colSpanClass}
+              {selectedSlug !== "all" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/25 bg-brand-subtle/35 px-3.5 py-2.5 text-xs">
+                  <span className="font-medium text-foreground">
+                    {tCat("contextualSubcategoriesHint")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleResetFilters}
+                    className="h-7 px-2.5 text-xs text-brand-text hover:bg-brand-subtle"
                   >
-                    <CategoryCard
-                      category={category}
-                      locale={locale}
-                      variant={layout.variant}
-                    />
-                  </StaggerItem>
-                );
-              })}
-            </StaggerContainer>
+                    {tCat("allCategoriesFilter")}
+                  </Button>
+                </div>
+              )}
 
-            <Separator className="hidden sm:block" />
-
-            {/* Detailed Specializations Breakdown by Category */}
-            <div className="space-y-6 sm:space-y-10">
               {filteredCategories.map((category) => {
                 const { name, description } = resolveLocalizedCategoryText(
                   category,

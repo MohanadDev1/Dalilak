@@ -3,8 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
-  Globe,
-  MapPin,
   MessageSquare,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -14,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Heading, Text } from "@/components/ui/typography";
+import { Heading } from "@/components/ui/typography";
 import { PaymentStatusBadge } from "@/features/payments/components/payment-status-badge";
 import { getServicePricingPresentation } from "@/features/services/utils";
 import { formatProfileDate, getProfileInitials } from "@/features/users/utils";
@@ -74,13 +72,6 @@ export function RequestCard({
       : [request.customer?.city, request.customer?.area]
           .filter(Boolean)
           .join(" — ");
-
-  const deliveryLabel =
-    request.delivery_type === "in_person"
-      ? tReq("deliveryInPerson")
-      : request.delivery_type === "remote"
-        ? tReq("deliveryRemote")
-        : tReq("deliveryBoth");
 
   const formattedDate = formatProfileDate(request.created_at, locale);
   const detailsHref =
@@ -165,34 +156,15 @@ export function RequestCard({
           </div>
         </div>
 
-        {/* Description Snippet */}
-        <Text
-          variant="muted"
-          className="break-words text-xs leading-relaxed line-clamp-2 whitespace-pre-line"
-        >
-          {request.description}
-        </Text>
-
-        {/* Delivery & Location Chips */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
-            <Globe className="size-3.5 text-primary/80 shrink-0" aria-hidden="true" />
-            <span>{deliveryLabel}</span>
-          </span>
-
-          {request.location && (
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
-              <MapPin className="size-3.5 text-primary/80 shrink-0" aria-hidden="true" />
-              <span className="truncate max-w-[180px] sm:max-w-[220px]">{request.location}</span>
-            </span>
-          )}
-
-          {contextualCue && (
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-primary/25 bg-primary/[0.06] px-2.5 py-1 font-medium text-primary break-words">
-              <span>{contextualCue}</span>
-            </span>
-          )}
-        </div>
+        {/* Prominent Required Action Cue (when an action is needed from the current user) */}
+        {contextualCue && (
+          <div
+            data-request-card-action-cue="true"
+            className="flex items-center gap-2 rounded-lg border border-brand/30 bg-brand-subtle/45 px-3 py-2 text-xs font-semibold text-brand-text break-words"
+          >
+            <span>{contextualCue}</span>
+          </div>
+        )}
 
         <Separator />
 

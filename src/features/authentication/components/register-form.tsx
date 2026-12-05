@@ -415,14 +415,21 @@ export function RegisterForm({
               </div>
 
               {(!REGISTRATION_POLICY_LINKS.termsOfServiceHref ||
-                !REGISTRATION_POLICY_LINKS.servicePolicyHref) && (
+                !REGISTRATION_POLICY_LINKS.servicePolicyHref) ? (
                 <p
                   id="register-policy-pending-note"
                   className="ps-6 text-[11px] leading-relaxed text-muted-foreground"
                 >
                   {tAuth("termsAcceptance.policyPagesPendingNote")}
                 </p>
-              )}
+              ) : REGISTRATION_POLICY_LINKS.isDraftPendingApproval ? (
+                <p
+                  id="register-policy-pending-note"
+                  className="ps-6 text-[11px] leading-relaxed text-muted-foreground"
+                >
+                  {tAuth("termsAcceptance.policyDraftReviewNote")}
+                </p>
+              ) : null}
 
               <FormFieldError
                 id="register-accept-terms-error"
@@ -460,7 +467,11 @@ export function RegisterForm({
           {tAuth("haveAccountPrompt")}
         </span>
         <Link
-          href={ROUTES.auth.login}
+          href={
+            nextPath
+              ? `${ROUTES.auth.login}?next=${encodeURIComponent(nextPath)}`
+              : ROUTES.auth.login
+          }
           className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
         >
           {tAuth("signInLink")}

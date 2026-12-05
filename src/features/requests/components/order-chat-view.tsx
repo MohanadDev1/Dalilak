@@ -87,42 +87,25 @@ export function OrderChatView({
     (request.disputes_data?.disputes.length ?? 0) > 0;
 
   return (
-    <div className="min-w-0 space-y-4">
-      {/* Compact Dedicated Conversation Header */}
-      <div className="space-y-2.5 border-b border-border/80 pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="min-w-0 space-y-3">
+      {/* Compact Dedicated Conversation Header (Single Status Badge) */}
+      <div
+        data-dedicated-chat-header="true"
+        className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/80 pb-3"
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <Link
             href={orderHref}
-            className="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border/75 bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors shrink-0"
           >
             <BackIcon className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{tReq("steps.backToOrderDetails")}</span>
           </Link>
 
-          {canAccessDisputes && (
-            <Button
-              asChild
-              variant={request.has_active_dispute ? "destructive" : "outline"}
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-            >
-              <Link href={disputesHref}>
-                <LifeBuoy className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {request.has_active_dispute
-                    ? tReq("steps.manageActiveDispute")
-                    : tReq("dispute.openTriggerButton")}
-                </span>
-              </Link>
-            </Button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           <Heading
             variant="page"
             as="h1"
-            className="text-base sm:text-xl font-bold tracking-tight break-words"
+            className="min-w-0 truncate text-sm sm:text-lg font-bold tracking-tight"
           >
             {serviceTitle}
           </Heading>
@@ -136,6 +119,24 @@ export function OrderChatView({
             #{request.id.slice(0, 8)}
           </span>
         </div>
+
+        {canAccessDisputes && (
+          <Button
+            asChild
+            variant={request.has_active_dispute ? "destructive" : "outline"}
+            size="sm"
+            className="h-8 gap-1.5 text-xs shrink-0"
+          >
+            <Link href={disputesHref}>
+              <LifeBuoy className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {request.has_active_dispute
+                  ? tReq("steps.manageActiveDispute")
+                  : tReq("dispute.openTriggerButton")}
+              </span>
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* Dedicated Ephemeral Real-Time Order Chat */}
@@ -154,6 +155,7 @@ export function OrderChatView({
           initialData={request.chat_data}
           hasActiveDispute={Boolean(request.has_active_dispute)}
           evidencePreservationHold={Boolean(request.evidence_preservation_hold)}
+          standalone
           locale={locale}
           onOrderClosed={(nextStatus) => {
             if (nextStatus) {
