@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Clock,
   FileCheck2,
@@ -26,6 +27,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
@@ -43,6 +52,17 @@ import {
   type IdentityVerificationStatus,
 } from "../constants";
 import type { ProviderOwnIdentityStatus } from "../types";
+
+type MissingIdentityField =
+  | {
+      kind: "side";
+      side: IdentityDocumentSide;
+      label: string;
+    }
+  | {
+      kind: "consent";
+      label: string;
+    };
 
 export interface ProviderIdentityVerificationCardProps {
   locale: Locale;
@@ -114,6 +134,14 @@ export function ProviderIdentityVerificationCard({
     type: "success" | "error";
     message: string;
   } | null>(null);
+  const [missingFieldsDialog, setMissingFieldsDialog] = React.useState<
+    MissingIdentityField[] | null
+  >(null);
+  const [highlightedMissingSides, setHighlightedMissingSides] = React.useState<
+    Partial<Record<IdentityDocumentSide, boolean>>
+  >({});
+  const [highlightedMissingConsent, setHighlightedMissingConsent] =
+    React.useState(false);
 
   const loadOwnStatus = React.useCallback(async () => {
     setLoadingInitial(true);
@@ -146,6 +174,68 @@ export function ProviderIdentityVerificationCard({
 
   const requiredSides = IDENTITY_REQUIRED_SIDES_BY_TYPE[documentType];
 
+  const getMissingDocumentSides = React.useCallback((): MissingIdentityField[] => {
+    const missing: MissingIdentityField[] = [];
+    for (const side of requiredSides) {
+      if (!selectedFiles[side]) {
+        missing.push({
+          kind: "side",
+          side,
+          label: t(`sides.${side}`),
+        });
+      }
+    }
+    return missing;
+  }, [requiredSides, selectedFiles, t]);
+
+  const highlightSidesMap = React.useCallback(
+    (fields: MissingIdentityField[]) => {
+      const next: Partial<Record<IdentityDocumentSide, boolean>> = {};
+      for (const f of fields) {
+        if (f.kind === "side") {
+          next[f.side] = true;
+        }
+      }
+      setHighlightedMissingSides(next);
+    },
+    [],
+  );
+
+  const handleCloseMissingDialog = React.useCallback(() => {
+    const firstMissing = missingFieldsDialog?.[0];
+    setMissingFieldsDialog(null);
+    if (!firstMissing || typeof document === "undefined") return;
+    window.requestAnimationFrame(() => {
+      const targetId =
+        firstMissing.kind === "side"
+          ? `identity-file-${firstMissing.side}`
+          : "identity-privacy-consent";
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+    });
+  }, [missingFieldsDialog]);
+
+  const handleConsentChange = (checked: boolean) => {
+    setFeedback(null);
+    if (checked) {
+      const missingSides = getMissingDocumentSides();
+      if (missingSides.length > 0) {
+        setConsentAccepted(false);
+        highlightSidesMap(missingSides);
+        setHighlightedMissingConsent(false);
+        setMissingFieldsDialog(missingSides);
+        return;
+      }
+    }
+    setConsentAccepted(checked);
+    if (checked) {
+      setHighlightedMissingConsent(false);
+    }
+  };
+
   const handleFileChange = (
     side: IdentityDocumentSide,
     file: File | null,
@@ -177,6 +267,7 @@ export function ProviderIdentityVerificationCard({
     }
 
     setSelectedFiles((prev) => ({ ...prev, [side]: file }));
+    setHighlightedMissingSides((prev) => ({ ...prev, [side]: false }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -185,24 +276,18 @@ export function ProviderIdentityVerificationCard({
 
     setFeedback(null);
 
-    for (const side of requiredSides) {
-      if (!selectedFiles[side]) {
-        setFeedback({
-          type: "error",
-          message:
-            documentType === "national_id"
-              ? t("validation.nationalIdSidesRequired")
-              : t("validation.passportPageRequired"),
-        });
-        return;
-      }
+    const missingFields: MissingIdentityField[] = [...getMissingDocumentSides()];
+    if (!consentAccepted) {
+      missingFields.push({
+        kind: "consent",
+        label: t("validation.missingConsentItem"),
+      });
     }
 
-    if (!consentAccepted) {
-      setFeedback({
-        type: "error",
-        message: t("validation.consentRequired"),
-      });
+    if (missingFields.length > 0) {
+      highlightSidesMap(missingFields);
+      setHighlightedMissingConsent(!consentAccepted);
+      setMissingFieldsDialog(missingFields);
       return;
     }
 
@@ -463,6 +548,10 @@ export function ProviderIdentityVerificationCard({
                     val === "passport" ? "passport" : "national_id";
                   setDocumentType(next);
                   setSelectedFiles({});
+                  setConsentAccepted(false);
+                  setHighlightedMissingSides({});
+                  setHighlightedMissingConsent(false);
+                  setMissingFieldsDialog(null);
                   setFeedback(null);
                 }}
                 className="grid gap-3 sm:grid-cols-2"
@@ -536,23 +625,38 @@ export function ProviderIdentityVerificationCard({
               >
                 {requiredSides.map((side) => {
                   const chosen = selectedFiles[side];
+                  const isMissingHighlighted = Boolean(
+                    highlightedMissingSides[side] && !chosen,
+                  );
                   const inputId = `identity-file-${side}`;
                   return (
                     <div
                       key={side}
                       className={cn(
                         "rounded-lg border border-dashed p-4 transition-colors",
-                        chosen
-                          ? "border-primary/60 bg-primary/5"
-                          : "border-border bg-surface/40",
+                        isMissingHighlighted
+                          ? "border-destructive bg-destructive/5"
+                          : chosen
+                            ? "border-primary/60 bg-primary/5"
+                            : "border-border bg-surface/40",
                       )}
                     >
-                      <Label
-                        htmlFor={inputId}
-                        className="mb-2 block text-xs font-semibold text-foreground"
-                      >
-                        {t(`sides.${side}`)}
-                      </Label>
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <Label
+                          htmlFor={inputId}
+                          className="block text-xs font-semibold text-foreground"
+                        >
+                          {t(`sides.${side}`)}
+                        </Label>
+                        {isMissingHighlighted && (
+                          <Badge
+                            variant="destructive"
+                            className="text-[10px] px-1.5 py-0"
+                          >
+                            {t("validation.missingFieldBadge")}
+                          </Badge>
+                        )}
+                      </div>
                       <input
                         id={inputId}
                         type="file"
@@ -585,12 +689,20 @@ export function ProviderIdentityVerificationCard({
             </div>
 
             {/* Step C: Privacy Notice & Explicit Consent */}
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/70 bg-muted/25 p-3 text-xs leading-relaxed">
+            <label
+              className={cn(
+                "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs leading-relaxed transition-colors",
+                highlightedMissingConsent && !consentAccepted
+                  ? "border-destructive bg-destructive/5"
+                  : "border-border/70 bg-muted/25",
+              )}
+            >
               <input
+                id="identity-privacy-consent"
                 type="checkbox"
                 checked={consentAccepted}
                 disabled={isSubmitting}
-                onChange={(ev) => setConsentAccepted(ev.target.checked)}
+                onChange={(ev) => handleConsentChange(ev.target.checked)}
                 className="mt-0.5 size-4 rounded border-border accent-primary"
               />
               <span className="text-muted-foreground">
@@ -620,8 +732,9 @@ export function ProviderIdentityVerificationCard({
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button
                 type="submit"
-                disabled={isSubmitting || !consentAccepted}
+                disabled={isSubmitting}
                 className="gap-2"
+                data-identity-submit-button="true"
               >
                 {isSubmitting ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -639,6 +752,60 @@ export function ProviderIdentityVerificationCard({
           </form>
         )}
       </CardContent>
+
+      {/* Warning Dialog for Missing Identity Document Sides / Privacy Consent */}
+      <Dialog
+        open={Boolean(missingFieldsDialog && missingFieldsDialog.length > 0)}
+        onOpenChange={(open) => {
+          if (!open) handleCloseMissingDialog();
+        }}
+      >
+        <DialogContent data-identity-missing-fields-dialog="true">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5 text-destructive">
+              <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+              <DialogTitle>{t("validation.missingFieldsModalTitle")}</DialogTitle>
+            </div>
+            <DialogDescription className="pt-1 leading-relaxed">
+              {t("validation.missingFieldsModalDescription", {
+                documentType: t(`documentTypes.${documentType}`),
+              })}
+            </DialogDescription>
+          </DialogHeader>
+
+          <ul
+            className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3.5 text-xs"
+            role="list"
+          >
+            {missingFieldsDialog?.map((item) => (
+              <li
+                key={item.kind === "side" ? `side-${item.side}` : "consent"}
+                data-missing-identity-field={
+                  item.kind === "side" ? item.side : "consent"
+                }
+                className="flex items-center gap-2 font-semibold text-destructive"
+              >
+                <XCircle className="size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {item.kind === "side"
+                    ? t("validation.missingSideItem", { side: item.label })
+                    : item.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={handleCloseMissingDialog}
+              data-identity-missing-dialog-confirm="true"
+            >
+              {t("validation.missingFieldsModalConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

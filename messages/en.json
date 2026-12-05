@@ -5720,7 +5720,13 @@
       "fileTooLarge": "Image size exceeds the 5 MB limit. Please upload a smaller image.",
       "fileTooSmall": "File is too small to be a legible document image. Please upload a clear photo.",
       "maliciousFileRejected": "The file could not be accepted because its binary format is invalid or unsafe. Please capture a new photo and try again.",
-      "duplicateSidesError": "Front and back images are identical. Please upload two distinct sides of the card."
+      "duplicateSidesError": "Front and back images are identical. Please upload two distinct sides of the card.",
+      "missingFieldsModalTitle": "Please Complete the Required Fields First",
+      "missingFieldsModalDescription": "You cannot accept the privacy notice or submit identity verification ({documentType}) before completing the following empty required fields:",
+      "missingSideItem": "Empty upload field: {side}",
+      "missingConsentItem": "Unchecked required field: Privacy policy notice consent",
+      "missingFieldBadge": "Required",
+      "missingFieldsModalConfirm": "OK, I will complete them"
     },
     "feedback": {
       "submittedSuccess": "Your identity documents were securely received and queued for review. We will notify you once reviewed.",

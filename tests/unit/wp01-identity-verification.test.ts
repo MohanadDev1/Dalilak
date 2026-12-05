@@ -935,4 +935,31 @@ describe("WP01 — 4. Decisions, Concurrency, Onboarding Requirement, and Zero P
       assert.equal(aiTools.includes("provider_identity"), false);
     }
   });
+
+  it("validates required identity upload fields before privacy consent or submit and displays specific missing-field modal", () => {
+    const cardSrc = readProjectFile(
+      "src/features/identity-verification/components/provider-identity-verification-card.tsx",
+    );
+    assert.match(cardSrc, /handleConsentChange/);
+    assert.match(cardSrc, /getMissingDocumentSides/);
+    assert.match(cardSrc, /setMissingFieldsDialog/);
+    assert.match(cardSrc, /data-identity-missing-fields-dialog="true"/);
+    assert.match(cardSrc, /data-missing-identity-field=/);
+    assert.match(cardSrc, /data-identity-submit-button="true"/);
+    assert.doesNotMatch(
+      cardSrc,
+      /data-identity-submit-button="true"[\s\S]{0,120}!consentAccepted/,
+    );
+
+    const ar = JSON.parse(readProjectFile("messages/ar.json")) as {
+      IdentityVerification: { validation: Record<string, string> };
+    };
+    const en = JSON.parse(readProjectFile("messages/en.json")) as typeof ar;
+    assert.ok(ar.IdentityVerification.validation.missingFieldsModalTitle);
+    assert.ok(en.IdentityVerification.validation.missingFieldsModalTitle);
+    assert.ok(ar.IdentityVerification.validation.missingSideItem);
+    assert.ok(en.IdentityVerification.validation.missingSideItem);
+    assert.ok(ar.IdentityVerification.validation.missingConsentItem);
+    assert.ok(en.IdentityVerification.validation.missingConsentItem);
+  });
 });
