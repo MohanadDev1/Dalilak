@@ -7,6 +7,11 @@ import type {
   PublicProfileViewRow,
   ServiceRow,
 } from "@/types";
+import {
+  ACTIVE_REQUEST_STATUSES,
+  normalizeRequestStatus,
+  type RequestStatus,
+} from "@/types/request-status";
 
 /**
  * Server-only query helper to prepare the new service request page data.
@@ -51,11 +56,46 @@ export async function getServiceRequestInitData(
       return null;
     }
 
-    const { data: providerPublicProfile } = await supabase
-      .from("public_profiles")
-      .select("avatar_url")
-      .eq("id", provider.user_id)
-      .maybeSingle<Pick<PublicProfileViewRow, "avatar_url">>();
+    const [providerPublicProfileRes, existingActiveRes] = await Promise.all([
+      supabase
+        .from("public_profiles")
+        .select("avatar_url")
+        .eq("id", provider.user_id)
+        .maybeSingle<Pick<PublicProfileViewRow, "avatar_url">>(),
+      supabase
+        .from("service_requests")
+        .select("id, status, has_active_dispute")
+        .eq("customer_id", userId)
+        .eq("provider_id", provider.id)
+        .eq("service_id", service.id)
+        .or(
+          `status.in.(${ACTIVE_REQUEST_STATUSES.join(",")}),has_active_dispute.eq.true`,
+        )
+        .order("created_at", { ascending: false })
+        .limit(1),
+    ]);
+
+    const providerPublicProfile = providerPublicProfileRes.data;
+    const rawActive =
+      Array.isArray(existingActiveRes.data) && existingActiveRes.data.length > 0
+        ? (existingActiveRes.data[0] as {
+            id: string;
+            status: string;
+            has_active_dispute?: boolean | null;
+          })
+        : null;
+
+    const existingActiveRequest: {
+      id: string;
+      status: RequestStatus;
+      hasActiveDispute: boolean;
+    } | null = rawActive
+      ? {
+          id: rawActive.id,
+          status: normalizeRequestStatus(rawActive.status),
+          hasActiveDispute: Boolean(rawActive.has_active_dispute),
+        }
+      : null;
 
     return {
       service,
@@ -64,6 +104,7 @@ export async function getServiceRequestInitData(
         avatar_url: providerPublicProfile?.avatar_url ?? null,
       },
       customerProfile: profileRes.data ?? null,
+      existingActiveRequest,
     };
   } catch {
     return null;

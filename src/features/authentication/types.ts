@@ -69,6 +69,7 @@ export interface AuthValidationMessages {
   passwordComplexity: string;
   confirmPasswordRequired: string;
   passwordMismatch: string;
+  termsAcceptanceRequired?: string;
   otpRequired?: string;
   otpInvalidFormat?: string;
 }

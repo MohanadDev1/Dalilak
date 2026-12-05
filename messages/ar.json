@@ -295,6 +295,10 @@
       "otpStepCheck": "التحقق من الرمز",
       "otpStepSession": "تفعيل الجلسة",
       "redirectingToReset": "جارٍ نقلك لتعيين كلمة المرور..."
+    },
+    "termsAcceptance": {
+      "label": "أوافق على <terms>شروط الاستخدام</terms> و<policy>سياسة الخدمة</policy> الخاصة بمنصة دليلك.",
+      "policyPagesPendingNote": "تنويه: سيتم ربط صفحات شروط الاستخدام وسياسة الخدمة الرسمية فور نشر نصوصها المعتمدة من الإدارة."
     }
   },
   "Errors": {
@@ -417,7 +421,8 @@
     "reviewRatingRange": "يجب أن يكون التقييم بين نجمة واحدة و 5 نجوم.",
     "reviewCommentRequired": "نص التقييم والملاحظات مطلوب.",
     "reviewCommentMinLength": "يجب أن يتكون نص التقييم من 5 أحرف على الأقل.",
-    "reviewCommentMaxLength": "يجب ألا يتجاوز نص التقييم 2000 حرف."
+    "reviewCommentMaxLength": "يجب ألا يتجاوز نص التقييم 2000 حرف.",
+    "termsAcceptanceRequired": "يجب الموافقة على شروط الاستخدام وسياسة الخدمة لإنشاء الحساب."
   },
   "ProviderProfile": {
     "workspaceTitle": "مساحة عمل مقدم الخدمة",
@@ -1774,7 +1779,8 @@
       "deliveryTypeMismatchError": "طريقة التقديم المختارة غير متاحة لهذه الخدمة.",
       "remotePaymentMethodRequiredError": "لا يمكن قبول طلب خدمة مدفوعة عن بُعد قبل إضافة وتفعيل وسيلة استقبال دفع صالحة في إعدادات الدفع.",
       "unauthorizedError": "يرجى تسجيل الدخول لتقديم طلب خدمة.",
-      "genericError": "حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى."
+      "genericError": "حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى.",
+      "activeRequestExistsError": "لديك بالفعل طلب نشط لهذه الخدمة مع نفس مقدم الخدمة. يرجى متابعة طلبك الحالي حتى إغلاقه قبل تقديم طلب جديد."
     },
     "minCharactersHint": "الحد الأدنى {min} أحرف",
     "validation": {
@@ -2227,6 +2233,75 @@
         "stageChanged": "تغيّرت مرحلة الطلب منذ تقديم طلب التمديد ولم يعد صالحاً.",
         "respondExtensionFailed": "تعذّر معالجة الرد على طلب التمديد حالياً."
       }
+    },
+    "steps": {
+      "progressCounter": "المرحلة {current} من {total}",
+      "backToCurrentStep": "المرحلة الحالية",
+      "backToOrderDetails": "العودة لتفاصيل الطلب",
+      "openChatButton": "المحادثة",
+      "manageActiveDispute": "النزاع المفتوح",
+      "openDisputesCenter": "فتح ملف النزاع",
+      "chatPageTitle": "محادثة الطلب",
+      "disputesPageTitle": "البلاغات والنزاعات",
+      "toggleReplyAssistant": "مساعد الرد الذكي",
+      "disputesNotYetEligibleTitle": "النزاعات غير متاحة في هذه المرحلة",
+      "disputesNotYetEligibleDesc": "يُتاح فتح بلاغ أو نزاع بعد قبول الطلب وتفعيله.",
+      "paymentFreeServiceNotice": "تم الاتفاق على تقديم هذه الخدمة مجاناً دون الحاجة لتحويل مالي.",
+      "receiptAwaitingDeliveryNotice": "سيُتاح تأكيد الاستلام فور رفع مقدم الخدمة لأدلة التسليم.",
+      "receiptCompletedTitle": "تم تأكيد الاستلام وإكمال الطلب",
+      "receiptCompletedDesc": "يمكنك مراجعة المراحل السابقة أو تقييم التجربة أدناه.",
+      "latestDeliveryEvidenceHeading": "ملخص آخر تسليم",
+      "executionSummaryTitle": "حالة التنفيذ",
+      "executionCompletedNote": "تم إنجاز مرحلة التنفيذ والانتقال إلى التسليم.",
+      "prevStepLabel": "السابق: {step}",
+      "nextStepLabel": "التالي: {step}",
+      "providerPendingReceiptShortcut": "لديك {count} إشعار تحويل بانتظار المراجعة",
+      "reviewPendingReceiptAction": "مراجعة الإشعار",
+      "olderDeliveryVersionsToggle": "الإصدارات السابقة للتسليم ({count})",
+      "labels": {
+        "request": "الطلب والقبول",
+        "agreement": "الاتفاق المالي",
+        "payment": "الدفع",
+        "execution": "التنفيذ",
+        "delivery": "التسليم",
+        "receipt": "تأكيد الاستلام"
+      },
+      "shortLabels": {
+        "request": "الطلب",
+        "agreement": "الاتفاق",
+        "payment": "الدفع",
+        "execution": "التنفيذ",
+        "delivery": "التسليم",
+        "receipt": "الاستلام"
+      },
+      "actions": {
+        "goToAgreement": "الاتفاق المالي",
+        "goToPayment": "الانتقال للدفع",
+        "goToExecution": "الانتقال للتنفيذ",
+        "goToReceipt": "تأكيد الاستلام"
+      },
+      "hints": {
+        "pendingProvider": "راجع تفاصيل الطلب ثم اقبله أو ارفضه.",
+        "pendingCustomer": "بانتظار مراجعة مقدم الخدمة وقبول الطلب.",
+        "agreementProvider": "حدّد السعر ومدة التنفيذ وشروط الدفع لإرسالها للعميل.",
+        "agreementCustomer": "راجع الاتفاق المالي المقترح واعتمد الشروط للمتابعة.",
+        "paymentCustomer": "حوّل المبلغ المتفق عليه ثم ارفع إشعار التحويل.",
+        "paymentProvider": "بانتظار إشعار التحويل من العميل أو مراجعة الإشعارات المرفوعة.",
+        "readyExecutionProvider": "الشروط جاهزة — يمكنك بدء تنفيذ الخدمة الآن.",
+        "readyExecutionCustomer": "الشروط مكتملة وبانتظار بدء مقدم الخدمة للتنفيذ.",
+        "inProgressProvider": "الطلب قيد التنفيذ — ارفع أدلة التسليم عند الانتهاء.",
+        "inProgressCustomer": "مقدم الخدمة يعمل حالياً على تنفيذ طلبك.",
+        "revisionProvider": "راجع ملاحظات التعديل المطلوبة ثم استأنف التنفيذ.",
+        "revisionCustomer": "تم إرسال طلب التعديل وبانتظار استئناف مقدم الخدمة.",
+        "deliveredCustomer": "راجع التسليم المرفق وأكّد الاستلام أو اطلب تعديلاً.",
+        "deliveredProvider": "تم تسليم العمل وبانتظار تأكيد الاستلام من العميل.",
+        "completedCustomer": "اكتمل الطلب بنجاح — يمكنك تقييم الخدمة أدناه.",
+        "completedProvider": "اكتمل الطلب وتم تأكيد الاستلام من العميل."
+      }
+    },
+    "duplicateActive": {
+      "pageTitle": "لديك طلب نشط لهذه الخدمة بالفعل",
+      "viewActiveRequestButton": "الانتقال إلى الطلب النشط"
     }
   },
   "Notifications": {
@@ -3682,6 +3757,10 @@
       "proposeAgreementButton": "إرسال الاتفاق المالي لموافقة العميل",
       "customerApprovalTitle": "الاتفاق المالي المقترح بانتظار موافقتك",
       "customerApprovalDesc": "راجع المبلغ الإجمالي والعملة ونظام الدفع والدفعة المقدمة بعناية. بعد موافقتك تُثبّت الشروط نهائياً ولا يمكن تعديلها من طرف واحد.",
+      "customerApprovalCompactWarning": "بعد الموافقة تُثبّت الشروط المالية ولا يمكن تعديلها من طرف واحد.",
+      "requestAcceptedBadge": "تم قبول الطلب من مقدم الخدمة",
+      "customerAwaitingProposalNotice": "تم قبول طلبك — بانتظار إرسال الاتفاق المالي من مقدم الخدمة.",
+      "providerAwaitingApprovalNotice": "تم إرسال الاتفاق المالي — بانتظار موافقة العميل لتثبيت الشروط.",
       "approveAgreementButton": "الموافقة على الاتفاق المالي وتثبيته",
       "mismatchedCurrencyWarning": "تنبيه: يوجد إيصال مؤكد بعملة مختلفة عن عملة الاتفاق المالي، ولا يُحتسب ضمن بوابات بدء التنفيذ أو الإكمال.",
       "executionDurationLabel": "مدة التنفيذ المتفق عليها",
@@ -3734,6 +3813,7 @@
       "submittingButton": "جارٍ رفع الإشعار...",
       "receivedBannerTitle": "تم استلام ملف إشعار التحويل داخل المنصة",
       "receivedBannerDesc": "تم حفظ الإشعار وإرساله إلى مقدم الخدمة للمراجعة. لا يعني رفع الملف التحقق الآلي من السداد؛ تتحدث حالة الدفع بعد مراجعة مقدم الخدمة لوصول المبلغ فعلياً.",
+      "submittedAwaitingProviderBanner": "تم إرسال إشعار التحويل — بانتظار تأكيد مقدم الخدمة",
       "rejectedAlertTitle": "تم رفض إشعار التحويل السابق — يمكنك رفع إشعار جديد",
       "optionalDetailsShow": "إضافة رقم المرجع أو ملاحظة (اختياري)",
       "optionalDetailsHide": "إخفاء الحقول الاختيارية",
@@ -3766,6 +3846,7 @@
     },
     "audit": {
       "title": "سجل عمليات التحويل والمراجعة (غير قابل للتعديل)",
+      "toggleButton": "سجل عمليات التحويل والمراجعة ({count})",
       "actions": {
         "receipt_uploaded": "رفع إشعار تحويل",
         "payment_confirmed": "تأكيد استلام المبلغ",
@@ -3841,6 +3922,8 @@
       "uploadRequiresApprovedAgreement": "يلزم موافقة العميل على الاتفاق المالي أولاً قبل رفع إشعارات التحويل.",
       "freeServiceNoReceiptError": "لا يلزم رفع إشعارات تحويل للخدمات المجانية المعتمدة.",
       "duplicateTransferReferenceError": "رقم مرجع التحويل هذا مستخدم بالفعل في إيصال نشط أو مؤكد لنفس الجهة ومقدم الخدمة.",
+      "pendingReceiptAlreadyExistsError": "تم إرسال إشعار التحويل بالفعل وهو بانتظار تأكيد مقدم الخدمة. لا يمكن رفع إشعار جديد حتى تتم مراجعة الإشعار الحالي.",
+      "paymentAlreadySatisfiedError": "تم تأكيد كامل المبلغ المتفق عليه مسبقاً ولا توجد دفعات متبقية.",
       "migrationRequired": "يلزم تطبيق هجرة قاعدة البيانات (049) لتفعيل بوابات الدفع والاتفاق المالي."
     }
   },

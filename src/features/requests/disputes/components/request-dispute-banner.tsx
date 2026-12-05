@@ -62,6 +62,7 @@ export interface RequestDisputeBannerProps {
   initialData?: RequestDisputesData | null;
   hasActiveDispute?: boolean;
   evidencePreservationHold?: boolean;
+  standalone?: boolean;
   locale?: Locale;
   onDisputesChanged?: (nextData: RequestDisputesData) => void;
 }
@@ -87,6 +88,7 @@ export function RequestDisputeBanner({
   initialData,
   hasActiveDispute: propHasActiveDispute,
   evidencePreservationHold: propEvidenceHold,
+  standalone = false,
   locale = "ar",
   onDisputesChanged,
 }: RequestDisputeBannerProps) {
@@ -115,7 +117,7 @@ export function RequestDisputeBanner({
     });
   }, [initialData, propEvidenceHold, propHasActiveDispute, requestId]);
 
-  const [isFormOpen, setIsFormOpen] = React.useState(false);
+  const [isFormOpen, setIsFormOpen] = React.useState(standalone);
   const [showGuide, setShowGuide] = React.useState(false);
   const [reasonCategory, setReasonCategory] =
     React.useState<DisputeReasonCategory>("non_delivery");

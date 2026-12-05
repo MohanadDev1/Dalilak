@@ -23,6 +23,8 @@ const DEFAULT_VALIDATION_MESSAGES: Required<AuthValidationMessages> = {
     "Password must contain at least one letter and one number.",
   confirmPasswordRequired: "Please confirm your password.",
   passwordMismatch: "Passwords do not match.",
+  termsAcceptanceRequired:
+    "You must accept the Terms of Service and Service Policy to register.",
   otpRequired: "Please enter the verification code.",
   otpInvalidFormat: `Verification code must be exactly ${MIN_OTP_LENGTH} digits.`,
 };
@@ -33,6 +35,9 @@ function resolveMessages(
   return {
     ...DEFAULT_VALIDATION_MESSAGES,
     ...messages,
+    termsAcceptanceRequired:
+      messages?.termsAcceptanceRequired ??
+      DEFAULT_VALIDATION_MESSAGES.termsAcceptanceRequired,
     otpRequired:
       messages?.otpRequired ?? DEFAULT_VALIDATION_MESSAGES.otpRequired,
     otpInvalidFormat:
@@ -98,6 +103,11 @@ export function createRegisterSchema(
       confirmPassword: z
         .string()
         .min(1, { message: m.confirmPasswordRequired }),
+      acceptTerms: z
+        .boolean()
+        .refine((value) => value === true, {
+          message: m.termsAcceptanceRequired,
+        }),
     })
     .refine((data) => data.password === data.confirmPassword, {
       path: ["confirmPassword"],

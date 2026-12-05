@@ -17,6 +17,8 @@ import {
 import type { ActionResult, Locale, ProfileRow } from "@/types";
 import {
   AUTH_ERROR_CODES,
+  CURRENT_SERVICE_POLICY_VERSION,
+  CURRENT_TERMS_OF_SERVICE_VERSION,
   OTP_DEFAULT_EXPIRY_MINUTES,
   OTP_RESEND_COOLDOWN_SECONDS,
 } from "./constants";
@@ -96,6 +98,7 @@ async function getLocalizedValidationMessages(
     passwordComplexity: t("passwordComplexity"),
     confirmPasswordRequired: t("confirmPasswordRequired"),
     passwordMismatch: t("passwordMismatch"),
+    termsAcceptanceRequired: t("termsAcceptanceRequired"),
     otpRequired: t("otpRequired"),
     otpInvalidFormat: t("otpInvalidFormat"),
   };
@@ -308,6 +311,7 @@ export async function registerAction(
       };
     }
 
+    const acceptedAtIso = new Date().toISOString();
     const admin = createSupabaseAdminClient();
     const { data: created, error: createError } =
       await admin.auth.admin.createUser({
@@ -317,6 +321,9 @@ export async function registerAction(
         user_metadata: {
           full_name: parsed.data.fullName,
           preferred_locale: resolvedLocale,
+          terms_accepted_at: acceptedAtIso,
+          terms_version: CURRENT_TERMS_OF_SERVICE_VERSION,
+          service_policy_version: CURRENT_SERVICE_POLICY_VERSION,
         },
       });
 

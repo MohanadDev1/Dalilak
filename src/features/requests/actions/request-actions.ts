@@ -39,6 +39,7 @@ import type {
   ServiceRow,
 } from "@/types";
 import {
+  ACTIVE_REQUEST_STATUSES,
   normalizeRequestStatus,
   type RequestStatus,
   type RequestStatusHistoryItem,
@@ -55,6 +56,7 @@ import type {
 } from "@/types/service-request";
 import {
   createServiceRequestFormSchema,
+  extractDuplicateActiveRequestId,
   REQUEST_ERROR_CODES,
   type ServiceRequestFormValues,
 } from "../lib/request-validation";
@@ -782,22 +784,33 @@ export async function createServiceRequestAction(
     };
   }
 
-  // 3. Prevent accidental duplicate submissions (within 2 minutes)
-  const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-  const { data: recentDuplicate } = await getServiceRequestsTable(supabase)
+  // 3. Prevent duplicate active requests for the same (customer, provider, service)
+  // Covers all non-terminal lifecycle stages (pending, accepted, in_progress,
+  // delivered, revision_requested) plus any request with an active dispute.
+  // Uses `.limit(1)` instead of `.maybeSingle()` so legacy duplicate rows are
+  // handled safely without throwing PGRST116 or modifying existing records.
+  const activeStatusFilter = `status.in.(${ACTIVE_REQUEST_STATUSES.join(",")}),has_active_dispute.eq.true`;
+  const { data: existingActiveRows } = await getServiceRequestsTable(supabase)
     .select("id")
     .eq("customer_id", user.id)
-    .eq("service_id", values.service_id)
-    .eq("status", "pending")
-    .gte("created_at", twoMinutesAgo)
-    .maybeSingle();
+    .eq("provider_id", provider.id)
+    .eq("service_id", service.id)
+    .or(activeStatusFilter)
+    .order("created_at", { ascending: false })
+    .limit(1);
 
-  if (recentDuplicate) {
+  const existingActiveId =
+    Array.isArray(existingActiveRows) && existingActiveRows.length > 0
+      ? existingActiveRows[0]?.id ?? null
+      : null;
+
+  if (existingActiveId) {
     return {
       success: false,
       error: {
-        code: REQUEST_ERROR_CODES.DUPLICATE_SUBMISSION,
-        message: tReq("feedback.duplicateRequestError"),
+        code: REQUEST_ERROR_CODES.ACTIVE_REQUEST_EXISTS,
+        message: tReq("feedback.activeRequestExistsError"),
+        metadata: { existingRequestId: existingActiveId },
       },
     };
   }
@@ -823,6 +836,36 @@ export async function createServiceRequestAction(
     .single();
 
   if (insertError || !createdRow) {
+    const dbDuplicateId = extractDuplicateActiveRequestId(insertError?.message);
+    if (dbDuplicateId || insertError?.code === "23505") {
+      let resolvedExistingId = dbDuplicateId;
+      if (!resolvedExistingId) {
+        const { data: fallbackRows } = await getServiceRequestsTable(supabase)
+          .select("id")
+          .eq("customer_id", user.id)
+          .eq("provider_id", provider.id)
+          .eq("service_id", service.id)
+          .or(activeStatusFilter)
+          .order("created_at", { ascending: false })
+          .limit(1);
+        resolvedExistingId =
+          Array.isArray(fallbackRows) && fallbackRows.length > 0
+            ? fallbackRows[0]?.id ?? null
+            : null;
+      }
+
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.ACTIVE_REQUEST_EXISTS,
+          message: tReq("feedback.activeRequestExistsError"),
+          metadata: resolvedExistingId
+            ? { existingRequestId: resolvedExistingId }
+            : undefined,
+        },
+      };
+    }
+
     if (insertError?.message?.includes("LOCATION_REQUIRED_FOR_ONSITE")) {
       return {
         success: false,

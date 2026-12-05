@@ -4,6 +4,8 @@ import * as React from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FileArchive,
   FileText,
@@ -45,25 +47,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatTransferAmount } from "@/features/payments/utils";
 import { formatProfileDate } from "@/features/users/utils";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
-import { useRouter } from "@/lib/i18n/navigation";
+import { Link, useRouter } from "@/lib/i18n/navigation";
+import type { OrderStepId } from "../../lib/order-steps";
 import type { Locale } from "@/types";
 import type {
   DeliveryMode,
   RequestDeliveriesData,
   RequestDeliveryItem,
 } from "@/types/delivery";
-import type {
-  DisputeReasonCategory,
-  RequestDisputesData,
-} from "@/types/dispute";
 import type { RequestPaymentGateSnapshot } from "@/types/payment";
 import type { RequestActorRole, RequestStatus } from "@/types/request-status";
 import { startProviderRequestProgressAction } from "../../actions/request-status-actions";
-import { openRequestDisputeAction } from "../../disputes/actions";
-import {
-  DISPUTE_MIN_SUMMARY_LENGTH,
-  DISPUTE_REASON_CATEGORIES,
-} from "../../disputes/constants";
 import {
   confirmDeliveryAndCompleteAction,
   getDeliveryFileSignedUrlAction,
@@ -87,8 +81,10 @@ export interface RequestDeliveryPanelProps {
   paymentGate?: RequestPaymentGateSnapshot | null;
   hasActiveDispute?: boolean;
   evidencePreservationHold?: boolean;
+  section?: "all" | "delivery" | "receipt";
+  disputesHref?: string;
+  onNavigateStep?: (step: OrderStepId) => void;
   onStatusChanged?: (nextStatus: RequestStatus) => void;
-  onDisputeOpened?: (nextDisputes: RequestDisputesData) => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -112,11 +108,15 @@ export function RequestDeliveryPanel({
   paymentGate,
   hasActiveDispute = false,
   evidencePreservationHold = false,
+  section = "all",
+  disputesHref,
+  onNavigateStep,
   onStatusChanged,
-  onDisputeOpened,
 }: RequestDeliveryPanelProps) {
   const tReq = useTranslations("Requests");
   const router = useRouter();
+  const showDeliverySection = section === "all" || section === "delivery";
+  const showReceiptSection = section === "all" || section === "receipt";
 
   const [data, setData] = React.useState<RequestDeliveriesData>(
     initialData ?? {
@@ -150,22 +150,17 @@ export function RequestDeliveryPanel({
   // Provider resume-from-revision state
   const [isResuming, setIsResuming] = React.useState(false);
 
-  // Customer review & administrative assistance state
+  // Customer review state
   const [isRevisionFormOpen, setIsRevisionFormOpen] = React.useState(false);
   const [revisionReason, setRevisionReason] = React.useState("");
   const [isRequestingRevision, setIsRequestingRevision] = React.useState(false);
   const [isConfirmingComplete, setIsConfirmingComplete] = React.useState(false);
   const [showCompleteConfirmBox, setShowCompleteConfirmBox] =
     React.useState(false);
-  const [isAssistanceFormOpen, setIsAssistanceFormOpen] = React.useState(false);
-  const [assistanceCategory, setAssistanceCategory] =
-    React.useState<DisputeReasonCategory>("delivery_quality");
-  const [assistanceSummary, setAssistanceSummary] = React.useState("");
-  const [isSubmittingAssistance, setIsSubmittingAssistance] =
-    React.useState(false);
 
   // Signed preview/download state
   const [loadingFileId, setLoadingFileId] = React.useState<string | null>(null);
+  const [showOlderDeliveries, setShowOlderDeliveries] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null,
@@ -173,6 +168,7 @@ export function RequestDeliveryPanel({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const shouldRender =
+    section !== "all" ||
     requestStatus === "in_progress" ||
     requestStatus === "delivered" ||
     requestStatus === "revision_requested" ||
@@ -187,6 +183,10 @@ export function RequestDeliveryPanel({
     data.deliveries.find((d) => d.id === data.currentDeliveryId) ??
     data.deliveries[0] ??
     null;
+
+  const olderDeliveries: RequestDeliveryItem[] = latestDelivery
+    ? data.deliveries.filter((d) => d.id !== latestDelivery.id)
+    : data.deliveries.slice(1);
 
   const isAgreementApproved =
     !paymentGate || paymentGate.agreementStatus === "approved";
@@ -424,52 +424,6 @@ export function RequestDeliveryPanel({
     }
   };
 
-  const handleSubmitAdminAssistance = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (isSubmittingAssistance) return;
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    if (assistanceSummary.trim().length < DISPUTE_MIN_SUMMARY_LENGTH) {
-      setErrorMessage(tReq("dispute.feedback.summaryRequired"));
-      return;
-    }
-
-    setIsSubmittingAssistance(true);
-    try {
-      const result = await openRequestDisputeAction(
-        {
-          requestId,
-          reasonCategory: assistanceCategory,
-          summary: assistanceSummary.trim(),
-        },
-        locale,
-      );
-      if (!result.success) {
-        setErrorMessage(
-          resolveUserFacingErrorMessage(result.error, locale, {
-            domainMessage: result.error.message,
-          }),
-        );
-        return;
-      }
-
-      setAssistanceSummary("");
-      setIsAssistanceFormOpen(false);
-      setSuccessMessage(tReq("dispute.feedback.openedSuccess"));
-      onDisputeOpened?.(result.data);
-      router.refresh();
-    } catch (err) {
-      logFrontendError(err, {
-        boundaryLevel: "async",
-        component: "RequestDeliveryPanel.requestAdminAssistance",
-      });
-      setErrorMessage(resolveUserFacingErrorMessage(err, locale));
-    } finally {
-      setIsSubmittingAssistance(false);
-    }
-  };
-
   const handleOpenDeliveryFile = async (fileId: string) => {
     setErrorMessage(null);
     setLoadingFileId(fileId);
@@ -504,33 +458,42 @@ export function RequestDeliveryPanel({
     <Card
       id="request-delivery-panel"
       data-request-delivery-panel="true"
+      data-delivery-section={section}
       className="scroll-mt-24 min-w-0 overflow-hidden border border-border/85 bg-surface shadow-2xs"
     >
-      <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
-        <div className="flex flex-wrap items-start justify-between gap-2.5">
-          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
-              <PackageCheck className="size-4.5" aria-hidden="true" />
+      <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+              <PackageCheck className="size-4" aria-hidden="true" />
             </div>
-            <div className="min-w-0 space-y-1">
-              <CardTitle className="text-base font-bold text-foreground break-words">
-                {tReq("delivery.panelTitle")}
+            <div className="min-w-0 space-y-0.5">
+              <CardTitle className="text-sm sm:text-base font-bold text-foreground break-words">
+                {section === "receipt"
+                  ? tReq("steps.labels.receipt")
+                  : section === "delivery"
+                    ? tReq("steps.labels.delivery")
+                    : tReq("delivery.panelTitle")}
               </CardTitle>
-              <CardDescription className="text-xs leading-relaxed">
-                {tReq("delivery.panelSubtitle")}
-              </CardDescription>
+              {section === "all" && (
+                <CardDescription className="text-xs leading-relaxed">
+                  {tReq("delivery.panelSubtitle")}
+                </CardDescription>
+              )}
             </div>
           </div>
 
-          <Badge variant="outline" className="text-[11px] font-mono">
-            {tReq("delivery.versionsCountBadge", {
-              count: data.deliveries.length,
-            })}
-          </Badge>
+          {data.deliveries.length > 0 && (
+            <Badge variant="outline" className="text-[11px] font-mono">
+              {tReq("delivery.versionsCountBadge", {
+                count: data.deliveries.length,
+              })}
+            </Badge>
+          )}
         </div>
       </CardHeader>
 
-      <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-4 sm:space-y-5">
+      <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-4">
         {errorMessage && (
           <Alert variant="destructive">
             <AlertCircle className="size-4" aria-hidden="true" />
@@ -545,8 +508,35 @@ export function RequestDeliveryPanel({
           </Alert>
         )}
 
+        {/* Receipt-step awaiting delivery notice */}
+        {section === "receipt" &&
+          requestStatus !== "delivered" &&
+          requestStatus !== "completed" && (
+            <div className="rounded-xl border border-dashed border-border bg-card/60 p-4 text-xs text-muted-foreground leading-relaxed">
+              {tReq("steps.receiptAwaitingDeliveryNotice")}
+            </div>
+          )}
+
+        {/* Completed receipt confirmation summary */}
+        {section === "receipt" && requestStatus === "completed" && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-success/40 bg-success-subtle/40 p-3.5 text-xs leading-relaxed">
+            <CheckCircle2
+              className="mt-0.5 size-4 shrink-0 text-success-subtle-foreground"
+              aria-hidden="true"
+            />
+            <div className="space-y-0.5">
+              <p className="font-bold text-foreground">
+                {tReq("steps.receiptCompletedTitle")}
+              </p>
+              <p className="text-muted-foreground">
+                {tReq("steps.receiptCompletedDesc")}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Provider Awaiting Customer Confirmation Banner when order is `delivered` */}
-        {role === "provider" && requestStatus === "delivered" && (
+        {showReceiptSection && role === "provider" && requestStatus === "delivered" && (
           <div
             data-provider-delivered-banner="true"
             className="flex items-start gap-2.5 rounded-xl border border-brand/35 bg-brand-subtle/40 p-4 text-xs leading-relaxed"
@@ -567,7 +557,7 @@ export function RequestDeliveryPanel({
         )}
 
         {/* Customer Decision Banner when order is `delivered` */}
-        {canCustomerConfirm && latestDelivery && (
+        {showReceiptSection && canCustomerConfirm && latestDelivery && (
           <div
             data-customer-delivery-review="true"
             className="rounded-xl border border-primary/35 bg-primary/[0.04] p-4 space-y-3.5"
@@ -577,9 +567,6 @@ export function RequestDeliveryPanel({
                 {tReq("delivery.customerReviewTitle", {
                   version: latestDelivery.versionNumber,
                 })}
-              </p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {tReq("delivery.customerReviewDesc")}
               </p>
             </div>
 
@@ -677,28 +664,41 @@ export function RequestDeliveryPanel({
             )}
 
             {!canCompleteByPaymentGate && paymentGate && (
-              <div className="flex items-start gap-2 rounded-lg border border-warning/45 bg-warning-subtle p-3 text-xs leading-relaxed text-foreground">
-                <Lock
-                  className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
-                  aria-hidden="true"
-                />
-                <div className="space-y-0.5">
-                  <p className="font-semibold">
-                    {tReq("delivery.completeBlockedByPaymentTitle")}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {paymentGate.remainingAmount !== null &&
-                    paymentGate.remainingAmount > 0
-                      ? tReq("delivery.completeBlockedByRemaining", {
-                          amount: formatTransferAmount(
-                            paymentGate.remainingAmount,
-                            paymentGate.agreedCurrency,
-                            locale,
-                          ),
-                        })
-                      : tReq("delivery.completeBlockedByAgreement")}
-                  </p>
+              <div className="flex flex-wrap items-start justify-between gap-2.5 rounded-lg border border-warning/45 bg-warning-subtle p-3 text-xs leading-relaxed text-foreground">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  <Lock
+                    className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">
+                      {tReq("delivery.completeBlockedByPaymentTitle")}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {paymentGate.remainingAmount !== null &&
+                      paymentGate.remainingAmount > 0
+                        ? tReq("delivery.completeBlockedByRemaining", {
+                            amount: formatTransferAmount(
+                              paymentGate.remainingAmount,
+                              paymentGate.agreedCurrency,
+                              locale,
+                            ),
+                          })
+                        : tReq("delivery.completeBlockedByAgreement")}
+                    </p>
+                  </div>
                 </div>
+                {onNavigateStep && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onNavigateStep("payment")}
+                    className="h-8 shrink-0 bg-card text-xs"
+                  >
+                    {tReq("steps.actions.goToPayment")}
+                  </Button>
+                )}
               </div>
             )}
 
@@ -747,88 +747,6 @@ export function RequestDeliveryPanel({
                   </Button>
                 </div>
               </div>
-            ) : isAssistanceFormOpen ? (
-              <form
-                onSubmit={handleSubmitAdminAssistance}
-                data-delivery-assistance-form="true"
-                className="space-y-3 rounded-lg border border-border/80 bg-card p-3.5"
-              >
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-foreground">
-                    {tReq("dispute.formTitle")}
-                  </p>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
-                    {tReq("dispute.formSubtitle")}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="delivery-dispute-category"
-                    className="text-xs font-semibold"
-                  >
-                    {tReq("dispute.categoryLabel")}
-                  </Label>
-                  <Select
-                    value={assistanceCategory}
-                    onValueChange={(v) =>
-                      setAssistanceCategory(v as DisputeReasonCategory)
-                    }
-                    disabled={isSubmittingAssistance}
-                  >
-                    <SelectTrigger
-                      id="delivery-dispute-category"
-                      className="min-h-10 bg-surface"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DISPUTE_REASON_CATEGORIES.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {tReq(`dispute.categories.${cat}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="delivery-dispute-summary"
-                    className="text-xs font-semibold"
-                  >
-                    {tReq("dispute.summaryLabel")}
-                  </Label>
-                  <Textarea
-                    id="delivery-dispute-summary"
-                    rows={3}
-                    value={assistanceSummary}
-                    onChange={(e) => setAssistanceSummary(e.target.value)}
-                    placeholder={tReq("dispute.summaryPlaceholder")}
-                    disabled={isSubmittingAssistance}
-                  />
-                </div>
-                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isSubmittingAssistance}
-                    onClick={() => setIsAssistanceFormOpen(false)}
-                    className="w-full sm:w-auto min-h-10"
-                  >
-                    {tReq("keepRequest")}
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="destructive"
-                    isLoading={isSubmittingAssistance}
-                    className="w-full sm:w-auto min-h-10 gap-1.5"
-                  >
-                    <LifeBuoy className="size-4" aria-hidden="true" />
-                    <span>{tReq("dispute.submitAssistanceButton")}</span>
-                  </Button>
-                </div>
-              </form>
             ) : !isRevisionFormOpen ? (
               <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
                 <Button
@@ -852,16 +770,16 @@ export function RequestDeliveryPanel({
                   <span>{tReq("delivery.requestRevisionButton")}</span>
                 </Button>
 
-                {!hasActiveDispute && (
+                {!hasActiveDispute && disputesHref && (
                   <Button
-                    type="button"
+                    asChild
                     variant="outline"
-                    data-delivery-request-assistance="true"
-                    onClick={() => setIsAssistanceFormOpen(true)}
                     className="w-full sm:w-auto min-h-11 gap-2 border-destructive/40 text-destructive-subtle-foreground hover:bg-destructive-subtle"
                   >
-                    <LifeBuoy className="size-4" aria-hidden="true" />
-                    <span>{tReq("dispute.requestAssistanceButton")}</span>
+                    <Link href={disputesHref}>
+                      <LifeBuoy className="size-4" aria-hidden="true" />
+                      <span>{tReq("dispute.openTriggerButton")}</span>
+                    </Link>
                   </Button>
                 )}
               </div>
@@ -908,7 +826,7 @@ export function RequestDeliveryPanel({
         )}
 
         {/* Provider Resume Work Callout when Customer Requested Revisions */}
-        {role === "provider" && requestStatus === "revision_requested" && (
+        {section === "all" && role === "provider" && requestStatus === "revision_requested" && (
           <div className="rounded-xl border border-warning/45 bg-warning-subtle p-4 space-y-3">
             <div className="space-y-1">
               <p className="text-sm font-bold text-foreground">
@@ -933,17 +851,14 @@ export function RequestDeliveryPanel({
         )}
 
         {/* Provider New Delivery Form when `in_progress` */}
-        {role === "provider" && requestStatus === "in_progress" && (
+        {showDeliverySection && role === "provider" && requestStatus === "in_progress" && (
           <div className="rounded-xl border border-border/80 bg-card p-4 space-y-4">
-            <div className="space-y-1">
+            <div>
               <h4 className="text-sm font-bold text-foreground">
                 {tReq("delivery.submitFormTitle", {
                   version: data.deliveries.length + 1,
                 })}
               </h4>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {tReq("delivery.submitFormDesc")}
-              </p>
             </div>
 
             {!isAgreementApproved ? (
@@ -1169,163 +1084,229 @@ export function RequestDeliveryPanel({
           </div>
         )}
 
-        {/* Immutable Delivery Versions History */}
-        {data.deliveries.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-card/60 p-4 text-xs text-muted-foreground leading-relaxed">
-            {role === "customer"
-              ? tReq("delivery.emptyCustomerNotice")
-              : tReq("delivery.emptyProviderNotice")}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              {tReq("delivery.historyHeading")}
-            </h4>
+        {/* Customer quick jump to Receipt Confirmation when reviewing Delivery tab */}
+        {section === "delivery" &&
+          role === "customer" &&
+          requestStatus === "delivered" &&
+          onNavigateStep && (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                onClick={() => onNavigateStep("receipt")}
+                className="min-h-10 gap-1.5 text-xs"
+              >
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+                <span>{tReq("steps.actions.goToReceipt")}</span>
+              </Button>
+            </div>
+          )}
 
-            {data.deliveries.map((delivery) => {
-              const reviewBadgeClass =
-                delivery.reviewStatus === "accepted"
-                  ? "border-success/40 bg-success-subtle text-success-subtle-foreground"
-                  : delivery.reviewStatus === "revision_requested"
-                    ? "border-warning/40 bg-warning-subtle text-warning-subtle-foreground"
-                    : "border-info/40 bg-info-subtle text-info-subtle-foreground";
+        {/* Immutable Delivery Versions History (latest visible; older versions collapsed) */}
+        {(showDeliverySection || (section === "receipt" && latestDelivery)) && (
+          data.deliveries.length === 0 ? (
+            showDeliverySection ? (
+              <div className="rounded-xl border border-dashed border-border bg-card/60 p-4 text-xs text-muted-foreground leading-relaxed">
+                {role === "customer"
+                  ? tReq("delivery.emptyCustomerNotice")
+                  : tReq("delivery.emptyProviderNotice")}
+              </div>
+            ) : null
+          ) : (
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {section === "receipt"
+                  ? tReq("steps.latestDeliveryEvidenceHeading")
+                  : tReq("delivery.historyHeading")}
+              </h4>
 
-              return (
-                <div
-                  key={delivery.id}
-                  data-delivery-version={delivery.versionNumber}
-                  className="rounded-xl border border-border/80 bg-card p-4 space-y-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary" className="font-mono text-xs">
-                        {tReq("delivery.versionLabel", {
-                          version: delivery.versionNumber,
-                        })}
-                      </Badge>
-                      <Badge variant="outline" className="text-[11px]">
-                        {tReq(`delivery.modes.${delivery.deliveryMode}`)}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className={`text-[11px] ${reviewBadgeClass}`}
-                      >
-                        {tReq(`delivery.reviewStatuses.${delivery.reviewStatus}`)}
-                      </Badge>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">
-                      {formatProfileDate(delivery.createdAt, locale)}
-                    </span>
-                  </div>
+              {(() => {
+                const renderDeliveryCard = (delivery: RequestDeliveryItem) => {
+                  const reviewBadgeClass =
+                    delivery.reviewStatus === "accepted"
+                      ? "border-success/40 bg-success-subtle text-success-subtle-foreground"
+                      : delivery.reviewStatus === "revision_requested"
+                        ? "border-warning/40 bg-warning-subtle text-warning-subtle-foreground"
+                        : "border-info/40 bg-info-subtle text-info-subtle-foreground";
 
-                  <p className="text-xs sm:text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
-                    {delivery.summary}
-                  </p>
-
-                  {delivery.completionProofNote && (
-                    <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 text-xs space-y-1">
-                      <span className="font-semibold text-muted-foreground block">
-                        {tReq("delivery.proofNoteLabel")}:
-                      </span>
-                      <p className="text-foreground whitespace-pre-line break-words">
-                        {delivery.completionProofNote}
-                      </p>
-                    </div>
-                  )}
-
-                  {delivery.files.length > 0 && (
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-semibold text-muted-foreground block">
-                        {tReq("delivery.attachedFilesLabel")} ({delivery.files.length})
-                      </span>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {delivery.files.map((file) => {
-                          const Icon = getFileIcon(file.mimeType);
-                          return (
-                            <div
-                              key={file.id}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface/70 px-3 py-2 text-xs"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <Icon
-                                  className="size-4 shrink-0 text-primary"
-                                  aria-hidden="true"
-                                />
-                                <div className="min-w-0">
-                                  <p className="truncate font-medium text-foreground">
-                                    {file.fileName}
-                                  </p>
-                                  <p className="text-[10px] font-mono text-muted-foreground">
-                                    {formatBytes(file.fileSize)}
-                                  </p>
-                                </div>
-                              </div>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                isLoading={loadingFileId === file.id}
-                                onClick={() => handleOpenDeliveryFile(file.id)}
-                                className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
-                              >
-                                <ExternalLink
-                                  className="size-3"
-                                  aria-hidden="true"
-                                />
-                                <span>{tReq("delivery.openFileButton")}</span>
-                              </Button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {delivery.externalLinks.length > 0 && (
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-semibold text-muted-foreground block">
-                        {tReq("delivery.externalLinksLabel")}
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {delivery.externalLinks.map((lnk, idx) => (
-                          <a
-                            key={`${lnk.url}-${idx}`}
-                            href={lnk.url}
-                            target="_blank"
-                            rel="noopener noreferrer nofollow"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-border/75 bg-surface px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/5 transition-colors"
+                  return (
+                    <div
+                      key={delivery.id}
+                      data-delivery-version={delivery.versionNumber}
+                      className="rounded-xl border border-border/80 bg-card p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="secondary" className="font-mono text-xs">
+                            {tReq("delivery.versionLabel", {
+                              version: delivery.versionNumber,
+                            })}
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px]">
+                            {tReq(`delivery.modes.${delivery.deliveryMode}`)}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className={`text-[11px] ${reviewBadgeClass}`}
                           >
-                            <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span className="truncate max-w-[240px]">
-                              {lnk.label}
-                            </span>
-                            <ExternalLink
-                              className="size-3 shrink-0"
-                              aria-hidden="true"
-                            />
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {delivery.customerFeedback && (
-                    <>
-                      <Separator />
-                      <div className="rounded-lg border border-warning/35 bg-warning-subtle/60 p-3 text-xs space-y-1">
-                        <span className="font-semibold text-warning-subtle-foreground block">
-                          {tReq("delivery.customerRevisionFeedbackLabel")}
+                            {tReq(`delivery.reviewStatuses.${delivery.reviewStatus}`)}
+                          </Badge>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground">
+                          {formatProfileDate(delivery.createdAt, locale)}
                         </span>
-                        <p className="text-foreground whitespace-pre-line break-words">
-                          {delivery.customerFeedback}
-                        </p>
                       </div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+
+                      <p className="text-xs sm:text-sm leading-relaxed text-foreground whitespace-pre-line break-words">
+                        {delivery.summary}
+                      </p>
+
+                      {delivery.completionProofNote && (
+                        <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 text-xs space-y-1">
+                          <span className="font-semibold text-muted-foreground block">
+                            {tReq("delivery.proofNoteLabel")}:
+                          </span>
+                          <p className="text-foreground whitespace-pre-line break-words">
+                            {delivery.completionProofNote}
+                          </p>
+                        </div>
+                      )}
+
+                      {delivery.files.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-semibold text-muted-foreground block">
+                            {tReq("delivery.attachedFilesLabel")} ({delivery.files.length})
+                          </span>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {delivery.files.map((file) => {
+                              const Icon = getFileIcon(file.mimeType);
+                              return (
+                                <div
+                                  key={file.id}
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface/70 px-3 py-2 text-xs"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <Icon
+                                      className="size-4 shrink-0 text-primary"
+                                      aria-hidden="true"
+                                    />
+                                    <div className="min-w-0">
+                                      <p className="truncate font-medium text-foreground">
+                                        {file.fileName}
+                                      </p>
+                                      <p className="text-[10px] font-mono text-muted-foreground">
+                                        {formatBytes(file.fileSize)}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    isLoading={loadingFileId === file.id}
+                                    onClick={() => handleOpenDeliveryFile(file.id)}
+                                    className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
+                                  >
+                                    <ExternalLink
+                                      className="size-3"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{tReq("delivery.openFileButton")}</span>
+                                  </Button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {delivery.externalLinks.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-semibold text-muted-foreground block">
+                            {tReq("delivery.externalLinksLabel")}
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {delivery.externalLinks.map((lnk, idx) => (
+                              <a
+                                key={`${lnk.url}-${idx}`}
+                                href={lnk.url}
+                                target="_blank"
+                                rel="noopener noreferrer nofollow"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-border/75 bg-surface px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/5 transition-colors"
+                              >
+                                <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
+                                <span className="truncate max-w-[240px]">
+                                  {lnk.label}
+                                </span>
+                                <ExternalLink
+                                  className="size-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {delivery.customerFeedback && (
+                        <>
+                          <Separator />
+                          <div className="rounded-lg border border-warning/35 bg-warning-subtle/60 p-3 text-xs space-y-1">
+                            <span className="font-semibold text-warning-subtle-foreground block">
+                              {tReq("delivery.customerRevisionFeedbackLabel")}
+                            </span>
+                            <p className="text-foreground whitespace-pre-line break-words">
+                              {delivery.customerFeedback}
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                };
+
+                const primaryDelivery = latestDelivery ?? data.deliveries[0];
+
+                return (
+                  <div className="space-y-3">
+                    {primaryDelivery ? renderDeliveryCard(primaryDelivery) : null}
+
+                    {showDeliverySection && olderDeliveries.length > 0 && (
+                      <div className="space-y-2.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowOlderDeliveries((v) => !v)}
+                          aria-expanded={showOlderDeliveries}
+                          data-toggle-older-deliveries="true"
+                          className="w-full justify-between rounded-lg border border-border/70 bg-card/70 px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          <span>
+                            {tReq("steps.olderDeliveryVersionsToggle", {
+                              count: olderDeliveries.length,
+                            })}
+                          </span>
+                          {showOlderDeliveries ? (
+                            <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+                          )}
+                        </Button>
+
+                        {showOlderDeliveries && (
+                          <div className="space-y-3">
+                            {olderDeliveries.map(renderDeliveryCard)}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          )
         )}
       </CardContent>
     </Card>

@@ -8,6 +8,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
   Clock,
   Edit3,
@@ -61,6 +63,7 @@ import { ROUTES } from "@/lib/constants";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { focusFirstInvalidField } from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
+import type { OrderStepId } from "@/features/requests/lib/order-steps";
 import type { Locale } from "@/types";
 import type { RequestActorRole, RequestStatus } from "@/types/request-status";
 import {
@@ -103,6 +106,8 @@ export interface RequestPaymentPanelProps {
     currencyCode: string;
     displayLabel: string;
   } | null;
+  section?: "all" | "agreement" | "payment";
+  onNavigateStep?: (step: OrderStepId) => void;
   onPaymentStatusChange?: (status: OverallRequestPaymentStatus) => void;
   onCoordinationDataChange?: (data: RequestPaymentCoordinationData) => void;
 }
@@ -190,11 +195,16 @@ export function RequestPaymentPanel({
   initialData,
   customerDefaultName,
   serviceReferencePrice,
+  section = "all",
+  onNavigateStep,
   onPaymentStatusChange,
   onCoordinationDataChange,
 }: RequestPaymentPanelProps) {
   const tPay = useTranslations("Payments");
+  const tReq = useTranslations("Requests");
   const router = useRouter();
+  const showAgreementSection = section === "all" || section === "agreement";
+  const showPaymentSection = section === "all" || section === "payment";
 
   const [data, setData] = React.useState<RequestPaymentCoordinationData>(
     () => initialData ?? EMPTY_FALLBACK(requestId),
@@ -213,6 +223,15 @@ export function RequestPaymentPanel({
     requestStatus === "revision_requested" ||
     requestStatus === "completed";
 
+  const hasPendingReceipt =
+    data.pendingReceiptsCount > 0 ||
+    data.overallPaymentStatus === "pending_review";
+
+  const hasOutstandingObligation =
+    !data.terms.agreementIsFree &&
+    (data.paymentGate.remainingAmount === null ||
+      data.paymentGate.remainingAmount > 0);
+
   const canUploadReceiptNow =
     role === "customer" &&
     (requestStatus === "accepted" ||
@@ -220,7 +239,8 @@ export function RequestPaymentPanel({
       requestStatus === "delivered" ||
       requestStatus === "revision_requested") &&
     data.terms.agreementStatus === "approved" &&
-    !data.terms.agreementIsFree;
+    hasOutstandingObligation &&
+    !hasPendingReceipt;
 
   // Copy-to-clipboard feedback (with mobile fallback when navigator.clipboard is unavailable)
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
@@ -259,8 +279,14 @@ export function RequestPaymentPanel({
     }
   };
 
-  // Provider financial agreement proposal state
-  const [isEditingTerms, setIsEditingTerms] = React.useState(false);
+  // Provider financial agreement proposal state (auto-open right after acceptance when not yet configured)
+  const [isEditingTerms, setIsEditingTerms] = React.useState(
+    () =>
+      role === "provider" &&
+      requestStatus === "accepted" &&
+      data.terms.agreementStatus === "not_set" &&
+      !data.terms.agreementLocked,
+  );
   const [agreedAmountInput, setAgreedAmountInput] = React.useState<string>(() =>
     data.terms.agreedAmount !== null
       ? String(data.terms.agreedAmount)
@@ -337,7 +363,13 @@ export function RequestPaymentPanel({
     null,
   );
   const [isUploading, setIsUploading] = React.useState(false);
-  const [uploadSuccessBanner, setUploadSuccessBanner] = React.useState(false);
+  const [showAuditLogs, setShowAuditLogs] = React.useState(false);
+
+  React.useEffect(() => {
+    if (hasPendingReceipt || !canUploadReceiptNow) {
+      setIsUploadFormOpen(false);
+    }
+  }, [hasPendingReceipt, canUploadReceiptNow]);
 
   // Provider review state per receipt
   const [activeReviewReceiptId, setActiveReviewReceiptId] = React.useState<
@@ -557,7 +589,6 @@ export function RequestPaymentPanel({
 
   const handleFileSelect = (file: File | null) => {
     setErrorMessage(null);
-    setUploadSuccessBanner(false);
     clearReceiptFieldError("file");
 
     if (!file) {
@@ -616,10 +647,16 @@ export function RequestPaymentPanel({
 
   const handleUploadReceipt = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isUploading || receiptUploadLockRef.current) return;
+    if (
+      isUploading ||
+      receiptUploadLockRef.current ||
+      hasPendingReceipt ||
+      !canUploadReceiptNow
+    ) {
+      return;
+    }
     setErrorMessage(null);
     setReceiptErrors({});
-    setUploadSuccessBanner(false);
 
     const nextErrors: {
       transferredAmount?: string;
@@ -710,6 +747,13 @@ export function RequestPaymentPanel({
         setErrorMessage(msg);
         setFileUploadStatus("error_upload_failed");
         setFileUploadError(msg);
+        if (
+          result.error.code === PAYMENT_ERROR_CODES.PENDING_RECEIPT_EXISTS ||
+          result.error.code === PAYMENT_ERROR_CODES.PAYMENT_ALREADY_SATISFIED
+        ) {
+          setIsUploadFormOpen(false);
+          router.refresh();
+        }
         return;
       }
 
@@ -725,7 +769,6 @@ export function RequestPaymentPanel({
         fileInputRef.current.value = "";
       }
       setIsUploadFormOpen(false);
-      setUploadSuccessBanner(true);
     } catch (err) {
       logFrontendError(err, {
         boundaryLevel: "async",
@@ -845,36 +888,87 @@ export function RequestPaymentPanel({
     (r) => r.status === "rejected",
   );
 
+  const orderedReceipts = React.useMemo(() => {
+    if (role !== "provider") return data.receipts;
+    return [...data.receipts].sort((a, b) => {
+      if (a.status === "pending_review" && b.status !== "pending_review") {
+        return -1;
+      }
+      if (a.status !== "pending_review" && b.status === "pending_review") {
+        return 1;
+      }
+      return 0;
+    });
+  }, [data.receipts, role]);
+
+  const handleOpenUploadForm = () => {
+    if (!canUploadReceiptNow) return;
+    setErrorMessage(null);
+    setFileUploadStatus(selectedFile ? "selected" : "idle");
+    setFileUploadError(null);
+    if (
+      data.paymentGate.remainingAmount !== null &&
+      data.paymentGate.remainingAmount > 0
+    ) {
+      setTransferredAmount(String(data.paymentGate.remainingAmount));
+    }
+    setIsUploadFormOpen(true);
+  };
+
   const confirmedEntries = Object.entries(data.confirmedTotalsByCurrency);
 
   return (
     <Card
       data-request-payment-panel="true"
+      data-payment-section={section}
       className="min-w-0 overflow-hidden border border-border/85 bg-surface shadow-2xs"
     >
-      <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6">
-        <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
-          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text">
-              <Receipt className="size-4.5" aria-hidden="true" />
+      <CardHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text">
+              {section === "agreement" ? (
+                <Settings2 className="size-4" aria-hidden="true" />
+              ) : (
+                <Receipt className="size-4" aria-hidden="true" />
+              )}
             </div>
-            <div className="min-w-0 space-y-1">
-              <CardTitle className="text-base font-bold text-foreground break-words">
-                {tPay("requestPanel.title")}
+            <div className="min-w-0 space-y-0.5">
+              <CardTitle className="text-sm sm:text-base font-bold text-foreground break-words">
+                {section === "agreement"
+                  ? tPay("terms.sectionTitle")
+                  : tPay("requestPanel.title")}
               </CardTitle>
-              <CardDescription className="text-xs leading-relaxed">
-                {tPay("requestPanel.subtitle")}
-              </CardDescription>
+              {section === "all" && (
+                <CardDescription className="text-xs leading-relaxed">
+                  {tPay("requestPanel.subtitle")}
+                </CardDescription>
+              )}
             </div>
           </div>
 
-          <PaymentStatusBadge status={data.overallPaymentStatus} />
+          {section === "agreement" ? (
+            <Badge
+              variant="outline"
+              className={
+                data.terms.agreementStatus === "approved"
+                  ? "border-success/40 bg-success-subtle text-success-subtle-foreground text-[11px]"
+                  : data.terms.agreementStatus === "proposed"
+                    ? "border-warning/45 bg-warning-subtle text-warning-subtle-foreground text-[11px]"
+                    : "border-border bg-muted/60 text-muted-foreground text-[11px]"
+              }
+            >
+              {tPay(`agreementStatuses.${data.terms.agreementStatus}`)}
+            </Badge>
+          ) : (
+            <PaymentStatusBadge status={data.overallPaymentStatus} />
+          )}
         </div>
       </CardHeader>
 
-      <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-4 sm:space-y-5">
-        {/* Independent Track Notice */}
-        <div className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-card/75 p-3 text-xs leading-relaxed text-muted-foreground">
+      <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-4">
+        {/* Essential Financial Disclaimer (Direct Local Transfer — Non-Escrow) */}
+        <div className="flex items-start gap-2 rounded-lg border border-border/75 bg-card/75 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
           <ShieldCheck
             className="mt-0.5 size-4 shrink-0 text-brand"
             aria-hidden="true"
@@ -901,22 +995,6 @@ export function RequestPaymentPanel({
             <CheckCircle2 className="size-4" aria-hidden="true" />
             <AlertDescription>{reviewSuccessMsg}</AlertDescription>
           </Alert>
-        )}
-
-        {/* Post-Upload Confirmation Banner (Never claims payment is verified!) */}
-        {uploadSuccessBanner && (
-          <div
-            data-receipt-upload-confirmation="true"
-            className="rounded-xl border border-info/40 bg-info-subtle p-4 space-y-1"
-          >
-            <div className="flex items-center gap-2 text-xs font-bold text-info-subtle-foreground">
-              <Clock className="size-4 shrink-0" aria-hidden="true" />
-              <span>{tPay("upload.receivedBannerTitle")}</span>
-            </div>
-            <p className="text-xs leading-relaxed text-foreground/90">
-              {tPay("upload.receivedBannerDesc")}
-            </p>
-          </div>
         )}
 
         {/* Case A: Request is still Pending Acceptance */}
@@ -946,7 +1024,56 @@ export function RequestPaymentPanel({
         {/* Case C: Accepted / In-Progress / Completed Request */}
         {isEligibleRequestStatus && (
           <>
+            {/* Compact Balance Strip when viewing Payment Step only */}
+            {section === "payment" && (
+              <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-border/75 bg-card p-3 text-xs">
+                <div className="min-w-0">
+                  <span className="text-[11px] text-muted-foreground block">
+                    {tPay("terms.agreedAmountLabel")}
+                  </span>
+                  <span className="font-mono font-bold text-foreground">
+                    {data.terms.agreementIsFree
+                      ? tPay("timing.free_service")
+                      : data.terms.agreedAmount !== null
+                        ? formatTransferAmount(
+                            data.terms.agreedAmount,
+                            data.terms.agreedCurrency,
+                            locale,
+                          )
+                        : tPay("terms.amountByAgreement")}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-muted-foreground block">
+                    {tPay("terms.confirmedTotalLabel")}
+                  </span>
+                  <span className="font-mono font-bold text-success-subtle-foreground">
+                    {formatTransferAmount(
+                      data.paymentGate.confirmedAmount,
+                      data.terms.agreedCurrency,
+                      locale,
+                    )}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-muted-foreground block">
+                    {tPay("terms.remainingBalanceLabel")}
+                  </span>
+                  <span className="font-mono font-bold text-foreground">
+                    {data.paymentGate.remainingAmount !== null
+                      ? formatTransferAmount(
+                          data.paymentGate.remainingAmount,
+                          data.terms.agreedCurrency,
+                          locale,
+                        )
+                      : "—"}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* 1. Financial Agreement & Payment Gate Summary Box (WP-01) */}
+            {showAgreementSection && (
             <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1006,6 +1133,69 @@ export function RequestPaymentPanel({
 
               {!isEditingTerms ? (
                 <div className="space-y-3 text-xs">
+                  {/* Customer Acceptance Status & Top Financial Agreement Approval Action */}
+                  {role === "customer" &&
+                    data.terms.agreementStatus === "proposed" &&
+                    (requestStatus === "accepted" ||
+                      requestStatus === "in_progress") && (
+                      <div
+                        data-approve-agreement-banner="true"
+                        className="rounded-xl border border-brand/45 bg-brand-subtle/45 p-3.5 space-y-2.5"
+                      >
+                        {requestStatus === "accepted" && (
+                          <div className="inline-flex items-center gap-1.5 rounded-full border border-success/35 bg-success-subtle px-2.5 py-0.5 text-[11px] font-semibold text-success-subtle-foreground">
+                            <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{tPay("terms.requestAcceptedBadge")}</span>
+                          </div>
+                        )}
+                        <div className="space-y-1">
+                          <p className="text-xs sm:text-sm font-bold text-foreground">
+                            {tPay("terms.customerApprovalTitle")}
+                          </p>
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {tPay("terms.customerApprovalCompactWarning")}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="brand"
+                          size="sm"
+                          isLoading={isApprovingAgreement}
+                          onClick={handleApproveAgreement}
+                          className="w-full sm:w-auto min-h-10 gap-1.5"
+                        >
+                          <CheckCircle2 className="size-4" aria-hidden="true" />
+                          <span>{tPay("terms.approveAgreementButton")}</span>
+                        </Button>
+                      </div>
+                    )}
+
+                  {role === "customer" &&
+                    requestStatus === "accepted" &&
+                    data.terms.agreementStatus === "not_set" && (
+                      <div
+                        data-request-accepted-banner="true"
+                        className="flex items-start gap-2 rounded-xl border border-success/35 bg-success-subtle/45 p-3 text-xs font-medium text-foreground"
+                      >
+                        <CheckCircle2
+                          className="mt-0.5 size-4 shrink-0 text-success-subtle-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>{tPay("terms.customerAwaitingProposalNotice")}</span>
+                      </div>
+                    )}
+
+                  {role === "provider" &&
+                    data.terms.agreementStatus === "proposed" && (
+                      <div className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning-subtle/60 p-3 text-xs font-medium text-foreground">
+                        <Clock
+                          className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>{tPay("terms.providerAwaitingApprovalNotice")}</span>
+                      </div>
+                    )}
+
                   <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-lg border border-border/65 bg-surface/60 p-2.5 space-y-0.5">
                       <span className="text-[11px] text-muted-foreground block">
@@ -1076,35 +1266,6 @@ export function RequestPaymentPanel({
                         </div>
                       )}
                   </div>
-
-                  {/* Customer Explicit Agreement Approval CTA */}
-                  {role === "customer" &&
-                    data.terms.agreementStatus === "proposed" &&
-                    (requestStatus === "accepted" ||
-                      requestStatus === "in_progress") && (
-                      <div
-                        data-approve-agreement-banner="true"
-                        className="rounded-xl border border-brand/40 bg-brand-subtle/40 p-3.5 space-y-2.5"
-                      >
-                        <p className="text-xs font-semibold text-foreground">
-                          {tPay("terms.customerApprovalTitle")}
-                        </p>
-                        <p className="text-xs leading-relaxed text-muted-foreground">
-                          {tPay("terms.customerApprovalDesc")}
-                        </p>
-                        <Button
-                          type="button"
-                          variant="brand"
-                          size="sm"
-                          isLoading={isApprovingAgreement}
-                          onClick={handleApproveAgreement}
-                          className="w-full sm:w-auto min-h-10 gap-1.5"
-                        >
-                          <CheckCircle2 className="size-4" aria-hidden="true" />
-                          <span>{tPay("terms.approveAgreementButton")}</span>
-                        </Button>
-                      </div>
-                    )}
 
                   {data.paymentGate.mismatchedCurrencyConfirmedCount > 0 && (
                     <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-2.5 text-xs text-foreground">
@@ -1336,24 +1497,187 @@ export function RequestPaymentPanel({
                 </form>
               )}
             </div>
+            )}
 
-            {/* 2. Provider Receiving Methods Display (Stage-Scoped Privacy Protection) */}
-            {role === "customer" ? (
-              data.terms.agreementIsFree ? null : data.terms.agreementStatus !==
-                  "approved" && data.availableMethods.length === 0 ? (
-                <div
-                  data-payment-instructions-stage-locked="true"
-                  className="flex items-start gap-2.5 rounded-xl border border-dashed border-brand/30 bg-brand-subtle/25 p-3.5 text-xs leading-relaxed text-muted-foreground"
-                >
-                  <Lock
-                    className="mt-0.5 size-4 shrink-0 text-brand"
-                    aria-hidden="true"
-                  />
+            {/* Next-Step Action Shortcut in Focused Agreement View */}
+            {section === "agreement" &&
+              onNavigateStep &&
+              data.terms.agreementStatus === "approved" && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {!data.terms.agreementIsFree &&
+                  !data.paymentGate.canStartExecution ? (
+                    <Button
+                      type="button"
+                      variant="brand"
+                      size="sm"
+                      onClick={() => onNavigateStep("payment")}
+                      className="min-h-10 gap-1.5 text-xs"
+                    >
+                      <span>{tReq("steps.actions.goToPayment")}</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="brand"
+                      size="sm"
+                      onClick={() => onNavigateStep("execution")}
+                      className="min-h-10 gap-1.5 text-xs"
+                    >
+                      <span>{tReq("steps.actions.goToExecution")}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+
+            {/* 2. Top-Prioritized Payment Status Callouts & Actions */}
+            {showPaymentSection && (
+            <>
+            {/* Top Status Callout: Pending / Confirmed / Rejected */}
+            {hasPendingReceipt && (
+              <div
+                data-payment-status-callout="pending_review"
+                data-payment-pending-confirmation={
+                  role === "customer" ? "true" : undefined
+                }
+                className="rounded-xl border border-info/45 bg-info-subtle/80 p-3.5 sm:p-4"
+              >
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-info-subtle-foreground">
+                  <Clock className="size-4 shrink-0" aria-hidden="true" />
                   <span>
-                    {tPay("customerMethods.stageLockedUntilApprovalNotice")}
+                    {role === "provider"
+                      ? tPay("requestPanel.statusPendingProviderTitle", {
+                          count: Math.max(1, data.pendingReceiptsCount),
+                        })
+                      : tPay("upload.submittedAwaitingProviderBanner")}
                   </span>
                 </div>
-              ) : (
+              </div>
+            )}
+
+            {!hasPendingReceipt && data.overallPaymentStatus === "confirmed" && (
+              <div
+                data-payment-status-callout="confirmed"
+                className="rounded-xl border border-success/40 bg-success-subtle/75 p-3.5 sm:p-4 space-y-1"
+              >
+                <div className="flex items-center gap-2 text-xs font-bold text-success-subtle-foreground">
+                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{tPay("requestPanel.statusConfirmedTitle")}</span>
+                </div>
+                <p className="text-xs leading-relaxed text-foreground/90">
+                  {tPay("requestPanel.statusConfirmedDesc")}
+                </p>
+              </div>
+            )}
+
+            {role === "customer" &&
+              !hasPendingReceipt &&
+              data.overallPaymentStatus === "rejected" && (
+                <div
+                  data-payment-status-callout="rejected"
+                  className="rounded-xl border border-destructive/45 bg-destructive-subtle p-3.5 sm:p-4 space-y-2.5"
+                >
+                  <div className="flex items-center gap-2 text-xs font-bold text-destructive-subtle-foreground">
+                    <XCircle className="size-4 shrink-0" aria-hidden="true" />
+                    <span>{tPay("upload.rejectedAlertTitle")}</span>
+                  </div>
+                  {latestRejectedReceipt?.rejectionReason && (
+                    <p className="text-xs leading-relaxed text-foreground break-words">
+                      <span className="font-semibold">
+                        {tPay("review.rejectionReasonLabel")}:{" "}
+                      </span>
+                      {latestRejectedReceipt.rejectionReason}
+                    </p>
+                  )}
+                  {canUploadReceiptNow && !isUploadFormOpen && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="brand"
+                      onClick={handleOpenUploadForm}
+                      className="w-full sm:w-auto min-h-11 gap-2 mt-1"
+                    >
+                      <UploadCloud className="size-4" aria-hidden="true" />
+                      <span>{tPay("upload.reuploadButton")}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+
+            {/* Free Service Notice inside Payment Step */}
+            {section === "payment" && data.terms.agreementIsFree && (
+              <div className="rounded-xl border border-success/35 bg-success-subtle/40 p-3.5 text-xs text-foreground">
+                {tReq("steps.paymentFreeServiceNotice")}
+              </div>
+            )}
+
+            {/* Smart Next-Step CTA inside Payment Step */}
+            {section === "payment" && onNavigateStep && (
+              <>
+                {requestStatus === "accepted" &&
+                  data.paymentGate.canStartExecution && (
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="brand"
+                        size="sm"
+                        onClick={() => onNavigateStep("execution")}
+                        className="min-h-10 gap-1.5 text-xs"
+                      >
+                        <span>{tReq("steps.actions.goToExecution")}</span>
+                      </Button>
+                    </div>
+                  )}
+                {requestStatus === "delivered" &&
+                  data.paymentGate.canCompleteOrder && (
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="brand"
+                        size="sm"
+                        onClick={() => onNavigateStep("receipt")}
+                        className="min-h-10 gap-1.5 text-xs"
+                      >
+                        <span>{tReq("steps.actions.goToReceipt")}</span>
+                      </Button>
+                    </div>
+                  )}
+              </>
+            )}
+
+            {/* Customer Stage-Locked Notice when Financial Agreement Not Yet Approved */}
+            {role === "customer" &&
+              requestStatus !== "completed" &&
+              !data.terms.agreementIsFree &&
+              data.terms.agreementStatus !== "approved" && (
+                <div
+                  data-payment-instructions-stage-locked="true"
+                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-dashed border-brand/30 bg-brand-subtle/25 p-3.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <Lock
+                      className="mt-0.5 size-4 shrink-0 text-brand"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {tPay("customerMethods.stageLockedUntilApprovalNotice")}
+                    </span>
+                  </div>
+                  {onNavigateStep && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onNavigateStep("agreement")}
+                      className="h-8 shrink-0 text-xs"
+                    >
+                      {tReq("steps.actions.goToAgreement")}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+            {/* Customer Receiving Methods (shown before upload when customer can transfer now) */}
+            {role === "customer" && canUploadReceiptNow && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1523,139 +1847,16 @@ export function RequestPaymentPanel({
                   </>
                 )}
               </div>
-              )
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card p-3.5 text-xs">
-                <div className="space-y-0.5">
-                  <span className="font-semibold text-foreground block">
-                    {tPay("providerRequestMethods.summaryTitle", {
-                      count: data.availableMethods.length,
-                    })}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {data.availableMethods.length === 0
-                      ? tPay("providerRequestMethods.noneConfiguredHint")
-                      : tPay("providerRequestMethods.activeVisibleHint")}
-                  </span>
-                </div>
-
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="w-full sm:w-auto min-h-11 sm:min-h-9 gap-1.5"
-                >
-                  <Link href={ROUTES.provider.paymentMethods}>
-                    <Landmark className="size-3.5" aria-hidden="true" />
-                    <span>
-                      {tPay("providerRequestMethods.manageMethodsLink")}
-                    </span>
-                  </Link>
-                </Button>
-              </div>
             )}
 
-            {/* 3. Explicit Receipt Status Feedback Banner (pending_review / confirmed / rejected) */}
-            {data.overallPaymentStatus === "pending_review" &&
-              !uploadSuccessBanner && (
-                <div
-                  data-payment-status-callout="pending_review"
-                  className="rounded-xl border border-info/40 bg-info-subtle/75 p-3.5 sm:p-4 space-y-1"
-                >
-                  <div className="flex items-center gap-2 text-xs font-bold text-info-subtle-foreground">
-                    <Clock className="size-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      {role === "provider"
-                        ? tPay("requestPanel.statusPendingProviderTitle", {
-                            count: Math.max(1, data.pendingReceiptsCount),
-                          })
-                        : tPay("requestPanel.statusPendingCustomerTitle")}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-foreground/90">
-                    {role === "provider"
-                      ? tPay("requestPanel.statusPendingProviderDesc")
-                      : tPay("requestPanel.statusPendingCustomerDesc")}
-                  </p>
-                </div>
-              )}
-
-            {data.overallPaymentStatus === "confirmed" && (
-              <div
-                data-payment-status-callout="confirmed"
-                className="rounded-xl border border-success/40 bg-success-subtle/75 p-3.5 sm:p-4 space-y-1"
-              >
-                <div className="flex items-center gap-2 text-xs font-bold text-success-subtle-foreground">
-                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{tPay("requestPanel.statusConfirmedTitle")}</span>
-                </div>
-                <p className="text-xs leading-relaxed text-foreground/90">
-                  {tPay("requestPanel.statusConfirmedDesc")}
-                </p>
-              </div>
-            )}
-
-            {role === "customer" &&
-              data.overallPaymentStatus === "rejected" && (
-                <div
-                  data-payment-status-callout="rejected"
-                  className="rounded-xl border border-destructive/45 bg-destructive-subtle p-3.5 sm:p-4 space-y-2.5"
-                >
-                  <div className="flex items-center gap-2 text-xs font-bold text-destructive-subtle-foreground">
-                    <XCircle className="size-4 shrink-0" aria-hidden="true" />
-                    <span>{tPay("upload.rejectedAlertTitle")}</span>
-                  </div>
-                  {latestRejectedReceipt?.rejectionReason && (
-                    <p className="text-xs leading-relaxed text-foreground break-words">
-                      <span className="font-semibold">
-                        {tPay("review.rejectionReasonLabel")}:{" "}
-                      </span>
-                      {latestRejectedReceipt.rejectionReason}
-                    </p>
-                  )}
-                  {!isUploadFormOpen && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="brand"
-                      onClick={() => {
-                        setUploadSuccessBanner(false);
-                        setFileUploadStatus(selectedFile ? "selected" : "idle");
-                        setFileUploadError(null);
-                        setIsUploadFormOpen(true);
-                      }}
-                      className="w-full sm:w-auto min-h-11 gap-2 mt-1"
-                    >
-                      <UploadCloud className="size-4" aria-hidden="true" />
-                      <span>{tPay("upload.reuploadButton")}</span>
-                    </Button>
-                  )}
-                </div>
-              )}
-
-            {/* 4. Customer «رفع إشعار التحويل» Action & Form */}
-            {role === "customer" &&
-              requestStatus !== "completed" &&
-              !data.terms.agreementIsFree &&
-              data.terms.agreementStatus !== "approved" && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-border bg-card/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
-                  <Lock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                  <span>{tPay("feedback.uploadRequiresApprovedAgreement")}</span>
-                </div>
-              )}
-
+            {/* 4. Customer «رفع إشعار التحويل» Action & Form (hidden while pending review or fully settled) */}
             {canUploadReceiptNow && (
               <div className="space-y-3">
                 {!isUploadFormOpen ? (
                   <Button
                     type="button"
                     variant="brand"
-                    onClick={() => {
-                      setUploadSuccessBanner(false);
-                      setFileUploadStatus(selectedFile ? "selected" : "idle");
-                      setFileUploadError(null);
-                      setIsUploadFormOpen(true);
-                    }}
+                    onClick={handleOpenUploadForm}
                     className="w-full min-h-11 gap-2"
                   >
                     {data.receipts.length > 0 ? (
@@ -1684,9 +1885,6 @@ export function RequestPaymentPanel({
                         <h4 className="text-sm font-bold text-foreground">
                           {tPay("upload.sectionButton")}
                         </h4>
-                        <p className="text-xs text-muted-foreground">
-                          {tPay("upload.formSubtitle")}
-                        </p>
                         <RequiredFieldsLegend />
                       </div>
 
@@ -2033,13 +2231,15 @@ export function RequestPaymentPanel({
                 )}
               </div>
             )}
+            </>
+            )}
           </>
         )}
 
-        {/* 5. Submitted Transfer Receipts List & Provider Review Controls */}
-        {data.receipts.length > 0 && (
+        {/* 5. Submitted Transfer Receipts List & Provider Review Controls (Prioritized Top for Providers) */}
+        {showPaymentSection && data.receipts.length > 0 && (
           <div className="space-y-3 pt-1">
-            <Separator />
+            {role !== "provider" && <Separator />}
 
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -2055,10 +2255,14 @@ export function RequestPaymentPanel({
             </div>
 
             <div className="space-y-3">
-              {data.receipts.map((receipt, index) => {
+              {orderedReceipts.map((receipt) => {
                 const isPreviewOpen = previewState?.receiptId === receipt.id;
                 const isReviewingThis = activeReviewReceiptId === receipt.id;
-                const installmentNumber = data.receipts.length - index;
+                const originalIndex = data.receipts.findIndex(
+                  (r) => r.id === receipt.id,
+                );
+                const installmentNumber =
+                  data.receipts.length - (originalIndex >= 0 ? originalIndex : 0);
 
                 return (
                   <div
@@ -2442,55 +2646,108 @@ export function RequestPaymentPanel({
           </div>
         )}
 
-        {/* 6. Immutable Payment & Review Audit Log */}
-        {data.auditLogs.length > 0 && (
+        {/* Secondary Provider Receiving Methods Summary (Placed Below Pending Receipt Review) */}
+        {showPaymentSection &&
+          isEligibleRequestStatus &&
+          role === "provider" && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card p-3.5 text-xs">
+              <div className="space-y-0.5">
+                <span className="font-semibold text-foreground block">
+                  {tPay("providerRequestMethods.summaryTitle", {
+                    count: data.availableMethods.length,
+                  })}
+                </span>
+                <span className="text-muted-foreground">
+                  {data.availableMethods.length === 0
+                    ? tPay("providerRequestMethods.noneConfiguredHint")
+                    : tPay("providerRequestMethods.activeVisibleHint")}
+                </span>
+              </div>
+
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="w-full sm:w-auto min-h-11 sm:min-h-9 gap-1.5"
+              >
+                <Link href={ROUTES.provider.paymentMethods}>
+                  <Landmark className="size-3.5" aria-hidden="true" />
+                  <span>
+                    {tPay("providerRequestMethods.manageMethodsLink")}
+                  </span>
+                </Link>
+              </Button>
+            </div>
+          )}
+
+        {/* 6. Immutable Payment & Review Audit Log (Collapsible Secondary History) */}
+        {showPaymentSection && data.auditLogs.length > 0 && (
           <div className="space-y-2.5 pt-1">
             <Separator />
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              <History className="size-3.5 text-brand" aria-hidden="true" />
-              <span>{tPay("audit.title")}</span>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowAuditLogs((v) => !v)}
+              aria-expanded={showAuditLogs}
+              data-toggle-payment-audit="true"
+              className="w-full justify-between rounded-lg border border-border/70 bg-card/70 px-3 py-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold">
+                <History className="size-3.5 text-brand shrink-0" aria-hidden="true" />
+                <span>
+                  {tPay("audit.toggleButton", { count: data.auditLogs.length })}
+                </span>
+              </span>
+              {showAuditLogs ? (
+                <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+              )}
+            </Button>
 
-            <div className="space-y-2">
-              {data.auditLogs.map((log) => (
-                <div
-                  key={log.id}
-                  data-payment-audit-row="true"
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border border-border/65 bg-card/75 px-3 py-2 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-foreground">
-                        {tPay(`audit.actions.${log.action}`)}
-                      </span>
-                      <span className="text-muted-foreground">—</span>
-                      <span className="font-mono font-semibold text-brand-text">
-                        {formatTransferAmount(
-                          log.amountSnapshot,
-                          log.currencySnapshot,
-                          locale,
-                        )}
-                      </span>
-                      <span className="text-muted-foreground">
-                        ({log.actorName || tPay(`audit.roles.${log.actorRole}`)})
-                      </span>
-                    </div>
-                    {log.reason && (
-                      <p className="text-[11px] text-muted-foreground">
-                        {log.reason}
-                      </p>
-                    )}
-                  </div>
-
-                  <time
-                    dateTime={log.createdAt}
-                    className="shrink-0 text-[11px] text-muted-foreground font-mono"
+            {showAuditLogs && (
+              <div className="space-y-2">
+                {data.auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    data-payment-audit-row="true"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border border-border/65 bg-card/75 px-3 py-2 text-xs"
                   >
-                    {formatDateTime(log.createdAt, locale)}
-                  </time>
-                </div>
-              ))}
-            </div>
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-foreground">
+                          {tPay(`audit.actions.${log.action}`)}
+                        </span>
+                        <span className="text-muted-foreground">—</span>
+                        <span className="font-mono font-semibold text-brand-text">
+                          {formatTransferAmount(
+                            log.amountSnapshot,
+                            log.currencySnapshot,
+                            locale,
+                          )}
+                        </span>
+                        <span className="text-muted-foreground">
+                          ({log.actorName || tPay(`audit.roles.${log.actorRole}`)})
+                        </span>
+                      </div>
+                      {log.reason && (
+                        <p className="text-[11px] text-muted-foreground">
+                          {log.reason}
+                        </p>
+                      )}
+                    </div>
+
+                    <time
+                      dateTime={log.createdAt}
+                      className="shrink-0 text-[11px] text-muted-foreground font-mono"
+                    >
+                      {formatDateTime(log.createdAt, locale)}
+                    </time>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </CardContent>

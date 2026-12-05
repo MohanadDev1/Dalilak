@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Briefcase,
+  ClipboardCheck,
   Edit3,
   UserCheck,
   Wrench,
@@ -152,12 +153,14 @@ export default async function CustomerNewRequestPage({
     );
   }
 
-  const { service, provider, customerProfile } = initData;
+  const { service, provider, customerProfile, existingActiveRequest } = initData;
 
   const serviceTitle =
     resolvedLocale === "ar"
       ? service.title_ar
       : service.title_en || service.title_ar;
+
+  const ForwardIcon = resolvedLocale === "ar" ? ArrowLeft : ArrowRight;
 
   // Case 3: Prevent providers from wasting time filling a request on their own service
   if (provider.user_id === authContext.userId) {
@@ -179,6 +182,48 @@ export default async function CustomerNewRequestPage({
                 <Link href={`${ROUTES.provider.services}/${service.id}/edit`}>
                   <Edit3 className="size-4" aria-hidden="true" />
                   <span>{tReq("journey.editOwnServiceButton")}</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="w-full sm:w-auto min-h-11 gap-2"
+              >
+                <Link href={`${ROUTES.services}/${service.slug}`}>
+                  <BackIcon className="size-4" aria-hidden="true" />
+                  <span>{tReq("backToService")}</span>
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </Container>
+    );
+  }
+
+  // Case 4: Prevent duplicate active request for the same service & provider
+  if (existingActiveRequest) {
+    return (
+      <Container as="div" className="py-12">
+        <Card
+          data-duplicate-active-request-card="true"
+          className="mx-auto max-w-lg text-center p-6 sm:p-8 border-border/80 bg-surface"
+        >
+          <CardContent className="space-y-4 p-0">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-warning-subtle text-warning-subtle-foreground">
+              <ClipboardCheck className="size-7" aria-hidden="true" />
+            </div>
+            <Heading variant="subsection" as="h1" className="text-xl font-bold">
+              {tReq("duplicateActive.pageTitle")}
+            </Heading>
+            <Text variant="muted" className="text-sm leading-relaxed">
+              {tReq("feedback.activeRequestExistsError")}
+            </Text>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+              <Button asChild className="w-full sm:w-auto min-h-11 gap-2">
+                <Link href={`/customer/requests/${existingActiveRequest.id}`}>
+                  <span>{tReq("duplicateActive.viewActiveRequestButton")}</span>
+                  <ForwardIcon className="size-4" aria-hidden="true" />
                 </Link>
               </Button>
               <Button

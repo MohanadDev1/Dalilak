@@ -30,6 +30,7 @@ export interface AppError {
   code: string;
   message: string;
   fieldErrors?: Record<string, string[]>;
+  metadata?: Record<string, string | number | boolean | null>;
 }
 
 /**

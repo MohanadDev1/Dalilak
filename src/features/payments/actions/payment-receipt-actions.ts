@@ -1047,6 +1047,69 @@ export async function uploadPaymentReceiptAction(
     };
   }
 
+  // Server-side guard: block duplicate pending receipt OR already-settled obligation
+  // BEFORE staging a file in private Storage (database trigger also enforces atomically).
+  const initialReceiptsRes = await getReceiptsTable(supabase)
+    .select("id, status, transferred_amount, currency_code, agreement_version")
+    .eq("request_id", values.requestId);
+
+  let existingReceiptsRaw: unknown[] = initialReceiptsRes.data ?? [];
+  if (initialReceiptsRes.error && initialReceiptsRes.error.code === "42703") {
+    const legacyReceiptsRes = await getReceiptsTable(supabase)
+      .select("id, status, transferred_amount, currency_code")
+      .eq("request_id", values.requestId);
+    existingReceiptsRaw = legacyReceiptsRes.data ?? [];
+  }
+
+  const existingReceipts = existingReceiptsRaw as Array<{
+    id: string;
+    status: PaymentReceiptStatus;
+    transferred_amount: number | string;
+    currency_code: PaymentCurrencyCode;
+    agreement_version?: number | null;
+  }>;
+
+  if (existingReceipts.some((r) => r.status === "pending_review")) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.PENDING_RECEIPT_EXISTS,
+        message: tPay("feedback.pendingReceiptAlreadyExistsError"),
+      },
+    };
+  }
+
+  const paymentGateSnapshot = evaluateRequestPaymentGate({
+    requestId: values.requestId,
+    agreedAmount: access.requestRow.agreed_amount,
+    agreedCurrency: access.requestRow.agreed_currency ?? "YER",
+    paymentTiming: access.requestRow.payment_timing ?? "agreed_with_provider",
+    upfrontRequiredAmount: access.requestRow.upfront_required_amount ?? 0,
+    agreementStatus,
+    agreementVersion: access.requestRow.agreement_version ?? 0,
+    agreementIsFree: Boolean(access.requestRow.agreement_is_free),
+    receipts: existingReceipts.map((r) => ({
+      requestId: values.requestId,
+      status: r.status,
+      transferredAmount: r.transferred_amount,
+      currencyCode: r.currency_code,
+      agreementVersion: r.agreement_version ?? null,
+    })),
+  });
+
+  if (
+    paymentGateSnapshot.remainingAmount !== null &&
+    paymentGateSnapshot.remainingAmount <= 0
+  ) {
+    return {
+      success: false,
+      error: {
+        code: PAYMENT_ERROR_CODES.PAYMENT_ALREADY_SATISFIED,
+        message: tPay("feedback.paymentAlreadySatisfiedError"),
+      },
+    };
+  }
+
   const ext = RECEIPT_MIME_TO_EXTENSION[fileMeta.mimeType] ?? "jpg";
   const storagePath = buildUuidStoragePath(
     `${values.requestId}/${user.id}`,
@@ -1117,27 +1180,37 @@ export async function uploadPaymentReceiptAction(
       await safeRemoveStoragePaths(supabase, PAYMENT_RECEIPTS_BUCKET, [
         storagePath,
       ]);
-      const isDuplicateRef =
-        insertError.code === "23505" ||
-        Boolean(
-          insertError.message?.includes(
-            "idx_payment_receipts_unique_active_transfer_ref",
-          ),
-        );
-      const isMissingStaged = Boolean(
-        insertError.message?.includes("STAGED_RECEIPT_MISSING"),
+      const errMsg = insertError.message ?? "";
+      const isPendingReceiptExists =
+        errMsg.includes("DUPLICATE_PENDING_RECEIPT") ||
+        errMsg.includes("PENDING_RECEIPT_LIMIT_REACHED");
+      const isPaymentAlreadySatisfied = errMsg.includes(
+        "PAYMENT_ALREADY_SATISFIED",
       );
+      const isDuplicateRef =
+        !isPendingReceiptExists &&
+        (insertError.code === "23505" ||
+          errMsg.includes("idx_payment_receipts_unique_active_transfer_ref"));
+      const isMissingStaged = errMsg.includes("STAGED_RECEIPT_MISSING");
       return {
         success: false,
         error: {
-          code: isDuplicateRef
-            ? PAYMENT_ERROR_CODES.DUPLICATE_TRANSFER_REFERENCE
-            : isMissingStaged
-              ? PAYMENT_ERROR_CODES.STAGED_RECEIPT_MISSING
-              : PAYMENT_ERROR_CODES.SAVE_FAILED,
-          message: isDuplicateRef
-            ? tPay("feedback.duplicateTransferReferenceError")
-            : tPay("feedback.uploadFailedError"),
+          code: isPendingReceiptExists
+            ? PAYMENT_ERROR_CODES.PENDING_RECEIPT_EXISTS
+            : isPaymentAlreadySatisfied
+              ? PAYMENT_ERROR_CODES.PAYMENT_ALREADY_SATISFIED
+              : isDuplicateRef
+                ? PAYMENT_ERROR_CODES.DUPLICATE_TRANSFER_REFERENCE
+                : isMissingStaged
+                  ? PAYMENT_ERROR_CODES.STAGED_RECEIPT_MISSING
+                  : PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: isPendingReceiptExists
+            ? tPay("feedback.pendingReceiptAlreadyExistsError")
+            : isPaymentAlreadySatisfied
+              ? tPay("feedback.paymentAlreadySatisfiedError")
+              : isDuplicateRef
+                ? tPay("feedback.duplicateTransferReferenceError")
+                : tPay("feedback.uploadFailedError"),
         },
       };
     }

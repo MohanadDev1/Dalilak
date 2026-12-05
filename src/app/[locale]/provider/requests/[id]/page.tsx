@@ -9,12 +9,14 @@ import { Heading, Text } from "@/components/ui/typography";
 import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getProviderRequestById } from "@/features/requests/actions/request-actions";
 import { RequestDetails } from "@/features/requests/components/request-details";
+import { parseOrderStepParam } from "@/features/requests/lib/order-steps";
 import { Link } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
 
 interface ProviderRequestDetailPageProps {
   params: Promise<{ locale: string; id: string }>;
+  searchParams?: Promise<{ step?: string | string[] }>;
 }
 
 export async function generateMetadata({
@@ -46,8 +48,13 @@ export async function generateMetadata({
  */
 export default async function ProviderRequestDetailPage({
   params,
+  searchParams,
 }: ProviderRequestDetailPageProps) {
-  const { locale, id } = await params;
+  const [{ locale, id }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve<{ step?: string | string[] }>({}),
+  ]);
+  const initialStep = parseOrderStepParam(resolvedSearchParams.step);
   const resolvedLocale: Locale = isValidLocale(locale)
     ? (locale as Locale)
     : (routing.defaultLocale as Locale);
@@ -91,11 +98,12 @@ export default async function ProviderRequestDetailPage({
   }
 
   return (
-    <Container as="div" className="py-10">
+    <Container as="div" className="py-6 sm:py-8">
       <RequestDetails
         request={request}
         role="provider"
         locale={resolvedLocale}
+        initialStep={initialStep}
       />
     </Container>
   );

@@ -48,6 +48,7 @@ export interface DeadlineExtensionPanelProps {
   actorRole: RequestActorRole;
   actorUserId?: string;
   hasActiveDispute?: boolean;
+  compact?: boolean;
   locale: Locale;
   onSnapshotUpdated?: (next: RequestDeadlineSnapshot) => void;
 }
@@ -93,6 +94,7 @@ export function DeadlineExtensionPanel({
   actorRole,
   actorUserId = "",
   hasActiveDispute = false,
+  compact = false,
   locale,
   onSnapshotUpdated,
 }: DeadlineExtensionPanelProps) {
@@ -249,9 +251,11 @@ export function DeadlineExtensionPanel({
             </Button>
           )}
         </div>
-        <CardDescription className="text-xs leading-relaxed">
-          {t("deadlines.extensions.description")}
-        </CardDescription>
+        {!compact && (
+          <CardDescription className="text-xs leading-relaxed">
+            {t("deadlines.extensions.description")}
+          </CardDescription>
+        )}
       </CardHeader>
 
       <CardContent className="space-y-4 px-4 pb-4 sm:px-6 sm:pb-5">

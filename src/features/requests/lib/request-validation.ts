@@ -24,6 +24,7 @@ export const REQUEST_ERROR_CODES = {
   SERVICE_UNAVAILABLE: "REQUEST_SERVICE_UNAVAILABLE",
   PROVIDER_UNAVAILABLE: "REQUEST_PROVIDER_UNAVAILABLE",
   DUPLICATE_SUBMISSION: "REQUEST_DUPLICATE_SUBMISSION",
+  ACTIVE_REQUEST_EXISTS: "REQUEST_ACTIVE_REQUEST_EXISTS",
   VALIDATION_ERROR: "REQUEST_VALIDATION_ERROR",
   SAVE_FAILED: "REQUEST_SAVE_FAILED",
   SUPABASE_NOT_CONFIGURED: "REQUEST_SUPABASE_NOT_CONFIGURED",
@@ -31,6 +32,21 @@ export const REQUEST_ERROR_CODES = {
 
 export type RequestErrorCode =
   (typeof REQUEST_ERROR_CODES)[keyof typeof REQUEST_ERROR_CODES];
+
+const DUPLICATE_ACTIVE_REQUEST_PATTERN =
+  /DUPLICATE_ACTIVE_REQUEST:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+/**
+ * Extracts the existing active request UUID raised by the database
+ * `trg_prevent_duplicate_active_service_request` trigger on concurrent inserts.
+ */
+export function extractDuplicateActiveRequestId(
+  rawMessage: string | null | undefined,
+): string | null {
+  if (!rawMessage) return null;
+  const match = DUPLICATE_ACTIVE_REQUEST_PATTERN.exec(rawMessage);
+  return match?.[1] ?? null;
+}
 
 export function createServiceRequestFormSchema(
   messages?: Partial<ServiceRequestValidationMessages>,

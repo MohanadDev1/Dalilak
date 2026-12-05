@@ -764,9 +764,12 @@ export type Database = {
           phone: string | null;
           preferred_locale: string;
           role: Database["public"]["Enums"]["platform_role"];
+          service_policy_version?: string | null;
           suspended_at: string | null;
           suspended_by: string | null;
           suspension_reason: string | null;
+          terms_accepted_at?: string | null;
+          terms_version?: string | null;
           updated_at: string;
         };
         Insert: {
@@ -787,9 +790,12 @@ export type Database = {
           phone?: string | null;
           preferred_locale?: string;
           role?: Database["public"]["Enums"]["platform_role"];
+          service_policy_version?: string | null;
           suspended_at?: string | null;
           suspended_by?: string | null;
           suspension_reason?: string | null;
+          terms_accepted_at?: string | null;
+          terms_version?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -810,9 +816,12 @@ export type Database = {
           phone?: string | null;
           preferred_locale?: string;
           role?: Database["public"]["Enums"]["platform_role"];
+          service_policy_version?: string | null;
           suspended_at?: string | null;
           suspended_by?: string | null;
           suspension_reason?: string | null;
+          terms_accepted_at?: string | null;
+          terms_version?: string | null;
           updated_at?: string;
         };
         Relationships: [

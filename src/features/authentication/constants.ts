@@ -19,6 +19,22 @@ export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_RESEND_COOLDOWN_SECONDS = 60;
 export const OTP_DEFAULT_EXPIRY_MINUTES = 5;
 
+export const CURRENT_TERMS_OF_SERVICE_VERSION = "2026-12-v1";
+export const CURRENT_SERVICE_POLICY_VERSION = "2026-12-v1";
+
+/**
+ * Official public legal page routes. Keep `null` until approved Terms of Service
+ * and Service Policy pages are published so registration never links to 404 routes
+ * or invented legal text.
+ */
+export const REGISTRATION_POLICY_LINKS: {
+  readonly termsOfServiceHref: string | null;
+  readonly servicePolicyHref: string | null;
+} = {
+  termsOfServiceHref: null,
+  servicePolicyHref: null,
+};
+
 export const AUTH_ERROR_CODES = {
   VALIDATION_ERROR: "VALIDATION_ERROR",
   INVALID_CREDENTIALS: "INVALID_CREDENTIALS",

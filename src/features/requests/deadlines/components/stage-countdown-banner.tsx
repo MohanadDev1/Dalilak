@@ -31,6 +31,7 @@ export interface StageCountdownBannerProps {
   actorRole: RequestActorRole | "admin";
   locale: Locale;
   hasActiveDispute?: boolean;
+  compact?: boolean;
   className?: string;
 }
 
@@ -109,6 +110,7 @@ export function StageCountdownBanner({
   actorRole,
   locale,
   hasActiveDispute = false,
+  compact = false,
   className,
 }: StageCountdownBannerProps) {
   const t = useTranslations("Requests");
@@ -386,7 +388,7 @@ export function StageCountdownBanner({
             </p>
           )}
 
-          {nextActionKey && !isPaused && (
+          {nextActionKey && !isPaused && !compact && (
             <p className="text-xs font-medium text-foreground/90">
               {t(nextActionKey)}
             </p>

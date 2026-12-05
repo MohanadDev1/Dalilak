@@ -31,6 +31,7 @@ import {
   type RequestStatus,
 } from "@/types/request-status";
 import type { ServiceRequest } from "@/types/service-request";
+import type { OrderStepId } from "../lib/order-steps";
 import {
   startProviderRequestProgressAction,
   updateRequestStatusAction,
@@ -42,6 +43,8 @@ export interface RequestActionsProps {
   role: RequestActorRole;
   locale?: Locale;
   paymentGate?: RequestPaymentGateSnapshot | null;
+  compact?: boolean;
+  onNavigateStep?: (step: OrderStepId) => void;
   onStatusUpdated?: (updated: ServiceRequest) => void;
 }
 
@@ -51,6 +54,8 @@ export function RequestActions({
   role,
   locale = "ar",
   paymentGate,
+  compact = false,
+  onNavigateStep,
   onStatusUpdated,
 }: RequestActionsProps) {
   const tReq = useTranslations("Requests");
@@ -126,12 +131,25 @@ export function RequestActions({
     }
   }, [status, paymentGate, tReq, locale]);
 
-  const scrollToDeliveryPanel = () => {
+  const handleOpenDeliveryStep = () => {
+    if (onNavigateStep) {
+      onNavigateStep(role === "customer" ? "receipt" : "delivery");
+      return;
+    }
     const el = document.getElementById("request-delivery-panel");
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
+
+  const blockedGateTargetStep: OrderStepId | null =
+    status === "accepted" && paymentGate && !paymentGate.canStartExecution
+      ? paymentGate.startBlockReason === "agreement_not_configured" ||
+        paymentGate.startBlockReason === "missing_agreed_amount" ||
+        paymentGate.startBlockReason === "agreement_pending_customer_approval"
+        ? "agreement"
+        : "payment"
+      : null;
 
   const updateLockRef = React.useRef(false);
 
@@ -193,15 +211,17 @@ export function RequestActions({
       id="request-actions-panel"
       className="scroll-mt-24 border border-border/90 bg-emerald-card-gradient shadow-xs"
     >
-      <CardHeader className="px-4 pt-4 pb-2.5 sm:px-6 sm:pt-6 sm:pb-3">
+      <CardHeader className="px-4 pt-4 pb-2.5 sm:px-6 sm:pt-5 sm:pb-3">
         <CardTitle className="text-sm font-semibold text-foreground">
           {tReq("actionsCardTitle")}
         </CardTitle>
-        <Text variant="muted" className="text-xs">
-          {role === "customer"
-            ? tReq("actionsCardDescCustomer")
-            : tReq("actionsCardDescProvider")}
-        </Text>
+        {!compact && (
+          <Text variant="muted" className="text-xs">
+            {role === "customer"
+              ? tReq("actionsCardDescCustomer")
+              : tReq("actionsCardDescProvider")}
+          </Text>
+        )}
       </CardHeader>
 
       <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6 space-y-3.5 sm:space-y-4">
@@ -316,12 +336,27 @@ export function RequestActions({
             {role === "provider" && status === "accepted" && (
               <div className="space-y-2.5">
                 {startGateBlockerText && (
-                  <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-3 text-xs leading-relaxed text-foreground">
-                    <Lock
-                      className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
-                      aria-hidden="true"
-                    />
-                    <span>{startGateBlockerText}</span>
+                  <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-3 text-xs leading-relaxed text-foreground">
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <Lock
+                        className="mt-0.5 size-4 shrink-0 text-warning-subtle-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{startGateBlockerText}</span>
+                    </div>
+                    {onNavigateStep && blockedGateTargetStep && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onNavigateStep(blockedGateTargetStep)}
+                        className="h-8 shrink-0 bg-card text-xs"
+                      >
+                        {blockedGateTargetStep === "agreement"
+                          ? tReq("steps.actions.goToAgreement")
+                          : tReq("steps.actions.goToPayment")}
+                      </Button>
+                    )}
                   </div>
                 )}
 
@@ -344,7 +379,7 @@ export function RequestActions({
               <Button
                 type="button"
                 variant="brand"
-                onClick={scrollToDeliveryPanel}
+                onClick={handleOpenDeliveryStep}
                 className="w-full min-h-11 gap-2"
               >
                 <PackageCheck className="size-4" aria-hidden="true" />
@@ -370,7 +405,7 @@ export function RequestActions({
               <Button
                 type="button"
                 variant="brand"
-                onClick={scrollToDeliveryPanel}
+                onClick={handleOpenDeliveryStep}
                 className="w-full min-h-11 gap-2"
               >
                 <PackageCheck className="size-4" aria-hidden="true" />

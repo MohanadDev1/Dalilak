@@ -233,7 +233,7 @@ export function RequestCard({
                 size="sm"
                 className="min-h-9 gap-1.5"
               >
-                <Link href={`${detailsHref}#order-chat-panel`}>
+                <Link href={`${detailsHref}/chat`}>
                   <MessageSquare className="size-3.5" aria-hidden="true" />
                   <span>{tReq("chat.cardButton")}</span>
                   {unreadChatCount > 0 && (

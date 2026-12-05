@@ -295,6 +295,10 @@
       "otpStepCheck": "Check code",
       "otpStepSession": "Activate session",
       "redirectingToReset": "Taking you to reset your password..."
+    },
+    "termsAcceptance": {
+      "label": "I agree to Dalilak's <terms>Terms of Service</terms> and <policy>Service Policy</policy>.",
+      "policyPagesPendingNote": "Note: Links to the official Terms of Service and Service Policy pages will be connected once published by administration."
     }
   },
   "Errors": {
@@ -417,7 +421,8 @@
     "reviewRatingRange": "Rating must be between 1 and 5 stars.",
     "reviewCommentRequired": "Review comment is required.",
     "reviewCommentMinLength": "Review comment must be at least 5 characters.",
-    "reviewCommentMaxLength": "Review comment cannot exceed 2000 characters."
+    "reviewCommentMaxLength": "Review comment cannot exceed 2000 characters.",
+    "termsAcceptanceRequired": "You must accept the Terms of Service and Service Policy to create an account."
   },
   "ProviderProfile": {
     "workspaceTitle": "Provider Workspace",
@@ -1774,7 +1779,8 @@
       "deliveryTypeMismatchError": "The selected delivery mode is not supported by this service.",
       "remotePaymentMethodRequiredError": "You must configure at least one valid active receiving payment method before accepting a paid remote service request.",
       "unauthorizedError": "Please sign in to submit a service request.",
-      "genericError": "An error occurred while processing your request. Please try again."
+      "genericError": "An error occurred while processing your request. Please try again.",
+      "activeRequestExistsError": "You already have an active request for this service with the same provider. Please follow your current request until it is closed before submitting a new one."
     },
     "minCharactersHint": "Min {min} characters",
     "validation": {
@@ -2227,6 +2233,75 @@
         "stageChanged": "The request stage changed after this extension was requested.",
         "respondExtensionFailed": "Unable to process your response to this extension request."
       }
+    },
+    "steps": {
+      "progressCounter": "Step {current} of {total}",
+      "backToCurrentStep": "Current stage",
+      "backToOrderDetails": "Back to order details",
+      "openChatButton": "Chat",
+      "manageActiveDispute": "Active dispute",
+      "openDisputesCenter": "Open dispute case",
+      "chatPageTitle": "Order conversation",
+      "disputesPageTitle": "Issues & disputes",
+      "toggleReplyAssistant": "AI reply assistant",
+      "disputesNotYetEligibleTitle": "Disputes are not available yet",
+      "disputesNotYetEligibleDesc": "Opening a dispute becomes available once the order is accepted.",
+      "paymentFreeServiceNotice": "This service was agreed as free with no financial transfer required.",
+      "receiptAwaitingDeliveryNotice": "Receipt confirmation opens once the provider submits delivery evidence.",
+      "receiptCompletedTitle": "Receipt confirmed & order completed",
+      "receiptCompletedDesc": "You can review earlier stages anytime or submit a verified review below.",
+      "latestDeliveryEvidenceHeading": "Latest delivery summary",
+      "executionSummaryTitle": "Execution status",
+      "executionCompletedNote": "Execution is complete and moved to delivery.",
+      "prevStepLabel": "Previous: {step}",
+      "nextStepLabel": "Next: {step}",
+      "providerPendingReceiptShortcut": "{count} transfer receipt awaiting your review",
+      "reviewPendingReceiptAction": "Review receipt",
+      "olderDeliveryVersionsToggle": "Previous delivery versions ({count})",
+      "labels": {
+        "request": "Request & acceptance",
+        "agreement": "Financial agreement",
+        "payment": "Payment",
+        "execution": "Execution",
+        "delivery": "Delivery",
+        "receipt": "Receipt confirmation"
+      },
+      "shortLabels": {
+        "request": "Request",
+        "agreement": "Agreement",
+        "payment": "Payment",
+        "execution": "Execution",
+        "delivery": "Delivery",
+        "receipt": "Receipt"
+      },
+      "actions": {
+        "goToAgreement": "Financial agreement",
+        "goToPayment": "Go to payment",
+        "goToExecution": "Go to execution",
+        "goToReceipt": "Confirm receipt"
+      },
+      "hints": {
+        "pendingProvider": "Review the request details, then accept or decline.",
+        "pendingCustomer": "Waiting for the provider to review and accept your request.",
+        "agreementProvider": "Set the agreed price, execution duration, and payment terms.",
+        "agreementCustomer": "Review and approve the proposed financial agreement to proceed.",
+        "paymentCustomer": "Complete the transfer and upload your payment receipt.",
+        "paymentProvider": "Waiting for customer transfer evidence or your receipt confirmation.",
+        "readyExecutionProvider": "Requirements are met — you can start execution now.",
+        "readyExecutionCustomer": "Agreement is ready; waiting for the provider to start execution.",
+        "inProgressProvider": "Work is in progress — submit delivery evidence when ready.",
+        "inProgressCustomer": "The provider is currently working on your order.",
+        "revisionProvider": "Review the requested revision notes and resume execution.",
+        "revisionCustomer": "Revision requested — waiting for the provider to resume work.",
+        "deliveredCustomer": "Review the submitted delivery and confirm receipt or request revisions.",
+        "deliveredProvider": "Work delivered — waiting for customer receipt confirmation.",
+        "completedCustomer": "Order completed — you can leave a verified review below.",
+        "completedProvider": "Order completed and confirmed by the customer."
+      }
+    },
+    "duplicateActive": {
+      "pageTitle": "You already have an active request for this service",
+      "viewActiveRequestButton": "Go to active request"
     }
   },
   "Notifications": {
@@ -3682,6 +3757,10 @@
       "proposeAgreementButton": "Propose Agreement for Client Approval",
       "customerApprovalTitle": "Proposed Financial Agreement Awaiting Your Approval",
       "customerApprovalDesc": "Review the total amount, currency, payment schedule, and upfront deposit carefully. Once approved, financial terms are permanently locked.",
+      "customerApprovalCompactWarning": "Once approved, financial terms are locked against unilateral edits.",
+      "requestAcceptedBadge": "Order accepted by provider",
+      "customerAwaitingProposalNotice": "Your order has been accepted — waiting for the provider to propose the financial agreement.",
+      "providerAwaitingApprovalNotice": "Financial agreement sent — waiting for the customer to approve and lock terms.",
       "approveAgreementButton": "Approve & Lock Financial Agreement",
       "mismatchedCurrencyWarning": "Notice: One or more confirmed receipts use a different currency than the agreed currency and are excluded from payment gates.",
       "executionDurationLabel": "Agreed Execution Duration",
@@ -3734,6 +3813,7 @@
       "submittingButton": "Uploading Receipt...",
       "receivedBannerTitle": "Transfer Receipt File Received on Platform",
       "receivedBannerDesc": "Your receipt file has been recorded and sent to the specialist for review. Uploading a file does not automatically verify payment; payment status updates only after the specialist confirms actual receipt of funds.",
+      "submittedAwaitingProviderBanner": "Transfer receipt submitted — awaiting provider confirmation",
       "rejectedAlertTitle": "Previous Receipt Was Rejected — You May Upload a New Receipt",
       "optionalDetailsShow": "Add reference # or note (optional)",
       "optionalDetailsHide": "Hide optional fields",
@@ -3766,6 +3846,7 @@
     },
     "audit": {
       "title": "Immutable Payment & Review Audit Trail",
+      "toggleButton": "Payment & review audit log ({count})",
       "actions": {
         "receipt_uploaded": "Transfer Receipt Uploaded",
         "payment_confirmed": "Funds Receipt Confirmed",
@@ -3841,6 +3922,8 @@
       "uploadRequiresApprovedAgreement": "The client must approve the financial agreement before uploading transfer receipts.",
       "freeServiceNoReceiptError": "Transfer receipts are not required for approved free services.",
       "duplicateTransferReferenceError": "This transfer reference number is already used in an active or confirmed receipt for this provider and channel.",
+      "pendingReceiptAlreadyExistsError": "A transfer receipt has already been submitted and is awaiting provider confirmation. Wait for review before submitting another.",
+      "paymentAlreadySatisfiedError": "The agreed transaction amount has already been fully confirmed with no remaining balance.",
       "migrationRequired": "Database migration (049) must be applied to enable WP-01 payment gates and financial agreements."
     }
   },

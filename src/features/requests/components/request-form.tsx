@@ -39,6 +39,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { focusFirstInvalidField } from "@/lib/form-validation";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
+import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import type {
@@ -100,6 +101,9 @@ export function RequestForm({
 
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [generalError, setGeneralError] = React.useState<string | null>(null);
+  const [existingActiveRequestId, setExistingActiveRequestId] = React.useState<
+    string | null
+  >(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
     {},
   );
@@ -205,6 +209,7 @@ export function RequestForm({
 
     submitLockRef.current = true;
     setGeneralError(null);
+    setExistingActiveRequestId(null);
     const trimmedDesc = description.trim();
     const effectiveLocation = isRemoteSelected
       ? null
@@ -237,6 +242,10 @@ export function RequestForm({
             ["req-location", "req-description"],
             { requireAriaInvalid: true },
           );
+        }
+        const rawExistingId = res.error.metadata?.existingRequestId;
+        if (typeof rawExistingId === "string" && rawExistingId.trim()) {
+          setExistingActiveRequestId(rawExistingId.trim());
         }
         setGeneralError(
           resolveUserFacingErrorMessage(res.error, locale, {
@@ -412,7 +421,31 @@ export function RequestForm({
               {generalError && (
                 <Alert variant="destructive">
                   <AlertCircle className="size-4" aria-hidden="true" />
-                  <AlertDescription>{generalError}</AlertDescription>
+                  <AlertDescription className="space-y-2.5">
+                    <p>{generalError}</p>
+                    {existingActiveRequestId && (
+                      <div>
+                        <Button
+                          asChild
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1.5 bg-background text-xs text-foreground"
+                        >
+                          <Link
+                            href={`/customer/requests/${existingActiveRequestId}`}
+                          >
+                            <span>
+                              {tReq("duplicateActive.viewActiveRequestButton")}
+                            </span>
+                            <ForwardIcon
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </Button>
+                      </div>
+                    )}
+                  </AlertDescription>
                 </Alert>
               )}
 
@@ -754,7 +787,31 @@ export function RequestForm({
             {generalError && (
               <Alert variant="destructive">
                 <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription>{generalError}</AlertDescription>
+                <AlertDescription className="space-y-2.5">
+                  <p>{generalError}</p>
+                  {existingActiveRequestId && (
+                    <div>
+                      <Button
+                        asChild
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 bg-background text-xs text-foreground"
+                      >
+                        <Link
+                          href={`/customer/requests/${existingActiveRequestId}`}
+                        >
+                          <span>
+                            {tReq("duplicateActive.viewActiveRequestButton")}
+                          </span>
+                          <ForwardIcon
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </Button>
+                    </div>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
 
