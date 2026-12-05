@@ -96,20 +96,28 @@ export function verifyDisputeEvidenceMagicBytes(
         bytes[3] === 0x46
       );
     case "text/plain": {
-      // Reject binary NUL bytes and HTML/SVG/script markup disguised as plain text
-      for (let i = 0; i < Math.min(bytes.length, 4096); i += 1) {
+      // Reject executable magic signatures (MZ, ELF, Mach-O, #!), NUL bytes,
+      // and embedded HTML/SVG/script/PHP payloads across the first 64 KB
+      if (
+        (bytes[0] === 0x4d && bytes[1] === 0x5a) || // MZ
+        (bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) || // ELF
+        (bytes[0] === 0x23 && bytes[1] === 0x21) // #!
+      ) {
+        return false;
+      }
+      const scanLimit = Math.min(bytes.length, 65_536);
+      for (let i = 0; i < scanLimit; i += 1) {
         if (bytes[i] === 0x00) return false;
       }
-      const head = new TextDecoder("utf-8", { fatal: false })
-        .decode(bytes.slice(0, 1024))
-        .trimStart()
+      const snippet = new TextDecoder("utf-8", { fatal: false })
+        .decode(bytes.slice(0, scanLimit))
         .toLowerCase();
       if (
-        head.startsWith("<!doctype") ||
-        head.startsWith("<html") ||
-        head.startsWith("<svg") ||
-        head.startsWith("<script") ||
-        head.startsWith("<?php")
+        snippet.includes("<!doctype") ||
+        snippet.includes("<html") ||
+        snippet.includes("<svg") ||
+        snippet.includes("<script") ||
+        snippet.includes("<?php")
       ) {
         return false;
       }

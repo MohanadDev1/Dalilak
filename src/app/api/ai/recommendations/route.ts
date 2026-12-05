@@ -12,6 +12,7 @@ import {
   detectPromptInjection,
   sanitizeAiUserInput,
 } from "@/lib/ai";
+import { verifySameOriginJsonApiRequest } from "@/lib/security/same-origin";
 import type { Locale } from "@/types";
 
 const recommendationsRequestSchema = z.object({
@@ -29,6 +30,20 @@ const recommendationsRequestSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const originCheck = verifySameOriginJsonApiRequest(request);
+  if (!originCheck.allowed) {
+    return buildAiErrorResponse(
+      new AiServiceError({
+        code:
+          originCheck.reason === "cross_origin_forbidden"
+            ? "AI_FORBIDDEN"
+            : "AI_INVALID_INPUT",
+        message: "Cross-origin or non-JSON AI request blocked.",
+      }),
+      "ar",
+    );
+  }
+
   let rawBody: unknown = null;
   try {
     rawBody = await request.json();

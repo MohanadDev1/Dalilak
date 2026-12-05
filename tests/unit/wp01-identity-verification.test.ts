@@ -912,8 +912,13 @@ describe("WP01 — 4. Decisions, Concurrency, Onboarding Requirement, and Zero P
     );
     assert.match(previewRoute, /ADMIN_PERMISSIONS\.IDENTITY_REVIEW/);
     assert.match(previewRoute, /no-store, no-cache, must-revalidate, private/);
+    assert.match(previewRoute, /Content-Security-Policy.*default-src 'none'; sandbox/);
     assert.match(previewRoute, /admin_record_identity_document_preview/);
-    assert.equal(previewRoute.includes("createSupabaseAdminClient"), false);
+    // WP07 P0-2 hardening: direct reviewer Storage SELECT is revoked in Migration 060
+    // so every read MUST first pass caller-scoped audit RPC before server-only byte fetch.
+    const auditIdx = previewRoute.indexOf("admin_record_identity_document_preview");
+    const adminIdx = previewRoute.indexOf("createSupabaseAdminClient(");
+    assert.ok(auditIdx > 0 && adminIdx > auditIdx);
 
     // Public provider queries never select identity document tables or columns
     const providerQueries = readProjectFile("src/features/providers/queries.ts");

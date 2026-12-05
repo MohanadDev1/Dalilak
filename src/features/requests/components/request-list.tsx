@@ -170,12 +170,12 @@ export function RequestList({
       : `list:${activeFilterKey}:${currentPage}:${filteredRequests.length}`;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Status Filter Tabs (horizontally scrollable on small mobile viewports) */}
       <div
         role="tablist"
         aria-label={tReq("filterAll")}
-        className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 border-b border-border/80 pb-3 -mx-1 px-1"
+        className="flex max-w-full flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 border-b border-border/80 pb-3"
       >
         {filterTabs.map((tab) => {
           const isSelected = activeFilterKey === tab.key;
@@ -278,7 +278,7 @@ export function RequestList({
             </div>
           </Card>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid min-w-0 gap-4">
             {filteredRequests.map((request) => (
               <RequestCard
                 key={request.id}

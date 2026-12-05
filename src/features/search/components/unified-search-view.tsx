@@ -710,7 +710,7 @@ export function UnifiedSearchView({
                                 {services
                                   .slice(0, ALL_SCOPE_SECTION_LIMIT)
                                   .map((item) => (
-                                    <div key={item.service.id}>
+                                    <div key={item.service.id} className="min-w-0">
                                       <ServiceCard
                                         service={item.service}
                                         locale={locale}
@@ -844,7 +844,7 @@ export function UnifiedSearchView({
                           ) : (
                             <div className="grid gap-3.5 sm:gap-5 xl:gap-6 sm:grid-cols-2 xl:grid-cols-3">
                               {services.map((item) => (
-                                <div key={item.service.id}>
+                                <div key={item.service.id} className="min-w-0">
                                   <ServiceCard
                                     service={item.service}
                                     locale={locale}

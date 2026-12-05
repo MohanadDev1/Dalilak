@@ -76,7 +76,6 @@ const resolveCurrentAdminState = cache(async (): Promise<ResolvedAdminState> => 
         .from("admin_roles")
         .select("*")
         .eq("user_id", user.id)
-        .eq("is_active", true)
         .returns<AdminRoleRow[]>(),
     ]);
 

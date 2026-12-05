@@ -272,7 +272,7 @@ export function PublicServicesDirectory({
               className="grid gap-3.5 sm:gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3"
             >
               {services.map((service) => (
-                <StaggerItem key={service.id}>
+                <StaggerItem key={service.id} className="min-w-0">
                   <ServiceCard service={service} locale={locale} />
                 </StaggerItem>
               ))}

@@ -64,6 +64,51 @@ export function NotificationDropdown({
   );
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
+  const [panelLayout, setPanelLayout] = React.useState<{
+    width: number;
+    left: number;
+  } | null>(null);
+
+  // Clamp dropdown horizontally within the viewport across 320px–1440px in both RTL and LTR
+  React.useLayoutEffect(() => {
+    if (!isOpen) {
+      setPanelLayout(null);
+      return;
+    }
+
+    const updatePanelPosition = () => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const viewportWidth = document.documentElement.clientWidth;
+      const edgeMargin = 12;
+      const maxPreferredWidth = viewportWidth >= 640 ? 384 : 360;
+      const width = Math.max(
+        240,
+        Math.min(maxPreferredWidth, viewportWidth - edgeMargin * 2),
+      );
+      const rect = container.getBoundingClientRect();
+      const isRtl = getComputedStyle(container).direction === "rtl";
+
+      // Default alignment: anchor to trigger's end edge (left in RTL, right in LTR)
+      const desiredLeft = isRtl ? rect.left : rect.right - width;
+      const clampedLeft = Math.max(
+        edgeMargin,
+        Math.min(desiredLeft, viewportWidth - edgeMargin - width),
+      );
+
+      setPanelLayout({
+        width,
+        left: Math.round(clampedLeft - rect.left),
+      });
+    };
+
+    updatePanelPosition();
+    window.addEventListener("resize", updatePanelPosition);
+    return () => {
+      window.removeEventListener("resize", updatePanelPosition);
+    };
+  }, [isOpen]);
 
   const refreshNotifications = React.useCallback(
     async (showLoader = false) => {
@@ -239,7 +284,18 @@ export function NotificationDropdown({
                     ease: MOTION_EASING.standard,
                   }
             }
-            className="absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] sm:w-96 origin-top ltr:origin-top-right rtl:origin-top-left overflow-hidden rounded-2xl border border-brand/25 bg-card/96 shadow-xl backdrop-blur-xl"
+            style={
+              panelLayout
+                ? {
+                    width: `${panelLayout.width}px`,
+                    insetInlineStart: "auto",
+                    insetInlineEnd: "auto",
+                    left: `${panelLayout.left}px`,
+                    right: "auto",
+                  }
+                : undefined
+            }
+            className="absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] sm:w-96 origin-top ltr:origin-top-right rtl:origin-top-left overflow-hidden rounded-2xl border border-brand/25 bg-card/96 shadow-xl backdrop-blur-xl"
           >
             <div
               aria-hidden="true"

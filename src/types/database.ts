@@ -3358,6 +3358,36 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_update_trust_enforcement_policy: {
+        Args: {
+          p_appeal_window_days: number;
+          p_min_sample_size: number;
+          p_success_rate_window_days: number | null;
+          p_thresholds: Json;
+        };
+        Returns: Json;
+      };
+      admin_set_request_trust_attribution: {
+        Args: {
+          p_exclude_from_trust_metrics: boolean;
+          p_provider_attributable_failure: boolean;
+          p_reason: string;
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
+      admin_issue_permanent_trust_restriction: {
+        Args: {
+          p_internal_reason: string;
+          p_reason_visible: string;
+          p_target_user_id: string;
+        };
+        Returns: Json;
+      };
+      get_daily_ai_spend_usd: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
       get_my_trust_center: {
         Args: Record<PropertyKey, never>;
         Returns: Json;

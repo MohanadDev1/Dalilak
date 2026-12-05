@@ -66,13 +66,13 @@ export function DashboardOverview({
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Welcome & Profile Identity Card */}
-      <Card className="relative overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs lg:col-span-7">
+      <Card className="relative min-w-0 overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs lg:col-span-7">
         <div
           aria-hidden="true"
           className="h-0.5 w-full bg-gradient-to-r from-transparent via-info/55 to-transparent"
         />
-        <CardContent className="flex flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-start gap-4 sm:items-center">
+        <CardContent className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
+          <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:items-center sm:gap-4">
             <Avatar size="lg" className="shrink-0 ring-2 ring-info/25">
               {profile.avatar_url && (
                 <AvatarImage src={profile.avatar_url} alt={displayName} />
@@ -82,11 +82,11 @@ export function DashboardOverview({
               </AvatarFallback>
             </Avatar>
 
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 flex-1 space-y-1.5">
               <Heading
                 variant="page"
                 as="h1"
-                className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+                className="break-words text-lg font-bold tracking-tight text-foreground sm:truncate sm:text-2xl"
               >
                 {tDash("welcomeTitle", { name: displayName })}
               </Heading>
@@ -141,10 +141,10 @@ export function DashboardOverview({
       </Card>
 
       {/* Profile Completion Status Card */}
-      <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs lg:col-span-5">
-        <CardContent className="space-y-4 p-6">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-brand-text">
+      <Card className="min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs lg:col-span-5">
+        <CardContent className="space-y-4 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-brand-text">
               <UserCheck className="size-4 shrink-0" />
               <span className="text-sm font-semibold text-foreground">
                 {tDash("profileCompletionTitle")}

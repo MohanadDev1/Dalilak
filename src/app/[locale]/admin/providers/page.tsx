@@ -93,7 +93,7 @@ export default async function AdminProvidersPage({
     namespace: "AdminProviders",
   });
 
-  if (!canReadProviders) {
+  if (!canReadProviders && !canReviewIdentity) {
     return (
       <Alert variant="destructive">
         <AlertCircle className="size-4" />
@@ -103,10 +103,11 @@ export default async function AdminProvidersPage({
     );
   }
 
-  const activeTab: AdminProviderViewTab =
-    sp.tab === "queue" ||
-    sp.tab === "qualifications" ||
-    sp.tab === "identity"
+  const activeTab: AdminProviderViewTab = !canReadProviders
+    ? "identity"
+    : sp.tab === "queue" ||
+        sp.tab === "qualifications" ||
+        sp.tab === "identity"
       ? sp.tab
       : "directory";
   const initialSubmissionId =
@@ -137,21 +138,48 @@ export default async function AdminProvidersPage({
 
   const [listResult, pendingQualsResult, identityQueueResult] =
     await Promise.all([
-      listAdminProvidersAction(
-        {
-          search: initialSearch,
-          verificationStatus:
-            activeTab === "queue" ? "all" : initialVerificationStatus,
-          publicationStatus: initialPublicationStatus,
-          availability: initialAvailability,
-          categoryId: initialCategoryId,
-          city: initialCity,
-          queueOnly: activeTab === "queue",
-          page,
-        },
-        resolvedLocale,
-      ),
-      listPendingQualificationsAction({ limit: 50, offset: 0 }, resolvedLocale),
+      canReadProviders
+        ? listAdminProvidersAction(
+            {
+              search: initialSearch,
+              verificationStatus:
+                activeTab === "queue" ? "all" : initialVerificationStatus,
+              publicationStatus: initialPublicationStatus,
+              availability: initialAvailability,
+              categoryId: initialCategoryId,
+              city: initialCity,
+              queueOnly: activeTab === "queue",
+              page,
+            },
+            resolvedLocale,
+          )
+        : Promise.resolve({
+            success: true as const,
+            data: {
+              items: [],
+              totalCount: 0,
+              page: 1,
+              pageSize: 20,
+              totalPages: 0,
+              categories: [],
+              cities: [],
+              summary: {
+                totalProviders: 0,
+                pendingProviders: 0,
+                unverifiedProviders: 0,
+                verifiedProviders: 0,
+                rejectedProviders: 0,
+                publishedProviders: 0,
+                pendingQualifications: 0,
+              },
+            },
+          }),
+      canReadProviders
+        ? listPendingQualificationsAction({ limit: 50, offset: 0 }, resolvedLocale)
+        : Promise.resolve({
+            success: true as const,
+            data: { items: [], totalCount: 0 },
+          }),
       canReviewIdentity
         ? listAdminIdentitySubmissionsAction(
             { status: "pending_review", page: 1, pageSize: 20 },

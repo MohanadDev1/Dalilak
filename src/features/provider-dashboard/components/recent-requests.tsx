@@ -46,9 +46,9 @@ export function RecentRequests({
       : "list";
 
   return (
-    <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
-      <CardHeader className="flex flex-row items-center justify-between gap-4 border-b border-border/75 pb-4">
-        <div className="space-y-0.5">
+    <Card className="min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs">
+      <CardHeader className="flex flex-col gap-2 border-b border-border/75 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-6 sm:pb-4">
+        <div className="min-w-0 space-y-0.5">
           <CardTitle className="text-base font-semibold text-foreground">
             {tDash("recentRequests.title")}
           </CardTitle>
@@ -61,7 +61,7 @@ export function RecentRequests({
           asChild
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-xs text-brand-text hover:bg-brand-subtle/60 hover:text-brand-text"
+          className="shrink-0 self-start gap-1.5 px-2 text-xs text-brand-text hover:bg-brand-subtle/60 hover:text-brand-text sm:self-auto sm:px-3"
         >
           <Link href="/provider/requests">
             <span>{tDash("recentRequests.viewAll")}</span>
@@ -136,9 +136,9 @@ export function RecentRequests({
                 return (
                   <div
                     key={request.id}
-                    className="flex flex-col justify-between gap-4 p-4 transition-colors duration-150 hover:bg-surface/60 sm:flex-row sm:items-center sm:p-5"
+                    className="flex min-w-0 flex-col justify-between gap-3 p-4 transition-colors duration-150 hover:bg-surface/60 sm:flex-row sm:items-center sm:gap-4 sm:p-5"
                   >
-                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       <Avatar size="sm" className="mt-0.5 shrink-0">
                         {request.customer?.avatar_url && (
                           <AvatarImage
@@ -151,11 +151,11 @@ export function RecentRequests({
                         </AvatarFallback>
                       </Avatar>
 
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5 sm:items-center">
                           <Link
                             href={`/provider/requests/${request.id}`}
-                            className="truncate text-sm font-semibold text-foreground transition-colors hover:text-brand-text"
+                            className="min-w-0 max-w-full break-words line-clamp-2 text-sm font-semibold leading-snug text-foreground transition-colors hover:text-brand-text sm:truncate sm:line-clamp-none"
                           >
                             {serviceTitle}
                           </Link>
@@ -166,19 +166,19 @@ export function RecentRequests({
                           />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                          <span className="font-medium text-foreground/85">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                          <span className="min-w-0 break-words font-medium text-foreground/85">
                             {customerName}
                           </span>
-                          <span>•</span>
-                          <span className="inline-flex items-center gap-1">
+                          <span aria-hidden="true">•</span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
                             <Calendar className="size-3 shrink-0" />
                             <span>{formattedDate}</span>
                           </span>
                           {request.location && (
                             <>
-                              <span>•</span>
-                              <span className="inline-flex max-w-[160px] items-center gap-1 truncate">
+                              <span aria-hidden="true">•</span>
+                              <span className="inline-flex max-w-full items-center gap-1 truncate sm:max-w-[160px]">
                                 <MapPin className="size-3 shrink-0" />
                                 <span className="truncate">
                                   {request.location}
@@ -195,7 +195,7 @@ export function RecentRequests({
                         asChild
                         variant="outline"
                         size="sm"
-                        className="gap-1.5 border-border/90 text-xs hover:border-brand/35"
+                        className="w-full gap-1.5 border-border/90 text-xs hover:border-brand/35 sm:w-auto"
                       >
                         <Link href={`/provider/requests/${request.id}`}>
                           <span>{tDash("recentRequests.openDetails")}</span>

@@ -436,46 +436,22 @@ export async function updateAdminTrustPolicyAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: existing } = await supabase
-    .from("platform_settings")
-    .select("value")
-    .eq("key", TRUST_POLICY_SETTING_KEY)
-    .maybeSingle<{ value: unknown }>();
-
-  const existingObj =
-    existing?.value &&
-    typeof existing.value === "object" &&
-    !Array.isArray(existing.value)
-      ? (existing.value as Record<string, unknown>)
-      : {};
-  const nextVersion = (Number(existingObj.policy_version ?? 1) || 1) + 1;
-
-  const nextValue: Record<string, unknown> = {
-    ...existingObj,
-    policy_version: nextVersion,
-    min_sample_size: parsed.data.minSampleSize,
-    success_rate_window_days: parsed.data.successRateWindowDays,
-    appeal_window_days: parsed.data.appealWindowDays,
-    thresholds: {
-      normal_max: parsed.data.thresholds.normalMax,
-      warning_max: parsed.data.thresholds.warningMax,
-      targeted_restriction_max: parsed.data.thresholds.targetedRestrictionMax,
-      transaction_restriction_max:
-        parsed.data.thresholds.transactionRestrictionMax,
-      temporary_suspension_max: parsed.data.thresholds.temporarySuspensionMax,
-      elevated_review_min: parsed.data.thresholds.elevatedReviewMin,
-    },
-  };
-
-  const { error } = await supabase.from("platform_settings").upsert(
+  const { data: savedPolicy, error } = await supabase.rpc(
+    "admin_update_trust_enforcement_policy",
     {
-      key: TRUST_POLICY_SETTING_KEY,
-      value: nextValue as Json,
-      description:
-        "WP06 versioned trust metrics, misconduct points catalog, progressive enforcement thresholds, and expiration windows.",
-      updated_by: perm.admin.userId,
+      p_min_sample_size: parsed.data.minSampleSize,
+      p_success_rate_window_days: parsed.data.successRateWindowDays,
+      p_appeal_window_days: parsed.data.appealWindowDays,
+      p_thresholds: {
+        normal_max: parsed.data.thresholds.normalMax,
+        warning_max: parsed.data.thresholds.warningMax,
+        targeted_restriction_max: parsed.data.thresholds.targetedRestrictionMax,
+        transaction_restriction_max:
+          parsed.data.thresholds.transactionRestrictionMax,
+        temporary_suspension_max: parsed.data.thresholds.temporarySuspensionMax,
+        elevated_review_min: parsed.data.thresholds.elevatedReviewMin,
+      } as Json,
     },
-    { onConflict: "key" },
   );
 
   if (error) {
@@ -484,6 +460,12 @@ export async function updateAdminTrustPolicyAction(
       error: { code: "SAVE_FAILED", message: t("errors.actionFailed") },
     };
   }
+
+  const savedObj =
+    savedPolicy && typeof savedPolicy === "object" && !Array.isArray(savedPolicy)
+      ? (savedPolicy as Record<string, unknown>)
+      : {};
+  const nextVersion = Number(savedObj.policy_version ?? 2) || 2;
 
   revalidateTrustRoutes();
   return {

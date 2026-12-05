@@ -84,8 +84,8 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
   const providerInitials = getProfileInitials(service.provider.displayName);
 
   return (
-    <CardHoverSurface className={cn("h-full", className)}>
-      <Card className="relative h-full flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
+    <CardHoverSurface className={cn("h-full min-w-0", className)}>
+      <Card className="relative h-full min-w-0 flex flex-col justify-between overflow-hidden border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 group-hover/card:border-brand/45 group-hover/card:shadow-lg">
         {/* Subtle pointer-following emerald sheen (desktop hover only) */}
         <div
           aria-hidden="true"
@@ -176,7 +176,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
             {subcategoryName && (
               <Badge
                 variant="outline"
-                className="border-brand/25 bg-brand-subtle/60 px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-brand-text"
+                className="max-w-full truncate border-brand/25 bg-brand-subtle/60 px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-brand-text"
               >
                 {subcategoryName}
               </Badge>

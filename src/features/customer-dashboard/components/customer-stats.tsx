@@ -78,10 +78,10 @@ export function CustomerStats({
         {items.map((item) => {
           const Icon = item.icon;
           return (
-            <StaggerItem key={item.key} distance={6}>
-              <Card className="h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
-                <CardContent className="flex items-start justify-between gap-4 p-5">
-                  <div className="space-y-1">
+            <StaggerItem key={item.key} distance={6} className="min-w-0">
+              <Card className="h-full min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
+                <CardContent className="flex items-start justify-between gap-3 p-4 sm:gap-4 sm:p-5">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <span className="block text-xs font-medium text-muted-foreground">
                       {item.label}
                     </span>

@@ -51,8 +51,8 @@ export function NotificationList({
   return (
     <div className={cn("flex flex-col", className)}>
       {/* Header Bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-surface/65 px-4 py-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-surface/65 px-3.5 py-2.5 sm:px-4 sm:py-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
           <Heading
             variant="subsection"
             as="h3"
@@ -63,7 +63,7 @@ export function NotificationList({
           {unreadCount > 0 && (
             <Badge
               variant="outline"
-              className="font-numeric border-brand/30 bg-brand-subtle px-2 py-0.5 text-[11px] font-semibold text-brand-text"
+              className="font-numeric shrink-0 whitespace-nowrap border-brand/30 bg-brand-subtle px-2 py-0.5 text-[11px] font-semibold text-brand-text"
             >
               {tNotif("unreadBadge", { count: unreadCount })}
             </Badge>
@@ -77,7 +77,7 @@ export function NotificationList({
             size="sm"
             disabled={isMarkingAll}
             onClick={onMarkAllAsRead}
-            className="h-7 gap-1.5 px-2.5 text-xs text-brand-text hover:bg-brand-subtle/70 hover:text-brand-text"
+            className="h-7 shrink-0 gap-1.5 px-2 text-xs text-brand-text hover:bg-brand-subtle/70 hover:text-brand-text sm:px-2.5"
           >
             {isMarkingAll ? (
               <Loader2 className="size-3.5 animate-spin" />

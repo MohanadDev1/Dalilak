@@ -107,13 +107,13 @@ export default async function ProviderRequestsPage({
   }
 
   return (
-    <Container as="div" className="py-10 space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
-        <div className="space-y-1">
-          <Heading variant="page" as="h1" className="text-2xl font-bold">
+    <Container as="div" className="py-6 sm:py-10 space-y-6 sm:space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-b border-border/80 pb-5">
+        <div className="min-w-0 space-y-1">
+          <Heading variant="page" as="h1" className="break-words text-xl sm:text-2xl font-bold">
             {tReq("providerListTitle")}
           </Heading>
-          <Text variant="muted" className="text-sm">
+          <Text variant="muted" className="text-xs sm:text-sm">
             {tReq("providerListSubtitle")}
           </Text>
         </div>

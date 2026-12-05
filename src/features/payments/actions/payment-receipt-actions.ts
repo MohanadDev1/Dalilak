@@ -659,7 +659,10 @@ export async function proposeRequestFinancialAgreementAction(
         },
       };
     }
-    if (msg.includes("CONFIRMED_RECEIPT_EXISTS")) {
+    if (
+      msg.includes("CONFIRMED_RECEIPT_EXISTS") ||
+      msg.includes("AGREEMENT_LOCKED_BY_CONFIRMED_RECEIPT")
+    ) {
       return {
         success: false,
         error: {
@@ -677,7 +680,10 @@ export async function proposeRequestFinancialAgreementAction(
         },
       };
     }
-    if (msg.includes("INVALID_DEPOSIT_AMOUNT")) {
+    if (
+      msg.includes("INVALID_DEPOSIT_AMOUNT") ||
+      msg.includes("INVALID_DEPOSIT")
+    ) {
       return {
         success: false,
         error: {
@@ -1433,9 +1439,20 @@ export async function getPaymentReceiptSignedUrlAction(
     };
   }
 
+  const isPdfReceipt = receipt.receipt_mime_type === "application/pdf";
   const { data: signed, error: signError } = await supabase.storage
     .from(PAYMENT_RECEIPTS_BUCKET)
-    .createSignedUrl(receipt.receipt_storage_path, RECEIPT_SIGNED_URL_TTL_SECONDS);
+    .createSignedUrl(
+      receipt.receipt_storage_path,
+      RECEIPT_SIGNED_URL_TTL_SECONDS,
+      isPdfReceipt
+        ? {
+            download:
+              receipt.receipt_file_name.replace(/[\x00-\x1f"\\/]+/g, "_") ||
+              "receipt.pdf",
+          }
+        : undefined,
+    );
 
   if (signError || !signed?.signedUrl) {
     return {

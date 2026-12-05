@@ -242,7 +242,7 @@ export function NotificationItem({
         <div className="flex items-start justify-between gap-2">
           <p
             className={cn(
-              "text-xs leading-snug",
+              "min-w-0 break-words text-xs leading-snug",
               !notification.is_read
                 ? "font-semibold text-foreground"
                 : "font-medium text-foreground/90",
@@ -259,7 +259,7 @@ export function NotificationItem({
           )}
         </div>
 
-        <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+        <p className="break-words text-xs text-muted-foreground leading-relaxed line-clamp-2">
           {notification.message}
         </p>
 
@@ -272,7 +272,7 @@ export function NotificationItem({
           </time>
 
           <div
-            className="flex items-center gap-1.5"
+            className="flex flex-wrap items-center gap-1.5"
             onClick={(e) => e.stopPropagation()}
           >
             {targetHref && (

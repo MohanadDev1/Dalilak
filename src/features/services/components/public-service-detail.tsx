@@ -780,7 +780,7 @@ export function PublicServiceDetail({
             className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
             {relatedServices.map((related) => (
-              <StaggerItem key={related.id}>
+              <StaggerItem key={related.id} className="min-w-0">
                 <ServiceCard service={related} locale={locale} />
               </StaggerItem>
             ))}

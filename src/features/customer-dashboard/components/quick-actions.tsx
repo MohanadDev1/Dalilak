@@ -95,10 +95,10 @@ export function QuickActions({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Quick Navigation Card */}
-      <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
-        <CardHeader className="pb-3">
+      <Card className="min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs">
+        <CardHeader className="p-4 pb-3 sm:p-6 sm:pb-3">
           <CardTitle className="text-base font-semibold text-foreground">
             {tDash("quickActions.title")}
           </CardTitle>
@@ -107,20 +107,20 @@ export function QuickActions({
           </Text>
         </CardHeader>
 
-        <CardContent className="grid gap-2.5 pt-1">
+        <CardContent className="grid min-w-0 gap-2.5 p-4 pt-1 sm:p-6 sm:pt-1">
           {actions.map((action) => {
             const Icon = action.icon;
             return (
               <Link
                 key={action.key}
                 href={action.href}
-                className="group flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface/65 p-3.5 transition-[background-color,border-color] duration-150 hover:border-brand/35 hover:bg-brand-subtle/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface/65 p-3 transition-[background-color,border-color] duration-150 hover:border-brand/35 hover:bg-brand-subtle/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 sm:p-3.5"
               >
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand/25 bg-brand-subtle text-brand-text transition-colors duration-150 group-hover:border-brand/40 group-hover:bg-primary group-hover:text-primary-foreground">
                     <Icon className="size-4" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0 space-y-0.5">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <span className="block truncate text-xs font-semibold text-foreground">
                       {action.title}
                     </span>
@@ -138,7 +138,7 @@ export function QuickActions({
       </Card>
 
       {/* Recent Notifications Panel */}
-      <Card className="overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs">
+      <Card className="min-w-0 overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs">
         <NotificationList
           notifications={recentNotifications}
           unreadCount={unreadNotificationsCount}

@@ -77,9 +77,9 @@ export function DashboardHeader({
         className,
       )}
     >
-      <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8 gap-4">
+      <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         {/* Start Area (Top-Right in Arabic RTL): Mobile Menu Trigger, Brand & Workspace Role Badge */}
-        <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-4">
           <MobileNavigation
             user={effectiveUser}
             isAdmin={effectiveUser.isAdmin}
@@ -218,8 +218,11 @@ export function DashboardHeader({
           )}
         </nav>
 
-        {/* End Controls: Notifications, Language, Theme, User Menu */}
-        <div className="flex items-center gap-2">
+        {/* End Controls: Language, Theme, Notifications, User Menu (matches PublicHeader) */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <LanguageSwitcher className="hidden sm:inline-flex" />
+          <ThemeToggle />
+
           {notificationsSlot ?? (
             <NotificationDropdown
               initialNotifications={initialNotifications}
@@ -227,9 +230,6 @@ export function DashboardHeader({
               locale={locale}
             />
           )}
-
-          <LanguageSwitcher className="hidden sm:inline-flex" />
-          <ThemeToggle />
 
           <UserMenu
             user={effectiveUser}

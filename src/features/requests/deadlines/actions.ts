@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
-import { getCurrentAuthUser } from "@/features/authentication/queries";
+import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -266,15 +266,13 @@ export async function requestStageDeadlineExtensionAction(
     };
   }
 
-  const user = await getCurrentAuthUser();
-  if (!user) {
-    return {
-      success: false,
-      error: {
-        code: DEADLINE_ERROR_CODES.UNAUTHORIZED,
-        message: tReq("feedback.unauthorizedError"),
-      },
-    };
+  const auth = await resolveActiveMutationUser(
+    locale,
+    DEADLINE_ERROR_CODES.UNAUTHORIZED,
+    tReq("feedback.unauthorizedError"),
+  );
+  if (!auth.ok) {
+    return auth.result;
   }
 
   const parsed = requestStageDeadlineExtensionSchema.safeParse(input);
@@ -389,15 +387,13 @@ export async function respondStageDeadlineExtensionAction(
     };
   }
 
-  const user = await getCurrentAuthUser();
-  if (!user) {
-    return {
-      success: false,
-      error: {
-        code: DEADLINE_ERROR_CODES.UNAUTHORIZED,
-        message: tReq("feedback.unauthorizedError"),
-      },
-    };
+  const auth = await resolveActiveMutationUser(
+    locale,
+    DEADLINE_ERROR_CODES.UNAUTHORIZED,
+    tReq("feedback.unauthorizedError"),
+  );
+  if (!auth.ok) {
+    return auth.result;
   }
 
   const parsed = respondStageDeadlineExtensionSchema.safeParse(input);

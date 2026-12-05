@@ -262,7 +262,7 @@ export async function getRequestDisputesData(
       supabase
         .from("request_disputes")
         .select(
-          "id, case_number, request_id, opened_by, opened_by_role, reason_category, summary, status, priority, preserve_evidence_hold, assigned_admin_id, resolution_outcome, resolution_note, participant_visible_reason, resolved_by, resolved_at, appeal_eligible_until, appealed_at, appeal_reason, appeal_status, appeal_reviewer_id, appeal_decision_note, appeal_decided_at, admin_handling_deadline_at, admin_handling_overdue_at, retention_release_at, created_at, updated_at",
+          "id, case_number, request_id, opened_by, opened_by_role, reason_category, summary, status, priority, preserve_evidence_hold, resolution_outcome, participant_visible_reason, resolved_by, resolved_at, appeal_eligible_until, appealed_at, appeal_reason, appeal_status, appeal_reviewer_id, appeal_decision_note, appeal_decided_at, admin_handling_deadline_at, admin_handling_overdue_at, retention_release_at, created_at, updated_at",
         )
         .eq("request_id", trimmedId)
         .order("created_at", { ascending: false }),
@@ -290,7 +290,7 @@ export async function getRequestDisputesData(
       const legacyRes = await supabase
         .from("request_disputes")
         .select(
-          "id, request_id, opened_by, opened_by_role, reason_category, summary, status, preserve_evidence_hold, resolution_outcome, resolution_note, resolved_by, resolved_at, created_at, updated_at",
+          "id, request_id, opened_by, opened_by_role, reason_category, summary, status, preserve_evidence_hold, resolution_outcome, participant_visible_reason, resolved_by, resolved_at, created_at, updated_at",
         )
         .eq("request_id", trimmedId)
         .order("created_at", { ascending: false });
@@ -700,6 +700,38 @@ export async function uploadDisputeEvidenceAction(
     };
   }
 
+  const supabase = await createSupabaseServerClient();
+
+  // Authorize active dispute participation BEFORE buffering up to 10 MB into memory
+  const { data: authorizedDispute, error: authDisputeError } = await supabase
+    .from("request_disputes")
+    .select("id, status, request_id")
+    .eq("id", disputeId)
+    .eq("request_id", requestId)
+    .maybeSingle<{ id: string; status: string; request_id: string }>();
+
+  const activeUploadStatuses = new Set([
+    "submitted",
+    "open",
+    "awaiting_response",
+    "under_review",
+    "awaiting_evidence",
+    "appealed",
+  ]);
+  if (
+    authDisputeError ||
+    !authorizedDispute ||
+    !activeUploadStatuses.has(authorizedDispute.status)
+  ) {
+    return {
+      success: false,
+      error: {
+        code: DISPUTE_ERROR_CODES.FORBIDDEN,
+        message: tReq("feedback.unauthorizedError"),
+      },
+    };
+  }
+
   const arrayBuffer = await fileEntry.arrayBuffer();
   const bytes = new Uint8Array(arrayBuffer);
   const check = validateDisputeEvidenceFile({
@@ -719,6 +751,12 @@ export async function uploadDisputeEvidenceAction(
     };
   }
 
+  const safeDisplayFileName =
+    fileEntry.name
+      .trim()
+      .replace(/[\x00-\x1f"\\/]+/g, "_")
+      .slice(0, 255) || `evidence.${check.safeExt}`;
+
   const storagePath = buildDisputeEvidenceStoragePath({
     disputeId,
     userId: auth.user.id,
@@ -726,7 +764,6 @@ export async function uploadDisputeEvidenceAction(
     safeExt: check.safeExt,
   });
 
-  const supabase = await createSupabaseServerClient();
   const { error: uploadError } = await supabase.storage
     .from(DISPUTE_EVIDENCE_BUCKET)
     .upload(storagePath, bytes, {
@@ -747,7 +784,7 @@ export async function uploadDisputeEvidenceAction(
   const { error: rpcError } = await supabase.rpc("attach_dispute_evidence", {
     p_dispute_id: disputeId,
     p_storage_path: storagePath,
-    p_file_name: fileEntry.name.trim().slice(0, 255),
+    p_file_name: safeDisplayFileName,
     p_mime_type: fileEntry.type.trim().toLowerCase(),
     p_file_size: bytes.byteLength,
     p_description: description ? description.slice(0, 500) : null,

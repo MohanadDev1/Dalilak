@@ -106,7 +106,7 @@ export default async function CustomerDashboardPage({
   }
 
   return (
-    <Container as="div" className="py-10">
+    <Container as="div" className="py-6 sm:py-10">
       <CustomerDashboard
         initialData={initialData}
         locale={resolvedLocale}

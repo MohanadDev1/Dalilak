@@ -193,7 +193,8 @@ interface RawDisputeRow {
   status: string;
   preserve_evidence_hold: boolean;
   resolution_outcome: string | null;
-  resolution_note: string | null;
+  participant_visible_reason?: string | null;
+  resolution_note?: string | null;
   resolved_by: string | null;
   resolved_at: string | null;
   created_at: string;
@@ -281,12 +282,17 @@ function normalizeDisputeCategory(raw: string): DisputeReasonCategory {
 
 function normalizeDisputeStatus(raw: string): DisputeStatus {
   if (
+    raw === "submitted" ||
     raw === "open" ||
+    raw === "awaiting_response" ||
     raw === "under_review" ||
+    raw === "awaiting_evidence" ||
+    raw === "resolved" ||
     raw === "resolved_resume" ||
     raw === "resolved_cancelled" ||
     raw === "resolved_completed" ||
-    raw === "dismissed"
+    raw === "dismissed" ||
+    raw === "appealed"
   ) {
     return raw;
   }
@@ -799,7 +805,7 @@ export async function queryAdminPaymentReceiptDetail(
     supabase
       .from("request_disputes")
       .select(
-        "id, request_id, opened_by, opened_by_role, reason_category, summary, status, preserve_evidence_hold, resolution_outcome, resolution_note, resolved_by, resolved_at, created_at, updated_at",
+        "id, request_id, opened_by, opened_by_role, reason_category, summary, status, preserve_evidence_hold, resolution_outcome, participant_visible_reason, resolved_by, resolved_at, created_at, updated_at",
       )
       .eq("request_id", receipt.request_id)
       .order("created_at", { ascending: false })
@@ -968,7 +974,7 @@ export async function queryAdminPaymentReceiptDetail(
     status: normalizeDisputeStatus(dp.status),
     preserveEvidenceHold: Boolean(dp.preserve_evidence_hold),
     resolutionOutcome: normalizeDisputeOutcome(dp.resolution_outcome),
-    resolutionNote: dp.resolution_note,
+    resolutionNote: dp.participant_visible_reason ?? dp.resolution_note ?? null,
     resolvedBy: dp.resolved_by,
     resolvedByName: dp.resolved_by
       ? (profileById.get(dp.resolved_by)?.full_name ?? null)

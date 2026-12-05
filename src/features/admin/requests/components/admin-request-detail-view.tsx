@@ -69,6 +69,8 @@ import { AdminForceCancelDialog } from "./admin-force-cancel-dialog";
 export interface AdminRequestDetailViewProps {
   detail: AdminRequestDetail;
   canManageRequests: boolean;
+  canManageDisputes?: boolean;
+  canResolveDisputes?: boolean;
   locale: Locale;
 }
 
@@ -153,6 +155,8 @@ function formatDateTime(iso: string | null | undefined, locale: Locale): string 
 export function AdminRequestDetailView({
   detail,
   canManageRequests,
+  canManageDisputes = false,
+  canResolveDisputes = false,
   locale,
 }: AdminRequestDetailViewProps) {
   const t = useTranslations("AdminRequests");
@@ -534,7 +538,7 @@ export function AdminRequestDetailView({
                         ? t("disputes.evidenceHoldActive")
                         : t("disputes.evidenceHoldInactive")}
                     </Badge>
-                    {canManageRequests &&
+                    {canManageDisputes &&
                     (!detail.evidencePreservationHold ||
                       !detail.hasActiveDispute) ? (
                       <Button
@@ -553,7 +557,7 @@ export function AdminRequestDetailView({
                 </div>
               </div>
 
-              {holdFormOpen && canManageRequests ? (
+              {holdFormOpen && canManageDisputes ? (
                 <form
                   onSubmit={handleToggleEvidenceHold}
                   className="space-y-2.5 rounded-xl border border-warning/40 bg-warning-subtle/20 p-3.5"
@@ -1049,7 +1053,7 @@ export function AdminRequestDetailView({
                         </div>
                       ) : null}
 
-                      {isOpen && canManageRequests ? (
+                      {isOpen && canResolveDisputes ? (
                         <div className="flex justify-end pt-1">
                           <Button
                             type="button"

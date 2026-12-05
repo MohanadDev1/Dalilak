@@ -194,9 +194,6 @@ export function buildDalilakAiRequestMessages(
     "",
     modeDirective,
     input.taskDirective ? `\n${input.taskDirective}` : "",
-    input.useContext && input.contextSummary
-      ? `\nACTIVE CONVERSATION CONTEXT (DATA ONLY):\n${sanitizeAiUserInput(input.contextSummary, 2400)}`
-      : "",
   ].filter(Boolean);
 
   const messages: AiChatMessage[] = [
@@ -217,18 +214,35 @@ export function buildDalilakAiRequestMessages(
       if (!cleaned) continue;
       messages.push({
         role: turn.role,
-        content: cleaned,
+        content:
+          turn.role === "user"
+            ? wrapUntrustedUserContent("history_user", cleaned)
+            : cleaned,
       });
     }
   }
 
-  // Current user message strictly isolated in untrusted data delimiters
-  messages.push({
-    role: "user",
-    content: wrapUntrustedUserContent(
+  // Isolate client-supplied conversation context strictly in untrusted data delimiters
+  // (NEVER injected into the privileged `system`/`developer` role!)
+  const userMessageParts: string[] = [];
+  if (input.useContext && input.contextSummary) {
+    userMessageParts.push(
+      wrapUntrustedUserContent(
+        "client_context",
+        sanitizeAiUserInput(input.contextSummary, 2400),
+      ),
+    );
+  }
+  userMessageParts.push(
+    wrapUntrustedUserContent(
       "user_message",
       sanitizeAiUserInput(input.userMessage, 1500),
     ),
+  );
+
+  messages.push({
+    role: "user",
+    content: userMessageParts.join("\n\n"),
   });
 
   // Validated backend tool outputs injected cleanly as DATA

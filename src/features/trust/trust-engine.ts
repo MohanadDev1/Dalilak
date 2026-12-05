@@ -113,6 +113,8 @@ export function computeProviderTransactionSuccessMetric(params: {
 }
 
 export interface LedgerPointCalculationRow {
+  id?: string;
+  reversesEntryId?: string | null;
   entryKind: "violation" | "reversal";
   approvalStatus: "approved" | "pending_approval" | "rejected";
   appealStatus: "none" | "pending" | "upheld" | "overturned";
@@ -122,12 +124,24 @@ export interface LedgerPointCalculationRow {
 
 /**
  * Pure append-only ledger active points calculator.
- * Sums ONLY approved, non-expired, non-overturned entries (including negative reversals).
+ * Prevents double-deduction on overturned/reversed entries and prevents expired
+ * reversals from creating permanent negative-point credits.
  */
 export function calculateActiveViolationPoints(
   entries: readonly LedgerPointCalculationRow[],
   nowMs: number = Date.now(),
 ): number {
+  const reversedOriginIds = new Set<string>();
+  for (const e of entries) {
+    if (
+      e.entryKind === "reversal" &&
+      e.approvalStatus === "approved" &&
+      e.reversesEntryId
+    ) {
+      reversedOriginIds.add(e.reversesEntryId);
+    }
+  }
+
   let total = 0;
   for (const e of entries) {
     if (e.approvalStatus !== "approved") continue;
@@ -136,7 +150,16 @@ export function calculateActiveViolationPoints(
       const expMs = Date.parse(e.expiresAtIso);
       if (Number.isFinite(expMs) && expMs <= nowMs) continue;
     }
-    total += e.points;
+
+    if (e.entryKind === "violation") {
+      if (e.id && reversedOriginIds.has(e.id)) continue;
+      total += e.points;
+    } else if (e.entryKind === "reversal") {
+      // Linked reversals already exclude their target violation via `reversedOriginIds`
+      // so they never double-deduct or create permanent negative credits after expiry.
+      if (e.reversesEntryId) continue;
+      total += e.points;
+    }
   }
   return Math.max(0, total);
 }

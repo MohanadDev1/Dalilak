@@ -75,7 +75,8 @@ export function resolveAdminRoleAssignment(
     | undefined,
   profileRole?: string | null,
 ): ResolvedAdminAssignment | null {
-  const activeRows = (rows ?? []).filter(
+  const allRows = rows ?? [];
+  const activeRows = allRows.filter(
     (row) => row.is_active === true && isAdminRole(row.role),
   );
 
@@ -109,6 +110,11 @@ export function resolveAdminRoleAssignment(
       isLegacyProfileAdmin: false,
       isSuperAdmin: highestRole === "super_admin",
     };
+  }
+
+  // If explicit admin_roles rows exist and NONE are active, NEVER fall back to legacy profile admin
+  if (allRows.length > 0) {
+    return null;
   }
 
   if (normalizeToken(profileRole) === "admin") {

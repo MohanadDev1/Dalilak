@@ -13,11 +13,26 @@ import {
   buildAiRateLimitHeaders,
   checkAiFeatureRateLimit,
 } from "@/lib/ai";
+import { verifySameOriginJsonApiRequest } from "@/lib/security/same-origin";
 import type { Locale } from "@/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
+  const originCheck = verifySameOriginJsonApiRequest(request);
+  if (!originCheck.allowed) {
+    return buildAiErrorResponse(
+      new AiServiceError({
+        code:
+          originCheck.reason === "cross_origin_forbidden"
+            ? "AI_FORBIDDEN"
+            : "AI_INVALID_INPUT",
+        message: "Cross-origin or non-JSON AI request blocked.",
+      }),
+      "ar",
+    );
+  }
   let rawBody: unknown = null;
   try {
     rawBody = await request.json();
@@ -77,6 +92,14 @@ export async function POST(request: NextRequest) {
     // Real-time NDJSON event stream for live phase indicators ("thinking" -> "searching" ONLY during actual tool execution)
     if (parsed.data.stream) {
       const encoder = new TextEncoder();
+      const streamAbort = new AbortController();
+      const onRequestAbort = () => streamAbort.abort();
+      if (request.signal.aborted) {
+        streamAbort.abort();
+      } else {
+        request.signal.addEventListener("abort", onRequestAbort, { once: true });
+      }
+
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
           const writeLine = (payload: Record<string, unknown>) => {
@@ -94,7 +117,7 @@ export async function POST(request: NextRequest) {
               parsed.data,
               actor,
               {
-                signal: request.signal,
+                signal: streamAbort.signal,
                 onProgress: (ev) => {
                   writeLine({
                     type: "status",
@@ -136,12 +159,17 @@ export async function POST(request: NextRequest) {
               },
             });
           } finally {
+            request.signal.removeEventListener("abort", onRequestAbort);
             try {
               controller.close();
             } catch {
               // Already closed
             }
           }
+        },
+        cancel() {
+          streamAbort.abort();
+          request.signal.removeEventListener("abort", onRequestAbort);
         },
       });
 

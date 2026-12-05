@@ -40,17 +40,20 @@ let warnedMemoryFallbackInProd = false;
 let warnedUpstashError = false;
 
 /**
- * Safely extracts the client's IP address from standard reverse-proxy headers
- * (`x-forwarded-for` first hop, then `x-real-ip`, then `cf-connecting-ip`).
- * Works identically with both `NextRequest.headers` and `await headers()`.
+ * Safely extracts the client's IP address prioritizing platform-controlled
+ * non-spoofable headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`).
+ * When falling back to `x-forwarded-for`, selects the rightmost non-empty hop
+ * appended by the trusted reverse proxy rather than the client-spoofable leftmost hop.
  */
 export function extractClientIp(headerStore: Pick<Headers, "get">): string {
-  const forwardedFor = headerStore.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0]?.trim();
-    if (firstIp) {
-      return firstIp.slice(0, 64);
-    }
+  const vercelIp = headerStore.get("x-vercel-forwarded-for")?.split(",").at(-1)?.trim();
+  if (vercelIp) {
+    return vercelIp.slice(0, 64);
+  }
+
+  const cfIp = headerStore.get("cf-connecting-ip")?.trim();
+  if (cfIp) {
+    return cfIp.slice(0, 64);
   }
 
   const realIp = headerStore.get("x-real-ip")?.trim();
@@ -58,9 +61,16 @@ export function extractClientIp(headerStore: Pick<Headers, "get">): string {
     return realIp.slice(0, 64);
   }
 
-  const cfIp = headerStore.get("cf-connecting-ip")?.trim();
-  if (cfIp) {
-    return cfIp.slice(0, 64);
+  const forwardedFor = headerStore.get("x-forwarded-for");
+  if (forwardedFor) {
+    const hops = forwardedFor
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const rightmostIp = hops.at(-1);
+    if (rightmostIp) {
+      return rightmostIp.slice(0, 64);
+    }
   }
 
   return "unknown";
@@ -81,7 +91,14 @@ function checkMemoryRateLimit(
       }
     }
     if (memoryStore.size >= MAX_MEMORY_KEYS) {
-      memoryStore.clear();
+      // Evict oldest 20% entries (FIFO/LRU order) rather than clearing all active buckets
+      const evictTarget = Math.max(1, Math.floor(MAX_MEMORY_KEYS * 0.2));
+      let evicted = 0;
+      for (const entryKey of memoryStore.keys()) {
+        memoryStore.delete(entryKey);
+        evicted += 1;
+        if (evicted >= evictTarget) break;
+      }
     }
   }
 

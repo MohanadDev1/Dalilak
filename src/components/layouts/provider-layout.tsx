@@ -54,7 +54,7 @@ export function ProviderLayout({
         locale={locale}
       />
 
-      <div className="flex flex-1">
+      <div className="flex min-w-0 flex-1">
         <DashboardSidebar
           role="provider"
           user={effectiveUser}
@@ -66,7 +66,7 @@ export function ProviderLayout({
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 overflow-x-hidden focus:outline-none"
+          className="min-w-0 flex-1 focus:outline-none"
         >
           {children}
         </main>

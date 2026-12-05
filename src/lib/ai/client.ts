@@ -1147,23 +1147,47 @@ export async function streamOpenAiCompatibleChat(
         }
       };
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        sseBuffer += decoder.decode(value, { stream: true });
-        let newlineIdx = sseBuffer.indexOf("\n");
-        while (newlineIdx !== -1) {
-          const line = sseBuffer.slice(0, newlineIdx);
-          sseBuffer = sseBuffer.slice(newlineIdx + 1);
-          processSseLine(line);
-          newlineIdx = sseBuffer.indexOf("\n");
-        }
-      }
+      const MAX_SSE_BUFFER_CHARS = 256_000;
+      const MAX_CONTENT_BUFFER_CHARS = 128_000;
 
-      sseBuffer += decoder.decode();
-      if (sseBuffer.trim()) {
-        for (const remLine of sseBuffer.split("\n")) {
-          processSseLine(remLine);
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+          if (sseBuffer.length > MAX_SSE_BUFFER_CHARS) {
+            throw new AiServiceError({
+              code: "AI_UPSTREAM_ERROR",
+              message: "Upstream SSE buffer exceeded safety limit.",
+            });
+          }
+          let newlineIdx = sseBuffer.indexOf("\n");
+          while (newlineIdx !== -1) {
+            const line = sseBuffer.slice(0, newlineIdx);
+            sseBuffer = sseBuffer.slice(newlineIdx + 1);
+            processSseLine(line);
+            if (contentBuffer.length > MAX_CONTENT_BUFFER_CHARS) {
+              throw new AiServiceError({
+                code: "AI_UPSTREAM_ERROR",
+                message: "Upstream streamed response exceeded safety limit.",
+              });
+            }
+            newlineIdx = sseBuffer.indexOf("\n");
+          }
+        }
+
+        sseBuffer += decoder.decode();
+        if (sseBuffer.trim()) {
+          for (const remLine of sseBuffer.split("\n")) {
+            processSseLine(remLine);
+          }
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        try {
+          reader.releaseLock();
+        } catch {
+          // Reader already released
         }
       }
 

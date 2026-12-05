@@ -90,6 +90,42 @@ export async function processCustomerAssistantTurn(
     });
   }
 
+  // Screen client-roundtripped history and context fields against prompt injection
+  if (Array.isArray(input.history)) {
+    for (const turn of input.history) {
+      if (turn?.content && detectPromptInjection(turn.content).flagged) {
+        throw new AiServiceError({
+          code: "AI_PROMPT_INJECTION_BLOCKED",
+          message: "Prompt injection attempt blocked in conversation history.",
+        });
+      }
+    }
+  }
+
+  if (input.context) {
+    const contextStrings: Array<string | null | undefined> = [
+      input.context.activeTopic,
+      input.context.activeSlots?.needSummary,
+      input.context.activeSlots?.subjectOrSpecialty,
+      input.context.activeSlots?.city,
+      input.context.activeSlots?.area,
+      ...(input.context.activeSlots?.keywords ?? []),
+      ...(input.context.lastResultSummaries ?? []).flatMap((item) => [
+        item.serviceTitle,
+        item.providerName,
+        item.city,
+      ]),
+    ];
+    for (const field of contextStrings) {
+      if (field && detectPromptInjection(field).flagged) {
+        throw new AiServiceError({
+          code: "AI_PROMPT_INJECTION_BLOCKED",
+          message: "Prompt injection attempt blocked in conversation context.",
+        });
+      }
+    }
+  }
+
   const actorScope = resolveActorScope(actor);
   const toolBudget = createAiToolTurnBudget();
 

@@ -72,7 +72,7 @@ async function enforceAuthIpRateLimit(
     });
     return rateLimit.allowed;
   } catch {
-    return true;
+    return false;
   }
 }
 

@@ -11,6 +11,10 @@ import {
 import { identityUuidSchema } from "@/features/identity-verification/schemas";
 import { isSupabaseConfigured } from "@/lib/env";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +27,7 @@ const PRIVATE_NO_CACHE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
   "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; sandbox",
 } as const;
 
 /**
@@ -31,11 +36,13 @@ const PRIVATE_NO_CACHE_HEADERS = {
  * Security Guarantees:
  * - Strictly requires active administrator with explicit `identity:review` permission.
  * - Verifies submission/document binding AND logs an immutable `document_previewed`
- *   audit event via `admin_record_identity_document_preview` RPC.
- * - Downloads the private file using the reviewer's own RLS-scoped Supabase client
- *   (NEVER `service_role` bypass).
+ *   audit event via `admin_record_identity_document_preview` RPC using the caller's
+ *   authenticated session BEFORE reading any bytes from private storage.
+ * - Direct reviewer Storage SELECT is revoked in Migration 060 so all reads MUST flow
+ *   through this audited server route (fetched server-side via admin client ONLY after
+ *   RPC audit verification succeeds).
  * - Streams raw sanitized image bytes directly with strict `no-store` / `private`
- *   headers so no public URL, signed URL token, or browser/CDN cache copy is exposed.
+ *   and `Content-Security-Policy: default-src 'none'; sandbox` headers.
  */
 export async function GET(
   _request: NextRequest,
@@ -121,7 +128,13 @@ export async function GET(
     );
   }
 
-  const { data: blob, error: dlErr } = await supabase.storage
+  // Download private bytes ONLY after the RLS-enforced `admin_record_identity_document_preview`
+  // RPC confirmed explicit `identity:review` authorization and appended an immutable audit event.
+  // Using the server-only admin client allows Storage RLS to block direct reviewer bucket SELECTs.
+  const storageClient = isSupabaseAdminConfigured()
+    ? createSupabaseAdminClient()
+    : supabase;
+  const { data: blob, error: dlErr } = await storageClient.storage
     .from(IDENTITY_DOCUMENTS_BUCKET)
     .download(storagePath);
 

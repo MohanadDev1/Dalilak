@@ -45,9 +45,9 @@ export function ServiceOverview({
       : "list";
 
   return (
-    <Card className="border border-border/90 bg-emerald-card-gradient shadow-xs">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 border-b border-border/75 pb-4">
-        <div className="space-y-0.5">
+    <Card className="min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs">
+      <CardHeader className="flex flex-col gap-3 border-b border-border/75 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:p-6 sm:pb-4">
+        <div className="min-w-0 space-y-0.5">
           <CardTitle className="text-base font-semibold text-foreground">
             {tDash("serviceOverview.title")}
           </CardTitle>
@@ -59,7 +59,7 @@ export function ServiceOverview({
           </Text>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             asChild
             variant="outline"
@@ -143,18 +143,18 @@ export function ServiceOverview({
                 return (
                   <div
                     key={service.id}
-                    className="flex flex-col justify-between gap-4 p-4 transition-colors duration-150 hover:bg-surface/60 sm:flex-row sm:items-center sm:p-5"
+                    className="flex min-w-0 flex-col justify-between gap-3 p-4 transition-colors duration-150 hover:bg-surface/60 sm:flex-row sm:items-center sm:gap-4 sm:p-5"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-foreground">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-start gap-2 sm:items-center">
+                        <span className="min-w-0 max-w-full break-words line-clamp-2 text-sm font-semibold leading-snug text-foreground sm:truncate sm:line-clamp-none">
                           {title}
                         </span>
 
                         <Badge
                           variant="outline"
                           className={cn(
-                            "px-2 py-0.5 text-[11px]",
+                            "shrink-0 px-2 py-0.5 text-[11px]",
                             service.is_active
                               ? "border-success/40 bg-success-subtle text-success-subtle-foreground"
                               : "border-border bg-muted text-muted-foreground",
@@ -168,14 +168,14 @@ export function ServiceOverview({
 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>{pricing.modelBadgeLabel}</span>
-                        <span>•</span>
+                        <span aria-hidden="true">•</span>
                         <span className="font-numeric font-semibold text-foreground">
                           {pricing.displayPrice}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex flex-wrap shrink-0 items-center justify-end gap-2">
                       <Button
                         asChild
                         variant="ghost"

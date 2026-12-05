@@ -13,6 +13,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  FileText,
   History,
   Landmark,
   Lock,
@@ -2190,11 +2191,21 @@ export function RequestPaymentPanel({
                         </div>
 
                         {previewState.mimeType === "application/pdf" ? (
-                          <iframe
-                            src={previewState.signedUrl}
-                            title={previewState.fileName}
-                            className="h-72 sm:h-80 w-full rounded-lg border border-border bg-background"
-                          />
+                          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-background/90 p-6 text-center">
+                            <FileText className="size-8 text-brand" aria-hidden="true" />
+                            <p className="text-xs font-medium text-foreground">
+                              {previewState.fileName}
+                            </p>
+                            <a
+                              href={previewState.signedUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand/90"
+                            >
+                              <span>{tPay("receiptsList.openFullFile")}</span>
+                              <ExternalLink className="size-3.5" aria-hidden="true" />
+                            </a>
+                          </div>
                         ) : (
                           <div className="flex h-60 sm:h-72 w-full max-w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-background/90 p-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}

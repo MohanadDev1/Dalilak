@@ -554,7 +554,7 @@ export function PublicProviderProfile({
                     {tProvider("trustMetrics.identityDimensionLabel")}
                   </span>
                   <span className="font-semibold text-foreground block">
-                    {profile.verificationStatus === "verified"
+                    {profile.trustMetrics?.identityVerificationStatus === "approved"
                       ? tProvider("status.verified")
                       : tProvider("status.unverified")}
                   </span>

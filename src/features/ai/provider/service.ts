@@ -882,7 +882,6 @@ export async function suggestProviderCustomerReply(
       requestContext: serviceFacts.requestDescription
         ? {
             deliveryType: serviceFacts.requestDeliveryType,
-            location: serviceFacts.requestLocation,
           }
         : null,
     }),

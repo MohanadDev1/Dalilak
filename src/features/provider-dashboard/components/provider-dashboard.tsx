@@ -304,7 +304,7 @@ export function ProviderDashboard({
     .join(" — ");
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-6 sm:space-y-8">
       {errorMessage && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
@@ -314,13 +314,13 @@ export function ProviderDashboard({
 
       {/* Top Row: Provider Identity Header + Profile Completion */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="relative overflow-hidden border border-brand/25 bg-emerald-card-gradient shadow-xs lg:col-span-7">
+        <Card className="relative min-w-0 overflow-hidden border border-brand/25 bg-emerald-card-gradient shadow-xs lg:col-span-7">
           <div
             aria-hidden="true"
             className="h-0.5 w-full bg-gradient-to-r from-transparent via-brand/70 to-transparent"
           />
-          <CardContent className="flex h-full flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-start gap-4 sm:items-center">
+          <CardContent className="flex h-full flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
+            <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:items-center sm:gap-4">
               <Avatar size="lg" className="shrink-0 ring-2 ring-brand/30">
                 {provider.avatar_url && (
                   <AvatarImage
@@ -333,12 +333,12 @@ export function ProviderDashboard({
                 </AvatarFallback>
               </Avatar>
 
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Heading
                     variant="page"
                     as="h1"
-                    className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+                    className="min-w-0 max-w-full break-words text-lg font-bold tracking-tight text-foreground sm:truncate sm:text-2xl"
                   >
                     {tDash("welcomeTitle", { name: provider.display_name })}
                   </Heading>
@@ -428,7 +428,7 @@ export function ProviderDashboard({
           </CardContent>
         </Card>
 
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <ProviderReadinessChecklist
             readiness={data.readiness}
             locale={locale}
@@ -444,9 +444,9 @@ export function ProviderDashboard({
       {/* Quick Availability & Profile Publication Controls */}
       <Card
         data-provider-status-controls="true"
-        className="border border-border/90 bg-emerald-card-gradient shadow-xs"
+        className="min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs"
       >
-        <CardHeader className="pb-3">
+        <CardHeader className="p-4 pb-3 sm:p-6 sm:pb-3">
           <CardTitle className="text-base font-semibold text-foreground">
             {tProvider("form.visibilitySectionTitle")}
           </CardTitle>
@@ -454,9 +454,9 @@ export function ProviderDashboard({
             {tProvider("form.visibilitySectionDesc")}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/65 p-3.5">
-            <div className="space-y-0.5">
+        <CardContent className="grid gap-3 p-4 pt-0 sm:grid-cols-2 sm:p-6 sm:pt-0">
+          <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/65 p-3.5">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <span className="block text-xs font-semibold text-foreground">
                 {tProvider("form.isAvailableLabel")}
               </span>
@@ -467,6 +467,7 @@ export function ProviderDashboard({
               </span>
             </div>
             <Switch
+              className="shrink-0"
               aria-label={tProvider("form.isAvailableLabel")}
               checked={provider.is_available}
               disabled={isTogglingStatus}
@@ -476,8 +477,8 @@ export function ProviderDashboard({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/65 p-3.5">
-            <div className="space-y-0.5">
+          <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/65 p-3.5">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <span className="block text-xs font-semibold text-foreground">
                 {tProvider("form.isPublishedLabel")}
               </span>
@@ -488,6 +489,7 @@ export function ProviderDashboard({
               </span>
             </div>
             <Switch
+              className="shrink-0"
               aria-label={tProvider("form.isPublishedLabel")}
               checked={provider.is_published}
               disabled={isTogglingStatus}
@@ -510,7 +512,7 @@ export function ProviderDashboard({
 
       {/* Main Content Grid: Recent Requests & Services Overview + Quick Actions & Notifications */}
       <div className="grid gap-6 lg:grid-cols-12 items-start">
-        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+        <div className="min-w-0 lg:col-span-7 xl:col-span-8 space-y-6">
           <RefreshableSectionBoundary
             componentName="ProviderRecentRequests"
             sectionKey="dashboard"
@@ -565,7 +567,7 @@ export function ProviderDashboard({
           </RefreshableSectionBoundary>
         </div>
 
-        <div className="lg:col-span-5 xl:col-span-4">
+        <div className="min-w-0 lg:col-span-5 xl:col-span-4">
           <RefreshableSectionBoundary
             componentName="ProviderQuickActions"
             sectionKey="notifications"

@@ -776,12 +776,9 @@ export async function updateServiceAction(
         };
       }
 
-      const isConvertingToRemote =
-        existingService.delivery_type === "in_person" &&
-        values.deliveryType !== "in_person";
-
       if (
-        (isTransitioningToPublished || isConvertingToRemote) &&
+        (isTransitioningToPublished ||
+          existingService.status === "published") &&
         isPaidRemoteCapableService(values.deliveryType, normalizedPriceAmount) &&
         readiness.activePaymentMethodsCount < 1
       ) {

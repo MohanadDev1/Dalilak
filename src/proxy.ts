@@ -161,26 +161,21 @@ export async function handleAdminProxy(
     return redirectResponse;
   }
 
-  // 3. Validate administrator role (skip `admin_roles` lookup when `profiles.role === "admin"`)
-  // Uses multi-row `.limit(10)` (never `.maybeSingle()`) to prevent `PGRST116` when
-  // a user holds multiple active rows prior to single-role constraint enforcement.
-  const isProfileAdmin = profile?.role === "admin";
-  let isExplicitAdmin = false;
+  // 3. Validate administrator role without allowing a deactivated explicit
+  // `admin_roles` row to fall back to legacy `profiles.role === "admin"`.
+  const adminRoleResult = await supabase
+    .from("admin_roles")
+    .select("id, is_active")
+    .eq("user_id", user.id)
+    .limit(10)
+    .returns<Array<{ id: string; is_active: boolean }>>();
 
-  if (!isProfileAdmin) {
-    const adminRoleResult = await supabase
-      .from("admin_roles")
-      .select("id, is_active")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .limit(10)
-      .returns<Array<{ id: string; is_active: boolean }>>();
+  const adminRoles = adminRoleResult.error ? [] : (adminRoleResult.data ?? []);
+  const hasAnyExplicitAdminRow = adminRoles.length > 0;
+  const isExplicitAdmin = adminRoles.some((row) => row.is_active === true);
+  const isLegacyProfileAdmin = !hasAnyExplicitAdminRow && profile?.role === "admin";
 
-    const adminRoles = adminRoleResult.error ? [] : (adminRoleResult.data ?? []);
-    isExplicitAdmin = adminRoles.some((row) => row.is_active === true);
-  }
-
-  if (!isProfileAdmin && !isExplicitAdmin) {
+  if (!isExplicitAdmin && !isLegacyProfileAdmin) {
     // Active authenticated user is not an administrator: redirect to customer dashboard
     const customerUrl = request.nextUrl.clone();
     customerUrl.pathname = `/${locale}${ROUTES.customer.root}`;

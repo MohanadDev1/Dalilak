@@ -137,29 +137,46 @@ export function evaluateDailyScreeningQuota(params: {
 async function fetchDailyExternalScreeningUsage(
   policy: IdentityScreeningPolicySnapshot,
 ): Promise<DailyScreeningQuotaState> {
-  const admin = createSupabaseAdminClient();
-  const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  try {
+    const admin = createSupabaseAdminClient();
+    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-  const { data } = await admin
-    .from("provider_identity_screening_jobs")
-    .select("estimated_cost_usd, screening_mode")
-    .eq("screening_mode", "external_ai_vision")
-    .gte("created_at", sinceIso)
-    .limit(5000);
+    const { data, error } = await admin
+      .from("provider_identity_screening_jobs")
+      .select("estimated_cost_usd, screening_mode")
+      .eq("screening_mode", "external_ai_vision")
+      .gte("created_at", sinceIso)
+      .limit(5000);
 
-  let calls = 0;
-  let spend = 0;
-  for (const row of data ?? []) {
-    calls += 1;
-    spend += Number(row.estimated_cost_usd ?? 0) || 0;
+    if (error || !data) {
+      // Fail closed on DB telemetry read errors so uncontrolled external spend cannot occur
+      return {
+        dailyExternalCalls: policy.dailyScreeningLimit,
+        dailySpendUsd: policy.dailyBudgetUsd,
+        withinQuota: false,
+      };
+    }
+
+    let calls = 0;
+    let spend = 0;
+    for (const row of data) {
+      calls += 1;
+      spend += Number(row.estimated_cost_usd ?? 0) || 0;
+    }
+
+    return evaluateDailyScreeningQuota({
+      dailyExternalCalls: calls,
+      dailySpendUsd: Math.round(spend * 1_000_000) / 1_000_000,
+      dailyLimit: policy.dailyScreeningLimit,
+      dailyBudgetUsd: policy.dailyBudgetUsd,
+    });
+  } catch {
+    return {
+      dailyExternalCalls: policy.dailyScreeningLimit,
+      dailySpendUsd: policy.dailyBudgetUsd,
+      withinQuota: false,
+    };
   }
-
-  return evaluateDailyScreeningQuota({
-    dailyExternalCalls: calls,
-    dailySpendUsd: Math.round(spend * 1_000_000) / 1_000_000,
-    dailyLimit: policy.dailyScreeningLimit,
-    dailyBudgetUsd: policy.dailyBudgetUsd,
-  });
 }
 
 async function processSingleClaimedJob(

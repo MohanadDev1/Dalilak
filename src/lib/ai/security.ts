@@ -80,13 +80,21 @@ export function redactAiSecrets(text: string, maxLength = 300): string {
     .replace(/\bsk-or-v1-[A-Za-z0-9_-]{8,}\b/gi, "[REDACTED_AI_KEY]")
     .replace(/\bsk-(?:proj-)?[A-Za-z0-9_-]{12,}\b/gi, "[REDACTED_AI_KEY]");
 
+  let result = scrubbed;
   const runtimeKey =
     typeof process !== "undefined" ? (process.env.AI_API_KEY ?? "").trim() : "";
-  if (runtimeKey.length >= 8 && scrubbed.includes(runtimeKey)) {
-    return scrubbed.split(runtimeKey).join("[REDACTED_AI_KEY]");
+  if (runtimeKey.length >= 8 && result.includes(runtimeKey)) {
+    result = result.split(runtimeKey).join("[REDACTED_AI_KEY]");
+  }
+  const identityKey =
+    typeof process !== "undefined"
+      ? (process.env.IDENTITY_AI_API_KEY ?? "").trim()
+      : "";
+  if (identityKey.length >= 8 && result.includes(identityKey)) {
+    result = result.split(identityKey).join("[REDACTED_AI_KEY]");
   }
 
-  return scrubbed;
+  return result;
 }
 
 /**

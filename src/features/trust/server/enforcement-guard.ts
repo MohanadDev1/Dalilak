@@ -53,7 +53,11 @@ export async function evaluateUserTrustCapabilityServer(
       if (isMissingRpcError(error)) {
         return { allowed: true };
       }
-      return { allowed: true };
+      // Fail closed on unexpected runtime DB/network errors so restrictions cannot be bypassed
+      return {
+        allowed: false,
+        reasonCode: "TRUST_CHECK_UNAVAILABLE",
+      };
     }
 
     if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -91,6 +95,9 @@ export async function evaluateUserTrustCapabilityServer(
 
     return { allowed: true };
   } catch {
-    return { allowed: true };
+    return {
+      allowed: false,
+      reasonCode: "TRUST_CHECK_UNAVAILABLE",
+    };
   }
 }

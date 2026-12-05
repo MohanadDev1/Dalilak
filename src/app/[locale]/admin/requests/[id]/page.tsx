@@ -88,11 +88,21 @@ export default async function AdminRequestDetailPage({
     admin,
     ADMIN_PERMISSIONS.REQUESTS_MANAGE,
   );
+  const canManageDisputes = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+  );
+  const canResolveDisputes = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+  );
 
   return (
     <AdminRequestDetailView
       detail={detailResult.data}
       canManageRequests={canManageRequests}
+      canManageDisputes={canManageDisputes}
+      canResolveDisputes={canResolveDisputes}
       locale={resolvedLocale}
     />
   );

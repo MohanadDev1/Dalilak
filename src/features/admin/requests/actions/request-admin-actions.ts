@@ -528,7 +528,7 @@ export async function forceCancelAdminServiceRequestAction(
 /**
  * Resolves an open/under-review transaction dispute strictly through the
  * audited `admin_resolve_request_dispute` RPC. Never grants unrestricted order
- * completion or receipt confirmation powers. Requires `requests:manage`.
+ * completion or receipt confirmation powers. Requires explicit `disputes:resolve`.
  */
 export async function adminResolveRequestDisputeAction(
   input: AdminResolveDisputeInput,
@@ -537,7 +537,7 @@ export async function adminResolveRequestDisputeAction(
   const locale = resolveSafeLocale(localeInput);
   const auth = await authorizeAdminRequestsActor(
     locale,
-    ADMIN_PERMISSIONS.REQUESTS_MANAGE,
+    ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
   );
   if (!auth.ok) return auth.result;
 
@@ -562,6 +562,8 @@ export async function adminResolveRequestDisputeAction(
       p_resolution_outcome: parsed.data.resolutionOutcome,
       p_resolution_note: parsed.data.resolutionNote,
       p_keep_evidence_hold: parsed.data.keepEvidenceHold,
+      p_findings_summary: parsed.data.resolutionNote,
+      p_participant_visible_reason: parsed.data.resolutionNote,
     });
 
     if (error) {
@@ -658,8 +660,8 @@ export async function adminResolveRequestDisputeAction(
 
 /**
  * Enables or lifts an audited evidence-preservation hold on a transaction.
- * Cannot lift the hold while an unresolved dispute remains open.
- * Requires `requests:manage`.
+ * Cannot lift the hold while an unresolved dispute or active appeal window remains open.
+ * Requires explicit `disputes:manage` (or `disputes:resolve`).
  */
 export async function adminSetRequestEvidenceHoldAction(
   input: AdminSetEvidenceHoldInput,
@@ -668,7 +670,7 @@ export async function adminSetRequestEvidenceHoldAction(
   const locale = resolveSafeLocale(localeInput);
   const auth = await authorizeAdminRequestsActor(
     locale,
-    ADMIN_PERMISSIONS.REQUESTS_MANAGE,
+    ADMIN_PERMISSIONS.DISPUTES_MANAGE,
   );
   if (!auth.ok) return auth.result;
 

@@ -291,7 +291,10 @@ export function RequestDetails({
               requestId={request.id}
               snapshot={request.deadline_data}
               actorRole={role}
-              actorUserId={role === "customer" ? request.customer_id : ""}
+              actorUserId={
+                request.chat_data?.currentUserId ??
+                (role === "customer" ? request.customer_id : "")
+              }
               hasActiveDispute={Boolean(request.has_active_dispute)}
               locale={locale}
               onSnapshotUpdated={(nextDeadline) =>

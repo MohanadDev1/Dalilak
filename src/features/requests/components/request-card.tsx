@@ -112,42 +112,42 @@ export function RequestCard({
   })();
 
   return (
-    <Card className="border border-border/80 bg-surface transition-colors hover:border-primary/30 shadow-2xs">
-      <CardContent className="p-4 sm:p-5 space-y-4">
+    <Card className="min-w-0 border border-border/80 bg-surface transition-colors hover:border-primary/30 shadow-2xs">
+      <CardContent className="p-4 sm:p-5 space-y-3.5 sm:space-y-4">
         {/* Top Row: Service Title + Status Badge */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-start gap-2 sm:items-center">
               <Heading
                 variant="subsection"
                 as="h3"
-                className="text-base font-semibold text-foreground truncate"
+                className="min-w-0 max-w-full break-words line-clamp-2 text-sm sm:text-base font-semibold leading-snug text-foreground sm:line-clamp-none"
               >
                 {serviceTitle}
               </Heading>
               {pricing && (
                 <Badge
                   variant="secondary"
-                  className="text-[11px] font-mono font-semibold"
+                  className="max-w-full shrink-0 truncate text-[11px] font-mono font-semibold"
                 >
                   {pricing.displayPrice}
                 </Badge>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <Calendar className="size-3.5 shrink-0 text-muted-foreground/70" />
                 <span>{tReq("requestedOn", { date: formattedDate })}</span>
               </span>
-              <span>•</span>
-              <span className="font-mono text-[11px]">
+              <span aria-hidden="true">•</span>
+              <span className="font-mono text-[11px] whitespace-nowrap">
                 #{request.id.slice(0, 8)}
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex max-w-full flex-wrap items-center gap-1.5">
             <RequestStatusBadge status={request.status} role={role} />
             {request.has_active_dispute && (
               <Badge variant="destructive" className="text-[11px]">
@@ -168,27 +168,27 @@ export function RequestCard({
         {/* Description Snippet */}
         <Text
           variant="muted"
-          className="text-xs leading-relaxed line-clamp-2 whitespace-pre-line"
+          className="break-words text-xs leading-relaxed line-clamp-2 whitespace-pre-line"
         >
           {request.description}
         </Text>
 
         {/* Delivery & Location Chips */}
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
             <Globe className="size-3.5 text-primary/80 shrink-0" aria-hidden="true" />
             <span>{deliveryLabel}</span>
           </span>
 
           {request.location && (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1">
               <MapPin className="size-3.5 text-primary/80 shrink-0" aria-hidden="true" />
-              <span className="truncate max-w-[220px]">{request.location}</span>
+              <span className="truncate max-w-[180px] sm:max-w-[220px]">{request.location}</span>
             </span>
           )}
 
           {contextualCue && (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/[0.06] px-2.5 py-1 font-medium text-primary">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-primary/25 bg-primary/[0.06] px-2.5 py-1 font-medium text-primary break-words">
               <span>{contextualCue}</span>
             </span>
           )}
@@ -197,9 +197,9 @@ export function RequestCard({
         <Separator />
 
         {/* Footer: Counterparty + View Details Link */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Avatar size="sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Avatar size="sm" className="shrink-0">
               {counterpartyAvatar && (
                 <AvatarImage src={counterpartyAvatar} alt={counterpartyName} />
               )}
@@ -208,7 +208,7 @@ export function RequestCard({
               </AvatarFallback>
             </Avatar>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <span className="text-[11px] text-muted-foreground block">
                 {role === "customer"
                   ? tReq("providerLabel")
@@ -225,7 +225,7 @@ export function RequestCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {isChatOpen && (
               <Button
                 asChild

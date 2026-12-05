@@ -9,7 +9,11 @@ import type { RecommendationCandidate } from "@/features/ai/recommendations/type
  * NEVER be enabled on Vercel production deployments.
  */
 export function isIsolatedTestCatalogEnabled(): boolean {
-  if (process.env.VERCEL_ENV === "production") {
+  if (
+    process.env.VERCEL_ENV === "production" ||
+    (process.env.NODE_ENV === "production" &&
+      process.env.AI_ALLOW_TEST_FIXTURE_IN_BUILD !== "1")
+  ) {
     return false;
   }
   return process.env.AI_TEST_ISOLATED_CATALOG === "1";

@@ -4,13 +4,34 @@ import { describe, it } from "node:test";
 import { checkRateLimit, extractClientIp } from "@/lib/security/rate-limit";
 
 describe("extractClientIp", () => {
-  it("reads the first hop from x-forwarded-for before other headers", () => {
+  it("prioritizes trusted proxy headers over client-spoofable leftmost x-forwarded-for hops", () => {
     const headers = new Headers({
-      "x-forwarded-for": " 203.0.113.10, 10.0.0.1 ",
+      "x-forwarded-for": "1.2.3.4, 203.0.113.10",
+      "x-vercel-forwarded-for": "198.51.100.77",
       "x-real-ip": "198.51.100.5",
       "cf-connecting-ip": "192.0.2.9",
     });
-    assert.equal(extractClientIp(headers), "203.0.113.10");
+    assert.equal(extractClientIp(headers), "198.51.100.77");
+
+    assert.equal(
+      extractClientIp(
+        new Headers({
+          "x-forwarded-for": "1.2.3.4, 203.0.113.10",
+          "cf-connecting-ip": "192.0.2.9",
+          "x-real-ip": "198.51.100.5",
+        }),
+      ),
+      "192.0.2.9",
+    );
+
+    assert.equal(
+      extractClientIp(
+        new Headers({
+          "x-forwarded-for": " 1.2.3.4, 203.0.113.10 ",
+        }),
+      ),
+      "203.0.113.10",
+    );
   });
 
   it("falls back to x-real-ip, cf-connecting-ip, and unknown", () => {

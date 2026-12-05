@@ -12,7 +12,6 @@ import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Json, Locale } from "@/types";
 
 export interface RecordAiUsageInput {
@@ -88,16 +87,8 @@ export async function recordAiUsageLog(
   };
 
   try {
-    if (input.userId) {
-      const supabase = await createSupabaseServerClient();
-      const { error } = await supabase.from("ai_usage_logs").insert(row);
-      if (!error) {
-        return;
-      }
-    }
-
-    // For guest usage telemetry (or if user session cookie is unavailable), use
-    // server-only admin client when configured.
+    // Write AI telemetry exclusively via server-only service_role client
+    // (direct authenticated client INSERT on `ai_usage_logs` is revoked in Migration 060).
     if (isSupabaseAdminConfigured()) {
       const admin = createSupabaseAdminClient();
       await admin.from("ai_usage_logs").insert(row);
@@ -108,8 +99,9 @@ export async function recordAiUsageLog(
 }
 
 /**
- * Checks optional daily estimated USD spend guardrail (`AI_DAILY_BUDGET_USD`).
- * Returns `true` when under budget or when no budget cap is configured.
+ * Checks optional daily estimated USD spend guardrail (`AI_DAILY_BUDGET_USD`)
+ * using the authoritative SQL SUM RPC (`get_daily_ai_spend_usd`) so zero-cost
+ * telemetry rows cannot blind the cap. Fails closed on unexpected DB errors.
  */
 export async function checkDailyAiBudget(): Promise<{
   withinBudget: boolean;
@@ -118,12 +110,35 @@ export async function checkDailyAiBudget(): Promise<{
 }> {
   const runtime = getAiRuntimeEnv();
   const budgetUsd = runtime?.dailyBudgetUsd ?? null;
-  if (!budgetUsd || !isSupabaseAdminConfigured()) {
+  if (!budgetUsd) {
+    return { withinBudget: true, spentTodayUsd: 0, budgetUsd };
+  }
+  if (!isSupabaseAdminConfigured()) {
     return { withinBudget: true, spentTodayUsd: 0, budgetUsd };
   }
 
   try {
     const admin = createSupabaseAdminClient();
+    const { data: rpcSpend, error: rpcError } = await admin.rpc(
+      "get_daily_ai_spend_usd",
+    );
+
+    if (!rpcError && rpcSpend !== null && rpcSpend !== undefined) {
+      const spentTodayUsd = Math.max(0, Number(rpcSpend) || 0);
+      return {
+        withinBudget: spentTodayUsd < budgetUsd,
+        spentTodayUsd: Math.round(spentTodayUsd * 1_000_000) / 1_000_000,
+        budgetUsd,
+      };
+    }
+
+    // Fallback when Migration 060 RPC is not yet deployed: filter `estimated_cost_usd > 0`
+    const isMissingRpc =
+      rpcError?.code === "PGRST202" || rpcError?.code === "42883";
+    if (!isMissingRpc) {
+      return { withinBudget: false, spentTodayUsd: budgetUsd, budgetUsd };
+    }
+
     const startOfUtcDay = new Date();
     startOfUtcDay.setUTCHours(0, 0, 0, 0);
 
@@ -131,10 +146,11 @@ export async function checkDailyAiBudget(): Promise<{
       .from("ai_usage_logs")
       .select("estimated_cost_usd")
       .gte("created_at", startOfUtcDay.toISOString())
+      .gt("estimated_cost_usd", 0)
       .limit(5000);
 
     if (error || !data) {
-      return { withinBudget: true, spentTodayUsd: 0, budgetUsd };
+      return { withinBudget: false, spentTodayUsd: budgetUsd, budgetUsd };
     }
 
     const spentTodayUsd = data.reduce(
@@ -148,6 +164,6 @@ export async function checkDailyAiBudget(): Promise<{
       budgetUsd,
     };
   } catch {
-    return { withinBudget: true, spentTodayUsd: 0, budgetUsd };
+    return { withinBudget: false, spentTodayUsd: budgetUsd, budgetUsd };
   }
 }
