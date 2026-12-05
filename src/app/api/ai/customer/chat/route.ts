@@ -3,7 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { customerChatRequestSchema } from "@/features/ai/customer/schemas";
 import { processCustomerAssistantTurn } from "@/features/ai/customer/service";
 import { resolveOptionalAiUser } from "@/features/ai/server/auth-guard";
-import { buildAiErrorResponse } from "@/features/ai/server/http-response";
+import {
+  buildAiErrorResponse,
+  getLocalizedAiErrorMessage,
+} from "@/features/ai/server/http-response";
 import { recordAiUsageLog } from "@/features/ai/server/usage-logger";
 import {
   AiServiceError,
@@ -11,6 +14,8 @@ import {
   checkAiFeatureRateLimit,
 } from "@/lib/ai";
 import type { Locale } from "@/types";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   let rawBody: unknown = null;
@@ -69,7 +74,91 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const result = await processCustomerAssistantTurn(parsed.data, actor);
+    // Real-time NDJSON event stream for live phase indicators ("thinking" -> "searching" ONLY during actual tool execution)
+    if (parsed.data.stream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const writeLine = (payload: Record<string, unknown>) => {
+            try {
+              controller.enqueue(
+                encoder.encode(`${JSON.stringify(payload)}\n`),
+              );
+            } catch {
+              // Client closed stream
+            }
+          };
+
+          try {
+            const result = await processCustomerAssistantTurn(
+              parsed.data,
+              actor,
+              {
+                signal: request.signal,
+                onProgress: (ev) => {
+                  writeLine({
+                    type: "status",
+                    phase: ev.phase,
+                    ...(ev.toolName ? { toolName: ev.toolName } : {}),
+                  });
+                },
+                onTokenDelta: (delta) => {
+                  writeLine({
+                    type: "delta",
+                    text: delta,
+                  });
+                },
+              },
+            );
+
+            writeLine({
+              type: "done",
+              success: true,
+              data: result,
+            });
+          } catch (err) {
+            const aiErr =
+              err instanceof AiServiceError
+                ? err
+                : new AiServiceError({
+                    code: "AI_UPSTREAM_ERROR",
+                    message: "Unexpected AI error.",
+                  });
+            writeLine({
+              type: "error",
+              success: false,
+              error: {
+                code: aiErr.code,
+                message: getLocalizedAiErrorMessage(aiErr.code, locale),
+                ...(aiErr.retryAfterSeconds !== undefined
+                  ? { retryAfterSeconds: aiErr.retryAfterSeconds }
+                  : {}),
+              },
+            });
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              // Already closed
+            }
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Accel-Buffering": "no",
+          ...rateLimitHeaders,
+        },
+      });
+    }
+
+    const result = await processCustomerAssistantTurn(parsed.data, actor, {
+      signal: request.signal,
+    });
 
     return NextResponse.json(
       {

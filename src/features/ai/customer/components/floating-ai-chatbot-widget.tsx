@@ -14,8 +14,10 @@ import {
   MapPin,
   Maximize2,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
+  Square,
   Star,
   Undo2,
   User,
@@ -28,52 +30,19 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  EMPTY_CUSTOMER_SLOTS,
-  type ConversationContextState,
-  type CustomerChatResponse,
-  type CustomerIntentType,
-  type CustomerQuickOption,
-  type CustomerSearchSlots,
-} from "@/features/ai/customer/schemas";
-import { postAiEndpoint } from "@/features/ai/lib/ai-client-fetch";
-import type {
-  RankedRecommendationItem,
-  RecommendationEngineResult,
-} from "@/features/ai/recommendations/types";
+import type { CustomerChatResponse } from "@/features/ai/customer/schemas";
+import type { RankedRecommendationItem } from "@/features/ai/recommendations/types";
 import { formatServicePrice } from "@/features/services/utils";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
-
-interface WidgetMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  intent?: CustomerIntentType;
-  searchId?: string | null;
-  quickOptions?: CustomerQuickOption[];
-  recommendations?: RecommendationEngineResult | null;
-}
-
-interface WidgetSnapshot {
-  messages: WidgetMessage[];
-  slots: CustomerSearchSlots;
-  context: ConversationContextState | null;
-  activeSearchId: string | null;
-}
+import { AiMessageMarkdown } from "./ai-message-markdown";
+import { useCustomerAiChat } from "./use-customer-ai-chat";
 
 export interface FloatingAiChatbotWidgetProps {
   locale: Locale;
-}
-
-function createClientSessionId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function CompactChatResultCard({
@@ -122,7 +91,10 @@ function CompactChatResultCard({
               {item.provider.displayName}
             </span>
             {item.provider.isVerified && (
-              <Badge variant="success" className="gap-0.5 px-1.5 py-0 text-[9px]">
+              <Badge
+                variant="success"
+                className="gap-0.5 px-1.5 py-0 text-[9px]"
+              >
                 <CheckCircle2 className="size-2.5" aria-hidden="true" />
                 <span>{tAi("widget.verifiedLabel")}</span>
               </Badge>
@@ -157,7 +129,9 @@ function CompactChatResultCard({
                   aria-hidden="true"
                 />
                 <span>{item.averageRating.toFixed(1)}</span>
-                <span className="text-muted-foreground">({item.reviewCount})</span>
+                <span className="text-muted-foreground">
+                  ({item.reviewCount})
+                </span>
               </span>
             )}
           </div>
@@ -169,7 +143,11 @@ function CompactChatResultCard({
           <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
           <span>{tAi("recommendations.nearMatchLabel")}</span>
           {item.differences.map((diff) => (
-            <Badge key={diff} variant="outline" className="px-1 py-0 text-[9px]">
+            <Badge
+              key={diff}
+              variant="outline"
+              className="px-1 py-0 text-[9px]"
+            >
               {tAi(`recommendations.differences.${diff}`)}
             </Badge>
           ))}
@@ -218,14 +196,103 @@ function CompactChatResultCard({
   );
 }
 
+function CompactProviderDirectoryCard({
+  provider,
+  locale,
+  onNavigate,
+}: {
+  provider: NonNullable<CustomerChatResponse["providerResults"]>[number];
+  locale: Locale;
+  onNavigate: () => void;
+}) {
+  const tAi = useTranslations("Ai");
+  const initials = getProfileInitials(provider.displayName);
+  const headline =
+    (locale === "ar" ? provider.headlineAr : provider.headlineEn) ||
+    provider.primarySpecialization ||
+    provider.headlineAr ||
+    "";
+  const locationDisplay = [provider.city, provider.area]
+    .filter(Boolean)
+    .join(" — ");
+
+  return (
+    <div
+      data-ai-result-card="true"
+      className="rounded-xl border border-border/90 bg-card p-3 space-y-2 shadow-2xs transition-colors hover:border-brand/45"
+    >
+      <div className="flex items-start gap-2.5">
+        <Avatar size="sm" className="size-9 shrink-0 ring-1 ring-border">
+          <AvatarFallback className="bg-brand-subtle text-[11px] font-semibold text-brand-text">
+            {initials}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="truncate text-xs font-semibold text-foreground">
+              {provider.displayName}
+            </span>
+            {provider.isVerified && (
+              <Badge
+                variant="success"
+                className="gap-0.5 px-1.5 py-0 text-[9px]"
+              >
+                <CheckCircle2 className="size-2.5" aria-hidden="true" />
+                <span>{tAi("widget.verifiedLabel")}</span>
+              </Badge>
+            )}
+          </div>
+          {headline && (
+            <p className="line-clamp-1 text-xs font-medium text-brand-text">
+              {headline}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-muted-foreground">
+            {locationDisplay && (
+              <span className="inline-flex items-center gap-0.5">
+                <MapPin className="size-2.5 text-brand" aria-hidden="true" />
+                <span className="truncate max-w-[115px]">{locationDisplay}</span>
+              </span>
+            )}
+            {provider.rating !== null && provider.reviewCount > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-numeric text-foreground">
+                <Star
+                  className="size-2.5 fill-current text-brand"
+                  aria-hidden="true"
+                />
+                <span>{provider.rating.toFixed(1)}</span>
+                <span className="text-muted-foreground">
+                  ({provider.reviewCount})
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+        <Button
+          asChild
+          variant="brand"
+          size="sm"
+          className="h-7 gap-1 px-2.5 text-[10px] shrink-0"
+        >
+          <Link
+            href={`${ROUTES.providers}/${provider.slug}`}
+            onClick={onNavigate}
+          >
+            <span>{tAi("recommendations.viewProfile")}</span>
+            <ArrowRight
+              className="size-2.5 rtl:rotate-180"
+              aria-hidden="true"
+            />
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Floating Dalilak AI Chatbot Icon & Multi-Domain Popup Window.
- *
- * Guarantees:
- * - Supports general, technical, educational, career, and troubleshooting chats
- *   without dumping unrelated provider cards.
- * - Tracks structured `ConversationContextState` & independent `activeSearchId`
- *   so old provider cards are immediately replaced/removed on topic switch or new search.
+ * Powered by the unified `useCustomerAiChat` hook & OpenRouter LLM-first backend.
  */
 export function FloatingAiChatbotWidget({
   locale,
@@ -234,27 +301,37 @@ export function FloatingAiChatbotWidget({
   const tAi = useTranslations("Ai");
 
   const [isOpen, setIsOpen] = React.useState(false);
-  const [sessionId, setSessionId] = React.useState<string>(() =>
-    createClientSessionId(),
-  );
-  const [context, setContext] =
-    React.useState<ConversationContextState | null>(null);
-  const [activeSearchId, setActiveSearchId] = React.useState<string | null>(
-    null,
-  );
-  const [messages, setMessages] = React.useState<WidgetMessage[]>([]);
-  const [slots, setSlots] = React.useState<CustomerSearchSlots>({
-    ...EMPTY_CUSTOMER_SLOTS,
-  });
-  const [snapshots, setSnapshots] = React.useState<WidgetSnapshot[]>([]);
-  const [inputValue, setInputValue] = React.useState("");
-  const [phase, setPhase] = React.useState<"idle" | "thinking" | "searching">(
-    "idle",
-  );
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const endRef = React.useRef<HTMLDivElement | null>(null);
+
+  const scrollToBottom = React.useCallback(() => {
+    requestAnimationFrame(() => {
+      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    });
+  }, []);
+
+  const {
+    context,
+    activeSearchId,
+    messages,
+    slots,
+    snapshots,
+    inputValue,
+    setInputValue,
+    phase,
+    errorMessage,
+    canRetry,
+    sendMessage,
+    cancelRequest,
+    retryLastTurn,
+    handleClearSlot,
+    handleStepBack,
+    handleNewTopic,
+  } = useCustomerAiChat({
+    locale,
+    sessionPrefix: "widget",
+    onScrollToBottom: scrollToBottom,
+  });
 
   const starterExamples = React.useMemo(
     () => [
@@ -285,158 +362,13 @@ export function FloatingAiChatbotWidget({
     };
   }, [isOpen]);
 
-  const scrollToBottom = React.useCallback(() => {
-    requestAnimationFrame(() => {
-      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    });
-  }, []);
-
   // Hide the floating launcher when already on the full-page `/assistant` view
   if (pathname === ROUTES.assistant) {
     return null;
   }
 
-  const sendMessage = async (
-    rawText: string,
-    options?: {
-      action?: "message" | "update_slots";
-      overrideSlots?: CustomerSearchSlots;
-      skipUserBubble?: boolean;
-    },
-  ) => {
-    const action = options?.action ?? "message";
-    const trimmed = rawText.trim();
-    if (action === "message" && !trimmed) return;
-    if (phase !== "idle") return;
-
-    setErrorMessage(null);
-    setSnapshots((prev) => [
-      ...prev.slice(-6),
-      { messages, slots, context, activeSearchId },
-    ]);
-
-    // Immediately hide stale search cards while loading the next turn so old results
-    // never appear to belong to the incoming request!
-    setActiveSearchId(null);
-
-    const nextMessages: WidgetMessage[] =
-      !options?.skipUserBubble && trimmed
-        ? [
-            ...messages,
-            {
-              id: `u-${Date.now()}`,
-              role: "user",
-              content: trimmed,
-            },
-          ]
-        : messages;
-
-    setMessages(nextMessages);
-    setInputValue("");
-    setPhase(
-      action === "update_slots" ||
-        context?.activeMode === "service_discovery" ||
-        context?.activeMode === "service_comparison"
-        ? "searching"
-        : "thinking",
-    );
-    scrollToBottom();
-
-    const res = await postAiEndpoint<CustomerChatResponse>(
-      "/api/ai/customer/chat",
-      {
-        sessionId,
-        locale,
-        message: trimmed,
-        action,
-        currentSlots: options?.overrideSlots ?? slots,
-        ...(context ? { context } : {}),
-        history: nextMessages.slice(-8).map((m) => ({
-          role: m.role,
-          content: m.content,
-        })),
-      },
-      locale,
-    );
-
-    setPhase("idle");
-
-    if (!res.success) {
-      setErrorMessage(res.error.message);
-      scrollToBottom();
-      return;
-    }
-
-    const data = res.data;
-    setSessionId(data.sessionId);
-    setContext(data.context);
-    setSlots(data.slots);
-    setActiveSearchId(data.searchId ?? null);
-
-    setMessages((prev) => {
-      // Strip old cards whenever the server signals topic change or new search results
-      const cleanedPrev = data.clearPreviousResults
-        ? prev.map((m) =>
-            m.recommendations
-              ? { ...m, recommendations: null, searchId: null }
-              : m,
-          )
-        : prev;
-
-      return [
-        ...cleanedPrev,
-        {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          content: data.reply,
-          intent: data.intent,
-          searchId: data.searchId,
-          quickOptions: data.quickOptions,
-          recommendations: data.recommendations,
-        },
-      ];
-    });
-    scrollToBottom();
-  };
-
-  const handleClearSlot = (
-    field: "deliveryType" | "city" | "subjectOrSpecialty" | "maxBudget",
-  ) => {
-    const patched: CustomerSearchSlots = {
-      ...slots,
-      ...(field === "deliveryType" ? { deliveryType: null } : {}),
-      ...(field === "city" ? { city: null, area: null } : {}),
-      ...(field === "subjectOrSpecialty" ? { subjectOrSpecialty: null } : {}),
-      ...(field === "maxBudget" ? { maxBudget: null, currencyCode: null } : {}),
-    };
-    setSlots(patched);
-    void sendMessage("", {
-      action: "update_slots",
-      overrideSlots: patched,
-      skipUserBubble: true,
-    });
-  };
-
-  const handleStepBack = () => {
-    const prevSnap = snapshots[snapshots.length - 1];
-    if (!prevSnap) return;
-    setSnapshots((prev) => prev.slice(0, -1));
-    setMessages(prevSnap.messages);
-    setSlots(prevSnap.slots);
-    setContext(prevSnap.context);
-    setActiveSearchId(prevSnap.activeSearchId);
-    setErrorMessage(null);
-  };
-
-  const handleNewTopic = () => {
-    setSessionId(createClientSessionId());
-    setContext(null);
-    setActiveSearchId(null);
-    setMessages([]);
-    setSlots({ ...EMPTY_CUSTOMER_SLOTS });
-    setSnapshots([]);
-    setErrorMessage(null);
-    setInputValue("");
+  const onResetAndFocus = () => {
+    handleNewTopic();
     inputRef.current?.focus();
   };
 
@@ -460,7 +392,6 @@ export function FloatingAiChatbotWidget({
 
   return (
     <div className="fixed bottom-4 end-4 sm:bottom-6 sm:end-6 z-50 flex flex-col items-end gap-3">
-      {/* Interactive Chatbot Popup Window */}
       {isOpen && (
         <section
           role="dialog"
@@ -510,7 +441,7 @@ export function FloatingAiChatbotWidget({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  onClick={handleNewTopic}
+                  onClick={onResetAndFocus}
                   disabled={phase !== "idle"}
                   aria-label={tAi("customer.newTopicButton")}
                   title={tAi("customer.newTopicButton")}
@@ -546,7 +477,7 @@ export function FloatingAiChatbotWidget({
             </div>
           </div>
 
-          {/* Active Editable Criteria Strip — strictly ONLY during active service search */}
+          {/* Active Editable Criteria Strip */}
           {hasCollectedSlots && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface/55 px-3 py-2 text-[11px]">
               {slots.needSummary && (
@@ -633,6 +564,9 @@ export function FloatingAiChatbotWidget({
                   msg.searchId === activeSearchId &&
                   Boolean(msg.recommendations) &&
                   (msg.recommendations?.items.length ?? 0) > 0;
+                const showProviderCards =
+                  Boolean(msg.providerResults) &&
+                  (msg.providerResults?.length ?? 0) > 0;
 
                 return (
                   <div key={msg.id} className="space-y-2.5">
@@ -665,11 +599,25 @@ export function FloatingAiChatbotWidget({
                             : "border border-border/80 bg-surface text-foreground rounded-ts-xs",
                         )}
                       >
-                        <p className="whitespace-pre-line">{msg.content}</p>
+                        {msg.role === "assistant" ? (
+                          <div>
+                            <AiMessageMarkdown
+                              content={msg.content}
+                              onLinkClick={() => setIsOpen(false)}
+                            />
+                            {msg.isStreaming && (
+                              <span
+                                aria-hidden="true"
+                                className="inline-block h-3.5 w-1.5 ms-1 align-middle rounded-xs bg-brand animate-pulse"
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          <p className="whitespace-pre-line">{msg.content}</p>
+                        )}
                       </div>
                     </div>
 
-                    {/* Separated Real Database Results — ONLY for the current active searchId */}
                     {showActiveCards && msg.recommendations && (
                       <div
                         data-ai-search-results="true"
@@ -689,12 +637,31 @@ export function FloatingAiChatbotWidget({
                         ))}
                       </div>
                     )}
+
+                    {showProviderCards && msg.providerResults && (
+                      <div
+                        data-ai-search-results="true"
+                        className="space-y-2 ps-9 pt-0.5"
+                      >
+                        <p className="text-[11px] font-semibold text-muted-foreground">
+                          {tAi("customer.matchingResultsLabel")}
+                        </p>
+                        {msg.providerResults.slice(0, 4).map((prov) => (
+                          <CompactProviderDirectoryCard
+                            key={prov.id}
+                            provider={prov}
+                            locale={locale}
+                            onNavigate={() => setIsOpen(false)}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })
             )}
 
-            {/* Quick Reply Chips for Current Step */}
+            {/* Quick Reply Chips */}
             {phase === "idle" &&
               lastAssistantMessage?.quickOptions &&
               lastAssistantMessage.quickOptions.length > 0 && (
@@ -714,25 +681,64 @@ export function FloatingAiChatbotWidget({
                 </div>
               )}
 
-            {phase !== "idle" && (
-              <div className="flex items-center gap-2 ps-9 text-xs text-muted-foreground">
-                <Loader2
-                  className="size-3.5 animate-spin text-brand"
-                  aria-hidden="true"
-                />
-                <span>
-                  {phase === "searching"
-                    ? tAi("states.searching")
-                    : tAi("states.thinking")}
-                </span>
+            {(phase === "thinking" || phase === "searching") && (
+              <div className="flex items-center justify-between gap-2 ps-9 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <Loader2
+                    className="size-3.5 animate-spin text-brand"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {phase === "searching"
+                      ? tAi("states.searching")
+                      : tAi("states.thinking")}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={cancelRequest}
+                  className="h-6 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  <Square className="size-2.5 fill-current" aria-hidden="true" />
+                  <span>{tAi("common.stop")}</span>
+                </Button>
               </div>
             )}
 
             {errorMessage && (
-              <Alert variant="destructive" className="py-2.5">
+              <Alert variant="destructive" className="py-2.5 space-y-2">
                 <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription className="text-xs">
-                  {errorMessage}
+                <AlertDescription className="space-y-2 text-xs">
+                  <p>{errorMessage}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {canRetry && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={retryLastTurn}
+                        className="h-7 px-2.5 text-[11px]"
+                      >
+                        {tAi("common.retry")}
+                      </Button>
+                    )}
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 px-2.5 text-[11px]"
+                    >
+                      <Link
+                        href={ROUTES.search}
+                        onClick={() => setIsOpen(false)}
+                      >
+                        <Search className="size-3" aria-hidden="true" />
+                        <span>{tAi("customer.openTraditionalSearch")}</span>
+                      </Link>
+                    </Button>
+                  </div>
                 </AlertDescription>
               </Alert>
             )}
@@ -759,20 +765,30 @@ export function FloatingAiChatbotWidget({
               aria-label={tAi("customer.inputPlaceholder")}
               className="h-10 flex-1 bg-card text-xs sm:text-sm"
             />
-            <Button
-              type="submit"
-              variant="brand"
-              size="icon"
-              disabled={phase !== "idle" || !inputValue.trim()}
-              aria-label={tAi("customer.sendButton")}
-              className="size-10 shrink-0 rounded-xl"
-            >
-              {phase !== "idle" ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
+            {phase !== "idle" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={cancelRequest}
+                aria-label={tAi("common.stop")}
+                title={tAi("common.stop")}
+                className="size-10 shrink-0 rounded-xl"
+              >
+                <Square className="size-3.5 fill-current" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                variant="brand"
+                size="icon"
+                disabled={!inputValue.trim()}
+                aria-label={tAi("customer.sendButton")}
+                className="size-10 shrink-0 rounded-xl"
+              >
                 <Send className="size-4" aria-hidden="true" />
-              )}
-            </Button>
+              </Button>
+            )}
           </form>
         </section>
       )}

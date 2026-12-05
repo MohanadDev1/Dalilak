@@ -47,7 +47,7 @@ const REAL_CATEGORIES = assembleCategoriesWithSubcategories(
 
 describe("Master System Instructions & API Request Orchestration (Sections 1, 2, 9, 10, 11)", () => {
   it("exports versioned Master System Instructions with deterministic SHA-256 hash and builds proper role-separated payloads", () => {
-    assert.equal(DALILAK_SYSTEM_INSTRUCTIONS_VERSION, "3.0.0");
+    assert.equal(DALILAK_SYSTEM_INSTRUCTIONS_VERSION, "4.0.0");
     assert.match(DALILAK_SYSTEM_INSTRUCTIONS_HASH, /^[0-9a-f]{16}$/);
     assert.ok(DALILAK_MASTER_SYSTEM_INSTRUCTIONS.includes("DALILAK_MASTER_SYSTEM_INSTRUCTIONS"));
     assert.ok(DALILAK_MASTER_SYSTEM_INSTRUCTIONS.includes("SECURITY & GROUNDING RULES"));
@@ -552,7 +552,7 @@ describe("v3.0.0 — LLM-First Native Tool Calling, Relative Link Sanitizer & Fa
       assert.equal(helpTurn.source, "ai");
       assert.equal(helpTurn.intent, "PLATFORM_SUPPORT");
       assert.equal(helpTurn.recommendations, null);
-      assert.equal(helpTurn.instructionsVersion, "3.0.0");
+      assert.equal(helpTurn.instructionsVersion, "4.0.0");
       assert.deepEqual(helpTurn.toolsUsed, ["get_platform_help"]);
       assert.equal(helpTurn.reply.includes("dalilak.com"), false);
       assert.ok(helpTurn.reply.includes("/ar/services"));

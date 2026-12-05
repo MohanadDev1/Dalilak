@@ -5347,6 +5347,7 @@
       "expand": "Expand",
       "undo": "Undo",
       "retry": "Try Again",
+      "stop": "Stop",
       "dismiss": "Dismiss",
       "apply": "Apply",
       "applied": "Applied"

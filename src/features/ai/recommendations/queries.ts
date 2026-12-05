@@ -3,9 +3,17 @@ import "server-only";
 import crypto from "node:crypto";
 
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
+import {
+  ISOLATED_SYNTHETIC_CANDIDATES,
+  isIsolatedTestCatalogEnabled,
+} from "@/features/ai/testing/isolated-catalog-fixture";
 import { executeMarketplaceSearch } from "@/features/search/queries";
+import { AiServiceError } from "@/lib/ai/client";
 import { isSupabaseConfigured } from "@/lib/env";
-import { createSupabasePublicClient } from "@/lib/supabase/server";
+import {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import type {
   Locale,
   ProviderDeliveryPreference,
@@ -17,6 +25,7 @@ import type {
 import {
   buildRecommendationCriteriaFingerprint,
   extractMeaningfulSearchTokens,
+  getSemanticStemVariants,
   rankRecommendationCandidates,
 } from "./scoring";
 
@@ -149,12 +158,15 @@ async function fetchDemandSignals(
 async function hydrateCandidatesFromServiceIds(
   serviceIds: string[],
   ratingByProviderId: Map<string, { avg: number | null; count: number }>,
+  useAuthenticatedClient = false,
 ): Promise<RecommendationCandidate[]> {
   if (serviceIds.length === 0 || !isSupabaseConfigured()) {
     return [];
   }
 
-  const supabase = createSupabasePublicClient();
+  const supabase = useAuthenticatedClient
+    ? await createSupabaseServerClient()
+    : createSupabasePublicClient();
   const [categories, servicesRes] = await Promise.all([
     getActiveCategoriesWithSubcategories(),
     supabase
@@ -165,6 +177,13 @@ async function hydrateCandidatesFromServiceIds(
       .eq("is_active", true)
       .returns<ServiceRow[]>(),
   ]);
+
+  if (servicesRes.error) {
+    throw new AiServiceError({
+      code: "AI_DATABASE_ERROR",
+      message: "Database error while hydrating candidate services.",
+    });
+  }
 
   const serviceRows = servicesRes.data ?? [];
   if (serviceRows.length === 0) {
@@ -184,6 +203,13 @@ async function hydrateCandidatesFromServiceIds(
       providerIds,
     ),
   ]);
+
+  if (providersRes.error) {
+    throw new AiServiceError({
+      code: "AI_DATABASE_ERROR",
+      message: "Database error while hydrating candidate providers.",
+    });
+  }
 
   const providerRows = providersRes.data ?? [];
   const providerById = new Map(providerRows.map((p) => [p.id, p]));
@@ -345,19 +371,32 @@ export async function executeAiRecommendations(params: {
   locale: Locale;
   weightsOverride?: Partial<RecommendationWeights>;
   searchId?: string;
+  useAuthenticatedClient?: boolean;
 }): Promise<RecommendationEngineResult> {
-  const { criteria, locale, weightsOverride } = params;
+  const { criteria, locale, weightsOverride, useAuthenticatedClient = false } = params;
   const searchId = params.searchId?.trim() || crypto.randomUUID();
   const criteriaFingerprint = buildRecommendationCriteriaFingerprint(criteria);
 
-  if (!isSupabaseConfigured()) {
-    const empty = rankRecommendationCandidates({
-      candidates: [],
+  // Explicit isolated test fixture mode (NEVER active in Vercel production)
+  if (isIsolatedTestCatalogEnabled()) {
+    const rankedFixture = rankRecommendationCandidates({
+      candidates: ISOLATED_SYNTHETIC_CANDIDATES,
       criteria,
       locale,
       weightsOverride,
     });
-    return { ...empty, searchId, criteriaFingerprint };
+    return {
+      ...rankedFixture,
+      searchId,
+      criteriaFingerprint,
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    throw new AiServiceError({
+      code: "AI_DATABASE_ERROR",
+      message: "Marketplace database connection is not configured.",
+    });
   }
 
   const effectiveCity =
@@ -394,9 +433,39 @@ export async function executeAiRecommendations(params: {
         count: item.reviewCount ?? 0,
       });
     }
+    for (const provider of res.providers) {
+      if (!ratingByProviderId.has(provider.id)) {
+        ratingByProviderId.set(provider.id, {
+          avg: provider.averageRating ?? null,
+          count: provider.reviewCount ?? 0,
+        });
+      }
+      for (const svc of provider.matchingServices) {
+        collectedServiceIds.add(svc.id);
+      }
+    }
   };
 
-  // Stage 1a: Strict search matching query + explicit filters
+  const queryTokens = extractMeaningfulSearchTokens(
+    [primarySearchQuery, ...cleanKeywords].filter(Boolean).join(" "),
+  );
+
+  // Build morphological stem queries (e.g. مبرمج -> برمج, مدرس -> تدريس, مصمم -> تصميم, developer -> develop)
+  // so SQL ILIKE finds inflected/derived forms in both `services` and `provider_profiles`.
+  const expandedTerms: string[] = [];
+  for (const kw of cleanKeywords) {
+    expandedTerms.push(kw);
+  }
+  for (const tok of queryTokens.slice(0, 4)) {
+    expandedTerms.push(tok);
+    for (const stem of getSemanticStemVariants(tok)) {
+      if (stem.length >= 3 && stem !== tok) {
+        expandedTerms.push(stem);
+      }
+    }
+  }
+
+  // Stage 1a: Strict search matching query + explicit filters (scope: "all" searches services AND provider specializations!)
   const stage1Queries: Array<
     NonNullable<Parameters<typeof executeMarketplaceSearch>[0]>
   > = [];
@@ -404,6 +473,27 @@ export async function executeAiRecommendations(params: {
   if (primarySearchQuery || criteria.categorySlug || criteria.subcategorySlug) {
     stage1Queries.push({
       query: primarySearchQuery,
+      scope: "all",
+      categorySlug: criteria.categorySlug ?? undefined,
+      subcategorySlug: criteria.subcategorySlug ?? undefined,
+      city: effectiveCity,
+      area: effectiveArea,
+      deliveryType: criteria.deliveryType ?? undefined,
+      maxPrice:
+        criteria.maxBudget && criteria.maxBudget > 0
+          ? criteria.maxBudget
+          : undefined,
+      page: 1,
+      pageSize: 24,
+    });
+  }
+
+  // Also include a category-level candidate fetch when categorySlug/subcategorySlug is specified
+  // (e.g. English query against Arabic-titled services in that category); `rankRecommendationCandidates`
+  // still strictly filters out any irrelevant services!
+  if (primarySearchQuery && (criteria.categorySlug || criteria.subcategorySlug)) {
+    stage1Queries.push({
+      query: "",
       scope: "services",
       categorySlug: criteria.categorySlug ?? undefined,
       subcategorySlug: criteria.subcategorySlug ?? undefined,
@@ -419,36 +509,18 @@ export async function executeAiRecommendations(params: {
     });
   }
 
-  // Stage 1b: Cross-category semantic keyword queries (deduplicated & capped at 3 for low latency)
+  // Stage 1b: Cross-category semantic & morphological term queries (deduplicated & capped at 5)
   const seenQueryStrings = new Set<string>(
     primarySearchQuery ? [primarySearchQuery.toLowerCase()] : [],
   );
-  if (cleanKeywords.length > 0) {
-    let added = 0;
-    for (const kw of cleanKeywords) {
-      const key = kw.toLowerCase();
-      if (seenQueryStrings.has(key)) continue;
-      seenQueryStrings.add(key);
-      stage1Queries.push({
-        query: kw,
-        scope: "services",
-        city: effectiveCity,
-        area: effectiveArea,
-        deliveryType: criteria.deliveryType ?? undefined,
-        maxPrice:
-          criteria.maxBudget && criteria.maxBudget > 0
-            ? criteria.maxBudget
-            : undefined,
-        page: 1,
-        pageSize: 16,
-      });
-      added += 1;
-      if (added >= 3) break;
-    }
-  } else if (primarySearchQuery && criteria.categorySlug) {
+  let addedExpanded = 0;
+  for (const term of expandedTerms) {
+    const key = term.trim().toLowerCase();
+    if (!key || seenQueryStrings.has(key)) continue;
+    seenQueryStrings.add(key);
     stage1Queries.push({
-      query: primarySearchQuery,
-      scope: "services",
+      query: term,
+      scope: "all",
       city: effectiveCity,
       area: effectiveArea,
       deliveryType: criteria.deliveryType ?? undefined,
@@ -459,17 +531,32 @@ export async function executeAiRecommendations(params: {
       page: 1,
       pageSize: 16,
     });
+    addedExpanded += 1;
+    if (addedExpanded >= 5) break;
   }
 
   const stage1Results = await Promise.all(
     stage1Queries.map((q) =>
       executeMarketplaceSearch(q, {
-        allowEmptyCriteria: Boolean(!hasSpecificTextNeed && (q.categorySlug || q.subcategorySlug)),
+        allowEmptyCriteria: Boolean(!q.query && (q.categorySlug || q.subcategorySlug)),
+        useAuthenticatedClient,
       }),
     ),
   );
   for (const res of stage1Results) {
     collectFromResult(res);
+  }
+
+  // Never convert technical database/RPC failures into a misleading "no_results" response!
+  if (
+    stage1Results.length > 0 &&
+    collectedServiceIds.size === 0 &&
+    stage1Results.every((r) => Boolean(r.error))
+  ) {
+    throw new AiServiceError({
+      code: "AI_DATABASE_ERROR",
+      message: "Marketplace search RPC failed across all candidate queries.",
+    });
   }
 
   // Stage 2: Controlled near-match relaxation when Stage 1 yields 0 items
@@ -478,23 +565,29 @@ export async function executeAiRecommendations(params: {
     const relaxedQueries: Array<
       NonNullable<Parameters<typeof executeMarketplaceSearch>[0]>
     > = [];
+    const seenRelaxed = new Set<string>();
 
     if (primarySearchQuery) {
+      seenRelaxed.add(primarySearchQuery.toLowerCase());
       relaxedQueries.push({
         query: primarySearchQuery,
-        scope: "services",
+        scope: "all",
         page: 1,
         pageSize: 24,
       });
     }
 
-    for (const kw of cleanKeywords.slice(0, 3)) {
+    for (const term of expandedTerms) {
+      const key = term.trim().toLowerCase();
+      if (!key || seenRelaxed.has(key)) continue;
+      seenRelaxed.add(key);
       relaxedQueries.push({
-        query: kw,
-        scope: "services",
+        query: term,
+        scope: "all",
         page: 1,
         pageSize: 16,
       });
+      if (relaxedQueries.length >= 6) break;
     }
 
     // Only allow pure category browse when the user gave NO specific subject/keyword text
@@ -512,18 +605,31 @@ export async function executeAiRecommendations(params: {
     const relaxedResults = await Promise.all(
       relaxedQueries.map((q) =>
         executeMarketplaceSearch(q, {
-          allowEmptyCriteria: Boolean(!hasSpecificTextNeed && (q.categorySlug || q.subcategorySlug)),
+          allowEmptyCriteria: Boolean(!q.query && (q.categorySlug || q.subcategorySlug)),
+          useAuthenticatedClient,
         }),
       ),
     );
     for (const res of relaxedResults) {
       collectFromResult(res);
     }
+
+    if (
+      relaxedResults.length > 0 &&
+      collectedServiceIds.size === 0 &&
+      relaxedResults.every((r) => Boolean(r.error))
+    ) {
+      throw new AiServiceError({
+        code: "AI_DATABASE_ERROR",
+        message: "Marketplace relaxed search RPC failed across all queries.",
+      });
+    }
   }
 
   const candidates = await hydrateCandidatesFromServiceIds(
     Array.from(collectedServiceIds),
     ratingByProviderId,
+    useAuthenticatedClient,
   );
 
   const ranked = rankRecommendationCandidates({

@@ -3,7 +3,10 @@ import { unstable_cache } from "next/cache";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { isSupabaseConfigured } from "@/lib/env";
-import { createSupabasePublicClient } from "@/lib/supabase/server";
+import {
+  createSupabasePublicClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import type {
   ProviderProfileRow,
   PublicProfileViewRow,
@@ -72,6 +75,8 @@ export interface ExecuteMarketplaceSearchOptions {
    * browse pages such as `/services` and `/categories/[slug]`).
    */
   allowEmptyCriteria?: boolean;
+  /** When true, uses the caller's RLS-bound authenticated server session instead of `anon`. */
+  useAuthenticatedClient?: boolean;
 }
 
 function toNumberOrNull(value: number | string | null | undefined): number | null {
@@ -171,6 +176,7 @@ async function callSearchRpc(
 async function executeMarketplaceSearchCore(
   criteria: NormalizedSearchCriteria,
   allowEmptyCriteria: boolean,
+  useAuthenticatedClient = false,
 ): Promise<MarketplaceSearchViewModel> {
   if ((!criteria.hasActiveSearch && !allowEmptyCriteria) || !isSupabaseConfigured()) {
     const categories = await getActiveCategoriesWithSubcategories();
@@ -178,7 +184,9 @@ async function executeMarketplaceSearchCore(
     return buildEmptyModel({ criteria, categories, suggestions });
   }
 
-  const supabase = createSupabasePublicClient();
+  const supabase = useAuthenticatedClient
+    ? await createSupabaseServerClient()
+    : createSupabasePublicClient();
 
   try {
     // Tier 1: Fetch active categories and execute the indexed search RPC in parallel.
@@ -492,13 +500,14 @@ export async function executeMarketplaceSearch(
   }
 
   const allowEmpty = Boolean(options.allowEmptyCriteria);
+  const useAuth = Boolean(options.useAuthenticatedClient);
 
   // Cache low-cardinality public catalog browse views (e.g. `/services`, category
   // filters, default `/search`, empty `/api/search` suggestions) across requests;
   // free-text queries run directly with flattened parallel tiers to avoid cache bloat.
-  if (!criteria.normalizedQuery && isSupabaseConfigured()) {
+  if (!useAuth && !criteria.normalizedQuery && isSupabaseConfigured()) {
     return getCachedBrowseSearch(JSON.stringify(criteria), allowEmpty);
   }
 
-  return executeMarketplaceSearchCore(criteria, allowEmpty);
+  return executeMarketplaceSearchCore(criteria, allowEmpty, useAuth);
 }

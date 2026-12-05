@@ -80,6 +80,14 @@ const USER_FACING_ERROR_MESSAGES: Readonly<
     ar: "تعذر إتمام الطلب الذكي حالياً. يمكنك المتابعة يدوياً أو إعادة المحاولة.",
     en: "Unable to complete the AI request right now. You can continue manually or retry.",
   },
+  AI_TOOL_EXECUTION_ERROR: {
+    ar: "تعذر إتمام استعلام المساعد في المنصة حالياً بسبب خلل تقني مؤقت. يرجى إعادة المحاولة أو استخدام البحث التقليدي.",
+    en: "Unable to complete the marketplace lookup right now due to a temporary technical issue. Please try again or use classic search.",
+  },
+  AI_DATABASE_ERROR: {
+    ar: "حدث خلل تقني مؤقت أثناء استعلام بيانات المنصة. يرجى المحاولة مرة أخرى بعد لحظات أو تصفح الخدمات مباشرة.",
+    en: "A temporary database error occurred while querying marketplace listings. Please retry shortly or browse services directly.",
+  },
   AI_INVALID_JSON: {
     ar: "تعذر معالجة استجابة المساعد الذكي بشكل سليم. يرجى المحاولة مرة أخرى.",
     en: "Could not process the AI response reliably. Please try again.",

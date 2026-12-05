@@ -1,5 +1,7 @@
 import "server-only";
 
+import crypto from "node:crypto";
+
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import {
   AI_INPUT_LIMITS,
@@ -10,9 +12,13 @@ import {
   sanitizeAiUserInput,
   type AiActorScope,
 } from "@/lib/ai";
+import { getAiRuntimeEnv } from "@/lib/env";
 import type { AuthenticatedAiActor } from "../server/auth-guard";
 import { checkDailyAiBudget } from "../server/usage-logger";
-import { runCustomerLlmAgentTurn } from "./agent-orchestrator";
+import {
+  runCustomerLlmAgentTurn,
+  type CustomerTurnProgressEvent,
+} from "./agent-orchestrator";
 import {
   hydrateConversationContext,
   reconcileConversationContext,
@@ -51,10 +57,20 @@ function resolveActorScope(actor: AuthenticatedAiActor | null): AiActorScope {
  *           and native read-only backend tool calling across Dalilak's 7 validated tools)
  *        3. Enforce strict anti-stale search isolation, zero PII leakage, and zero Postgres transcript storage
  */
+export interface ProcessCustomerTurnOptions {
+  signal?: AbortSignal;
+  onProgress?: (event: CustomerTurnProgressEvent) => void;
+  onTokenDelta?: (delta: string) => void;
+}
+
 export async function processCustomerAssistantTurn(
   input: CustomerChatRequestInput,
   actor: AuthenticatedAiActor | null,
+  options?: ProcessCustomerTurnOptions,
 ): Promise<CustomerChatResponse> {
+  const startedAt = Date.now();
+  const requestId = crypto.randomUUID();
+  const runtime = getAiRuntimeEnv();
   const cleanMessage = sanitizeAiUserInput(
     input.message ?? "",
     AI_INPUT_LIMITS.maxChatMessageChars,
@@ -106,6 +122,23 @@ export async function processCustomerAssistantTurn(
       source: "fallback",
       instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
       toolsUsed: [],
+      providerResults: null,
+      diagnostics: {
+        requestId,
+        model: runtime?.model ?? "none",
+        providerName: runtime?.providerName ?? "none",
+        responseSource: "deterministic_ui_action",
+        llmStatus: "not_called",
+        latencyMs: Math.max(1, Date.now() - startedAt),
+        toolsInvoked: [],
+        toolStatus: "not_needed",
+        candidatesCount: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        estimatedCostUsd: 0,
+        failureCategory: null,
+      },
     };
   }
 
@@ -113,6 +146,7 @@ export async function processCustomerAssistantTurn(
 
   // Direct UI filter-pill edit ("update_slots") refreshes search results cleanly
   if (input.action === "update_slots") {
+    options?.onProgress?.({ phase: "searching", toolName: "search_services" });
     const reconciled = reconcileConversationContext({
       previousContext,
       analysis: {
@@ -194,7 +228,10 @@ export async function processCustomerAssistantTurn(
 
     if (!searchRes.ok || !searchRes.data) {
       throw new AiServiceError({
-        code: "AI_UPSTREAM_ERROR",
+        code:
+          searchRes.error?.code === "TOOL_DATABASE_ERROR"
+            ? "AI_DATABASE_ERROR"
+            : "AI_TOOL_EXECUTION_ERROR",
         message: searchRes.error?.message || "Service search tool failed.",
       });
     }
@@ -212,6 +249,27 @@ export async function processCustomerAssistantTurn(
       activeSearchId: searchExecution.searchId,
       activeSearchFingerprint: searchExecution.criteriaFingerprint,
       lastAskedSlot: null,
+      lastResultSummaries: searchExecution.recommendations.items
+        .slice(0, 6)
+        .map((item) => ({
+          serviceId: item.serviceId,
+          serviceTitle:
+            input.locale === "ar"
+              ? item.titleAr
+              : item.titleEn || item.titleAr,
+          providerName: item.provider.displayName,
+          providerSlug: item.provider.slug,
+          priceAmount: item.priceAmount,
+          currencyCode: item.currencyCode,
+          pricingModel: item.pricingModel,
+          pricingUnit: item.pricingUnit,
+          deliveryType: item.deliveryType,
+          city: item.city,
+          averageRating: item.averageRating,
+          reviewCount: item.reviewCount,
+          isVerified: item.provider.isVerified,
+          yearsOfExperience: item.provider.yearsOfExperience,
+        })),
     };
 
     return {
@@ -233,6 +291,26 @@ export async function processCustomerAssistantTurn(
       source: "fallback",
       instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
       toolsUsed: [...toolBudget.executedTools],
+      providerResults: null,
+      diagnostics: {
+        requestId,
+        model: runtime?.model ?? "none",
+        providerName: runtime?.providerName ?? "none",
+        responseSource: "deterministic_ui_action",
+        llmStatus: "not_called",
+        latencyMs: Math.max(1, Date.now() - startedAt),
+        toolsInvoked: [...toolBudget.executedTools],
+        toolStatus:
+          searchExecution.recommendations.items.length > 0
+            ? "success"
+            : "empty_results",
+        candidatesCount: searchExecution.recommendations.items.length,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        estimatedCostUsd: 0,
+        failureCategory: null,
+      },
     };
   }
 
@@ -265,6 +343,9 @@ export async function processCustomerAssistantTurn(
     actor,
     actorScope,
     toolBudget,
+    signal: options?.signal,
+    onProgress: options?.onProgress,
+    onTokenDelta: options?.onTokenDelta,
   });
 }
 

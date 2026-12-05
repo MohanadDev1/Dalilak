@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AI_INPUT_LIMITS } from "@/lib/ai/config";
+import type { AiTurnDiagnostics } from "@/lib/ai/types";
 import type {
   RecommendationEngineResult,
   RecommendationQueryCriteria,
@@ -143,6 +144,25 @@ export const EMPTY_CUSTOMER_SLOTS: CustomerSearchSlots = {
   needsSubjectDetail: false,
 };
 
+export const lastShownResultSummarySchema = z.object({
+  serviceId: z.string().trim().min(1).max(120),
+  serviceTitle: z.string().trim().min(1).max(200),
+  providerName: z.string().trim().min(1).max(140),
+  providerSlug: z.string().trim().min(1).max(140),
+  priceAmount: z.number().min(0).max(999_999_999).nullable().default(null),
+  currencyCode: z.string().trim().max(12).default("YER"),
+  pricingModel: z.string().trim().max(40).default("fixed"),
+  pricingUnit: z.string().trim().max(60).nullable().default(null),
+  deliveryType: z.string().trim().max(24).default("both"),
+  city: z.string().trim().max(80).nullable().default(null),
+  averageRating: z.number().min(0).max(5).nullable().default(null),
+  reviewCount: z.number().int().min(0).default(0),
+  isVerified: z.boolean().default(false),
+  yearsOfExperience: z.number().int().min(0).default(0),
+});
+
+export type LastShownResultSummary = z.infer<typeof lastShownResultSummarySchema>;
+
 export const conversationContextStateSchema = z.object({
   sessionId: z.string().trim().min(1).max(120),
   activeMode: conversationTopicModeSchema.default("idle"),
@@ -154,6 +174,11 @@ export const conversationContextStateSchema = z.object({
   activeSearchFingerprint: z.string().trim().max(200).nullable().default(null),
   activeSlots: customerSearchSlotsSchema.default(EMPTY_CUSTOMER_SLOTS),
   lastAskedSlot: customerSlotQuestionKeySchema.nullable().default(null),
+  lastResultSummaries: z
+    .array(lastShownResultSummarySchema)
+    .max(6)
+    .optional()
+    .default([]),
 });
 
 export type ConversationContextState = z.infer<
@@ -183,6 +208,7 @@ export const customerChatRequestSchema = z.object({
     .optional()
     .default([]),
   action: z.enum(["message", "update_slots", "new_topic"]).default("message"),
+  stream: z.boolean().optional().default(false),
 });
 
 export type CustomerChatRequestInput = z.infer<typeof customerChatRequestSchema>;
@@ -332,6 +358,25 @@ export interface CustomerChatResponse {
   instructionsVersion?: string;
   /** Backend tools executed by the server orchestrator during this turn (never raw SQL). */
   toolsUsed?: string[];
+  /** Sanitized public provider cards when `search_providers` executed. */
+  providerResults?: Array<{
+    id: string;
+    slug: string;
+    displayName: string;
+    headlineAr: string | null;
+    headlineEn: string | null;
+    primarySpecialization: string | null;
+    city: string | null;
+    area: string | null;
+    deliveryPreference: string;
+    isVerified: boolean;
+    isAvailable: boolean;
+    rating: number | null;
+    reviewCount: number;
+    publishedServicesCount: number;
+  }> | null;
+  /** Privacy-preserving operational diagnostics proving genuine LLM execution. */
+  diagnostics?: AiTurnDiagnostics;
 }
 
 export interface CustomerConversationSummary {

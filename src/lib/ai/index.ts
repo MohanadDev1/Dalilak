@@ -22,7 +22,9 @@ export {
   extractJsonFromAiOutput,
   isAiProviderConfigured,
   mapAiErrorCodeToStatus,
+  streamOpenAiCompatibleChat,
   verifyAiProviderConnection,
+  type AiStreamCompletionOptions,
 } from "./client";
 
 export {
@@ -57,5 +59,6 @@ export type {
   AiStructuredCompletionResult,
   AiToolCallRequest,
   AiToolFunctionDefinition,
+  AiTurnDiagnostics,
   AiUsageMetrics,
 } from "./types";

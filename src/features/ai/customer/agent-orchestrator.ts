@@ -1,28 +1,29 @@
 import "server-only";
 
+import crypto from "node:crypto";
+import { z } from "zod";
+
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import {
+  AI_JSON_OUTPUT_SECURITY_RULE,
   AiServiceError,
   buildDalilakAiRequestMessages,
   callOpenAiCompatibleChat,
+  callStructuredAi,
   DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
   resolveAiProviderCapabilities,
   sanitizeAiUserInput,
+  streamOpenAiCompatibleChat,
   wrapUntrustedUserContent,
   type AiActorScope,
   type AiChatMessage,
+  type AiTurnDiagnostics,
   type AiUsageMetrics,
 } from "@/lib/ai";
 import { getAiRuntimeEnv } from "@/lib/env";
 import type { Locale } from "@/types";
 import type { AuthenticatedAiActor } from "../server/auth-guard";
 import { recordAiUsageLog } from "../server/usage-logger";
-import {
-  reconcileConversationContext,
-  selectRelevantHistoryForModel,
-} from "./context-manager";
-import { decideNextCustomerDialogStep } from "./dialog-engine";
-import { classifyCustomerIntentDeterministic } from "./intent-detector";
 import {
   buildProviderDirectoryReply,
   buildServiceSearchReply,
@@ -36,6 +37,7 @@ import {
   type CustomerIntentType,
   type CustomerQuickOption,
   type CustomerSearchSlots,
+  type LastShownResultSummary,
 } from "./schemas";
 import {
   DALILAK_AI_TOOL_DEFINITIONS,
@@ -49,8 +51,13 @@ import {
   type SearchServicesToolOutput,
 } from "./tools";
 
-const MAX_TOOL_ROUNDS = 2;
+const MAX_TOOL_ROUNDS = 3;
 const VALID_TOOL_NAME_SET = new Set<string>(DALILAK_CUSTOMER_TOOL_NAMES);
+
+export interface CustomerTurnProgressEvent {
+  phase: "thinking" | "searching";
+  toolName?: DalilakCustomerToolName;
+}
 
 export interface RunCustomerLlmAgentTurnParams {
   message: string;
@@ -61,7 +68,29 @@ export interface RunCustomerLlmAgentTurnParams {
   actor: AuthenticatedAiActor | null;
   actorScope: AiActorScope;
   toolBudget: AiToolTurnBudget;
+  signal?: AbortSignal;
+  onProgress?: (event: CustomerTurnProgressEvent) => void;
+  onTokenDelta?: (delta: string) => void;
 }
+
+const structuredFallbackToolSelectionSchema = z.object({
+  needsTool: z.preprocess((v) => v === true, z.boolean()),
+  toolName: z
+    .preprocess(
+      (v) =>
+        typeof v === "string" && VALID_TOOL_NAME_SET.has(v.trim())
+          ? v.trim()
+          : null,
+      z.enum(DALILAK_CUSTOMER_TOOL_NAMES).nullable(),
+    )
+    .default(null),
+  arguments: z
+    .preprocess(
+      (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {}),
+      z.record(z.unknown()),
+    )
+    .default({}),
+});
 
 function isDalilakCustomerToolName(
   name: string,
@@ -99,9 +128,33 @@ function safeParseToolArguments(rawArgs: string): Record<string, unknown> {
   }
 }
 
+function summarizeRecommendedItems(
+  output: SearchServicesToolOutput | CompareProvidersToolOutput,
+  locale: Locale,
+): LastShownResultSummary[] {
+  return output.recommendations.items.slice(0, 6).map((item) => ({
+    serviceId: item.serviceId,
+    serviceTitle:
+      locale === "ar" ? item.titleAr : item.titleEn || item.titleAr,
+    providerName: item.provider.displayName,
+    providerSlug: item.provider.slug,
+    priceAmount: item.priceAmount,
+    currencyCode: item.currencyCode,
+    pricingModel: item.pricingModel,
+    pricingUnit: item.pricingUnit,
+    deliveryType: item.deliveryType,
+    city: item.city,
+    averageRating: item.averageRating,
+    reviewCount: item.reviewCount,
+    isVerified: item.provider.isVerified,
+    yearsOfExperience: item.provider.yearsOfExperience,
+  }));
+}
+
 function serializeToolOutputForModel(
   toolName: DalilakCustomerToolName,
   data: unknown,
+  locale: Locale,
 ): string {
   if (toolName === "search_services" && data && typeof data === "object") {
     const out = data as SearchServicesToolOutput;
@@ -113,11 +166,17 @@ function serializeToolOutputForModel(
       itemsCount: out.recommendations.items.length,
       items: out.recommendations.items.slice(0, 6).map((item) => ({
         serviceId: item.serviceId,
+        serviceSlug: item.serviceSlug,
+        serviceUrl: `/${locale}/services/${item.serviceId}`,
+        providerUrl: `/${locale}/providers/${item.provider.slug}`,
         titleAr: item.titleAr,
         titleEn: item.titleEn,
         providerName: item.provider.displayName,
         providerSlug: item.provider.slug,
+        providerHeadlineAr: item.provider.headlineAr,
+        providerSpecialization: item.provider.primarySpecialization,
         isVerified: item.provider.isVerified,
+        isAvailable: item.provider.isAvailable,
         yearsOfExperience: item.provider.yearsOfExperience,
         priceAmount: item.priceAmount,
         currencyCode: item.currencyCode,
@@ -178,18 +237,24 @@ function buildCompactCatalogSummary(
         nameEn: c.nameEn,
         subcategories: c.subcategories
           .filter((s) => s.isActive)
-          .map((s) => ({ slug: s.slug, nameAr: s.nameAr })),
+          .map((s) => ({
+            slug: s.slug,
+            nameAr: s.nameAr,
+            nameEn: s.nameEn,
+          })),
       })),
   );
 }
 
 function buildQuickOptionsForClarification(params: {
   intent: CustomerIntentType;
-  domain: string | null;
+  message: string;
+  reply: string;
   locale: Locale;
 }): CustomerQuickOption[] {
   if (params.intent !== "CLARIFICATION") return [];
-  if (params.domain === "programming") {
+  const combined = `${params.message} ${params.reply}`;
+  if (/(برمج|مبرمج|كود|programming|developer|code)/i.test(combined)) {
     return params.locale === "ar"
       ? [
           {
@@ -208,7 +273,7 @@ function buildQuickOptionsForClarification(params: {
           },
           {
             label: "Find a programmer on Dalilak",
-            value: "I want to hire a web developer",
+            value: "Find me a software developer",
           },
         ];
   }
@@ -216,18 +281,122 @@ function buildQuickOptionsForClarification(params: {
 }
 
 /**
- * LLM-First Native Tool-Calling Customer Agent Orchestrator (v3.0.0).
+ * Post-LLM non-intrusive telemetry classifier used ONLY when zero marketplace tools
+ * were invoked in the current turn. Never gates, alters, or overrides the LLM reply!
+ */
+function inferPostLlmNonToolIntent(params: {
+  userMessage: string;
+  assistantReply: string;
+  previousContext: ConversationContextState;
+}): {
+  intent: CustomerIntentType;
+  referencesDisplayedResults: boolean;
+} {
+  const { userMessage, assistantReply, previousContext } = params;
+  const lastSummaries = previousContext.lastResultSummaries ?? [];
+
+  // Check whether the LLM's answer is directly discussing the already-displayed marketplace results
+  const explicitTopicReset =
+    /(غير\s+الموضوع|اترك\s+هذا\s+الموضوع|موضوع\s+جديد|انس\s+الطلب|change\s+topic|new\s+topic|forget\s+that)/i.test(
+      userMessage,
+    );
+
+  if (!explicitTopicReset && lastSummaries.length > 0) {
+    const replyLower = assistantReply.toLowerCase();
+    const mentionsDisplayedProviderOrService = lastSummaries.some(
+      (item) =>
+        replyLower.includes(item.providerName.toLowerCase()) ||
+        replyLower.includes(item.providerSlug.toLowerCase()) ||
+        replyLower.includes(item.serviceTitle.slice(0, 18).toLowerCase()),
+    );
+    if (mentionsDisplayedProviderOrService) {
+      return {
+        intent: "FOLLOW_UP",
+        referencesDisplayedResults: true,
+      };
+    }
+  }
+
+  // Ambiguous direct-help vs hire-on-Dalilak clarification generated by the LLM itself
+  const hasQuestionMark = /[?؟]/.test(assistantReply);
+  const asksHelpVsMarketplace =
+    hasQuestionMark &&
+    /(دليلك|dalilak|مقدم\s*خدم|مبرمج\s*محترف)/i.test(assistantReply) &&
+    /(أم|او|أو|\bor\b)/i.test(assistantReply);
+  if (asksHelpVsMarketplace) {
+    return {
+      intent: "CLARIFICATION",
+      referencesDisplayedResults: false,
+    };
+  }
+
+  // Technical troubleshooting / problem-solving conversation
+  if (
+    /(مشكلة|مشكله|خطأ|خطا|بطء|بطيء|تعطل|لا\s*يعمل|إصلاح|اصلاح|أصلح|اصلح|bug|error|issue|slow|fix|troubleshoot|debug)/i.test(
+      userMessage,
+    )
+  ) {
+    return {
+      intent: "PROBLEM_SOLVING",
+      referencesDisplayedResults: false,
+    };
+  }
+
+  return {
+    intent: "GENERAL_QUESTION",
+    referencesDisplayedResults: false,
+  };
+}
+
+function buildDiagnostics(params: {
+  requestId: string;
+  usage: AiUsageMetrics;
+  turnStartedAt: number;
+  toolsInvoked: readonly string[];
+  toolStatus: AiTurnDiagnostics["toolStatus"];
+  candidatesCount: number;
+  llmStatus?: AiTurnDiagnostics["llmStatus"];
+  failureCategory?: string | null;
+}): AiTurnDiagnostics {
+  const {
+    requestId,
+    usage,
+    turnStartedAt,
+    toolsInvoked,
+    toolStatus,
+    candidatesCount,
+  } = params;
+  return {
+    requestId,
+    model: usage.model,
+    providerName: usage.providerName,
+    responseSource:
+      usage.providerName === "openrouter"
+        ? "openrouter_llm"
+        : "openai_compatible_llm",
+    llmStatus: params.llmStatus ?? "success",
+    latencyMs: Math.max(1, Date.now() - turnStartedAt),
+    toolsInvoked: [...toolsInvoked],
+    toolStatus,
+    candidatesCount,
+    promptTokens: usage.promptTokens,
+    completionTokens: usage.completionTokens,
+    totalTokens: usage.totalTokens,
+    estimatedCostUsd: usage.estimatedCostUsd,
+    failureCategory: params.failureCategory ?? null,
+  };
+}
+
+/**
+ * Genuine LLM-First Customer Agent Orchestrator (v4.0.0).
  *
- * Architectural Guarantees:
- * 1. OpenRouter / configured LLM is ALWAYS the primary engine for understanding,
- *    Yemeni/Arabic/English fluency, reasoning, tool selection, and final answer synthesis.
- * 2. Real Dalilak marketplace data is accessed exclusively through the 7 validated,
- *    read-only backend tools in `DALILAK_AI_TOOL_DEFINITIONS` (zero raw SQL, zero PII leaks).
- * 3. Bounded tool loop (`MAX_TOOL_ROUNDS = 2`, server budget `MAX_TOTAL_TOOL_CALLS_PER_TURN = 4`).
- * 4. Strict anti-stale search isolation: recommendations and `searchId` are emitted ONLY
- *    when `search_services` or `compare_providers` actually executed during THIS turn.
- * 5. Fail-honestly: upstream LLM errors propagate cleanly via `AiServiceError` (logged in
- *    `ai_usage_logs`) instead of masking outages behind fake templates or leaking `AI_API_KEY`.
+ * Architecture:
+ *   User Message -> Auth & Security Validation -> Multi-Turn Conversation Context
+ *   -> OpenRouter LLM -> Optional Authorized Read-Only Tool Calls -> Real DB Results
+ *   -> Grounded LLM Final Response -> Safe UI Rendering & Diagnostics.
+ *
+ * Strictly zero pre-LLM regex gatekeepers, zero forced clarification loops,
+ * zero history wiping, and zero technical-error-to-empty-results masking.
  */
 export async function runCustomerLlmAgentTurn(
   params: RunCustomerLlmAgentTurnParams,
@@ -241,7 +410,13 @@ export async function runCustomerLlmAgentTurn(
     actor,
     actorScope,
     toolBudget,
+    signal,
+    onProgress,
+    onTokenDelta,
   } = params;
+
+  const requestId = crypto.randomUUID();
+  const turnStartedAt = Date.now();
 
   const runtime = getAiRuntimeEnv();
   if (!runtime) {
@@ -256,97 +431,69 @@ export async function runCustomerLlmAgentTurn(
     model: runtime.model,
   });
 
-  // Non-blocking lightweight context & UI metadata analyzer (NEVER blocks LLM!)
-  const detAnalysis = classifyCustomerIntentDeterministic({
-    message,
-    previousContext,
-    locale,
-  });
-
-  const reconciled = reconcileConversationContext({
-    previousContext,
-    analysis: detAnalysis,
-    message,
-    categories,
-    locale,
-    action: "message",
-  });
+  onProgress?.({ phase: "thinking" });
 
   const hadPreviousSearch = Boolean(
     previousContext.activeSearchId ||
+      (previousContext.lastResultSummaries &&
+        previousContext.lastResultSummaries.length > 0) ||
       previousContext.activeMode === "service_discovery" ||
       previousContext.activeMode === "provider_discovery" ||
       previousContext.activeMode === "service_comparison",
   );
 
-  const dialogDecision = reconciled.shouldRouteToServiceSearch
-    ? decideNextCustomerDialogStep({
-        slots: reconciled.nextContext.activeSlots,
-        locale,
-      })
-    : null;
-
-  const isServiceComparisonOrPrice =
-    detAnalysis.intent === "SERVICE_COMPARISON" ||
-    detAnalysis.comparisonFocus === "price";
-
-  const needsSlotClarificationFirst = Boolean(
-    reconciled.shouldRouteToServiceSearch &&
-      detAnalysis.intent !== "PROVIDER_DISCOVERY" &&
-      !isServiceComparisonOrPrice &&
-      dialogDecision &&
-      !dialogDecision.readyToSearch &&
-      dialogDecision.nextQuestionSlot !== null &&
-      dialogDecision.nextQuestionSlot !== "need",
-  );
-
+  // Preserve genuine multi-turn conversation history (never wiped by pre-LLM regexes!)
   const dedupedHistory = deduplicateTrailingUserMessage(history, message);
-  const relevantHistory = selectRelevantHistoryForModel(
-    dedupedHistory,
-    reconciled.topicChanged,
-    6,
+  const recentTurns = dedupedHistory.slice(-10).map((h) => ({
+    role: h.role,
+    content: sanitizeAiUserInput(h.content, 1200),
+  }));
+
+  const hasPriorSearchContext = Boolean(
+    previousContext.activeSlots.needSummary ||
+      previousContext.activeSlots.categorySlug ||
+      previousContext.activeSlots.subjectOrSpecialty ||
+      (previousContext.lastResultSummaries &&
+        previousContext.lastResultSummaries.length > 0),
   );
+
+  const contextPayload: Record<string, unknown> = {
+    activeMode: previousContext.activeMode,
+  };
+  if (previousContext.activeTopic) {
+    contextPayload.activeTopic = previousContext.activeTopic;
+  }
+  if (hasPriorSearchContext) {
+    contextPayload.previousSearchSlots = {
+      needSummary: previousContext.activeSlots.needSummary,
+      categorySlug: previousContext.activeSlots.categorySlug,
+      subcategorySlug: previousContext.activeSlots.subcategorySlug,
+      subjectOrSpecialty: previousContext.activeSlots.subjectOrSpecialty,
+      deliveryType: previousContext.activeSlots.deliveryType,
+      city: previousContext.activeSlots.city,
+      maxBudget: previousContext.activeSlots.maxBudget,
+      currencyCode: previousContext.activeSlots.currencyCode,
+    };
+  }
+  if (
+    previousContext.lastResultSummaries &&
+    previousContext.lastResultSummaries.length > 0
+  ) {
+    contextPayload.lastDisplayedCandidates =
+      previousContext.lastResultSummaries;
+  }
 
   const useContext =
-    !reconciled.topicChanged &&
-    (previousContext.activeMode !== "idle" || relevantHistory.length > 0);
+    recentTurns.length > 0 ||
+    previousContext.activeMode !== "idle" ||
+    hasPriorSearchContext;
 
-  const activeSlotsForPrompt = reconciled.shouldRouteToServiceSearch
-    ? reconciled.nextContext.activeSlots
-    : previousContext.activeMode === "service_discovery" ||
-        previousContext.activeMode === "service_comparison" ||
-        previousContext.activeMode === "provider_discovery"
-      ? previousContext.activeSlots
-      : undefined;
+  const contextSummary = useContext ? JSON.stringify(contextPayload) : null;
 
-  const contextSummary = useContext
-    ? JSON.stringify({
-        activeMode: previousContext.activeMode,
-        activeTopic: previousContext.activeTopic,
-        lastAskedSlot: previousContext.lastAskedSlot,
-        conversationSummary: previousContext.conversationSummary,
-        ...(activeSlotsForPrompt ? { activeSlots: activeSlotsForPrompt } : {}),
-      })
-    : null;
-
-  const taskDirectiveParts = [
-    `ACTIVE DALILAK CATEGORIES CATALOG (for valid categorySlug/subcategorySlug only):\n${buildCompactCatalogSummary(categories)}`,
-  ];
-
-  if (needsSlotClarificationFirst && dialogDecision?.nextQuestionSlot) {
-    taskDirectiveParts.push(
-      `PROGRESSIVE DISCOVERY STEP: The user wants a Dalilak service (${reconciled.nextContext.activeSlots.needSummary ?? detAnalysis.topic ?? message}) and is still missing '${dialogDecision.nextQuestionSlot}'. Do NOT call search_services yet — ask ONE warm, concise clarifying question in the user's language for '${dialogDecision.nextQuestionSlot}' only (never ask for city if deliveryType is remote).`,
-    );
-  } else if (
-    reconciled.shouldRouteToServiceSearch &&
-    (dialogDecision?.readyToSearch ||
-      isServiceComparisonOrPrice ||
-      detAnalysis.intent === "PROVIDER_DISCOVERY")
-  ) {
-    taskDirectiveParts.push(
-      `SERVICE SEARCH READY: You have enough details to call the appropriate Dalilak backend tool now (${detAnalysis.intent === "SERVICE_COMPARISON" ? "compare_providers" : detAnalysis.intent === "PROVIDER_DISCOVERY" ? "search_providers" : "search_services"}) using locale "${locale}" and the user's criteria. Ground your reply strictly in the returned tool output.`,
-    );
-  }
+  const taskDirective = [
+    `ACTIVE DALILAK MARKETPLACE TAXONOMY (use exact slugs ONLY when relevant):\n${buildCompactCatalogSummary(categories)}`,
+    `URL FORMAT RULE: For internal links, always use relative paths starting with "/${locale}" (e.g., "/${locale}/services/<serviceId>" or "/${locale}/providers/<providerSlug>").`,
+  ].join("\n\n");
 
   const loopMessages: AiChatMessage[] = buildDalilakAiRequestMessages({
     mode: "agent_orchestration",
@@ -354,243 +501,264 @@ export async function runCustomerLlmAgentTurn(
     userMessage: message,
     contextSummary,
     useContext,
-    recentHistory: relevantHistory.map((h) => ({
-      role: h.role,
-      content: sanitizeAiUserInput(h.content, 600),
-    })),
-    taskDirective: taskDirectiveParts.join("\n\n"),
+    recentHistory: recentTurns,
+    taskDirective,
     capabilities,
   });
-
-  const allowTools =
-    capabilities.supportsToolCalling && !needsSlotClarificationFirst;
 
   let totalUsage: AiUsageMetrics | null = null;
   let toolRounds = 0;
   let rawFinalReply = "";
+  let nativeToolsUnavailable = !capabilities.supportsToolCalling;
 
-  let latestServiceSearch: SearchServicesToolOutput | null = null;
-  let latestCompareOutput: CompareProvidersToolOutput | null = null;
-  let latestProviderSearch: {
-    totalCount: number;
-    providers: ProviderSummaryToolItem[];
-  } | null = null;
-  let latestPlatformHelp: PlatformHelpOutput | null = null;
-  let latestCategoriesCalled = false;
+  const turnState: {
+    latestServiceSearch: SearchServicesToolOutput | null;
+    latestCompareOutput: CompareProvidersToolOutput | null;
+    latestProviderSearch: {
+      totalCount: number;
+      providers: ProviderSummaryToolItem[];
+    } | null;
+    latestPlatformHelp: PlatformHelpOutput | null;
+    latestCategoriesCalled: boolean;
+  } = {
+    latestServiceSearch: null,
+    latestCompareOutput: null,
+    latestProviderSearch: null,
+    latestPlatformHelp: null,
+    latestCategoriesCalled: false,
+  };
 
-  try {
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
-      const isFinalSynthesisRound = round === MAX_TOOL_ROUNDS;
-      const completion = await callOpenAiCompatibleChat({
-        feature: "customer_chat",
-        messages: loopMessages,
-        temperature: 0.35,
-        maxTokens: 900,
-        jsonMode: false,
-        locale,
-        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-        tools: allowTools ? DALILAK_AI_TOOL_DEFINITIONS : undefined,
-        toolChoice: allowTools
-          ? isFinalSynthesisRound
-            ? "none"
-            : "auto"
-          : undefined,
-      });
+  const executeValidatedToolCall = async (
+    fnName: DalilakCustomerToolName,
+    rawArgsObj: Record<string, unknown>,
+  ) => {
+    onProgress?.({ phase: "searching", toolName: fnName });
 
-      totalUsage = mergeUsageMetrics(totalUsage, completion.usage);
-      const toolCalls = completion.toolCalls ?? [];
+    const parsedArgs: Record<string, unknown> = { ...rawArgsObj };
+    if (
+      (fnName === "search_services" ||
+        fnName === "compare_providers" ||
+        fnName === "get_categories" ||
+        fnName === "get_platform_help") &&
+      parsedArgs.locale !== "ar" &&
+      parsedArgs.locale !== "en"
+    ) {
+      parsedArgs.locale = locale;
+    }
 
-      if (!allowTools || toolCalls.length === 0 || isFinalSynthesisRound) {
-        rawFinalReply = completion.content.trim();
-        break;
-      }
+    const toolRes = await executeCustomerAiTool({
+      toolName: fnName,
+      rawInput: parsedArgs,
+      actorScope,
+      budget: toolBudget,
+    });
 
-      toolRounds += 1;
-      loopMessages.push({
-        role: "assistant",
-        content: completion.content || "",
-        toolCalls,
-      });
-
-      for (const tc of toolCalls) {
-        const fnName = tc.function.name;
-        if (!isDalilakCustomerToolName(fnName)) {
-          loopMessages.push({
-            role: "tool",
-            name: fnName,
-            toolCallId: tc.id,
-            content: JSON.stringify({
-              ok: false,
-              error: `Unknown tool '${fnName}'.`,
-            }),
-          });
-          continue;
-        }
-
-        const parsedArgs = safeParseToolArguments(tc.function.arguments);
-        // Ensure locale defaults cleanly to user's active locale when model omits it
-        if (
-          (fnName === "search_services" ||
-            fnName === "compare_providers" ||
-            fnName === "get_categories" ||
-            fnName === "get_platform_help") &&
-          parsedArgs.locale !== "ar" &&
-          parsedArgs.locale !== "en"
-        ) {
-          parsedArgs.locale = locale;
-        }
-
-        // Preserve already-collected multi-turn slots when continuing the SAME service search
-        // (never leaks on topic change because `reconciled.topicChanged` is strictly checked!)
-        if (
-          (fnName === "search_services" || fnName === "compare_providers") &&
-          !("slots" in parsedArgs) &&
-          !reconciled.topicChanged &&
-          reconciled.shouldRouteToServiceSearch
-        ) {
-          const active = reconciled.nextContext.activeSlots;
-          if (parsedArgs.deliveryType == null && active.deliveryType) {
-            parsedArgs.deliveryType = active.deliveryType;
-          }
-          if (
-            parsedArgs.city == null &&
-            parsedArgs.deliveryType !== "remote" &&
-            active.city
-          ) {
-            parsedArgs.city = active.city;
-          }
-          if (parsedArgs.categorySlug == null && active.categorySlug) {
-            parsedArgs.categorySlug = active.categorySlug;
-          }
-          if (parsedArgs.subcategorySlug == null && active.subcategorySlug) {
-            parsedArgs.subcategorySlug = active.subcategorySlug;
-          }
-          if (parsedArgs.maxBudget == null && active.maxBudget !== null) {
-            parsedArgs.maxBudget = active.maxBudget;
-          }
-          if (parsedArgs.currencyCode == null && active.currencyCode) {
-            parsedArgs.currencyCode = active.currencyCode;
-          }
-        }
-
-        const toolRes = await executeCustomerAiTool({
-          toolName: fnName,
-          rawInput: parsedArgs,
-          actorScope,
-          budget: toolBudget,
+    if (!toolRes.ok) {
+      const errCode = toolRes.error?.code;
+      // Never convert database or backend execution failures into false "no results"!
+      if (
+        errCode === "TOOL_DATABASE_ERROR" ||
+        errCode === "TOOL_EXECUTION_FAILED"
+      ) {
+        throw new AiServiceError({
+          code:
+            errCode === "TOOL_DATABASE_ERROR"
+              ? "AI_DATABASE_ERROR"
+              : "AI_TOOL_EXECUTION_ERROR",
+          message:
+            toolRes.error?.message ||
+            `Backend marketplace tool '${fnName}' failed.`,
+          usage: totalUsage ?? undefined,
         });
+      }
+      if (errCode === "TOOL_UNAUTHORIZED") {
+        throw new AiServiceError({
+          code: "AI_FORBIDDEN",
+          message:
+            toolRes.error?.message ||
+            `Unauthorized access to tool '${fnName}'.`,
+          usage: totalUsage ?? undefined,
+        });
+      }
+      return toolRes;
+    }
 
-        if (toolRes.ok && toolRes.data !== null) {
-          if (fnName === "search_services") {
-            latestServiceSearch = toolRes.data as SearchServicesToolOutput;
-          } else if (fnName === "compare_providers") {
-            latestCompareOutput = toolRes.data as CompareProvidersToolOutput;
-          } else if (fnName === "search_providers") {
-            latestProviderSearch = toolRes.data as {
-              totalCount: number;
-              providers: ProviderSummaryToolItem[];
-            };
-          } else if (fnName === "get_platform_help") {
-            latestPlatformHelp = toolRes.data as PlatformHelpOutput;
-          } else if (fnName === "get_categories") {
-            latestCategoriesCalled = true;
-          }
-
-          const serialized = serializeToolOutputForModel(fnName, toolRes.data);
-          loopMessages.push({
-            role: "tool",
-            name: fnName,
-            toolCallId: tc.id,
-            content: wrapUntrustedUserContent(
-              `tool_result_${fnName}`,
-              serialized.slice(0, 6000),
-            ),
-          });
-        } else {
-          loopMessages.push({
-            role: "tool",
-            name: fnName,
-            toolCallId: tc.id,
-            content: JSON.stringify({
-              ok: false,
-              error: toolRes.error ?? {
-                code: "TOOL_EXECUTION_FAILED",
-                message: "Tool execution failed.",
-              },
-            }),
-          });
-        }
+    if (toolRes.data !== null) {
+      if (fnName === "search_services") {
+        turnState.latestServiceSearch =
+          toolRes.data as SearchServicesToolOutput;
+      } else if (fnName === "compare_providers") {
+        turnState.latestCompareOutput =
+          toolRes.data as CompareProvidersToolOutput;
+      } else if (fnName === "search_providers") {
+        turnState.latestProviderSearch = toolRes.data as {
+          totalCount: number;
+          providers: ProviderSummaryToolItem[];
+        };
+      } else if (fnName === "get_platform_help") {
+        turnState.latestPlatformHelp = toolRes.data as PlatformHelpOutput;
+      } else if (fnName === "get_categories") {
+        turnState.latestCategoriesCalled = true;
       }
     }
 
-    // Safety net: if the user unambiguously gave complete service-search criteria
-    // yet the LLM answered without calling a marketplace tool (rare fluke or non-tool model),
-    // invoke the validated DB tool and synthesize a grounded LLM reply so we NEVER hallucinate!
-    const shouldInvokeToolSafetyNet =
-      !needsSlotClarificationFirst &&
-      reconciled.shouldRouteToServiceSearch &&
-      !latestServiceSearch &&
-      !latestCompareOutput &&
-      !latestProviderSearch &&
-      detAnalysis.confidence >= 0.85 &&
-      !detAnalysis.needsClarification &&
-      Boolean(
-        dialogDecision?.readyToSearch ||
-          isServiceComparisonOrPrice ||
-          detAnalysis.intent === "PROVIDER_DISCOVERY",
-      );
+    return toolRes;
+  };
 
-    if (shouldInvokeToolSafetyNet) {
-      const safetyToolName: DalilakCustomerToolName =
-        detAnalysis.intent === "PROVIDER_DISCOVERY"
-          ? "search_providers"
-          : detAnalysis.intent === "SERVICE_COMPARISON"
-            ? "compare_providers"
-            : "search_services";
+  try {
+    if (!nativeToolsUnavailable) {
+      for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+        const isFinalSynthesisRound = round === MAX_TOOL_ROUNDS;
+        const completionOpts = {
+          feature: "customer_chat" as const,
+          messages: loopMessages,
+          temperature: 0.35,
+          maxTokens: 1100,
+          jsonMode: false,
+          locale,
+          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+          tools: DALILAK_AI_TOOL_DEFINITIONS,
+          toolChoice: isFinalSynthesisRound
+            ? ("none" as const)
+            : ("auto" as const),
+          signal,
+        };
+        const completion = onTokenDelta
+          ? await streamOpenAiCompatibleChat({
+              ...completionOpts,
+              onTextDelta: onTokenDelta,
+            })
+          : await callOpenAiCompatibleChat(completionOpts);
 
-      const safetyInput =
-        safetyToolName === "search_providers"
-          ? {
-              query:
-                reconciled.nextContext.activeSlots.subjectOrSpecialty ??
-                reconciled.nextContext.activeSlots.needSummary ??
-                reconciled.nextContext.activeSlots.keywords[0] ??
-                "",
-              city: reconciled.nextContext.activeSlots.city,
-              verifiedOnly: /(موثق|موثقين|verified)/i.test(message),
-              limit: 6,
-            }
-          : safetyToolName === "compare_providers"
-            ? {
-                slots: reconciled.nextContext.activeSlots,
-                focus: detAnalysis.comparisonFocus ?? "overall",
-                locale,
-                limit: 6,
-              }
-            : {
-                slots: reconciled.nextContext.activeSlots,
-                locale,
-                limit: 8,
-              };
+        totalUsage = mergeUsageMetrics(totalUsage, completion.usage);
 
-      const safetyRes = await executeCustomerAiTool({
-        toolName: safetyToolName,
-        rawInput: safetyInput,
-        actorScope,
-        budget: toolBudget,
+        if (round === 0 && completion.toolsDowngraded) {
+          nativeToolsUnavailable = true;
+          rawFinalReply = completion.content.trim();
+          break;
+        }
+
+        const toolCalls = completion.toolCalls ?? [];
+        if (toolCalls.length === 0 || isFinalSynthesisRound) {
+          rawFinalReply = completion.content.trim();
+          break;
+        }
+
+        toolRounds += 1;
+        loopMessages.push({
+          role: "assistant",
+          content: completion.content || "",
+          toolCalls,
+        });
+
+        for (const tc of toolCalls) {
+          const fnName = tc.function.name;
+          if (!isDalilakCustomerToolName(fnName)) {
+            loopMessages.push({
+              role: "tool",
+              name: fnName,
+              toolCallId: tc.id,
+              content: JSON.stringify({
+                ok: false,
+                error: `Unknown tool '${fnName}'. Only authorized read-only Dalilak tools are supported.`,
+              }),
+            });
+            continue;
+          }
+
+          const rawArgsObj = safeParseToolArguments(tc.function.arguments);
+          const toolRes = await executeValidatedToolCall(fnName, rawArgsObj);
+
+          if (toolRes.ok && toolRes.data !== null) {
+            const serialized = serializeToolOutputForModel(
+              fnName,
+              toolRes.data,
+              locale,
+            );
+            loopMessages.push({
+              role: "tool",
+              name: fnName,
+              toolCallId: tc.id,
+              content: wrapUntrustedUserContent(
+                `tool_result_${fnName}`,
+                serialized.slice(0, 6000),
+              ),
+            });
+          } else {
+            loopMessages.push({
+              role: "tool",
+              name: fnName,
+              toolCallId: tc.id,
+              content: JSON.stringify({
+                ok: false,
+                error: toolRes.error ?? {
+                  code: "TOOL_INVALID_INPUT",
+                  message: "Invalid tool input.",
+                },
+              }),
+            });
+          }
+        }
+
+        onProgress?.({ phase: "thinking" });
+      }
+    }
+
+    // Section 9 Fallback: If the configured model does not support native OpenAI `tools`,
+    // use LLM-generated structured JSON tool selection (never keyword matching!).
+    if (nativeToolsUnavailable) {
+      const selectorPrompt = [
+        "Decide whether an authorized read-only Dalilak marketplace tool is needed to answer the user's message.",
+        `Available tools: ${JSON.stringify(
+          DALILAK_AI_TOOL_DEFINITIONS.map((d) => ({
+            name: d.function.name,
+            description: d.function.description,
+            parameters: d.function.parameters,
+          })),
+        )}`,
+        "Return JSON ONLY: { \"needsTool\": boolean, \"toolName\": string | null, \"arguments\": object }.",
+        AI_JSON_OUTPUT_SECURITY_RULE,
+      ].join("\n\n");
+
+      const selectionMessages = buildDalilakAiRequestMessages({
+        mode: "intent_routing",
+        locale,
+        userMessage: message,
+        contextSummary,
+        useContext,
+        recentHistory: recentTurns,
+        taskDirective: `${taskDirective}\n\n${selectorPrompt}`,
+        capabilities: {
+          ...capabilities,
+          supportsToolCalling: false,
+          supportsToolRole: false,
+        },
       });
 
-      if (safetyRes.ok && safetyRes.data !== null) {
-        if (safetyToolName === "search_services") {
-          latestServiceSearch = safetyRes.data as SearchServicesToolOutput;
-        } else if (safetyToolName === "compare_providers") {
-          latestCompareOutput = safetyRes.data as CompareProvidersToolOutput;
-        } else if (safetyToolName === "search_providers") {
-          latestProviderSearch = safetyRes.data as {
-            totalCount: number;
-            providers: ProviderSummaryToolItem[];
-          };
-        }
+      const structuredDecision = await callStructuredAi(
+        {
+          feature: "customer_chat",
+          messages: selectionMessages,
+          temperature: 0.1,
+          maxTokens: 350,
+          locale,
+          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+          signal,
+        },
+        structuredFallbackToolSelectionSchema,
+      );
+      totalUsage = mergeUsageMetrics(totalUsage, structuredDecision.usage);
+
+      if (
+        structuredDecision.data.needsTool &&
+        structuredDecision.data.toolName
+      ) {
+        toolRounds += 1;
+        const chosenTool = structuredDecision.data.toolName;
+        const toolRes = await executeValidatedToolCall(
+          chosenTool,
+          structuredDecision.data.arguments,
+        );
 
         const groundedMessages = buildDalilakAiRequestMessages({
           mode: "tool_grounded_response",
@@ -598,55 +766,122 @@ export async function runCustomerLlmAgentTurn(
           userMessage: message,
           contextSummary,
           useContext,
-          recentHistory: relevantHistory.map((h) => ({
-            role: h.role,
-            content: sanitizeAiUserInput(h.content, 600),
-          })),
-          toolOutputs: [
-            {
-              toolCallId: `tool_${safetyToolName}_grounded`,
-              toolName: safetyToolName,
-              output: JSON.parse(
-                serializeToolOutputForModel(safetyToolName, safetyRes.data),
-              ) as unknown,
-            },
-          ],
-          capabilities,
+          recentHistory: recentTurns,
+          taskDirective,
+          toolOutputs:
+            toolRes.ok && toolRes.data !== null
+              ? [
+                  {
+                    toolCallId: `structured_${chosenTool}`,
+                    toolName: chosenTool,
+                    output: JSON.parse(
+                      serializeToolOutputForModel(
+                        chosenTool,
+                        toolRes.data,
+                        locale,
+                      ),
+                    ) as unknown,
+                  },
+                ]
+              : undefined,
+          capabilities: {
+            ...capabilities,
+            supportsToolCalling: false,
+            supportsToolRole: false,
+          },
         });
 
-        const synthesis = await callOpenAiCompatibleChat({
-          feature: "customer_chat",
+        onProgress?.({ phase: "thinking" });
+        const synthesisOpts = {
+          feature: "customer_chat" as const,
           messages: groundedMessages,
-          temperature: 0.3,
-          maxTokens: 700,
+          temperature: 0.35,
+          maxTokens: 1100,
           jsonMode: false,
           locale,
           instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-        });
-
+          signal,
+        };
+        const synthesis = onTokenDelta
+          ? await streamOpenAiCompatibleChat({
+              ...synthesisOpts,
+              onTextDelta: onTokenDelta,
+            })
+          : await callOpenAiCompatibleChat(synthesisOpts);
         totalUsage = mergeUsageMetrics(totalUsage, synthesis.usage);
-        if (synthesis.content.trim()) {
-          rawFinalReply = synthesis.content.trim();
-        }
+        rawFinalReply = synthesis.content.trim();
+      } else if (!rawFinalReply) {
+        const directMessages = buildDalilakAiRequestMessages({
+          mode: "general_conversation",
+          locale,
+          userMessage: message,
+          contextSummary,
+          useContext,
+          recentHistory: recentTurns,
+          taskDirective,
+          capabilities: {
+            ...capabilities,
+            supportsToolCalling: false,
+            supportsToolRole: false,
+          },
+        });
+        const directOpts = {
+          feature: "customer_chat" as const,
+          messages: directMessages,
+          temperature: 0.4,
+          maxTokens: 1100,
+          jsonMode: false,
+          locale,
+          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+          signal,
+        };
+        const directCompletion = onTokenDelta
+          ? await streamOpenAiCompatibleChat({
+              ...directOpts,
+              onTextDelta: onTokenDelta,
+            })
+          : await callOpenAiCompatibleChat(directOpts);
+        totalUsage = mergeUsageMetrics(totalUsage, directCompletion.usage);
+        rawFinalReply = directCompletion.content.trim();
       }
     }
   } catch (err) {
     const errorCode =
       err instanceof AiServiceError ? err.code : "AI_UPSTREAM_ERROR";
+    const isToolFailure =
+      errorCode === "AI_DATABASE_ERROR" ||
+      errorCode === "AI_TOOL_EXECUTION_ERROR";
+
     await recordAiUsageLog({
       userId: actor?.userId ?? null,
       actorScope,
       feature: "customer_chat",
-      status: errorCode === "AI_TIMEOUT" ? "timeout" : "error",
+      status:
+        errorCode === "AI_TIMEOUT"
+          ? "timeout"
+          : errorCode === "AI_RATE_LIMITED" ||
+              errorCode === "AI_UPSTREAM_RATE_LIMITED"
+            ? "rate_limited"
+            : errorCode === "AI_INVALID_JSON" ||
+                errorCode === "AI_SCHEMA_VALIDATION_FAILED"
+              ? "invalid_output"
+              : "error",
       locale,
       usage:
         (err instanceof AiServiceError ? err.usage : undefined) ??
         totalUsage ??
         undefined,
       metadata: {
+        requestId,
         stage: "agent_orchestration",
         instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-        errorCode,
+        responseSource:
+          runtime.providerName === "openrouter"
+            ? "openrouter_llm"
+            : "openai_compatible_llm",
+        llmStatus: errorCode === "AI_TIMEOUT" ? "timeout" : "error",
+        toolStatus: isToolFailure ? "tool_error" : "not_needed",
+        failureCategory: errorCode,
         toolsUsed: toolBudget.executedTools.join(",") || null,
         toolRounds,
       },
@@ -661,7 +896,16 @@ export async function runCustomerLlmAgentTurn(
     });
   }
 
-  // Fallback text formatter ONLY if model returned empty text after a valid tool output
+  const {
+    latestServiceSearch,
+    latestCompareOutput,
+    latestProviderSearch,
+    latestPlatformHelp,
+    latestCategoriesCalled,
+  } = turnState;
+
+  // If the model executed a valid tool but emitted empty text in the final synthesis round,
+  // format the real tool records cleanly; if NO tool ran and reply is empty, fail honestly!
   if (!rawFinalReply) {
     if (latestCompareOutput) {
       rawFinalReply = buildServiceSearchReply({
@@ -673,8 +917,8 @@ export async function runCustomerLlmAgentTurn(
     } else if (latestServiceSearch) {
       rawFinalReply = buildServiceSearchReply({
         recommendations: latestServiceSearch.recommendations,
-        intent: detAnalysis.intent,
-        comparisonFocus: detAnalysis.comparisonFocus,
+        intent: "SERVICE_DISCOVERY",
+        comparisonFocus: null,
         locale,
       });
     } else if (latestProviderSearch) {
@@ -686,68 +930,111 @@ export async function runCustomerLlmAgentTurn(
       rawFinalReply = latestPlatformHelp.answer;
     } else {
       throw new AiServiceError({
-        code: "AI_UPSTREAM_ERROR",
-        message: "AI provider returned an empty response.",
+        code: "AI_INVALID_JSON",
+        message: "AI provider returned an empty conversational response.",
+        usage: totalUsage ?? undefined,
       });
     }
   }
 
+  if (!totalUsage) {
+    throw new AiServiceError({
+      code: "AI_UPSTREAM_ERROR",
+      message: "Missing LLM usage telemetry.",
+    });
+  }
+
   const finalReply = sanitizeDalilakRelativeLinks(rawFinalReply);
 
-  // Case 1: Real service search or comparison executed during THIS turn
-  const activeSearchOutput = latestCompareOutput ?? latestServiceSearch;
+  // Case 1: Service discovery or provider comparison tool executed during THIS turn
+  const activeSearchOutput:
+    | SearchServicesToolOutput
+    | CompareProvidersToolOutput
+    | null = latestCompareOutput ?? latestServiceSearch;
+
   if (activeSearchOutput) {
     const isComparison = Boolean(latestCompareOutput);
+    const resolvedSlots: CustomerSearchSlots = activeSearchOutput.slotsUsed;
+    const prevCategory = previousContext.activeSlots.categorySlug;
+    const nextCategory = resolvedSlots.categorySlug;
+    const sameCategoryContinuation =
+      hadPreviousSearch &&
+      Boolean(
+        (prevCategory && nextCategory && prevCategory === nextCategory) ||
+          (!prevCategory && !nextCategory),
+      );
+
     const resolvedIntent: CustomerIntentType = isComparison
       ? "SERVICE_COMPARISON"
-      : !reconciled.topicChanged &&
-          (previousContext.activeMode === "service_discovery" ||
-            previousContext.activeMode === "service_comparison") &&
-          detAnalysis.intent === "FOLLOW_UP"
-        ? "FOLLOW_UP"
+      : sameCategoryContinuation &&
+          previousContext.activeSearchFingerprint &&
+          previousContext.activeSearchFingerprint !==
+            activeSearchOutput.criteriaFingerprint &&
+          previousContext.activeMode === "service_discovery"
+        ? "SERVICE_DISCOVERY"
         : "SERVICE_DISCOVERY";
 
-    const resolvedSlots: CustomerSearchSlots =
-      activeSearchOutput.slotsUsed ?? reconciled.nextContext.activeSlots;
+    const summaries = summarizeRecommendedItems(activeSearchOutput, locale);
+    const candidatesCount = activeSearchOutput.recommendations.items.length;
+    const toolStatus: AiTurnDiagnostics["toolStatus"] =
+      candidatesCount > 0 ? "success" : "empty_results";
 
     const finalContext: ConversationContextState = {
-      ...reconciled.nextContext,
+      sessionId: previousContext.sessionId,
       activeMode: isComparison ? "service_comparison" : "service_discovery",
       activeIntent: resolvedIntent,
       activeTopic:
         resolvedSlots.needSummary ??
         resolvedSlots.subjectOrSpecialty ??
-        reconciled.nextContext.activeTopic ??
         message.slice(0, 140),
+      activeDomain: resolvedSlots.categorySlug ?? "marketplace",
+      conversationSummary:
+        `[${resolvedIntent}] ${resolvedSlots.needSummary ?? message}`.slice(
+          0,
+          380,
+        ),
       activeSearchId: activeSearchOutput.searchId,
       activeSearchFingerprint: activeSearchOutput.criteriaFingerprint,
       activeSlots: resolvedSlots,
       lastAskedSlot: null,
+      lastResultSummaries: summaries,
     };
 
-    if (totalUsage) {
-      await recordAiUsageLog({
-        userId: actor?.userId ?? null,
-        actorScope,
-        feature: "customer_chat",
-        status: "success",
-        locale,
-        usage: totalUsage,
-        metadata: {
-          stage: "agent_orchestration",
-          intent: resolvedIntent,
-          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-          toolsUsed: toolBudget.executedTools.join(",") || null,
-          toolRounds,
-        },
-      });
-    }
+    const diagnostics = buildDiagnostics({
+      requestId,
+      usage: totalUsage,
+      turnStartedAt,
+      toolsInvoked: toolBudget.executedTools,
+      toolStatus,
+      candidatesCount,
+    });
+
+    await recordAiUsageLog({
+      userId: actor?.userId ?? null,
+      actorScope,
+      feature: "customer_chat",
+      status: "success",
+      locale,
+      usage: totalUsage,
+      metadata: {
+        requestId,
+        stage: "agent_orchestration",
+        intent: resolvedIntent,
+        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+        responseSource: diagnostics.responseSource,
+        llmStatus: diagnostics.llmStatus,
+        toolStatus: diagnostics.toolStatus,
+        candidatesCount,
+        toolsUsed: toolBudget.executedTools.join(",") || null,
+        toolRounds,
+      },
+    });
 
     return {
       conversationId: null,
       sessionId: finalContext.sessionId,
       intent: resolvedIntent,
-      topicChanged: reconciled.topicChanged || !hadPreviousSearch,
+      topicChanged: !sameCategoryContinuation,
       activeTopic: finalContext.activeTopic,
       reply: finalReply,
       slots: resolvedSlots,
@@ -762,43 +1049,90 @@ export async function runCustomerLlmAgentTurn(
       source: "ai",
       instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
       toolsUsed: [...toolBudget.executedTools],
+      providerResults: null,
+      diagnostics,
     };
   }
 
-  // Case 2: Provider directory lookup executed during THIS turn
-  if (latestProviderSearch) {
+  // Case 2: Provider directory search tool executed during THIS turn
+  const providerSearchSnapshot = latestProviderSearch as {
+    totalCount: number;
+    providers: ProviderSummaryToolItem[];
+  } | null;
+  if (providerSearchSnapshot) {
+    const candidatesCount = providerSearchSnapshot.providers.length;
+    const toolStatus: AiTurnDiagnostics["toolStatus"] =
+      candidatesCount > 0 ? "success" : "empty_results";
+
     const finalContext: ConversationContextState = {
-      ...reconciled.nextContext,
+      sessionId: previousContext.sessionId,
       activeMode: "provider_discovery",
       activeIntent: "PROVIDER_DISCOVERY",
+      activeTopic: message.slice(0, 140),
+      activeDomain: "marketplace",
+      conversationSummary: `[PROVIDER_DISCOVERY] ${message}`.slice(0, 380),
       activeSearchId: null,
       activeSearchFingerprint: null,
+      activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
       lastAskedSlot: null,
+      lastResultSummaries: providerSearchSnapshot.providers
+        .slice(0, 6)
+        .map((p) => ({
+          serviceId: p.id,
+          serviceTitle:
+            (locale === "ar" ? p.headlineAr : p.headlineEn) ||
+            p.primarySpecialization ||
+            p.displayName,
+          providerName: p.displayName,
+          providerSlug: p.slug,
+          priceAmount: null,
+          currencyCode: "YER",
+          pricingModel: "custom_quote",
+          pricingUnit: null,
+          deliveryType: p.deliveryPreference,
+          city: p.city,
+          averageRating: p.rating,
+          reviewCount: p.reviewCount,
+          isVerified: p.isVerified,
+          yearsOfExperience: p.yearsOfExperience,
+        })),
     };
 
-    if (totalUsage) {
-      await recordAiUsageLog({
-        userId: actor?.userId ?? null,
-        actorScope,
-        feature: "customer_chat",
-        status: "success",
-        locale,
-        usage: totalUsage,
-        metadata: {
-          stage: "agent_orchestration",
-          intent: "PROVIDER_DISCOVERY",
-          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-          toolsUsed: toolBudget.executedTools.join(",") || null,
-          toolRounds,
-        },
-      });
-    }
+    const diagnostics = buildDiagnostics({
+      requestId,
+      usage: totalUsage,
+      turnStartedAt,
+      toolsInvoked: toolBudget.executedTools,
+      toolStatus,
+      candidatesCount,
+    });
+
+    await recordAiUsageLog({
+      userId: actor?.userId ?? null,
+      actorScope,
+      feature: "customer_chat",
+      status: "success",
+      locale,
+      usage: totalUsage,
+      metadata: {
+        requestId,
+        stage: "agent_orchestration",
+        intent: "PROVIDER_DISCOVERY",
+        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+        responseSource: diagnostics.responseSource,
+        llmStatus: diagnostics.llmStatus,
+        toolStatus: diagnostics.toolStatus,
+        candidatesCount,
+        toolsUsed: toolBudget.executedTools.join(",") || null,
+        toolRounds,
+      },
+    });
 
     return {
       conversationId: null,
       sessionId: finalContext.sessionId,
       intent: "PROVIDER_DISCOVERY",
-      topicChanged: reconciled.topicChanged,
+      topicChanged: true,
       activeTopic: finalContext.activeTopic,
       reply: finalReply,
       slots: finalContext.activeSlots,
@@ -808,49 +1142,67 @@ export async function runCustomerLlmAgentTurn(
       readyToSearch: false,
       searchId: null,
       searchCriteriaUsed: null,
-      clearPreviousResults: hadPreviousSearch || reconciled.clearPreviousResults,
+      clearPreviousResults: hadPreviousSearch,
       recommendations: null,
       source: "ai",
       instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
       toolsUsed: [...toolBudget.executedTools],
+      providerResults: providerSearchSnapshot.providers,
+      diagnostics,
     };
   }
 
-  // Case 3: Platform support tool executed (`get_platform_help` or `get_categories`)
+  // Case 3: Platform support or categories tool executed (`get_platform_help` / `get_categories`)
   if (latestPlatformHelp || latestCategoriesCalled) {
     const finalContext: ConversationContextState = {
-      ...reconciled.nextContext,
+      sessionId: previousContext.sessionId,
       activeMode: "platform_support",
       activeIntent: "PLATFORM_SUPPORT",
-      activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
+      activeTopic: message.slice(0, 140),
+      activeDomain: "platform",
+      conversationSummary: `[PLATFORM_SUPPORT] ${message}`.slice(0, 380),
       activeSearchId: null,
       activeSearchFingerprint: null,
+      activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
       lastAskedSlot: null,
+      lastResultSummaries: [],
     };
 
-    if (totalUsage) {
-      await recordAiUsageLog({
-        userId: actor?.userId ?? null,
-        actorScope,
-        feature: "customer_chat",
-        status: "success",
-        locale,
-        usage: totalUsage,
-        metadata: {
-          stage: "agent_orchestration",
-          intent: "PLATFORM_SUPPORT",
-          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-          toolsUsed: toolBudget.executedTools.join(",") || null,
-          toolRounds,
-        },
-      });
-    }
+    const diagnostics = buildDiagnostics({
+      requestId,
+      usage: totalUsage,
+      turnStartedAt,
+      toolsInvoked: toolBudget.executedTools,
+      toolStatus: "success",
+      candidatesCount: 0,
+    });
+
+    await recordAiUsageLog({
+      userId: actor?.userId ?? null,
+      actorScope,
+      feature: "customer_chat",
+      status: "success",
+      locale,
+      usage: totalUsage,
+      metadata: {
+        requestId,
+        stage: "agent_orchestration",
+        intent: "PLATFORM_SUPPORT",
+        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
+        responseSource: diagnostics.responseSource,
+        llmStatus: diagnostics.llmStatus,
+        toolStatus: diagnostics.toolStatus,
+        candidatesCount: 0,
+        toolsUsed: toolBudget.executedTools.join(",") || null,
+        toolRounds,
+      },
+    });
 
     return {
       conversationId: null,
       sessionId: finalContext.sessionId,
       intent: "PLATFORM_SUPPORT",
-      topicChanged: reconciled.topicChanged || hadPreviousSearch,
+      topicChanged: hadPreviousSearch,
       activeTopic: finalContext.activeTopic,
       reply: finalReply,
       slots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
@@ -860,123 +1212,113 @@ export async function runCustomerLlmAgentTurn(
       readyToSearch: false,
       searchId: null,
       searchCriteriaUsed: null,
-      clearPreviousResults: hadPreviousSearch || reconciled.clearPreviousResults,
+      clearPreviousResults: hadPreviousSearch,
       recommendations: null,
       source: "ai",
       instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
       toolsUsed: [...toolBudget.executedTools],
+      providerResults: null,
+      diagnostics,
     };
   }
 
-  // Case 4A: Progressive service-discovery clarifying step (LLM reply + clickable slot chips)
-  if (needsSlotClarificationFirst && dialogDecision) {
-    const finalContext: ConversationContextState = {
-      ...reconciled.nextContext,
-      lastAskedSlot: dialogDecision.nextQuestionSlot,
-    };
+  // Case 4: Direct conversational turn (general Q&A, coding, math, stories, troubleshooting,
+  // LLM-decided clarification, or follow-up question discussing already-displayed providers)
+  const postEval = inferPostLlmNonToolIntent({
+    userMessage: message,
+    assistantReply: finalReply,
+    previousContext,
+  });
 
-    if (totalUsage) {
-      await recordAiUsageLog({
-        userId: actor?.userId ?? null,
-        actorScope,
-        feature: "customer_chat",
-        status: "success",
-        locale,
-        usage: totalUsage,
-        metadata: {
-          stage: "agent_orchestration",
-          intent: detAnalysis.intent,
-          instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-          toolsUsed: toolBudget.executedTools.join(",") || null,
-          toolRounds,
-        },
-      });
-    }
+  const keepDisplayedContext =
+    postEval.referencesDisplayedResults ||
+    toolBudget.executedTools.includes("get_service_details") ||
+    toolBudget.executedTools.includes("get_provider_profile");
 
-    return {
-      conversationId: null,
-      sessionId: finalContext.sessionId,
-      intent: detAnalysis.intent,
-      topicChanged: reconciled.topicChanged,
-      activeTopic: finalContext.activeTopic,
-      reply: finalReply,
-      slots: finalContext.activeSlots,
-      context: finalContext,
-      nextQuestionSlot: dialogDecision.nextQuestionSlot,
-      quickOptions: dialogDecision.quickOptions,
-      readyToSearch: false,
-      searchId: null,
-      searchCriteriaUsed: null,
-      clearPreviousResults: reconciled.clearPreviousResults,
-      recommendations: null,
-      source: "ai",
+  const finalContext: ConversationContextState = keepDisplayedContext
+    ? {
+        ...previousContext,
+        activeIntent: "FOLLOW_UP",
+      }
+    : {
+        sessionId: previousContext.sessionId,
+        activeMode:
+          postEval.intent === "PROBLEM_SOLVING"
+            ? "problem_solving"
+            : postEval.intent === "CLARIFICATION"
+              ? "idle"
+              : "general",
+        activeIntent: postEval.intent,
+        activeTopic: message.slice(0, 140),
+        activeDomain: "general",
+        conversationSummary: `[${postEval.intent}] ${message}`.slice(0, 380),
+        activeSearchId: null,
+        activeSearchFingerprint: null,
+        activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
+        lastAskedSlot: null,
+        lastResultSummaries: [],
+      };
+
+  const diagnostics = buildDiagnostics({
+    requestId,
+    usage: totalUsage,
+    turnStartedAt,
+    toolsInvoked: toolBudget.executedTools,
+    toolStatus:
+      toolBudget.executedTools.length > 0 ? "success" : "not_needed",
+    candidatesCount: keepDisplayedContext
+      ? (previousContext.lastResultSummaries?.length ?? 0)
+      : 0,
+  });
+
+  await recordAiUsageLog({
+    userId: actor?.userId ?? null,
+    actorScope,
+    feature: "customer_chat",
+    status: "success",
+    locale,
+    usage: totalUsage,
+    metadata: {
+      requestId,
+      stage: "agent_orchestration",
+      intent: keepDisplayedContext ? "FOLLOW_UP" : postEval.intent,
       instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-      toolsUsed: [...toolBudget.executedTools],
-    };
-  }
-
-  // Case 4B: Direct LLM conversation / problem solving / clarification / general Q&A
-  const nonServiceIntent: CustomerIntentType = reconciled.shouldRouteToServiceSearch
-    ? "CLARIFICATION"
-    : detAnalysis.intent;
-
-  const finalContext: ConversationContextState = {
-    ...reconciled.nextContext,
-    activeMode:
-      nonServiceIntent === "PROBLEM_SOLVING"
-        ? "problem_solving"
-        : nonServiceIntent === "PLATFORM_SUPPORT"
-          ? "platform_support"
-          : nonServiceIntent === "CLARIFICATION" || nonServiceIntent === "NEW_TOPIC"
-            ? "idle"
-            : "general",
-    activeIntent: nonServiceIntent,
-    activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
-    activeSearchId: null,
-    activeSearchFingerprint: null,
-    lastAskedSlot: null,
-  };
-
-  if (totalUsage) {
-    await recordAiUsageLog({
-      userId: actor?.userId ?? null,
-      actorScope,
-      feature: "customer_chat",
-      status: "success",
-      locale,
-      usage: totalUsage,
-      metadata: {
-        stage: "agent_orchestration",
-        intent: nonServiceIntent,
-        instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
-        toolsUsed: toolBudget.executedTools.join(",") || null,
-        toolRounds,
-      },
-    });
-  }
+      responseSource: diagnostics.responseSource,
+      llmStatus: diagnostics.llmStatus,
+      toolStatus: diagnostics.toolStatus,
+      candidatesCount: diagnostics.candidatesCount,
+      toolsUsed: toolBudget.executedTools.join(",") || null,
+      toolRounds,
+    },
+  });
 
   return {
     conversationId: null,
     sessionId: finalContext.sessionId,
-    intent: nonServiceIntent,
-    topicChanged: reconciled.topicChanged,
+    intent: keepDisplayedContext ? "FOLLOW_UP" : postEval.intent,
+    topicChanged: !keepDisplayedContext && hadPreviousSearch,
     activeTopic: finalContext.activeTopic,
     reply: finalReply,
-    slots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
+    slots: keepDisplayedContext
+      ? finalContext.activeSlots
+      : { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
     context: finalContext,
     nextQuestionSlot: null,
     quickOptions: buildQuickOptionsForClarification({
-      intent: nonServiceIntent,
-      domain: detAnalysis.domain,
+      intent: postEval.intent,
+      message,
+      reply: finalReply,
       locale,
     }),
     readyToSearch: false,
-    searchId: null,
+    searchId: keepDisplayedContext ? previousContext.activeSearchId : null,
     searchCriteriaUsed: null,
-    clearPreviousResults: hadPreviousSearch || reconciled.clearPreviousResults,
+    clearPreviousResults: !keepDisplayedContext && hadPreviousSearch,
     recommendations: null,
     source: "ai",
     instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
     toolsUsed: [...toolBudget.executedTools],
+    providerResults: null,
+    diagnostics,
   };
 }

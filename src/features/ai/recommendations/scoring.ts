@@ -198,12 +198,17 @@ export function buildRecommendationCriteriaFingerprint(
  * unrelated service descriptions.
  */
 export const AI_SEARCH_STOPWORDS: ReadonlySet<string> = new Set([
-  // Arabic conversational filler & prepositions
+  // Arabic conversational filler, dialectal request verbs & prepositions
   "اريد",
   "احتاج",
   "ابحث",
   "ابغي",
   "ابغى",
+  "اشتي",
+  "باغي",
+  "ابي",
+  "عايز",
+  "محتاج",
   "مطلوب",
   "عندي",
   "لدي",
@@ -228,7 +233,20 @@ export const AI_SEARCH_STOPWORDS: ReadonlySet<string> = new Set([
   "شخص",
   "شخصا",
   "احد",
+  "حد",
   "واحد",
+  "يسوي",
+  "تسوي",
+  "اسوي",
+  "يسويلي",
+  "يعمل",
+  "تعمل",
+  "يقدر",
+  "تقدر",
+  "ابني",
+  "ولدي",
+  "بنتي",
+  "اخي",
   "يساعدني",
   "تساعدني",
   "ساعدني",
@@ -387,6 +405,136 @@ export function extractMeaningfulSearchTokens(text: string): string[] {
   return out;
 }
 
+/**
+ * Generates bilingual morphological stem & derivation variants for a normalized token
+ * using standard Arabic Sarf patterns (e.g. Form-II `تفعيل` <-> `مفعل`, quadriliteral
+ * `مفعلل` <-> `فعلله`, `مفعل` <-> `مفاعل` plurals, regular feminine/plural suffixes)
+ * and English derivational/inflectional suffixes (`-er`, `-ment`, `-ing`, `-s`).
+ *
+ * Strictly linguistic (zero hardcoded profession-to-category mappings).
+ */
+export function getSemanticStemVariants(normalizedToken: string): string[] {
+  const baseVariants = getTokenMatchVariants(normalizedToken);
+  const variants = new Set<string>(baseVariants);
+
+  for (const raw of baseVariants) {
+    let core = raw.trim();
+    if (!core) continue;
+
+    if (/[\u0600-\u06FF]/.test(core)) {
+      // Strip leading `لل` or single proclitic (`و`, `ف`, `ب`, `ل`, `ك`) when stem stays >= 4 chars
+      if (core.startsWith("لل") && core.length >= 6) {
+        core = core.slice(2);
+        variants.add(core);
+      } else if (/^[وفبلك]/.test(core) && core.length >= 5) {
+        const stripped = core.slice(1);
+        const afterDef =
+          stripped.startsWith("ال") && stripped.length >= 5
+            ? stripped.slice(2)
+            : stripped;
+        if (afterDef.length >= 3) {
+          variants.add(afterDef);
+          core = afterDef;
+        }
+      }
+
+      // Regular plural / feminine suffixes
+      for (const suffix of ["يات", "ات", "يه", "ون", "ين", "ان", "ه"]) {
+        if (core.endsWith(suffix) && core.length - suffix.length >= 3) {
+          const stem = core.slice(0, core.length - suffix.length);
+          if (stem.length >= 3) {
+            variants.add(stem);
+          }
+        }
+      }
+
+      // Quadriliteral active participle `مفعلل` (len 5, e.g. مبرمج -> برمج/برمجه, مترجم -> ترجم, مهندس -> هندس)
+      if (core.length === 5 && core.startsWith("م") && core[2] !== "ا") {
+        const quadStem = core.slice(1);
+        variants.add(quadStem);
+        variants.add(`${quadStem}ه`);
+      }
+
+      // Form-II verbal noun `تفعيل` (len 5: ت + C1 + C2 + ي + C3) <-> active participle `مفعل`
+      if (core.length === 5 && core.startsWith("ت") && core[3] === "ي") {
+        const c1 = core[1]!;
+        const c2 = core[2]!;
+        const c3 = core[4]!;
+        variants.add(`م${c1}${c2}${c3}`);
+        variants.add(`${c1}${c2}و${c3}`);
+      }
+
+      // Form-II active participle `مفعل` / noun of place `مفعل` (len 4: م + C1 + C2 + C3)
+      if (core.length === 4 && core.startsWith("م")) {
+        const c1 = core[1]!;
+        const c2 = core[2]!;
+        const c3 = core[3]!;
+        // Verbal noun `تفعيل` (مصمم -> تصميم, مطور -> تطوير, مدرس -> تدريس)
+        variants.add(`ت${c1}${c2}ي${c3}`);
+        // Broken plural `مفاعل` (متجر -> متاجر, موقع -> مواقع, مكتب -> مكاتب)
+        variants.add(`م${c1}ا${c2}${c3}`);
+        // Broken plural `فعول` (مدرس -> دروس)
+        variants.add(`${c1}${c2}و${c3}`);
+      }
+
+      // Imperfect verb `يفعل` (len 4: ي + C1 + C2 + C3, e.g. يصمم -> تصميم/مصمم, يدرس -> تدريس/دروس)
+      if (core.length === 4 && core.startsWith("ي")) {
+        const c1 = core[1]!;
+        const c2 = core[2]!;
+        const c3 = core[3]!;
+        variants.add(`ت${c1}${c2}ي${c3}`);
+        variants.add(`م${c1}${c2}${c3}`);
+        variants.add(`${c1}${c2}و${c3}`);
+      }
+
+      // Broken plural `مفاعل` -> singular `مفعل` (متاجر -> متجر, مواقع -> موقع)
+      if (core.length === 5 && core.startsWith("م") && core[2] === "ا") {
+        variants.add(`م${core[1]!}${core[3]!}${core[4]!}`);
+        variants.add(`${core}ه`);
+      }
+
+      // Broken plural `فعول` -> `مفعل` / `تفعيل` (دروس -> مدرس/تدريس)
+      if (core.length === 4 && core[2] === "و" && !core.startsWith("م")) {
+        const c1 = core[0]!;
+        const c2 = core[1]!;
+        const c3 = core[3]!;
+        variants.add(`م${c1}${c2}${c3}`);
+        variants.add(`ت${c1}${c2}ي${c3}`);
+      }
+    } else if (/^[a-z0-9]+$/.test(core)) {
+      for (const suffix of [
+        "ments",
+        "ment",
+        "tions",
+        "tion",
+        "ings",
+        "ing",
+        "ers",
+        "er",
+        "ors",
+        "or",
+        "es",
+        "s",
+      ]) {
+        if (core.endsWith(suffix) && core.length - suffix.length >= 4) {
+          let stem = core.slice(0, core.length - suffix.length);
+          variants.add(stem);
+          // Handle doubled consonant before -er/-ing (e.g. programmer -> programm -> program)
+          if (
+            stem.length >= 5 &&
+            stem[stem.length - 1] === stem[stem.length - 2]
+          ) {
+            stem = stem.slice(0, -1);
+            variants.add(stem);
+          }
+        }
+      }
+    }
+  }
+
+  return Array.from(variants).filter((v) => v.length >= 2);
+}
+
 function countMatchedTokens(
   tokens: readonly string[],
   targetText: string,
@@ -397,7 +545,7 @@ function countMatchedTokens(
 
   let matchedCount = 0;
   for (const token of tokens) {
-    const variants = getTokenMatchVariants(token);
+    const variants = getSemanticStemVariants(token);
     if (variants.some((v) => v.length >= 2 && normalizedTarget.includes(v))) {
       matchedCount += 1;
     }
@@ -440,10 +588,24 @@ function passesDomainSanityCheck(
       .join(" "),
   );
 
-  const isProgrammingQuery =
-    /(مبرمج|برمج|next|nextjs|react|supabase|تطبيقات|تطوير\s*مواقع|developer|programmer|coding|flutter|android|ios|backend|frontend|database|قواعد\s*البيانات)/i.test(
+  const hasExplicitDevWord =
+    /(مبرمج|برمج|مطور|تطوير|next|nextjs|react|supabase|developer|programmer|software|coding|flutter|backend|frontend|database|قواعد\s*البيانات)/i.test(
       queryJoined,
-    ) && !/(شعار|لوجو|هويه\s*بصريه|جرافيك|ui|ux|واجهات|logo|graphic)/i.test(queryJoined);
+    );
+  const isProgrammingQuery =
+    (hasExplicitDevWord ||
+      /(تطبيقات|تطبيق\s*جوال|موقع\s*الكتروني|متجر\s*الكتروني|android|ios)/i.test(
+        queryJoined,
+      )) &&
+    !(
+      !hasExplicitDevWord &&
+      /(شعار|لوجو|هويه|جرافيك|ui|ux|واجهات|تصميم|مصمم|logo|graphic|design)/i.test(
+        queryJoined,
+      )
+    ) &&
+    !/(شعار|لوجو|هويه\s*بصريه|هويه\s*تجاريه|جرافيك|logo|graphic)/i.test(
+      queryJoined,
+    );
 
   if (isProgrammingQuery) {
     // Reject pure UI/UX or logo/graphic/media services when user asked specifically for a programmer
@@ -502,7 +664,7 @@ function passesDomainSanityCheck(
   // Logo / Brand Identity / Graphic Design guard: NEVER leak Photography, Video Editing, or Architecture!
   const isLogoOrGraphicQuery =
     criteria.subcategorySlug === "graphic-design" ||
-    /(شعار|شعارات|لوجو|هويه\s*بصريه|جرافيك|logo|brand\s*identity|graphic\s*design)/i.test(
+    /(شعار|شعارات|لوجو|هويه\s*بصريه|هويه\s*تجاريه|علامه\s*تجاريه|جرافيك|logo|brand\s*identity|graphic\s*design)/i.test(
       queryJoined,
     );
 
@@ -514,7 +676,7 @@ function passesDomainSanityCheck(
       return false;
     }
     const hasLogoOrBrandSignal =
-      /(شعار|شعارات|لوجو|هويه\s*بصريه|جرافيك|graphic-design|logo|brand|identity)/i.test(
+      /(شعار|شعارات|لوجو|هويه|علامات\s*التجاريه|علامه\s*تجاريه|جرافيك|graphic-design|logo|brand|identity)/i.test(
         serviceOwnText,
       );
     if (!hasLogoOrBrandSignal) {
@@ -893,11 +1055,22 @@ export function rankRecommendationCandidates(params: {
     //    homonym word buried in a description (e.g. "محركات البحث" SEO) NEVER triggers a false match!
     const isUncategorizedMultiToken =
       !criteria.categorySlug && !criteria.subcategorySlug && queryTokens.length >= 2;
+    // Allow bilingual/role queries (e.g. "software developer", "مبرمج") when provider specialization
+    // or title strongly matches AND `passesDomainSanityCheck` already validated service-level discipline,
+    // while still blocking single-homonym false positives (like "محركات البحث" for "محركات الطائرات")!
+    const hasStrongDomainRoleAlignment =
+      /(مبرمج|برمج|مطور|تطوير|مدرس|معلم|تدريس|مصمم|تصميم|developer|programmer|software|tutor|designer)/i.test(
+        combinedQuery,
+      ) &&
+      ((matchedTitleTokens >= 1 && titleRatio >= 0.45) ||
+        (queryTokens.length === 1 && skillsRatio >= 0.8));
+
     const hasServiceContentHit = isUncategorizedMultiToken
-      ? matchedContentTokens >= 2 && (titleRatio > 0 || serviceDocRatio >= 0.5)
+      ? (matchedContentTokens >= 2 && (titleRatio > 0 || serviceDocRatio >= 0.5)) ||
+        hasStrongDomainRoleAlignment
       : queryTokens.length >= 2 && matchedTitleTokens === 0 && !subcategoryExact
         ? matchedContentTokens >= 2 && serviceDocRatio >= 0.18
-        : titleRatio > 0 || serviceDocRatio >= 0.18;
+        : titleRatio > 0 || serviceDocRatio >= 0.18 || hasStrongDomainRoleAlignment;
     const hasRelevantSignal =
       queryTokens.length === 0 ||
       hasServiceContentHit ||

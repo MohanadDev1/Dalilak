@@ -38,6 +38,8 @@ export type AiErrorCode =
   | "AI_NETWORK_ERROR"
   | "AI_UPSTREAM_RATE_LIMITED"
   | "AI_UPSTREAM_ERROR"
+  | "AI_TOOL_EXECUTION_ERROR"
+  | "AI_DATABASE_ERROR"
   | "AI_INVALID_JSON"
   | "AI_SCHEMA_VALIDATION_FAILED";
 
@@ -132,6 +134,8 @@ export interface AiCompletionOptions {
   toolChoice?: "auto" | "none" | { type: "function"; function: { name: string } };
   /** Version tag of the centralized system instructions used for traceability/testing. */
   instructionsVersion?: string;
+  /** Optional external abort signal for client-initiated request cancellation. */
+  signal?: AbortSignal;
 }
 
 export interface AiRawCompletionResult {
@@ -139,6 +143,28 @@ export interface AiRawCompletionResult {
   usage: AiUsageMetrics;
   finishReason: string | null;
   toolCalls?: readonly AiToolCallRequest[];
+  /** True when caller supplied `tools` but model capability or HTTP 400 downgraded native tools. */
+  toolsDowngraded?: boolean;
+}
+
+export interface AiTurnDiagnostics {
+  requestId: string;
+  model: string;
+  providerName: string;
+  responseSource:
+    | "openrouter_llm"
+    | "openai_compatible_llm"
+    | "deterministic_ui_action";
+  llmStatus: "success" | "timeout" | "rate_limited" | "error" | "not_called";
+  latencyMs: number;
+  toolsInvoked: string[];
+  toolStatus: "not_needed" | "success" | "empty_results" | "tool_error";
+  candidatesCount: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  failureCategory: string | null;
 }
 
 export interface AiStructuredCompletionResult<T> {

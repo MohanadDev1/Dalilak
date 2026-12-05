@@ -6,13 +6,16 @@ import type {
   RecommendationEngineResult,
   RecommendationQueryCriteria,
 } from "@/features/ai/recommendations/types";
+import {
+  extractMeaningfulSearchTokens,
+  getSemanticStemVariants,
+} from "@/features/ai/recommendations/scoring";
+import { AiServiceError } from "@/lib/ai/client";
 import { detectPromptInjection, sanitizeAiUserInput } from "@/lib/ai/security";
 import type { AiActorScope, AiToolFunctionDefinition } from "@/lib/ai/types";
 import type { Locale } from "@/types";
-import { extractAndMergeCustomerSlots } from "./dialog-engine";
 import {
   customerSearchSlotsSchema,
-  EMPTY_CUSTOMER_SLOTS,
   type CustomerSearchSlots,
 } from "./schemas";
 import type { IsolatedServiceSearchOutput } from "./service-search";
@@ -152,7 +155,14 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
           subjectOrSpecialty: {
             type: "string",
             description:
-              "Specific subject, academic stage, or tech stack (e.g., 'رياضيات للثانوية', 'Next.js', 'Flutter').",
+              "Optional specific subject, academic stage, or tech stack stated by the user (e.g., 'رياضيات للثانوية', 'Next.js', 'Flutter'). Leave omitted for broad requests.",
+          },
+          keywords: {
+            type: "array",
+            items: { type: "string" },
+            maxItems: 8,
+            description:
+              "Optional 2-5 semantic search keywords in Arabic/English matching marketplace service titles/specialties (especially helpful for dialectal or English queries against an Arabic-primary catalog).",
           },
           deliveryType: {
             type: "string",
@@ -242,6 +252,11 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
           categorySlug: { type: "string" },
           subcategorySlug: { type: "string" },
           subjectOrSpecialty: { type: "string" },
+          keywords: {
+            type: "array",
+            items: { type: "string" },
+            maxItems: 8,
+          },
           deliveryType: { type: "string", enum: ["in_person", "remote", "both"] },
           city: { type: "string" },
           maxBudget: { type: "number", minimum: 0 },
@@ -405,6 +420,7 @@ export interface ToolExecutionError {
     | "TOOL_RATE_LIMITED"
     | "TOOL_INJECTION_BLOCKED"
     | "TOOL_NOT_FOUND"
+    | "TOOL_DATABASE_ERROR"
     | "TOOL_EXECUTION_FAILED";
   message: string;
 }
@@ -598,31 +614,75 @@ async function resolveToolSearchSlots(params: {
     "@/features/categories/queries"
   );
   const categories = await getActiveCategoriesWithSubcategories();
+  const activeCategories = categories.filter((c) => c.isActive);
 
-  const queryText = sanitizeAiUserInput(
-    [flat.query, flat.subjectOrSpecialty].filter(Boolean).join(" ").trim(),
-    240,
-  );
+  // Verify categorySlug and subcategorySlug strictly against the live catalog (never invent unrequested narrowing!)
+  let verifiedCategorySlug: string | null = null;
+  let verifiedSubcategorySlug: string | null = null;
 
-  return extractAndMergeCustomerSlots({
-    message: queryText,
-    previousSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
-    categories,
-    locale: flat.locale,
-    aiPatch: {
-      needSummary: flat.query || undefined,
-      categorySlug: flat.categorySlug ?? undefined,
-      subcategorySlug: flat.subcategorySlug ?? undefined,
-      subjectOrSpecialty: flat.subjectOrSpecialty ?? undefined,
-      keywords: flat.keywords,
-      deliveryType: flat.deliveryType ?? undefined,
-      city: flat.city ?? undefined,
-      area: flat.area ?? undefined,
-      maxBudget: flat.maxBudget ?? undefined,
-      currencyCode: flat.currencyCode ?? undefined,
-    },
-    resetOnTopicChange: true,
-  });
+  if (flat.subcategorySlug) {
+    for (const cat of activeCategories) {
+      const sub = cat.subcategories.find(
+        (s) => s.isActive && s.slug === flat.subcategorySlug,
+      );
+      if (sub) {
+        verifiedSubcategorySlug = sub.slug;
+        verifiedCategorySlug = cat.slug;
+        break;
+      }
+    }
+  }
+  if (!verifiedCategorySlug && flat.categorySlug) {
+    const cat = activeCategories.find((c) => c.slug === flat.categorySlug);
+    if (cat) {
+      verifiedCategorySlug = cat.slug;
+    }
+  }
+
+  const cleanNeed = sanitizeAiUserInput(flat.query ?? "", 240) || null;
+  const cleanSubject = flat.subjectOrSpecialty
+    ? sanitizeAiUserInput(flat.subjectOrSpecialty, 160) || null
+    : null;
+  const cleanCity =
+    flat.deliveryType === "remote" || !flat.city
+      ? null
+      : sanitizeAiUserInput(flat.city, 80) || null;
+  const cleanArea =
+    flat.deliveryType === "remote" || !flat.area
+      ? null
+      : sanitizeAiUserInput(flat.area, 100) || null;
+
+  const mergedKeywords = Array.from(
+    new Set(
+      [
+        ...(flat.keywords ?? []).map((k) => sanitizeAiUserInput(k, 60)),
+        ...extractMeaningfulSearchTokens(
+          [cleanNeed, cleanSubject].filter(Boolean).join(" "),
+        ),
+      ]
+        .map((k) => k.trim())
+        .filter(Boolean),
+    ),
+  ).slice(0, 12);
+
+  return {
+    needSummary: cleanNeed ?? cleanSubject,
+    categorySlug: verifiedCategorySlug,
+    subcategorySlug: verifiedSubcategorySlug,
+    subjectOrSpecialty: cleanSubject,
+    keywords: mergedKeywords,
+    deliveryType: flat.deliveryType ?? null,
+    city: cleanCity,
+    area: cleanArea,
+    maxBudget: flat.maxBudget ?? null,
+    currencyCode:
+      flat.maxBudget !== null && flat.maxBudget !== undefined
+        ? (flat.currencyCode ?? "YER")
+        : null,
+    additionalNotes: null,
+    requiresPhysicalLocation: flat.deliveryType === "in_person",
+    needsSubjectDetail: false,
+  };
 }
 
 /**
@@ -731,6 +791,7 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
             slots: resolvedSlots,
             locale: parsed.data.locale,
             limit: parsed.data.limit,
+            useAuthenticatedClient: actorScope !== "guest",
           });
         const output: SearchServicesToolOutput = {
           ...result,
@@ -760,46 +821,123 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
           };
         }
         const cleanQuery = sanitizeAiUserInput(parsed.data.query, 160);
-        const { getPublishedProvidersDirectory } = await import(
-          "@/features/providers/queries"
+        const cleanCity = parsed.data.city
+          ? sanitizeAiUserInput(parsed.data.city, 80)
+          : undefined;
+        const {
+          isIsolatedTestCatalogEnabled,
+          queryIsolatedProvidersFixture,
+        } = await import("@/features/ai/testing/isolated-catalog-fixture");
+        if (isIsolatedTestCatalogEnabled()) {
+          const providers = queryIsolatedProvidersFixture({
+            query: cleanQuery,
+            city: cleanCity ?? null,
+            verifiedOnly: parsed.data.verifiedOnly,
+            limit: parsed.data.limit,
+          });
+          return {
+            ok: true,
+            toolName,
+            latencyMs: Math.max(1, Date.now() - startedAt),
+            data: {
+              totalCount: providers.length,
+              providers,
+            } as TResult,
+            error: null,
+          };
+        }
+        const { isSupabaseConfigured } = await import("@/lib/env");
+        if (!isSupabaseConfigured()) {
+          return {
+            ok: false,
+            toolName,
+            latencyMs: Math.max(1, Date.now() - startedAt),
+            data: null,
+            error: {
+              code: "TOOL_DATABASE_ERROR",
+              message: "Marketplace database connection is not configured.",
+            },
+          };
+        }
+        const { executeMarketplaceSearch } = await import(
+          "@/features/search/queries"
         );
-        const dir = await getPublishedProvidersDirectory({
-          page: 1,
-          pageSize: Math.min(12, Math.max(parsed.data.limit * 2, 8)),
-          query: cleanQuery || undefined,
-        });
 
-        let filtered = [...dir.providers];
-        if (parsed.data.city) {
-          const targetCity = parsed.data.city.toLowerCase();
-          filtered = filtered.filter((p) =>
-            (p.city ?? "").toLowerCase().includes(targetCity),
-          );
+        const queryTerms = [cleanQuery];
+        for (const tok of extractMeaningfulSearchTokens(cleanQuery).slice(0, 3)) {
+          queryTerms.push(tok);
+          for (const stem of getSemanticStemVariants(tok)) {
+            if (stem.length >= 3 && !queryTerms.includes(stem)) {
+              queryTerms.push(stem);
+            }
+          }
         }
-        if (parsed.data.verifiedOnly) {
-          filtered = filtered.filter((p) => p.verificationStatus === "verified");
+        const uniqueTerms = Array.from(new Set(queryTerms)).slice(0, 4);
+
+        const searchRuns = await Promise.all(
+          (uniqueTerms.length > 0 ? uniqueTerms : [""]).map((qTerm) =>
+            executeMarketplaceSearch(
+              {
+                query: qTerm,
+                scope: "all",
+                city: cleanCity,
+                page: 1,
+                pageSize: Math.min(16, Math.max(parsed.data.limit * 2, 10)),
+              },
+              {
+                allowEmptyCriteria: true,
+                useAuthenticatedClient: actorScope !== "guest",
+              },
+            ),
+          ),
+        );
+
+        if (searchRuns.length > 0 && searchRuns.every((r) => Boolean(r.error))) {
+          return {
+            ok: false,
+            toolName,
+            latencyMs: Math.max(1, Date.now() - startedAt),
+            data: null,
+            error: {
+              code: "TOOL_DATABASE_ERROR",
+              message: "Marketplace provider search failed due to a database error.",
+            },
+          };
         }
 
-        const providers: ProviderSummaryToolItem[] = filtered
-          .slice(0, parsed.data.limit)
-          .map((p) => ({
-            id: p.id,
-            slug: p.slug,
-            displayName: p.displayName,
-            headlineAr: p.headlineAr,
-            headlineEn: p.headlineEn,
-            primarySpecialization: p.primarySpecialization,
-            skills: p.skills,
-            yearsOfExperience: p.yearsOfExperience,
-            city: p.city,
-            area: p.area,
-            deliveryPreference: p.deliveryPreference,
-            isVerified: p.verificationStatus === "verified",
-            isAvailable: p.isAvailable,
-            rating: p.rating,
-            reviewCount: p.reviewCount,
-            publishedServicesCount: p.services.length,
-          }));
+        const providerMap = new Map<string, ProviderSummaryToolItem>();
+        for (const run of searchRuns) {
+          for (const p of run.providers) {
+            if (parsed.data.verifiedOnly && p.verificationStatus !== "verified") {
+              continue;
+            }
+            if (!providerMap.has(p.id)) {
+              providerMap.set(p.id, {
+                id: p.id,
+                slug: p.slug,
+                displayName: p.displayName,
+                headlineAr: p.headlineAr,
+                headlineEn: p.headlineEn,
+                primarySpecialization: p.primarySpecialization,
+                skills: p.skills,
+                yearsOfExperience: p.yearsOfExperience,
+                city: p.city,
+                area: p.area,
+                deliveryPreference: p.deliveryPreference,
+                isVerified: p.verificationStatus === "verified",
+                isAvailable: p.isAvailable,
+                rating: p.averageRating ?? null,
+                reviewCount: p.reviewCount ?? 0,
+                publishedServicesCount: p.publishedServicesCount,
+              });
+            }
+          }
+        }
+
+        const providers = Array.from(providerMap.values()).slice(
+          0,
+          parsed.data.limit,
+        );
 
         return {
           ok: true,
@@ -825,6 +963,57 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
               code: "TOOL_INVALID_INPUT",
               message: "Invalid serviceIdOrSlug format.",
             },
+          };
+        }
+        const {
+          ISOLATED_SYNTHETIC_CANDIDATES,
+          isIsolatedTestCatalogEnabled,
+        } = await import("@/features/ai/testing/isolated-catalog-fixture");
+        if (isIsolatedTestCatalogEnabled()) {
+          const found = ISOLATED_SYNTHETIC_CANDIDATES.find(
+            (c) =>
+              c.serviceId === parsed.data.serviceIdOrSlug ||
+              c.serviceSlug === parsed.data.serviceIdOrSlug,
+          );
+          if (!found) {
+            return {
+              ok: false,
+              toolName,
+              latencyMs: Math.max(1, Date.now() - startedAt),
+              data: null,
+              error: {
+                code: "TOOL_NOT_FOUND",
+                message: "Published service not found.",
+              },
+            };
+          }
+          return {
+            ok: true,
+            toolName,
+            latencyMs: Math.max(1, Date.now() - startedAt),
+            data: {
+              id: found.serviceId,
+              slug: found.serviceSlug,
+              titleAr: found.titleAr,
+              titleEn: found.titleEn,
+              descriptionAr: found.descriptionAr,
+              descriptionEn: found.descriptionEn,
+              pricingModel: found.pricingModel,
+              priceAmount: found.priceAmount,
+              currencyCode: found.currencyCode,
+              pricingUnit: found.pricingUnit,
+              deliveryType: found.deliveryType,
+              city: found.city,
+              area: found.area,
+              categorySlug: found.categorySlug,
+              subcategorySlug: found.subcategorySlug,
+              providerDisplayName: found.provider.displayName,
+              providerSlug: found.provider.slug,
+              providerVerified: found.provider.isVerified,
+              providerRating: found.averageRating,
+              providerReviewCount: found.reviewCount,
+            } as TResult,
+            error: null,
           };
         }
         const { getPublicServiceDetailById } = await import(
@@ -888,6 +1077,65 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
               code: "TOOL_INVALID_INPUT",
               message: "Invalid provider slug format.",
             },
+          };
+        }
+        const {
+          ISOLATED_SYNTHETIC_CANDIDATES,
+          isIsolatedTestCatalogEnabled,
+        } = await import("@/features/ai/testing/isolated-catalog-fixture");
+        if (isIsolatedTestCatalogEnabled()) {
+          const owned = ISOLATED_SYNTHETIC_CANDIDATES.filter(
+            (c) => c.provider.slug === parsed.data.slug,
+          );
+          if (owned.length === 0) {
+            return {
+              ok: false,
+              toolName,
+              latencyMs: Math.max(1, Date.now() - startedAt),
+              data: null,
+              error: {
+                code: "TOOL_NOT_FOUND",
+                message: "Published provider profile not found.",
+              },
+            };
+          }
+          const p = owned[0]!.provider;
+          return {
+            ok: true,
+            toolName,
+            latencyMs: Math.max(1, Date.now() - startedAt),
+            data: {
+              id: p.id,
+              slug: p.slug,
+              displayName: p.displayName,
+              headlineAr: p.headlineAr,
+              headlineEn: p.headlineEn,
+              bioAr: p.bioAr,
+              bioEn: p.bioEn,
+              primarySpecialization: p.primarySpecialization,
+              skills: p.skills,
+              yearsOfExperience: p.yearsOfExperience,
+              city: p.city,
+              area: p.area,
+              deliveryPreference: p.deliveryPreference,
+              isVerified: p.isVerified,
+              isAvailable: p.isAvailable,
+              rating: owned[0]!.averageRating,
+              reviewCount: owned[0]!.reviewCount,
+              qualificationsCount: owned[0]!.demand.qualificationsCount,
+              portfolioCount: owned[0]!.demand.portfolioCount,
+              publishedServices: owned.map((s) => ({
+                id: s.serviceId,
+                slug: s.serviceSlug,
+                titleAr: s.titleAr,
+                titleEn: s.titleEn,
+                priceAmount: s.priceAmount,
+                currencyCode: s.currencyCode,
+                pricingModel: s.pricingModel,
+                deliveryType: s.deliveryType,
+              })),
+            } as TResult,
+            error: null,
           };
         }
         const { getPublicProviderProfileBySlug } = await import(
@@ -968,6 +1216,7 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
           slots: resolvedSlots,
           locale: parsed.data.locale,
           limit: parsed.data.limit,
+          useAuthenticatedClient: actorScope !== "guest",
         });
 
         const sortedItems = [...searchExecution.recommendations.items];
@@ -1102,15 +1351,19 @@ export async function executeCustomerAiTool<TResult = unknown>(params: {
         };
       }
     }
-  } catch {
+  } catch (err) {
+    const isDatabaseError =
+      err instanceof AiServiceError && err.code === "AI_DATABASE_ERROR";
     return {
       ok: false,
       toolName,
       latencyMs: Math.max(1, Date.now() - startedAt),
       data: null,
       error: {
-        code: "TOOL_EXECUTION_FAILED",
-        message: `Backend tool '${toolName}' failed safely without exposing internals.`,
+        code: isDatabaseError ? "TOOL_DATABASE_ERROR" : "TOOL_EXECUTION_FAILED",
+        message: isDatabaseError
+          ? `Marketplace database error while executing '${toolName}'.`
+          : `Backend tool '${toolName}' failed safely without exposing internals.`,
       },
     };
   }

@@ -31,6 +31,7 @@ export function createInitialConversationContext(
     activeSearchFingerprint: null,
     activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
     lastAskedSlot: null,
+    lastResultSummaries: [],
   };
 }
 
@@ -95,6 +96,7 @@ export function hydrateConversationContext(
     activeSearchFingerprint: null,
     activeSlots: slots,
     lastAskedSlot: inferredLastAskedSlot,
+    lastResultSummaries: [],
   };
 }
 
@@ -283,6 +285,7 @@ export function reconcileConversationContext(params: {
         activeSearchFingerprint: null,
         activeSlots: { ...EMPTY_CUSTOMER_SLOTS, keywords: [] },
         lastAskedSlot: null,
+        lastResultSummaries: [],
       },
       topicChanged,
       clearPreviousResults: hadPreviousSearch,
@@ -360,6 +363,9 @@ export function reconcileConversationContext(params: {
       activeSearchFingerprint: null,
       activeSlots: mergedSlots,
       lastAskedSlot: isNewServiceSearch ? null : previousContext.lastAskedSlot,
+      lastResultSummaries: isNewServiceSearch
+        ? []
+        : (previousContext.lastResultSummaries ?? []),
     },
     topicChanged: isNewServiceSearch,
     clearPreviousResults: isNewServiceSearch || hadPreviousSearch,

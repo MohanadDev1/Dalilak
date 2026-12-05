@@ -31,6 +31,7 @@ export async function executeIsolatedServiceSearch(params: {
   slots: CustomerSearchSlots;
   locale: Locale;
   limit?: number;
+  useAuthenticatedClient?: boolean;
 }): Promise<IsolatedServiceSearchOutput> {
   const searchId = crypto.randomUUID();
   const criteriaUsed = buildServiceSearchCriteria(params.slots, params.limit ?? 8);
@@ -40,6 +41,7 @@ export async function executeIsolatedServiceSearch(params: {
     criteria: criteriaUsed,
     locale: params.locale,
     searchId,
+    useAuthenticatedClient: params.useAuthenticatedClient,
   });
 
   return {

@@ -42,7 +42,9 @@ module.registerHooks({
     if (
       specifier === "next/server" ||
       specifier === "next/headers" ||
-      specifier === "next/cache"
+      specifier === "next/cache" ||
+      specifier === "next/navigation" ||
+      specifier === "next/link"
     ) {
       return nextResolve(`${specifier}.js`, context);
     }
