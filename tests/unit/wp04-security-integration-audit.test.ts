@@ -175,13 +175,17 @@ describe("WP-04 Independent Security & Regression Audit — Migration 052 Remedi
     const providerCard = readRepoFile(
       "src/features/providers/components/provider-card.tsx",
     );
+    const sharedProviderCardFrame = readRepoFile(
+      "src/features/providers/components/provider-card-shared.tsx",
+    );
     const providersDirectory = readRepoFile(
       "src/features/providers/components/public-providers-directory.tsx",
     );
     const featuredProviders = readRepoFile(
       "src/features/home/components/featured-providers.tsx",
     );
-    assert.match(providerCard, /CardHoverSurface className=\{cn\("h-full w-full min-w-0"/);
+    assert.match(providerCard, /<SharedProviderCardFrame\b/);
+    assert.match(sharedProviderCardFrame, /CardHoverSurface className=\{cn\("h-full w-full min-w-0"/);
     assert.match(providersDirectory, /StaggerItem key=\{provider\.id\} className="min-w-0"/);
     assert.match(featuredProviders, /h-full min-w-0/);
   });
