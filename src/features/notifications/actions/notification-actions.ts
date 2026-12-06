@@ -1,5 +1,6 @@
 "use server";
 
+import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
@@ -22,6 +23,36 @@ function getNotificationsTable(supabase: SupabaseClient<Database>) {
 function resolveSafeLocale(locale?: string): Locale {
   return locale && isValidLocale(locale) ? (locale as Locale) : DEFAULT_LOCALE;
 }
+
+/**
+ * Per-request memoized unread count (`React.cache` — strictly isolated per HTTP
+ * request and keyed by `userId`, never shared across requests or accounts) so
+ * layout `NotificationBellSlot` and dashboard page data share one DB query.
+ */
+const getPerRequestUnreadCount = cache(
+  async (userId: string): Promise<number | null> => {
+    const supabase = await createSupabaseServerClient();
+    const { count } = await getNotificationsTable(supabase)
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_id", userId)
+      .eq("is_read", false);
+    return typeof count === "number" ? count : null;
+  },
+);
+
+const getPerRequestNotificationsList = cache(
+  async (userId: string, safeLimit: number): Promise<NotificationItem[]> => {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await getNotificationsTable(supabase)
+      .select(
+        "id, recipient_id, type, title, message, related_entity_id, is_read, created_at",
+      )
+      .eq("recipient_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(safeLimit);
+    return (data ?? []) as NotificationItem[];
+  },
+);
 
 function revalidateNotificationRoutes(): void {
   revalidatePath("/ar/customer/dashboard");
@@ -68,27 +99,16 @@ export async function getUserNotificationsAction(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
     const safeLimit = Math.min(Math.max(1, limit), 50);
 
-    const [listRes, countRes] = await Promise.all([
-      getNotificationsTable(supabase)
-        .select(
-          "id, recipient_id, type, title, message, related_entity_id, is_read, created_at",
-        )
-        .eq("recipient_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(safeLimit),
-      getNotificationsTable(supabase)
-        .select("id", { count: "exact", head: true })
-        .eq("recipient_id", user.id)
-        .eq("is_read", false),
+    const [notifications, exactUnreadCount] = await Promise.all([
+      getPerRequestNotificationsList(user.id, safeLimit),
+      getPerRequestUnreadCount(user.id),
     ]);
 
-    const notifications = (listRes.data ?? []) as NotificationItem[];
     const unreadCount =
-      typeof countRes.count === "number"
-        ? countRes.count
+      typeof exactUnreadCount === "number"
+        ? exactUnreadCount
         : notifications.filter((n) => !n.is_read).length;
 
     return {
@@ -123,12 +143,7 @@ export async function getUnreadNotificationCountAction(): Promise<number> {
       return 0;
     }
 
-    const supabase = await createSupabaseServerClient();
-    const { count } = await getNotificationsTable(supabase)
-      .select("id", { count: "exact", head: true })
-      .eq("recipient_id", user.id)
-      .eq("is_read", false);
-
+    const count = await getPerRequestUnreadCount(user.id);
     return typeof count === "number" ? count : 0;
   } catch {
     return 0;

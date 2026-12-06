@@ -145,6 +145,7 @@ export function SharedProviderCardFrame({
                 >
                   <Link
                     href={`${ROUTES.providers}/${provider.slug}`}
+                    prefetch={false}
                     className="inline-block py-0.5 text-foreground transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
                   >
                     {provider.displayName}
@@ -335,7 +336,10 @@ export function SharedProviderCardFrame({
             variant="ghost"
             className="h-8 sm:h-9 gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-xs sm:text-sm text-foreground hover:bg-brand-subtle hover:text-brand-text"
           >
-            <Link href={`${ROUTES.providers}/${provider.slug}`}>
+            <Link
+              href={`${ROUTES.providers}/${provider.slug}`}
+              prefetch={false}
+            >
               <span>{tProvider("viewPublicProfileButton")}</span>
               <ArrowRight
                 className="size-3 sm:size-3.5 transition-transform duration-200 group-hover/card:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5"

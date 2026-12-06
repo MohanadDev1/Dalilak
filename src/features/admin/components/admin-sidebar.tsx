@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Briefcase,
   ExternalLink,
@@ -32,11 +31,6 @@ import { Separator } from "@/components/ui/separator";
 import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
-import {
-  MOTION_DURATION,
-  MOTION_EASING,
-  REDUCED_MOTION_TRANSITION,
-} from "@/lib/motion";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { cn } from "@/lib/utils";
 import { trapFocusOnTab } from "@/lib/utils/focus-trap";
@@ -96,7 +90,6 @@ export function AdminSidebar({
   const tCommon = useTranslations("Common");
   const tNav = useTranslations("Navigation");
   const tAuth = useTranslations("Authentication");
-  const prefersReducedMotion = Boolean(useReducedMotion());
   const [isSigningOut, setIsSigningOut] = React.useState(false);
   const [isDesktop, setIsDesktop] = React.useState(true);
   const sidebarRef = React.useRef<HTMLElement | null>(null);
@@ -244,24 +237,13 @@ export function AdminSidebar({
   return (
     <>
       {/* Mobile Backdrop */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            key="admin-sidebar-backdrop"
-            role="presentation"
-            onClick={onClose}
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
-            transition={
-              prefersReducedMotion
-                ? REDUCED_MOTION_TRANSITION
-                : { duration: MOTION_DURATION.fast, ease: MOTION_EASING.standard }
-            }
-            className="fixed inset-0 z-40 bg-background/80 backdrop-blur-xs md:hidden"
-          />
-        )}
-      </AnimatePresence>
+      {isOpen && (
+        <div
+          role="presentation"
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-background/80 backdrop-blur-xs animate-in fade-in duration-150 motion-reduce:animate-none md:hidden"
+        />
+      )}
 
       <aside
         ref={sidebarRef}
@@ -341,6 +323,8 @@ export function AdminSidebar({
                 <Link
                   key={item.id}
                   href={resolvedHref}
+                  prefetch={false}
+                  onPointerEnter={() => router.prefetch(resolvedHref)}
                   onClick={() => handleNavClick(resolvedHref)}
                   className={cn(
                     "relative flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 md:min-h-9",
@@ -351,15 +335,7 @@ export function AdminSidebar({
                   aria-current={active ? "page" : undefined}
                 >
                   {active && (
-                    <motion.span
-                      layoutId={
-                        prefersReducedMotion ? undefined : "admin-sidebar-active"
-                      }
-                      transition={
-                        prefersReducedMotion
-                          ? REDUCED_MOTION_TRANSITION
-                          : { duration: 0.22, ease: MOTION_EASING.standard }
-                      }
+                    <span
                       aria-hidden="true"
                       className="absolute inset-0 rounded-lg border border-brand/30 bg-sidebar-accent shadow-xs"
                     />
@@ -443,6 +419,7 @@ export function AdminSidebar({
           <div className="space-y-1">
             <Link
               href={ROUTES.customer.root}
+              prefetch={false}
               onClick={() => handleNavClick(ROUTES.customer.root)}
               className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:min-h-9"
             >
@@ -451,6 +428,7 @@ export function AdminSidebar({
             </Link>
             <Link
               href={ROUTES.home}
+              prefetch={false}
               onClick={() => handleNavClick(ROUTES.home)}
               className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-xs text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:min-h-9"
             >

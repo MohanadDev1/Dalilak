@@ -1,26 +1,16 @@
 "use client";
 
 import * as React from "react";
-import dynamic from "next/dynamic";
 import { Menu } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { ComponentErrorBoundary } from "@/components/shared/component-error-boundary";
 import { Button } from "@/components/ui/button";
-import { logFrontendError } from "@/lib/errors";
 import { usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
+import { MobileNavigationDrawer } from "./mobile-navigation-drawer";
 import type { UserMenuProfile, UserMenuProviderProfile } from "./user-menu";
-
-const loadMobileNavigationDrawer = () =>
-  import("./mobile-navigation-drawer").then(
-    (mod) => mod.MobileNavigationDrawer,
-  );
-
-const LazyMobileNavigationDrawer = dynamic(loadMobileNavigationDrawer, {
-  ssr: false,
-});
 
 export interface MobileNavigationProps {
   user?: UserMenuProfile | null;
@@ -32,9 +22,9 @@ export interface MobileNavigationProps {
 
 /**
  * Lightweight mobile menu trigger shell.
- * Dynamically loads the full slide-over drawer (`MobileNavigationDrawer`) only
- * when opened (or prefetched on pointer enter/focus), saving ~31 KB of drawer
- * and Motion JS on desktop viewports and initial mobile page loads.
+ * Since `MobileNavigationDrawer` uses pure CSS animations (0 KB `motion/react`),
+ * mounting it directly when `isOpen` is true avoids a network chunk round-trip
+ * on tap and opens in a single frame even on Slow 4G.
  */
 export function MobileNavigation({
   user,
@@ -44,7 +34,6 @@ export function MobileNavigation({
   className,
 }: MobileNavigationProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const [hasMountedDrawer, setHasMountedDrawer] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = React.useRef(false);
@@ -52,21 +41,11 @@ export function MobileNavigation({
   const tNav = useTranslations("Navigation");
 
   const openDrawer = React.useCallback(() => {
-    setHasMountedDrawer(true);
     setIsOpen(true);
   }, []);
 
   const closeDrawer = React.useCallback(() => {
     setIsOpen(false);
-  }, []);
-
-  const prefetchDrawer = React.useCallback(() => {
-    void loadMobileNavigationDrawer().catch((err) => {
-      logFrontendError(err, {
-        boundaryLevel: "async",
-        component: "MobileNavigation.prefetch",
-      });
-    });
   }, []);
 
   // Close when pathname changes
@@ -113,21 +92,19 @@ export function MobileNavigation({
         aria-expanded={isOpen}
         aria-controls="dalilak-mobile-nav-drawer"
         data-mobile-nav-trigger="true"
-        onPointerEnter={prefetchDrawer}
-        onFocus={prefetchDrawer}
         onClick={openDrawer}
         className="size-9 rounded-lg text-foreground hover:bg-surface/80"
       >
         <Menu className="size-5" aria-hidden="true" />
       </Button>
 
-      {hasMountedDrawer ? (
+      {isOpen ? (
         <ComponentErrorBoundary
           componentName="MobileNavigationDrawer"
           variant="inline"
           onRetry={openDrawer}
         >
-          <LazyMobileNavigationDrawer
+          <MobileNavigationDrawer
             isOpen={isOpen}
             onClose={closeDrawer}
             closeButtonRef={closeButtonRef}

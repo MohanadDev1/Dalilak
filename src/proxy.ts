@@ -45,7 +45,7 @@ export async function handleAdminProxy(
   i18nResponse: NextResponse,
   sessionContext?: Pick<
     MiddlewareSessionResult,
-    "user" | "profile" | "supabase" | "sessionChecked"
+    "user" | "profile" | "adminRoles" | "supabase" | "sessionChecked"
   >,
 ): Promise<NextResponse> {
   // Never overwrite an earlier redirect (e.g. `?error=account_deactivated` or locale redirect)
@@ -80,8 +80,8 @@ export async function handleAdminProxy(
   let profile: MiddlewareAuthProfile | null = null;
   let profileQueryFailed = false;
 
-  if (sessionContext?.sessionChecked && supabase) {
-    // Fast path: reuse the already-verified Supabase client, user, and active profile
+  if (sessionContext?.sessionChecked) {
+    // Fast path: reuse the already-verified session state (including guest zero-cookie check)
     // from `updateSessionAndEnforceAuth` (eliminates duplicate `getUser()` and `profiles` queries).
     user = sessionContext.user;
     profile = sessionContext.profile;
@@ -150,7 +150,9 @@ export async function handleAdminProxy(
   );
 
   if (!isProfileActive) {
-    await supabase.auth.signOut();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
     loginUrl.search = "";
@@ -163,14 +165,22 @@ export async function handleAdminProxy(
 
   // 3. Validate administrator role without allowing a deactivated explicit
   // `admin_roles` row to fall back to legacy `profiles.role === "admin"`.
-  const adminRoleResult = await supabase
-    .from("admin_roles")
-    .select("id, is_active")
-    .eq("user_id", user.id)
-    .limit(10)
-    .returns<Array<{ id: string; is_active: boolean }>>();
+  let adminRoles: Array<{ id: string; is_active: boolean }> = [];
+  if (
+    sessionContext?.sessionChecked &&
+    Array.isArray(sessionContext.adminRoles)
+  ) {
+    adminRoles = sessionContext.adminRoles;
+  } else if (supabase) {
+    const adminRoleResult = await supabase
+      .from("admin_roles")
+      .select("id, is_active")
+      .eq("user_id", user.id)
+      .limit(10)
+      .returns<Array<{ id: string; is_active: boolean }>>();
 
-  const adminRoles = adminRoleResult.error ? [] : (adminRoleResult.data ?? []);
+    adminRoles = adminRoleResult.error ? [] : (adminRoleResult.data ?? []);
+  }
   const hasAnyExplicitAdminRow = adminRoles.length > 0;
   const isExplicitAdmin = adminRoles.some((row) => row.is_active === true);
   const isLegacyProfileAdmin = !hasAnyExplicitAdminRow && profile?.role === "admin";

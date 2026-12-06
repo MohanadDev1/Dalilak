@@ -151,13 +151,32 @@ export type MiddlewareAuthProfile = Pick<
   "role" | "is_active" | "account_status"
 >;
 
+export interface MiddlewareAdminRoleRow {
+  id: string;
+  is_active: boolean;
+}
+
 export interface MiddlewareSessionResult {
   response: NextResponse;
   user: User | null;
   profile: MiddlewareAuthProfile | null;
+  /** Pre-fetched on `/admin/*` paths in parallel with `profiles` to avoid a sequential round-trip. */
+  adminRoles?: MiddlewareAdminRoleRow[] | null;
   supabase: ReturnType<typeof createServerClient<Database>> | null;
   /** True when `supabase.auth.getUser()` and `profiles` were already verified in middleware. */
   sessionChecked: boolean;
+}
+
+function isAdminRoutePath(pathnameWithoutLocale: string): boolean {
+  return (
+    pathnameWithoutLocale === ROUTES.admin.root ||
+    pathnameWithoutLocale === "/admin" ||
+    pathnameWithoutLocale.startsWith("/admin/")
+  );
+}
+
+function hasSupabaseSessionCookie(request: NextRequest): boolean {
+  return request.cookies.getAll().some((cookie) => cookie.name.startsWith("sb-"));
 }
 
 /**
@@ -177,91 +196,120 @@ export async function updateSessionAndEnforceAuth(
 
   let authenticatedUser: User | null = null;
   let verifiedProfile: MiddlewareAuthProfile | null = null;
+  let verifiedAdminRoles: MiddlewareAdminRoleRow[] | null = null;
   let supabaseClient: ReturnType<typeof createServerClient<Database>> | null =
     null;
   let sessionChecked = false;
 
   if (isSupabaseConfigured()) {
-    const { url, anonKey } = getSupabasePublicConfig();
+    if (!hasSupabaseSessionCookie(request)) {
+      sessionChecked = true;
+    } else {
+      const { url, anonKey } = getSupabasePublicConfig();
 
-    const supabase = createServerClient<Database>(url, anonKey, {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => {
-            request.cookies.set(name, value);
-          });
-          cookiesToSet.forEach(({ name, value, options }) => {
-            i18nResponse.cookies.set(name, value, {
-              ...options,
-              sameSite: options?.sameSite ?? "lax",
-              secure: options?.secure ?? process.env.NODE_ENV === "production",
-              path: options?.path ?? "/",
+      const supabase = createServerClient<Database>(url, anonKey, {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value }) => {
+              request.cookies.set(name, value);
             });
-          });
+            cookiesToSet.forEach(({ name, value, options }) => {
+              i18nResponse.cookies.set(name, value, {
+                ...options,
+                sameSite: options?.sameSite ?? "lax",
+                secure:
+                  options?.secure ?? process.env.NODE_ENV === "production",
+                path: options?.path ?? "/",
+              });
+            });
+          },
         },
-      },
-    });
-    supabaseClient = supabase;
+      });
+      supabaseClient = supabase;
 
-    // Always use `getUser()` on the server to validate the JWT with Supabase Auth
-    // and automatically refresh expired tokens.
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-    sessionChecked = true;
+      // Always use `getUser()` on the server to validate the JWT with Supabase Auth
+      // and automatically refresh expired tokens.
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+      sessionChecked = true;
 
-    if (!error && user) {
-      // Fail-Closed active account enforcement across ALL routes (public, protected,
-      // guest-only auth, and password recovery): any missing profile, query error,
-      // `is_active !== true`, or `account_status === "suspended"` immediately revokes
-      // the session cookie and redirects to login with `?error=account_deactivated`.
-      // Selecting `role` here also allows `handleAdminProxy` to verify primary admins
-      // without a second `profiles` query.
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("role, is_active, account_status")
-        .eq("id", user.id)
-        .maybeSingle<MiddlewareAuthProfile>();
+      if (!error && user) {
+        const shouldPrefetchAdminRoles = isAdminRoutePath(pathnameWithoutLocale);
 
-      const isAccountActive = Boolean(
-        !profileError &&
-          profile &&
-          profile.is_active === true &&
-          profile.account_status !== "suspended",
-      );
+        // Fail-Closed active account enforcement across ALL routes (public, protected,
+        // guest-only auth, and password recovery): any missing profile, query error,
+        // `is_active !== true`, or `account_status === "suspended"` immediately revokes
+        // the session cookie and redirects to login with `?error=account_deactivated`.
+        // On `/admin/*` paths, `admin_roles` is fetched in parallel with `profiles`
+        // to eliminate a sequential round-trip in `handleAdminProxy`.
+        const [
+          { data: profile, error: profileError },
+          adminRoleRes,
+        ] = await Promise.all([
+          supabase
+            .from("profiles")
+            .select("role, is_active, account_status")
+            .eq("id", user.id)
+            .maybeSingle<MiddlewareAuthProfile>(),
+          shouldPrefetchAdminRoles
+            ? supabase
+                .from("admin_roles")
+                .select("id, is_active")
+                .eq("user_id", user.id)
+                .limit(10)
+                .returns<MiddlewareAdminRoleRow[]>()
+            : Promise.resolve(null),
+        ]);
 
-      if (!isAccountActive) {
-        await supabase.auth.signOut();
-        authenticatedUser = null;
-        verifiedProfile = null;
-
-        const isAlreadyOnDeactivatedLogin =
-          pathnameWithoutLocale === ROUTES.auth.login &&
-          request.nextUrl.searchParams.get("error") === "account_deactivated";
-
-        if (!isAlreadyOnDeactivatedLogin) {
-          const loginUrl = request.nextUrl.clone();
-          loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
-          loginUrl.search = "";
-          loginUrl.searchParams.set("error", "account_deactivated");
-
-          const redirectResponse = NextResponse.redirect(loginUrl);
-          copyCookies(i18nResponse, redirectResponse);
-          return {
-            response: redirectResponse,
-            user: null,
-            profile: null,
-            supabase: supabaseClient,
-            sessionChecked,
-          };
+        if (adminRoleRes) {
+          verifiedAdminRoles = adminRoleRes.error
+            ? []
+            : (adminRoleRes.data ?? []);
         }
-      } else {
-        authenticatedUser = user;
-        verifiedProfile = profile;
+
+        const isAccountActive = Boolean(
+          !profileError &&
+            profile &&
+            profile.is_active === true &&
+            profile.account_status !== "suspended",
+        );
+
+        if (!isAccountActive) {
+          await supabase.auth.signOut();
+          authenticatedUser = null;
+          verifiedProfile = null;
+          verifiedAdminRoles = null;
+
+          const isAlreadyOnDeactivatedLogin =
+            pathnameWithoutLocale === ROUTES.auth.login &&
+            request.nextUrl.searchParams.get("error") === "account_deactivated";
+
+          if (!isAlreadyOnDeactivatedLogin) {
+            const loginUrl = request.nextUrl.clone();
+            loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
+            loginUrl.search = "";
+            loginUrl.searchParams.set("error", "account_deactivated");
+
+            const redirectResponse = NextResponse.redirect(loginUrl);
+            copyCookies(i18nResponse, redirectResponse);
+            return {
+              response: redirectResponse,
+              user: null,
+              profile: null,
+              adminRoles: null,
+              supabase: supabaseClient,
+              sessionChecked,
+            };
+          }
+        } else {
+          authenticatedUser = user;
+          verifiedProfile = profile;
+        }
       }
     }
   }
@@ -283,6 +331,7 @@ export async function updateSessionAndEnforceAuth(
       response: redirectResponse,
       user: null,
       profile: null,
+      adminRoles: null,
       supabase: supabaseClient,
       sessionChecked,
     };
@@ -309,6 +358,7 @@ export async function updateSessionAndEnforceAuth(
       response: redirectResponse,
       user: authenticatedUser,
       profile: verifiedProfile,
+      adminRoles: verifiedAdminRoles,
       supabase: supabaseClient,
       sessionChecked,
     };
@@ -318,6 +368,7 @@ export async function updateSessionAndEnforceAuth(
     response: i18nResponse,
     user: authenticatedUser,
     profile: verifiedProfile,
+    adminRoles: verifiedAdminRoles,
     supabase: supabaseClient,
     sessionChecked,
   };

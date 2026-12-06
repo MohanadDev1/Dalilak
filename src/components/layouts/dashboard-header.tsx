@@ -15,7 +15,7 @@ import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 // eslint-disable-next-line no-restricted-imports
-import { NotificationDropdown } from "@/features/notifications/components/notification-dropdown";
+import { NotificationBellLazy } from "@/features/notifications/components/notification-bell-lazy";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -90,6 +90,7 @@ export function DashboardHeader({
 
           <Link
             href={ROUTES.home}
+            prefetch={false}
             aria-label={tCommon("appName")}
             className="flex items-center rounded-md py-0.5 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
@@ -126,6 +127,7 @@ export function DashboardHeader({
               >
                 <Link
                   href="/customer/dashboard"
+                  prefetch={false}
                   aria-current={
                     isActiveLink("/customer/dashboard", true) ? "page" : undefined
                   }
@@ -141,6 +143,7 @@ export function DashboardHeader({
               >
                 <Link
                   href="/customer/requests"
+                  prefetch={false}
                   aria-current={
                     isActiveLink("/customer/requests") ? "page" : undefined
                   }
@@ -157,6 +160,7 @@ export function DashboardHeader({
               >
                 <Link
                   href={ROUTES.services}
+                  prefetch={false}
                   aria-current={
                     isActiveLink(ROUTES.services) ? "page" : undefined
                   }
@@ -175,6 +179,7 @@ export function DashboardHeader({
               >
                 <Link
                   href="/provider/dashboard"
+                  prefetch={false}
                   aria-current={
                     isActiveLink("/provider/dashboard", true) ? "page" : undefined
                   }
@@ -190,6 +195,7 @@ export function DashboardHeader({
               >
                 <Link
                   href="/provider/requests"
+                  prefetch={false}
                   aria-current={
                     isActiveLink("/provider/requests") ? "page" : undefined
                   }
@@ -206,6 +212,7 @@ export function DashboardHeader({
               >
                 <Link
                   href={ROUTES.provider.services}
+                  prefetch={false}
                   aria-current={
                     isActiveLink(ROUTES.provider.services) ? "page" : undefined
                   }
@@ -224,7 +231,7 @@ export function DashboardHeader({
           <ThemeToggle />
 
           {notificationsSlot ?? (
-            <NotificationDropdown
+            <NotificationBellLazy
               initialNotifications={initialNotifications}
               initialUnreadCount={initialUnreadCount}
               locale={locale}

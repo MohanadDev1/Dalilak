@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import {
+  getAuthenticatedAccountContext,
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
@@ -203,7 +204,10 @@ async function fetchRequestCounterpartProfile(
 async function enrichServiceRequests(
   supabase: SupabaseClient<Database>,
   rows: RawServiceRequestRow[],
-  options?: { includeCounterpartContact?: boolean },
+  options?: {
+    includeCounterpartContact?: boolean;
+    knownPublicAvatars?: ReadonlyMap<string, string | null>;
+  },
 ): Promise<ServiceRequest[]> {
   if (rows.length === 0) {
     return [];
@@ -313,7 +317,9 @@ async function enrichServiceRequests(
     customerPublicMap.set(c.id, c);
   }
 
-  // Fetch provider user avatars from `public_profiles` (safe public projection)
+  // Fetch provider user avatars from `public_profiles` (safe public projection),
+  // reusing already-loaded avatars from `customerPublicMap` or `knownPublicAvatars`
+  // to avoid an extra sequential round-trip when possible.
   const providerUserIds = Array.from(
     new Set(providerRows.map((p) => p.user_id)),
   );
@@ -321,11 +327,29 @@ async function enrichServiceRequests(
     string,
     Pick<PublicProfileViewRow, "id" | "avatar_url">
   >();
-  if (providerUserIds.length > 0) {
+  for (const uid of providerUserIds) {
+    const fromCustomers = customerPublicMap.get(uid);
+    if (fromCustomers) {
+      providerPublicMap.set(uid, {
+        id: uid,
+        avatar_url: fromCustomers.avatar_url,
+      });
+    } else if (options?.knownPublicAvatars?.has(uid)) {
+      providerPublicMap.set(uid, {
+        id: uid,
+        avatar_url: options.knownPublicAvatars.get(uid) ?? null,
+      });
+    }
+  }
+
+  const missingProviderUserIds = providerUserIds.filter(
+    (uid) => !providerPublicMap.has(uid),
+  );
+  if (missingProviderUserIds.length > 0) {
     const { data: providerPublicProfiles } = await supabase
       .from("public_profiles")
       .select("id, avatar_url")
-      .in("id", providerUserIds);
+      .in("id", missingProviderUserIds);
     for (const p of (providerPublicProfiles ?? []) as Array<
       Pick<PublicProfileViewRow, "id" | "avatar_url">
     >) {
@@ -1003,16 +1027,55 @@ export interface PaginatedProviderRequestsResult {
   statusCounts: Record<RequestStatus | "all", number>;
 }
 
+const FAST_STATUS_COUNT_SCAN_CAP = 1000;
+
 /**
- * Computes exact per-status request counts directly in PostgreSQL via
- * `{ count: "exact", head: true }` without pulling rows into memory or
- * hitting pagination/row caps (`BUG-02`).
+ * Computes exact per-status request counts in a single lightweight `select("status")`
+ * round-trip for accounts below `FAST_STATUS_COUNT_SCAN_CAP` rows, falling back to
+ * exact per-status PostgreSQL `HEAD` counts when row count reaches the scan cap (`BUG-02`).
  */
 async function fetchRequestStatusCounts(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   filterColumn: "customer_id" | "provider_id",
   filterValue: string,
 ): Promise<Record<RequestStatus | "all", number>> {
+  const {
+    data: scannedRows,
+    count: exactTotalCount,
+    error: scanError,
+  } = await getServiceRequestsTable(supabase)
+    .select("status", { count: "exact" })
+    .eq(filterColumn, filterValue)
+    .limit(FAST_STATUS_COUNT_SCAN_CAP);
+
+  if (
+    !scanError &&
+    Array.isArray(scannedRows) &&
+    scannedRows.length < FAST_STATUS_COUNT_SCAN_CAP &&
+    (typeof exactTotalCount !== "number" ||
+      scannedRows.length >= exactTotalCount)
+  ) {
+    const counts: Record<RequestStatus | "all", number> = {
+      all: 0,
+      pending: 0,
+      accepted: 0,
+      in_progress: 0,
+      delivered: 0,
+      revision_requested: 0,
+      completed: 0,
+      rejected: 0,
+      cancelled: 0,
+    };
+
+    for (const row of scannedRows as Array<{ status?: string | null }>) {
+      const normalized = normalizeRequestStatus(row.status ?? "pending");
+      counts[normalized] += 1;
+      counts.all += 1;
+    }
+
+    return counts;
+  }
+
   const [
     pendingRes,
     acceptedRes,
@@ -1259,21 +1322,40 @@ export async function getPaginatedProviderRequests(
   }
 
   try {
-    const user = await getCurrentAuthUser();
-    if (!user) {
+    const [authContext, supabase] = await Promise.all([
+      getAuthenticatedAccountContext(),
+      createSupabaseServerClient(),
+    ]);
+
+    let userId = authContext?.userId ?? null;
+    let providerProfileId = authContext?.providerProfile?.id ?? null;
+    const knownPublicAvatars = new Map<string, string | null>();
+    if (authContext?.userId && authContext.profile) {
+      knownPublicAvatars.set(
+        authContext.userId,
+        authContext.profile.avatar_url ?? null,
+      );
+    }
+
+    if (!authContext) {
+      const user = await getCurrentAuthUser();
+      if (!user) {
+        return emptyResult;
+      }
+      userId = user.id;
+      const { data: fallbackProvider } = await supabase
+        .from("provider_profiles")
+        .select("id")
+        .eq("user_id", user.id)
+        .maybeSingle<{ id: string }>();
+      providerProfileId = fallbackProvider?.id ?? null;
+    }
+
+    if (!userId || !providerProfileId) {
       return emptyResult;
     }
 
-    const supabase = await createSupabaseServerClient();
-    const { data: providerProfile } = await supabase
-      .from("provider_profiles")
-      .select("id")
-      .eq("user_id", user.id)
-      .maybeSingle<{ id: string }>();
-
-    if (!providerProfile) {
-      return emptyResult;
-    }
+    const providerProfile = { id: providerProfileId };
 
     const page = Math.max(1, options?.page ?? 1);
     const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
@@ -1315,6 +1397,7 @@ export async function getPaginatedProviderRequests(
     const requests = await enrichServiceRequests(
       supabase,
       data as RawServiceRequestRow[],
+      { knownPublicAvatars },
     );
 
     return {
@@ -1440,26 +1523,41 @@ export async function getProviderRequestById(
   }
 
   try {
-    const user = await getCurrentAuthUser();
-    if (!user) {
-      return null;
+    const [authContext, supabase] = await Promise.all([
+      getAuthenticatedAccountContext(),
+      createSupabaseServerClient(),
+    ]);
+
+    let providerProfileId = authContext?.providerProfile?.id ?? null;
+    const knownPublicAvatars = new Map<string, string | null>();
+    if (authContext?.userId && authContext.profile) {
+      knownPublicAvatars.set(
+        authContext.userId,
+        authContext.profile.avatar_url ?? null,
+      );
     }
 
-    const supabase = await createSupabaseServerClient();
-    const { data: providerProfile } = await supabase
-      .from("provider_profiles")
-      .select("id")
-      .eq("user_id", user.id)
-      .maybeSingle<{ id: string }>();
+    if (!authContext) {
+      const user = await getCurrentAuthUser();
+      if (!user) {
+        return null;
+      }
+      const { data: fallbackProvider } = await supabase
+        .from("provider_profiles")
+        .select("id")
+        .eq("user_id", user.id)
+        .maybeSingle<{ id: string }>();
+      providerProfileId = fallbackProvider?.id ?? null;
+    }
 
-    if (!providerProfile) {
+    if (!providerProfileId) {
       return null;
     }
 
     const { data: row, error } = await getServiceRequestsTable(supabase)
       .select("*")
       .eq("id", requestId)
-      .eq("provider_id", providerProfile.id)
+      .eq("provider_id", providerProfileId)
       .maybeSingle();
 
     if (error || !row) {
@@ -1479,6 +1577,7 @@ export async function getProviderRequestById(
     ] = await Promise.all([
       enrichServiceRequests(supabase, [typedRow], {
         includeCounterpartContact: true,
+        knownPublicAvatars,
       }),
       fetchRequestHistory(supabase, typedRow.id, typedRow.customer_id),
       getRequestPaymentCoordinationData(typedRow.id),

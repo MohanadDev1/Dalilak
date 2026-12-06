@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
@@ -48,16 +49,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
-import { ProfileImproveAssistant } from "@/features/ai/provider/components/profile-improve-assistant";
 import type { ProfileImproveResult } from "@/features/ai/provider/schemas";
-import { ProviderIdentityVerificationCard } from "@/features/identity-verification";
-import { ProviderPaymentMethodsManager } from "@/features/payments/components/provider-payment-methods-manager";
 import type { ProviderPaymentMethodItem } from "@/features/payments/types";
-import { PortfolioManager } from "@/features/portfolio/components/portfolio-manager";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
@@ -80,7 +78,50 @@ import type {
   ProviderWorkspaceViewModel,
 } from "../types";
 import type { ProviderProfileEditorTab } from "./provider-profile-experience";
-import { ProviderQualificationsManager } from "./provider-qualifications-manager";
+
+const TabSectionSkeleton = () => (
+  <Skeleton className="h-64 w-full rounded-xl" />
+);
+
+const ProfileImproveAssistant = dynamic(
+  () =>
+    import("@/features/ai/provider/components/profile-improve-assistant").then(
+      (mod) => mod.ProfileImproveAssistant,
+    ),
+  { ssr: false, loading: TabSectionSkeleton },
+);
+
+const ProviderQualificationsManager = dynamic(
+  () =>
+    import("./provider-qualifications-manager").then(
+      (mod) => mod.ProviderQualificationsManager,
+    ),
+  { loading: TabSectionSkeleton },
+);
+
+const ProviderIdentityVerificationCard = dynamic(
+  () =>
+    import("@/features/identity-verification").then(
+      (mod) => mod.ProviderIdentityVerificationCard,
+    ),
+  { loading: TabSectionSkeleton },
+);
+
+const ProviderPaymentMethodsManager = dynamic(
+  () =>
+    import(
+      "@/features/payments/components/provider-payment-methods-manager"
+    ).then((mod) => mod.ProviderPaymentMethodsManager),
+  { loading: TabSectionSkeleton },
+);
+
+const PortfolioManager = dynamic(
+  () =>
+    import("@/features/portfolio/components/portfolio-manager").then(
+      (mod) => mod.PortfolioManager,
+    ),
+  { loading: TabSectionSkeleton },
+);
 
 export interface ProviderProfileFormProps {
   workspace: ProviderWorkspaceViewModel;
@@ -1300,46 +1341,50 @@ export function ProviderProfileForm({
 
         {/* TAB 3: Identity Verification */}
         <TabsContent value="identity" className="mt-0">
-          <ProviderIdentityVerificationCard
-            locale={locale}
-            initialStatus={workspace.ownIdentityStatus ?? null}
-            hasProviderProfile={hasCreatedProfile}
-          />
+          {activeTab === "identity" && (
+            <ProviderIdentityVerificationCard
+              locale={locale}
+              initialStatus={workspace.ownIdentityStatus ?? null}
+              hasProviderProfile={hasCreatedProfile}
+            />
+          )}
         </TabsContent>
 
         {/* TAB 4: Payment Methods */}
         <TabsContent value="payments" className="mt-0">
-          {hasCreatedProfile ? (
-            <ProviderPaymentMethodsManager
-              locale={locale}
-              initialMethods={paymentMethods}
-              onMethodsChange={(next) => setPaymentMethods(next)}
-            />
-          ) : (
-            <Alert variant="info">
-              <AlertCircle className="size-4" aria-hidden="true" />
-              <AlertDescription>
-                {tProvider("onboarding.saveBasicBeforeStepNotice")}
-              </AlertDescription>
-            </Alert>
-          )}
+          {activeTab === "payments" &&
+            (hasCreatedProfile ? (
+              <ProviderPaymentMethodsManager
+                locale={locale}
+                initialMethods={paymentMethods}
+                onMethodsChange={(next) => setPaymentMethods(next)}
+              />
+            ) : (
+              <Alert variant="info">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription>
+                  {tProvider("onboarding.saveBasicBeforeStepNotice")}
+                </AlertDescription>
+              </Alert>
+            ))}
         </TabsContent>
 
         {/* TAB 5: Portfolio */}
         <TabsContent value="portfolio" className="mt-0">
-          {hasCreatedProfile ? (
-            <PortfolioManager
-              initialItems={[...workspace.portfolioItems]}
-              locale={locale}
-            />
-          ) : (
-            <Alert variant="info">
-              <AlertCircle className="size-4" aria-hidden="true" />
-              <AlertDescription>
-                {tProvider("onboarding.saveBasicBeforeStepNotice")}
-              </AlertDescription>
-            </Alert>
-          )}
+          {activeTab === "portfolio" &&
+            (hasCreatedProfile ? (
+              <PortfolioManager
+                initialItems={[...workspace.portfolioItems]}
+                locale={locale}
+              />
+            ) : (
+              <Alert variant="info">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription>
+                  {tProvider("onboarding.saveBasicBeforeStepNotice")}
+                </AlertDescription>
+              </Alert>
+            ))}
         </TabsContent>
       </Tabs>
     </div>

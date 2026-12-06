@@ -9,7 +9,7 @@ import { PlatformOperationsGuard } from "@/features/admin/settings/components/pl
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
 import { SmoothScrollProvider } from "@/components/shared/smooth-scroll-provider";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FloatingAiChatbotWidget } from "@/features/ai/customer/components/floating-ai-chatbot-widget";
+import { FloatingAiChatbotLauncher } from "@/features/ai/customer/components/floating-ai-chatbot-launcher";
 import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
 import { getFavoriteProviderIds } from "@/features/favorites/queries";
 import { getHomeLandingDataAction } from "@/features/home/actions/home-actions";
@@ -236,7 +236,7 @@ export default async function HomePage({ params }: HomePageProps) {
               />
             </HomepageScrollExperience>
           </PublicLayout>
-          <FloatingAiChatbotWidget
+          <FloatingAiChatbotLauncher
             locale={resolvedLocale}
             accountScope={user?.id ?? null}
           />

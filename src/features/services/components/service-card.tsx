@@ -100,6 +100,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
           {/* Responsive Cover Image (compact on mobile, 16:9 on sm+) or Hexagonal Category Artwork */}
           <Link
             href={`${ROUTES.services}/${service.id}`}
+            prefetch={false}
             className="block relative h-32 sm:h-auto sm:aspect-[16/9] w-full overflow-hidden bg-surface border-b border-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {service.coverImageUrl ? (
@@ -191,6 +192,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
               >
                 <Link
                   href={`${ROUTES.services}/${service.id}`}
+                  prefetch={false}
                   className="text-foreground transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
                 >
                   {title}
@@ -221,6 +223,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
               <div className="min-w-0 flex-1">
                 <Link
                   href={`${ROUTES.providers}/${service.provider.slug}`}
+                  prefetch={false}
                   className="inline-flex max-w-full items-center gap-1.5 py-0.5 text-[11px] sm:text-xs font-medium text-foreground/95 transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
                 >
                   <span className="truncate">
@@ -272,7 +275,7 @@ export function ServiceCard({ service, locale, className }: ServiceCardProps) {
             variant="ghost"
             className="shrink-0 h-8 sm:h-9 gap-1 sm:gap-1.5 px-2.5 sm:px-3 text-xs sm:text-sm text-foreground hover:bg-brand-subtle hover:text-brand-text"
           >
-            <Link href={`${ROUTES.services}/${service.id}`}>
+            <Link href={`${ROUTES.services}/${service.id}`} prefetch={false}>
               <span>{tServices("viewServiceDetails")}</span>
               <ArrowRight
                 className="size-3 sm:size-3.5 transition-transform duration-150 group-hover/card:translate-x-0.5 group-hover/btn:translate-x-0.5 rtl:rotate-180 rtl:group-hover/card:-translate-x-0.5 rtl:group-hover/btn:-translate-x-0.5 motion-reduce:transform-none"

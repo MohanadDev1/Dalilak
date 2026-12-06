@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import {
+  getAuthenticatedAccountContext,
   getCurrentAuthUser,
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
@@ -94,25 +95,31 @@ export async function getProviderOwnPaymentMethods(): Promise<
   }
 
   try {
-    const user = await getCurrentAuthUser();
-    if (!user) {
+    const authContext = await getAuthenticatedAccountContext();
+    let providerId = authContext?.providerProfile?.id ?? null;
+
+    if (!authContext) {
+      const user = await getCurrentAuthUser();
+      if (!user) {
+        return [];
+      }
+      const supabaseFallback = await createSupabaseServerClient();
+      const { data: providerFallback } = await supabaseFallback
+        .from("provider_profiles")
+        .select("id")
+        .eq("user_id", user.id)
+        .maybeSingle<Pick<ProviderProfileRow, "id">>();
+      providerId = providerFallback?.id ?? null;
+    }
+
+    if (!providerId) {
       return [];
     }
 
     const supabase = await createSupabaseServerClient();
-    const { data: provider } = await supabase
-      .from("provider_profiles")
-      .select("id")
-      .eq("user_id", user.id)
-      .maybeSingle<Pick<ProviderProfileRow, "id">>();
-
-    if (!provider) {
-      return [];
-    }
-
     const { data, error } = await getPaymentMethodsTable(supabase)
       .select("*")
-      .eq("provider_id", provider.id)
+      .eq("provider_id", providerId)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
 

@@ -106,6 +106,8 @@ const nextConfig: NextConfig = {
     optimizePackageImports: [
       "lucide-react",
       "motion",
+      "motion/react",
+      "motion/react-m",
       "@radix-ui/react-dialog",
       "@radix-ui/react-dropdown-menu",
       "@radix-ui/react-select",

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -10,11 +9,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Text } from "@/components/ui/typography";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import {
-  MOTION_DURATION,
-  MOTION_EASING,
-  REDUCED_MOTION_TRANSITION,
-} from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type {
   ProviderCompletionMilestoneKey,
@@ -27,7 +21,6 @@ export interface ProfileCompletionProps {
 
 export function ProfileCompletion({ completion }: ProfileCompletionProps) {
   const tDash = useTranslations("ProviderDashboard");
-  const prefersReducedMotion = Boolean(useReducedMotion());
 
   const milestoneConfig: Record<
     ProviderCompletionMilestoneKey,
@@ -105,19 +98,10 @@ export function ProfileCompletion({ completion }: ProfileCompletionProps) {
             aria-valuemax={100}
             className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle/90 ring-1 ring-inset ring-border/70"
           >
-            <motion.div
-              initial={false}
-              animate={{ width: `${completion.percentage}%` }}
-              transition={
-                prefersReducedMotion
-                  ? REDUCED_MOTION_TRANSITION
-                  : {
-                      duration: MOTION_DURATION.normal,
-                      ease: MOTION_EASING.standard,
-                    }
-              }
+            <div
+              style={{ width: `${completion.percentage}%` }}
               className={cn(
-                "h-full rounded-full",
+                "h-full rounded-full transition-[width] duration-200 ease-out motion-reduce:transition-none",
                 completion.isComplete ? "bg-success" : "bg-brand",
               )}
             />

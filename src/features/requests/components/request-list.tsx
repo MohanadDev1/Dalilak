@@ -1,11 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { ChevronDown, Inbox, Search, SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { StateTransition } from "@/components/shared/motion-primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -13,7 +11,6 @@ import { Heading, Text } from "@/components/ui/typography";
 import { PaginationNav } from "@/components/shared/pagination-nav";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import { MOTION_EASING, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import {
@@ -57,7 +54,6 @@ export function RequestList({
   basePath,
 }: RequestListProps) {
   const tReq = useTranslations("Requests");
-  const prefersReducedMotion = Boolean(useReducedMotion());
   const [selectedFilter, setSelectedFilter] = React.useState<
     RequestStatus | "all"
   >(currentStatus);
@@ -376,17 +372,7 @@ export function RequestList({
               const tabContent = (
                 <>
                   {isSelected && (
-                    <motion.span
-                      layoutId={
-                        prefersReducedMotion
-                          ? undefined
-                          : `request-filter-tab-${role}`
-                      }
-                      transition={
-                        prefersReducedMotion
-                          ? REDUCED_MOTION_TRANSITION
-                          : { duration: 0.2, ease: MOTION_EASING.standard }
-                      }
+                    <span
                       aria-hidden="true"
                       className="absolute inset-0 rounded-lg bg-brand/90 shadow-2xs"
                     />
@@ -450,7 +436,10 @@ export function RequestList({
       </div>
 
       {/* Filtered Results */}
-      <StateTransition stateKey={listStateKey}>
+      <div
+        key={listStateKey}
+        className="animate-in fade-in duration-150 motion-reduce:animate-none"
+      >
         {filteredRequests.length === 0 ? (
           <Card className="space-y-3 border border-border/90 bg-emerald-card-gradient p-8 text-center shadow-xs">
             <Heading variant="subsection" as="h3" className="text-sm font-semibold">
@@ -490,7 +479,7 @@ export function RequestList({
             ))}
           </div>
         )}
-      </StateTransition>
+      </div>
 
       {/* Pagination Controls */}
       {totalPages > 1 && basePath && (

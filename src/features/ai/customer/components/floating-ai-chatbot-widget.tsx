@@ -49,6 +49,7 @@ import { useCustomerAiChat } from "./use-customer-ai-chat";
 export interface FloatingAiChatbotWidgetProps {
   locale: Locale;
   accountScope?: string | null;
+  initialOpen?: boolean;
 }
 
 const COMPACT_CARD_LIMIT = 4;
@@ -309,11 +310,12 @@ function CompactProviderDirectoryCard({
 export function FloatingAiChatbotWidget({
   locale,
   accountScope = null,
+  initialOpen = false,
 }: FloatingAiChatbotWidgetProps) {
   const pathname = usePathname();
   const tAi = useTranslations("Ai");
 
-  const [isOpen, setIsOpen] = React.useState(false);
+  const [isOpen, setIsOpen] = React.useState(Boolean(initialOpen));
   const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
   const [mobileViewport, setMobileViewport] = React.useState<{
     isCompact: boolean;

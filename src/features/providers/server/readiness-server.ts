@@ -1,10 +1,15 @@
 import "server-only";
 
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { parseProviderOwnIdentityStatusPayload } from "@/features/identity-verification/schemas";
 import type { ProviderOwnIdentityStatus } from "@/features/identity-verification/types";
-import { countValidActivePaymentMethods } from "@/features/payments/lib/payment-method-validation";
+import {
+  countValidActivePaymentMethods,
+  type PaymentMethodEligibilityCandidate,
+} from "@/features/payments/lib/payment-method-validation";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -25,35 +30,77 @@ interface ReadinessPolicyConfig {
   requirePaymentMethod: boolean;
 }
 
-async function resolveReadinessPolicy(
-  supabase: SupabaseClient<Database>,
-): Promise<ReadinessPolicyConfig> {
-  try {
-    const { data } = await supabase
-      .from("platform_settings")
-      .select("value")
-      .eq("key", "provider_readiness_policy")
-      .maybeSingle<{ value: unknown }>();
+const getPerRequestReadinessPolicy = cache(
+  async (): Promise<ReadinessPolicyConfig> => {
+    try {
+      const supabase = await createSupabaseServerClient();
+      const { data } = await supabase
+        .from("platform_settings")
+        .select("value")
+        .eq("key", "provider_readiness_policy")
+        .maybeSingle<{ value: unknown }>();
 
-    if (data?.value && typeof data.value === "object" && !Array.isArray(data.value)) {
-      const rec = data.value as Record<string, unknown>;
-      return {
-        currentTermsVersion:
-          typeof rec.current_terms_version === "string" &&
-          rec.current_terms_version.trim()
-            ? rec.current_terms_version.trim()
-            : CURRENT_PROVIDER_TERMS_VERSION,
-        requirePaymentMethod: rec.require_payment_method !== false,
-      };
+      if (
+        data?.value &&
+        typeof data.value === "object" &&
+        !Array.isArray(data.value)
+      ) {
+        const rec = data.value as Record<string, unknown>;
+        return {
+          currentTermsVersion:
+            typeof rec.current_terms_version === "string" &&
+            rec.current_terms_version.trim()
+              ? rec.current_terms_version.trim()
+              : CURRENT_PROVIDER_TERMS_VERSION,
+          requirePaymentMethod: rec.require_payment_method !== false,
+        };
+      }
+    } catch {
+      // Fall back safely to default platform policy
     }
-  } catch {
-    // Fall back safely to default platform policy
+
+    return {
+      currentTermsVersion: CURRENT_PROVIDER_TERMS_VERSION,
+      requirePaymentMethod: true,
+    };
+  },
+);
+
+async function resolveReadinessPolicy(
+  supabase?: SupabaseClient<Database>,
+): Promise<ReadinessPolicyConfig> {
+  if (!supabase) {
+    return getPerRequestReadinessPolicy();
+  }
+  return getPerRequestReadinessPolicy();
+}
+
+async function resolveIsPrimaryCategoryActive(
+  primaryCategoryId: string | null | undefined,
+  supabase: SupabaseClient<Database>,
+): Promise<boolean> {
+  if (!primaryCategoryId) {
+    return false;
   }
 
-  return {
-    currentTermsVersion: CURRENT_PROVIDER_TERMS_VERSION,
-    requirePaymentMethod: true,
-  };
+  try {
+    const cachedCategories = await getActiveCategoriesWithSubcategories();
+    if (cachedCategories.length > 0) {
+      return cachedCategories.some(
+        (cat) => cat.id === primaryCategoryId || cat.slug === primaryCategoryId,
+      );
+    }
+  } catch {
+    // Fall back to direct query if cached catalog lookup fails
+  }
+
+  const { data } = await supabase
+    .from("categories")
+    .select("id, is_active")
+    .eq("id", primaryCategoryId)
+    .maybeSingle<Pick<CategoryRow, "id" | "is_active">>();
+
+  return Boolean(data?.is_active);
 }
 
 export interface AuthoritativeProviderReadinessBundle {
@@ -61,13 +108,26 @@ export interface AuthoritativeProviderReadinessBundle {
   ownIdentityStatus: ProviderOwnIdentityStatus | null;
 }
 
+export interface AuthoritativeProviderReadinessPreloaded {
+  profile?:
+    | Pick<ProfileRow, "id" | "full_name" | "is_active" | "account_status">
+    | null;
+  provider?: ProviderProfileRow | null;
+  paymentMethods?: readonly PaymentMethodEligibilityCandidate[];
+  qualificationsCount?: number;
+  portfolioCount?: number;
+  services?: ReadonlyArray<Pick<ServiceRow, "id" | "status" | "is_active">>;
+}
+
 /**
  * Authoritative server-side provider readiness + sanitized own identity status
- * evaluator for an authenticated user (single parallel DB round-trip).
+ * evaluator for an authenticated user (single parallel DB round-trip when
+ * account context or workspace collections are preloaded).
  */
 export async function getAuthoritativeProviderReadinessWithIdentityForUser(
   userId: string,
   supabaseClient?: SupabaseClient<Database>,
+  preloaded?: AuthoritativeProviderReadinessPreloaded,
 ): Promise<AuthoritativeProviderReadinessBundle> {
   if (!isSupabaseConfigured()) {
     return {
@@ -81,19 +141,28 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
 
   const supabase = supabaseClient ?? (await createSupabaseServerClient());
 
+  const hasPreloadedAccount =
+    preloaded !== undefined &&
+    "profile" in preloaded &&
+    "provider" in preloaded;
+
   const [profileRes, providerRes, policy] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, is_active, account_status")
-      .eq("id", userId)
-      .maybeSingle<
-        Pick<ProfileRow, "id" | "full_name" | "is_active" | "account_status">
-      >(),
-    supabase
-      .from("provider_profiles")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle<ProviderProfileRow>(),
+    hasPreloadedAccount
+      ? Promise.resolve({ data: preloaded.profile ?? null })
+      : supabase
+          .from("profiles")
+          .select("id, full_name, is_active, account_status")
+          .eq("id", userId)
+          .maybeSingle<
+            Pick<ProfileRow, "id" | "full_name" | "is_active" | "account_status">
+          >(),
+    hasPreloadedAccount
+      ? Promise.resolve({ data: preloaded.provider ?? null })
+      : supabase
+          .from("provider_profiles")
+          .select("*")
+          .eq("user_id", userId)
+          .maybeSingle<ProviderProfileRow>(),
     resolveReadinessPolicy(supabase),
   ]);
 
@@ -129,40 +198,46 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
   }
 
   const [
-    categoryRes,
-    paymentMethodsCountRes,
-    qualificationsCountRes,
-    portfolioCountRes,
-    servicesRes,
+    isPrimaryCategoryActive,
+    paymentMethodsData,
+    qualificationsCount,
+    portfolioCount,
+    serviceRows,
     identityOwnStatusRes,
   ] = await Promise.all([
-    provider.primary_category_id
-      ? supabase
-          .from("categories")
-          .select("id, is_active")
-          .eq("id", provider.primary_category_id)
-          .maybeSingle<Pick<CategoryRow, "id" | "is_active">>()
-      : Promise.resolve({ data: null }),
-    supabase
-      .from("provider_payment_methods")
-      .select(
-        "id, method_type, provider_name, beneficiary_name, account_identifier, is_active",
-      )
-      .eq("provider_id", provider.id)
-      .eq("is_active", true),
-    supabase
-      .from("qualifications")
-      .select("id", { count: "exact", head: true })
-      .eq("provider_id", provider.id),
-    supabase
-      .from("portfolio_items")
-      .select("id", { count: "exact", head: true })
-      .eq("provider_id", provider.id),
-    supabase
-      .from("services")
-      .select("id, status, is_active")
-      .eq("provider_id", provider.id)
-      .returns<Array<Pick<ServiceRow, "id" | "status" | "is_active">>>(),
+    resolveIsPrimaryCategoryActive(provider.primary_category_id, supabase),
+    preloaded?.paymentMethods !== undefined
+      ? Promise.resolve(preloaded.paymentMethods)
+      : supabase
+          .from("provider_payment_methods")
+          .select(
+            "id, method_type, provider_name, beneficiary_name, account_identifier, is_active",
+          )
+          .eq("provider_id", provider.id)
+          .eq("is_active", true)
+          .then((res) => res.data ?? []),
+    preloaded?.qualificationsCount !== undefined
+      ? Promise.resolve(preloaded.qualificationsCount)
+      : supabase
+          .from("qualifications")
+          .select("id", { count: "exact", head: true })
+          .eq("provider_id", provider.id)
+          .then((res) => res.count ?? 0),
+    preloaded?.portfolioCount !== undefined
+      ? Promise.resolve(preloaded.portfolioCount)
+      : supabase
+          .from("portfolio_items")
+          .select("id", { count: "exact", head: true })
+          .eq("provider_id", provider.id)
+          .then((res) => res.count ?? 0),
+    preloaded?.services !== undefined
+      ? Promise.resolve(preloaded.services)
+      : supabase
+          .from("services")
+          .select("id, status, is_active")
+          .eq("provider_id", provider.id)
+          .returns<Array<Pick<ServiceRow, "id" | "status" | "is_active">>>()
+          .then((res) => res.data ?? []),
     supabase
       .rpc("get_provider_own_identity_status")
       .then((res) => res, () => ({ data: null, error: null })),
@@ -172,8 +247,8 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
     identityOwnStatusRes.data,
   );
 
-  let identityRejectionReason: string | null = null;
-  let identityResubmissionInstructions: string | null = null;
+  let identityRejectionReason: string | null;
+  let identityResubmissionInstructions: string | null;
   const ownIdentityPayload = identityOwnStatusRes.data as
     | {
         submission?: {
@@ -188,9 +263,11 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
       ownIdentityPayload.submission.rejection_reason ?? null;
     identityResubmissionInstructions =
       ownIdentityPayload.submission.resubmission_instructions ?? null;
+  } else {
+    identityRejectionReason = null;
+    identityResubmissionInstructions = null;
   }
 
-  const serviceRows = servicesRes.data ?? [];
   const publishedServicesCount = serviceRows.filter(
     (s) => (s.status ?? (s.is_active ? "published" : "inactive")) === "published",
   ).length;
@@ -228,7 +305,7 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
     city: provider.city,
     area: provider.area,
     primaryCategoryId: provider.primary_category_id,
-    isPrimaryCategoryActive: Boolean(categoryRes.data?.is_active),
+    isPrimaryCategoryActive,
     primarySpecialization: provider.primary_specialization,
     headlineAr: provider.headline_ar,
     headlineEn: provider.headline_en,
@@ -243,17 +320,16 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
     providerTermsVersion: provider.provider_terms_version ?? null,
     currentTermsVersion: policy.currentTermsVersion,
     requirePaymentMethod: policy.requirePaymentMethod,
-    activePaymentMethodsCount: countValidActivePaymentMethods(
-      paymentMethodsCountRes.data ?? [],
-    ),
+    activePaymentMethodsCount:
+      countValidActivePaymentMethods(paymentMethodsData),
     serviceCreationRestricted: Boolean(provider.service_creation_restricted),
     servicePublicationRestricted: Boolean(
       provider.service_publication_restricted,
     ),
     serviceRestrictionReason: provider.service_restriction_reason ?? null,
     serviceRestrictedAt: provider.service_restricted_at ?? null,
-    qualificationsCount: qualificationsCountRes.count ?? 0,
-    portfolioCount: portfolioCountRes.count ?? 0,
+    qualificationsCount,
+    portfolioCount,
     yearsOfExperience: provider.years_of_experience,
     experienceSummary: provider.experience_summary,
     publishedServicesCount,

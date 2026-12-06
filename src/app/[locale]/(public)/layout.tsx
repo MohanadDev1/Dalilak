@@ -4,7 +4,7 @@ import { setRequestLocale } from "next-intl/server";
 import { PublicLayout as PublicLayoutShell } from "@/components/layouts/public-layout";
 import { PlatformOperationsGuard } from "@/features/admin/settings/components/platform-operations-guard";
 import { ScopedIntlProvider } from "@/components/shared/scoped-intl-provider";
-import { FloatingAiChatbotWidget } from "@/features/ai/customer/components/floating-ai-chatbot-widget";
+import { FloatingAiChatbotLauncher } from "@/features/ai/customer/components/floating-ai-chatbot-launcher";
 import { getAuthenticatedAccountContext } from "@/features/authentication/queries";
 import { NotificationBellSlot } from "@/features/notifications/components/notification-bell-slot";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
@@ -76,7 +76,7 @@ export default async function PublicLayout({
         >
           {children}
         </PublicLayoutShell>
-        <FloatingAiChatbotWidget
+        <FloatingAiChatbotLauncher
           locale={resolvedLocale}
           accountScope={user?.id ?? null}
         />

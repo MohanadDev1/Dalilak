@@ -3,7 +3,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
-import { getCurrentAuthUser } from "@/features/authentication/queries";
+import {
+  getAuthenticatedAccountContext,
+  getCurrentAuthUser,
+} from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { fetchPublicProviderTrustMetricsByIds } from "@/features/providers/queries";
 import { evaluateProviderReadiness } from "@/features/providers/readiness";
@@ -103,62 +106,65 @@ export async function getProviderDashboardDataAction(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const [authContext, supabase] = await Promise.all([
+      getAuthenticatedAccountContext(),
+      createSupabaseServerClient(),
+    ]);
 
-    // 1. Fetch provider profile, user profile, centralized readiness + identity status, and notifications concurrently
-    const [providerRes, userProfileRes, notificationsRes, readinessBundle] =
-      await Promise.all([
+    let providerRow: ProviderProfileRow | null =
+      authContext?.providerProfile ?? null;
+    let userProfileRow: Pick<
+      ProfileRow,
+      "id" | "full_name" | "avatar_url" | "is_active" | "account_status"
+    > | null = authContext?.profile ?? null;
+
+    if (!authContext) {
+      const [fallbackProviderRes, fallbackUserProfileRes] = await Promise.all([
         supabase
           .from("provider_profiles")
-          .select(
-            "id, user_id, slug, display_name, headline_ar, headline_en, bio_ar, bio_en, city, area, skills, is_available, is_published",
-          )
+          .select("*")
           .eq("user_id", user.id)
-          .maybeSingle<
-            Pick<
-              ProviderProfileRow,
-              | "id"
-              | "user_id"
-              | "slug"
-              | "display_name"
-              | "headline_ar"
-              | "headline_en"
-              | "bio_ar"
-              | "bio_en"
-              | "city"
-              | "area"
-              | "skills"
-              | "is_available"
-              | "is_published"
-            >
-          >(),
+          .maybeSingle<ProviderProfileRow>(),
         supabase
           .from("profiles")
-          .select("id, full_name, avatar_url")
+          .select("id, full_name, avatar_url, is_active, account_status")
           .eq("id", user.id)
-          .maybeSingle<Pick<ProfileRow, "id" | "full_name" | "avatar_url">>(),
-        getUserNotificationsAction(PROVIDER_RECENT_NOTIFICATIONS_LIMIT, locale),
-        getAuthoritativeProviderReadinessWithIdentityForUser(user.id, supabase),
+          .maybeSingle<
+            Pick<
+              ProfileRow,
+              "id" | "full_name" | "avatar_url" | "is_active" | "account_status"
+            >
+          >(),
       ]);
-
-    const { readiness, ownIdentityStatus } = readinessBundle;
-    const providerRow = providerRes.data;
-    const recentNotifications = notificationsRes.success
-      ? notificationsRes.data.notifications
-      : [];
-    const unreadNotificationsCount = notificationsRes.success
-      ? notificationsRes.data.unreadCount
-      : 0;
+      providerRow = fallbackProviderRes.data ?? null;
+      userProfileRow = fallbackUserProfileRes.data ?? null;
+    }
 
     if (!providerRow) {
+      const [notificationsRes, readinessBundle] = await Promise.all([
+        getUserNotificationsAction(PROVIDER_RECENT_NOTIFICATIONS_LIMIT, locale),
+        getAuthoritativeProviderReadinessWithIdentityForUser(
+          user.id,
+          supabase,
+          { profile: userProfileRow, provider: null },
+        ),
+      ]);
+
+      const recentNotifications = notificationsRes.success
+        ? notificationsRes.data.notifications
+        : [];
+      const unreadNotificationsCount = notificationsRes.success
+        ? notificationsRes.data.unreadCount
+        : 0;
+
       return {
         success: true,
         data: {
           hasProviderProfile: false,
           provider: null,
           profileCompletion: calculateProviderProfileCompletion(null, 0, 0),
-          readiness,
-          ownIdentityStatus,
+          readiness: readinessBundle.readiness,
+          ownIdentityStatus: readinessBundle.ownIdentityStatus,
           stats: calculateProviderDashboardStats([], [], 0),
           performance: EMPTY_PERFORMANCE,
           actionableTasks: [],
@@ -170,26 +176,43 @@ export async function getProviderDashboardDataAction(
       };
     }
 
-    // 2. Fetch services, published portfolio count, requests slice + counts, pending payment reviews, reviews, and trust metrics concurrently
+    // Single parallel tier: fetch services, portfolio flags, qualifications count,
+    // active payment methods, paginated requests, pending receipts, reviews,
+    // trust metrics, and notifications concurrently — then feed preloaded rows
+    // into readiness so zero tables are queried twice.
     const [
       servicesRes,
-      portfolioCountRes,
+      portfolioRowsRes,
+      qualificationsCountRes,
+      activePaymentMethodsRes,
       paginatedRequests,
       pendingReceiptsCountRes,
       reviewsRes,
       trustMetricsMap,
+      notificationsRes,
     ] = await Promise.all([
       supabase
         .from("services")
         .select(
-          "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, is_active, created_at",
+          "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, status, is_active, created_at",
         )
         .eq("provider_id", providerRow.id)
         .order("created_at", { ascending: false }),
       getPortfolioItemsTable(supabase)
-        .select("id", { count: "exact", head: true })
+        .select("is_published")
         .eq("provider_id", providerRow.id)
-        .eq("is_published", true),
+        .returns<Array<{ is_published: boolean | null }>>(),
+      supabase
+        .from("qualifications")
+        .select("id", { count: "exact", head: true })
+        .eq("provider_id", providerRow.id),
+      supabase
+        .from("provider_payment_methods")
+        .select(
+          "id, method_type, provider_name, beneficiary_name, account_identifier, is_active",
+        )
+        .eq("provider_id", providerRow.id)
+        .eq("is_active", true),
       getPaginatedProviderRequests({
         status: "all",
         page: 1,
@@ -211,9 +234,10 @@ export async function getProviderDashboardDataAction(
         .eq("is_visible", true)
         .returns<Array<Pick<ReviewRow, "rating">>>(),
       fetchPublicProviderTrustMetricsByIds(supabase, [providerRow.id]),
+      getUserNotificationsAction(PROVIDER_RECENT_NOTIFICATIONS_LIMIT, locale),
     ]);
 
-    const allServices = ((servicesRes.data ?? []) as Array<
+    const rawServices = (servicesRes.data ?? []) as Array<
       Pick<
         ServiceRow,
         | "id"
@@ -224,10 +248,40 @@ export async function getProviderDashboardDataAction(
         | "price_amount"
         | "currency_code"
         | "pricing_unit"
+        | "status"
         | "is_active"
         | "created_at"
       >
-    >).map(
+    >;
+
+    const portfolioFlags = portfolioRowsRes.data ?? [];
+    const totalPortfolioCount = portfolioFlags.length;
+    const publishedPortfolioCount = portfolioFlags.filter((item) =>
+      Boolean(item.is_published),
+    ).length;
+
+    const { readiness, ownIdentityStatus } =
+      await getAuthoritativeProviderReadinessWithIdentityForUser(
+        user.id,
+        supabase,
+        {
+          profile: userProfileRow,
+          provider: providerRow,
+          paymentMethods: activePaymentMethodsRes.data ?? [],
+          qualificationsCount: qualificationsCountRes.count ?? 0,
+          portfolioCount: totalPortfolioCount,
+          services: rawServices,
+        },
+      );
+
+    const recentNotifications = notificationsRes.success
+      ? notificationsRes.data.notifications
+      : [];
+    const unreadNotificationsCount = notificationsRes.success
+      ? notificationsRes.data.unreadCount
+      : 0;
+
+    const allServices: ProviderServiceSummary[] = rawServices.map(
       (s): ProviderServiceSummary => ({
         id: s.id,
         slug: s.slug,
@@ -241,11 +295,6 @@ export async function getProviderDashboardDataAction(
         created_at: s.created_at,
       }),
     );
-
-    const publishedPortfolioCount =
-      typeof portfolioCountRes.count === "number"
-        ? portfolioCountRes.count
-        : 0;
 
     const scannedRequests = paginatedRequests.requests;
     const activeRequestIds = scannedRequests
@@ -317,7 +366,7 @@ export async function getProviderDashboardDataAction(
       slug: providerRow.slug,
       display_name:
         providerRow.display_name ||
-        userProfileRes.data?.full_name ||
+        userProfileRow?.full_name ||
         user.email?.split("@")[0] ||
         "",
       headline_ar: providerRow.headline_ar,
@@ -329,7 +378,7 @@ export async function getProviderDashboardDataAction(
       skills: Array.isArray(providerRow.skills) ? providerRow.skills : [],
       is_available: providerRow.is_available,
       is_published: providerRow.is_published,
-      avatar_url: userProfileRes.data?.avatar_url ?? null,
+      avatar_url: userProfileRow?.avatar_url ?? null,
     };
 
     const publishedServicesCount = allServices.filter((s) => s.is_active).length;

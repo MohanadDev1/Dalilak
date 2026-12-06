@@ -5,12 +5,16 @@ import { createPortal } from "react-dom";
 import {
   animate,
   AnimatePresence,
-  motion,
+  domAnimation,
+  LazyMotion,
   useMotionValue,
   useReducedMotion,
   useSpring,
   type HTMLMotionProps,
 } from "motion/react";
+import * as m from "motion/react-m";
+
+const loadDomMax = () => import("motion/react").then((mod) => mod.domMax);
 
 import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import {
@@ -96,18 +100,20 @@ export function FadeIn({
         : false;
 
   return (
-    <motion.div
-      variants={variants}
-      initial={resolvedInitial}
-      animate={shouldUseInView ? undefined : "visible"}
-      whileInView={shouldUseInView ? "visible" : undefined}
-      viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
-      exit="exit"
-      className={cn("motion-reduce-visible", className)}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation}>
+      <m.div
+        variants={variants}
+        initial={resolvedInitial}
+        animate={shouldUseInView ? undefined : "visible"}
+        whileInView={shouldUseInView ? "visible" : undefined}
+        viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
+        exit="exit"
+        className={cn("motion-reduce-visible", className)}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -157,17 +163,19 @@ export function StaggerContainer({
         : false;
 
   return (
-    <motion.div
-      variants={variants}
-      initial={resolvedInitial}
-      animate={shouldUseInView ? undefined : "visible"}
-      whileInView={shouldUseInView ? "visible" : undefined}
-      viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
-      className={cn("motion-reduce-visible", className)}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation}>
+      <m.div
+        variants={variants}
+        initial={resolvedInitial}
+        animate={shouldUseInView ? undefined : "visible"}
+        whileInView={shouldUseInView ? "visible" : undefined}
+        viewport={shouldUseInView ? MOTION_VIEWPORT : undefined}
+        className={cn("motion-reduce-visible", className)}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -202,13 +210,15 @@ export function StaggerItem({
   }, [prefersReducedMotion, direction, distance, isRtl]);
 
   return (
-    <motion.div
-      variants={itemVariants}
-      className={cn("motion-reduce-visible", className)}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation}>
+      <m.div
+        variants={itemVariants}
+        className={cn("motion-reduce-visible", className)}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -240,20 +250,22 @@ export function ModalPresence({
   );
 
   return (
-    <AnimatePresence>
-      {isOpen ? (
-        <motion.div
-          variants={activeVariants}
-          initial={prefersReducedMotion ? false : "hidden"}
-          animate="visible"
-          exit="exit"
-          className={cn("motion-reduce-visible", className)}
-          {...props}
-        >
-          {children}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <LazyMotion features={domAnimation}>
+      <AnimatePresence>
+        {isOpen ? (
+          <m.div
+            variants={activeVariants}
+            initial={prefersReducedMotion ? false : "hidden"}
+            animate="visible"
+            exit="exit"
+            className={cn("motion-reduce-visible", className)}
+            {...props}
+          >
+            {children}
+          </m.div>
+        ) : null}
+      </AnimatePresence>
+    </LazyMotion>
   );
 }
 
@@ -355,50 +367,52 @@ export function DrawerPresence({
           : "right";
 
   return createPortal(
-    <AnimatePresence>
-      {isOpen ? (
-        <div
-          dir={isRtl ? "rtl" : "ltr"}
-          className={cn(
-            "fixed inset-0 z-50 flex overflow-hidden",
-            side === "end" && "justify-end",
-          )}
-        >
-          <motion.div
-            variants={backdropVariants}
-            initial={prefersReducedMotion ? false : "hidden"}
-            animate="visible"
-            exit="exit"
-            onClick={onBackdropClick}
-            aria-hidden="true"
-            data-drawer-backdrop="true"
-            data-lenis-prevent=""
+    <LazyMotion features={domAnimation}>
+      <AnimatePresence>
+        {isOpen ? (
+          <div
+            dir={isRtl ? "rtl" : "ltr"}
             className={cn(
-              "fixed inset-0 bg-overlay backdrop-blur-xs",
-              backdropClassName,
+              "fixed inset-0 z-50 flex overflow-hidden",
+              side === "end" && "justify-end",
             )}
-          />
-          <motion.div
-            ref={panelRef}
-            tabIndex={-1}
-            variants={panelVariants}
-            initial={prefersReducedMotion ? false : "hidden"}
-            animate="visible"
-            exit="exit"
-            data-drawer-panel="true"
-            data-drawer-side={physicalSide}
-            data-lenis-prevent=""
-            className={cn(
-              "relative z-50 motion-reduce-visible overscroll-contain touch-pan-y",
-              className,
-            )}
-            {...props}
           >
-            {children}
-          </motion.div>
-        </div>
-      ) : null}
-    </AnimatePresence>,
+            <m.div
+              variants={backdropVariants}
+              initial={prefersReducedMotion ? false : "hidden"}
+              animate="visible"
+              exit="exit"
+              onClick={onBackdropClick}
+              aria-hidden="true"
+              data-drawer-backdrop="true"
+              data-lenis-prevent=""
+              className={cn(
+                "fixed inset-0 bg-overlay backdrop-blur-xs",
+                backdropClassName,
+              )}
+            />
+            <m.div
+              ref={panelRef}
+              tabIndex={-1}
+              variants={panelVariants}
+              initial={prefersReducedMotion ? false : "hidden"}
+              animate="visible"
+              exit="exit"
+              data-drawer-panel="true"
+              data-drawer-side={physicalSide}
+              data-lenis-prevent=""
+              className={cn(
+                "relative z-50 motion-reduce-visible overscroll-contain touch-pan-y",
+                className,
+              )}
+              {...props}
+            >
+              {children}
+            </m.div>
+          </div>
+        ) : null}
+      </AnimatePresence>
+    </LazyMotion>,
     document.body,
   );
 }
@@ -417,13 +431,15 @@ export function HoverLift({
   const interactionProps = getCardInteractionProps(prefersReducedMotion);
 
   return (
-    <motion.div
-      {...interactionProps}
-      className={cn(className)}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation}>
+      <m.div
+        {...interactionProps}
+        className={cn(className)}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -530,28 +546,30 @@ export function InteractiveCardSurface({
   );
 
   return (
-    <motion.div
-      {...interactionProps}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      style={
-        supportsHoverTilt && !prefersReducedMotion
-          ? {
-              transformPerspective: 920,
-              rotateX,
-              rotateY,
-              ...style,
-            }
-          : style
-      }
-      className={cn(
-        "group/card relative",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation}>
+      <m.div
+        {...interactionProps}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        style={
+          supportsHoverTilt && !prefersReducedMotion
+            ? {
+                transformPerspective: 920,
+                rotateX,
+                rotateY,
+                ...style,
+              }
+            : style
+        }
+        className={cn(
+          "group/card relative",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -576,26 +594,28 @@ export function StateTransition({
   const prefersReducedMotion = Boolean(useReducedMotion());
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={stateKey}
-        initial={
-          prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }
-        }
-        animate={{ opacity: 1, y: 0 }}
-        exit={
-          prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }
-        }
-        transition={
-          prefersReducedMotion
-            ? REDUCED_MOTION_TRANSITION
-            : { duration: MOTION_DURATION.fast, ease: MOTION_EASING.standard }
-        }
-        className={cn("motion-reduce-visible", className)}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <LazyMotion features={domAnimation}>
+      <AnimatePresence mode="wait" initial={false}>
+        <m.div
+          key={stateKey}
+          initial={
+            prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }
+          }
+          animate={{ opacity: 1, y: 0 }}
+          exit={
+            prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }
+          }
+          transition={
+            prefersReducedMotion
+              ? REDUCED_MOTION_TRANSITION
+              : { duration: MOTION_DURATION.fast, ease: MOTION_EASING.standard }
+          }
+          className={cn("motion-reduce-visible", className)}
+        >
+          {children}
+        </m.div>
+      </AnimatePresence>
+    </LazyMotion>
   );
 }
 
@@ -687,19 +707,21 @@ export function PageTransition({
   const prefersReducedMotion = Boolean(useReducedMotion());
 
   return (
-    <motion.div
-      variants={prefersReducedMotion ? undefined : pageTransitionVariants}
-      initial={prefersReducedMotion ? false : "hidden"}
-      animate="visible"
-      exit={prefersReducedMotion ? undefined : "exit"}
-      transition={
-        prefersReducedMotion ? REDUCED_MOTION_TRANSITION : undefined
-      }
-      className={cn("motion-reduce-visible", className)}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation}>
+      <m.div
+        variants={prefersReducedMotion ? undefined : pageTransitionVariants}
+        initial={prefersReducedMotion ? false : "hidden"}
+        animate="visible"
+        exit={prefersReducedMotion ? undefined : "exit"}
+        transition={
+          prefersReducedMotion ? REDUCED_MOTION_TRANSITION : undefined
+        }
+        className={cn("motion-reduce-visible", className)}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -725,16 +747,18 @@ export function LayoutTransition({
   );
 
   return (
-    <motion.div
-      {...layoutProps}
-      variants={prefersReducedMotion ? undefined : layoutContentVariants}
-      initial={prefersReducedMotion ? false : "hidden"}
-      animate="visible"
-      exit={prefersReducedMotion ? undefined : "exit"}
-      className={cn("motion-reduce-visible", className)}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={loadDomMax}>
+      <m.div
+        {...layoutProps}
+        variants={prefersReducedMotion ? undefined : layoutContentVariants}
+        initial={prefersReducedMotion ? false : "hidden"}
+        animate="visible"
+        exit={prefersReducedMotion ? undefined : "exit"}
+        className={cn("motion-reduce-visible", className)}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }

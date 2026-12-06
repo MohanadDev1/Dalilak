@@ -2,7 +2,10 @@
 
 import { getTranslations } from "next-intl/server";
 
-import { getCurrentAuthUser } from "@/features/authentication/queries";
+import {
+  getAuthenticatedAccountContext,
+  getCurrentAuthUser,
+} from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { getPaginatedCustomerRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
@@ -84,11 +87,14 @@ export async function getCustomerDashboardDataAction(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const [authContext, supabase] = await Promise.all([
+      getAuthenticatedAccountContext(),
+      createSupabaseServerClient(),
+    ]);
 
-    const [profileRes, paginatedRequests, notificationsRes, favoritesCountRes] =
-      await Promise.all([
-        supabase
+    const profilePromise = authContext?.profile
+      ? Promise.resolve({ data: authContext.profile })
+      : supabase
           .from("profiles")
           .select(
             "id, full_name, avatar_url, bio, city, area, phone, contact_email, created_at",
@@ -107,7 +113,11 @@ export async function getCustomerDashboardDataAction(
               | "contact_email"
               | "created_at"
             >
-          >(),
+          >();
+
+    const [profileRes, paginatedRequests, notificationsRes, favoritesCountRes] =
+      await Promise.all([
+        profilePromise,
         getPaginatedCustomerRequests({
           status: "all",
           page: 1,

@@ -123,6 +123,7 @@ export async function requireProviderWorkspaceContext(
   let qualifications: ProviderQualificationItem[] = [];
   let paymentMethods: ProviderPaymentMethodItem[] = [];
   let services: ProviderServiceSummaryItem[] = [];
+  let rawServiceRows: ServiceRow[] = [];
   let portfolioItems: PortfolioItem[] = [];
 
   if (provider && isSupabaseConfigured()) {
@@ -155,6 +156,7 @@ export async function requireProviderWorkspaceContext(
     ]);
 
     paymentMethods = fetchedMethods;
+    rawServiceRows = serviceRows ?? [];
 
     if (qualRows) {
       qualifications = qualRows.map((q) => ({
@@ -255,6 +257,20 @@ export async function requireProviderWorkspaceContext(
   const { readiness, ownIdentityStatus } =
     await getAuthoritativeProviderReadinessWithIdentityForUser(
       accountContext.userId,
+      undefined,
+      provider
+        ? {
+            profile,
+            provider,
+            paymentMethods,
+            qualificationsCount: qualifications.length,
+            portfolioCount: portfolioItems.length,
+            services: rawServiceRows,
+          }
+        : {
+            profile,
+            provider: null,
+          },
     );
 
   const onboardingReadiness = evaluateProviderOnboardingReadiness({

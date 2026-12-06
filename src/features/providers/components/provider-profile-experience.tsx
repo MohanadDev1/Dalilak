@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import type { CityCatalogItem } from "@/features/users/types";
 import { cn } from "@/lib/utils";
@@ -16,9 +18,35 @@ import type {
   ProviderCategoryOption,
   ProviderWorkspaceViewModel,
 } from "../types";
-import { ProviderOnboardingJourney } from "./provider-onboarding-journey";
-import { ProviderProfileForm } from "./provider-profile-form";
 import { ProviderReadinessChecklist } from "./provider-readiness-checklist";
+
+const LazyProviderOnboardingJourney = dynamic(
+  () =>
+    import("./provider-onboarding-journey").then(
+      (mod) => mod.ProviderOnboardingJourney,
+    ),
+  {
+    loading: () => (
+      <div className="space-y-4">
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </div>
+    ),
+  },
+);
+
+const LazyProviderProfileForm = dynamic(
+  () =>
+    import("./provider-profile-form").then((mod) => mod.ProviderProfileForm),
+  {
+    loading: () => (
+      <div className="space-y-4">
+        <Skeleton className="h-12 w-full rounded-xl" />
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </div>
+    ),
+  },
+);
 
 export type ProviderProfileEditorTab =
   | "info"
@@ -72,7 +100,7 @@ export function ProviderProfileExperience({
 
   if (!showFullEditor) {
     return (
-      <ProviderOnboardingJourney
+      <LazyProviderOnboardingJourney
         workspace={workspace}
         categories={categoriesWithSubcategories}
         citiesCatalog={citiesCatalog}
@@ -158,7 +186,7 @@ export function ProviderProfileExperience({
         </div>
       )}
 
-      <ProviderProfileForm
+      <LazyProviderProfileForm
         workspace={workspace}
         categories={categories}
         citiesCatalog={citiesCatalog}

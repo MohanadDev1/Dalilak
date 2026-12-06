@@ -14,7 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import { ROUTES } from "@/lib/constants";
-import { Link, usePathname } from "@/lib/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 export interface MobileBottomNavProps {
@@ -37,7 +37,19 @@ interface BottomNavItem {
  */
 export function MobileBottomNav({ role }: MobileBottomNavProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const tNav = useTranslations("Navigation");
+
+  const warmRoute = React.useCallback(
+    (href: string) => {
+      try {
+        router.prefetch(href);
+      } catch {
+        // Ignore prefetch errors on offline/restricted connections
+      }
+    },
+    [router],
+  );
 
   const items: readonly BottomNavItem[] =
     role === "customer"
@@ -144,6 +156,9 @@ export function MobileBottomNav({ role }: MobileBottomNavProps) {
             <li key={item.id} className="min-w-0">
               <Link
                 href={item.href}
+                prefetch={false}
+                onPointerEnter={() => warmRoute(item.href)}
+                onTouchStart={() => warmRoute(item.href)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-full w-full flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

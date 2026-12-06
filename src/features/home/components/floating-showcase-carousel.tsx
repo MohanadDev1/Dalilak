@@ -1006,6 +1006,7 @@ const ShowcaseCardSurface = React.memo(function ShowcaseCardSurface({
               <Button asChild size="sm" variant="brand" className="h-8 gap-1.5 px-3 text-xs">
                 <Link
                   href={`${ROUTES.services}/${item.id}`}
+                  prefetch={false}
                   tabIndex={isActive ? 0 : -1}
                 >
                   <span>{tShowcase("viewService")}</span>
@@ -1110,6 +1111,7 @@ const ShowcaseCardSurface = React.memo(function ShowcaseCardSurface({
             <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 px-3 text-xs">
               <Link
                 href={`${ROUTES.providers}/${item.providerSlug}`}
+                prefetch={false}
                 tabIndex={isActive ? 0 : -1}
               >
                 <span>{tShowcase("viewWork")}</span>
@@ -1262,6 +1264,7 @@ const ShowcaseCardSurface = React.memo(function ShowcaseCardSurface({
           <Button asChild size="sm" variant="brand" className="h-8 gap-1.5 px-3.5 text-xs">
             <Link
               href={`${ROUTES.providers}/${item.slug}`}
+              prefetch={false}
               tabIndex={isActive ? 0 : -1}
             >
               <span>{tShowcase("viewProfile")}</span>

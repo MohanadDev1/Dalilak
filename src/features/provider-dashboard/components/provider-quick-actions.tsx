@@ -142,6 +142,7 @@ export function ProviderQuickActions({
               <Link
                 key={action.key}
                 href={action.href}
+                prefetch={false}
                 className="group flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface/65 p-3 transition-[background-color,border-color] duration-150 hover:border-brand/35 hover:bg-brand-subtle/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">

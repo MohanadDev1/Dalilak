@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
 import {
   CheckCircle2,
   MapPin,
@@ -19,11 +18,6 @@ import { Heading, Text } from "@/components/ui/typography";
 import { getProfileInitials } from "@/features/users/utils";
 import { ROUTES } from "@/lib/constants";
 import { Link } from "@/lib/i18n/navigation";
-import {
-  MOTION_DURATION,
-  MOTION_EASING,
-  REDUCED_MOTION_TRANSITION,
-} from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type {
   CustomerProfileSummary,
@@ -45,7 +39,6 @@ export function DashboardOverview({
   onRefresh,
 }: DashboardOverviewProps) {
   const tDash = useTranslations("CustomerDashboard");
-  const prefersReducedMotion = Boolean(useReducedMotion());
 
   const displayName =
     profile.full_name?.trim() || tDash("welcomeFallbackName");
@@ -181,19 +174,10 @@ export function DashboardOverview({
               aria-valuemax={100}
               className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle/90 ring-1 ring-inset ring-border/70"
             >
-              <motion.div
-                initial={false}
-                animate={{ width: `${profileCompletion.percentage}%` }}
-                transition={
-                  prefersReducedMotion
-                    ? REDUCED_MOTION_TRANSITION
-                    : {
-                        duration: MOTION_DURATION.normal,
-                        ease: MOTION_EASING.standard,
-                      }
-                }
+              <div
+                style={{ width: `${profileCompletion.percentage}%` }}
                 className={cn(
-                  "h-full rounded-full",
+                  "h-full rounded-full transition-[width] duration-200 ease-out motion-reduce:transition-none",
                   profileCompletion.isComplete
                     ? "bg-success"
                     : "bg-brand",

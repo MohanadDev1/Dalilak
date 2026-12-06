@@ -205,7 +205,7 @@ export function RequestCard({
                 size="sm"
                 className="min-h-9 gap-1.5"
               >
-                <Link href={`${detailsHref}/chat`}>
+                <Link href={`${detailsHref}/chat`} prefetch={false}>
                   <MessageSquare className="size-3.5" aria-hidden="true" />
                   <span>{tReq("chat.cardButton")}</span>
                   {unreadChatCount > 0 && (
@@ -221,7 +221,7 @@ export function RequestCard({
             )}
 
             <Button asChild variant="outline" size="sm" className="min-h-9 gap-1.5">
-              <Link href={detailsHref}>
+              <Link href={detailsHref} prefetch={false}>
                 <span>{tReq("viewDetails")}</span>
                 <ForwardIcon className="size-3.5" aria-hidden="true" />
               </Link>

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeftRight,
   Briefcase,
@@ -28,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
-import { MOTION_EASING, REDUCED_MOTION_TRANSITION } from "@/lib/motion";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -67,7 +65,6 @@ export function DashboardSidebar({
   const tNav = useTranslations("Navigation");
   const tCommon = useTranslations("Common");
   const tAuth = useTranslations("Authentication");
-  const prefersReducedMotion = Boolean(useReducedMotion());
   const [isSigningOut, setIsSigningOut] = React.useState(false);
 
   const displayName =
@@ -237,6 +234,8 @@ export function DashboardSidebar({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
+              onPointerEnter={() => router.prefetch(item.href)}
               aria-current={isActive ? "page" : undefined}
               className={cn(
                 "relative flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70",
@@ -246,20 +245,10 @@ export function DashboardSidebar({
               )}
             >
               {isActive && (
-                <motion.span
-                  layoutId={
-                    prefersReducedMotion
-                      ? undefined
-                      : `dashboard-sidebar-active-${role}`
-                  }
-                  transition={
-                    prefersReducedMotion
-                      ? REDUCED_MOTION_TRANSITION
-                      : { duration: 0.22, ease: MOTION_EASING.standard }
-                  }
+                <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute inset-0 rounded-lg bg-primary shadow-2xs",
+                    "absolute inset-0 rounded-lg bg-primary shadow-2xs transition-opacity duration-150",
                     role === "provider"
                       ? "ring-1 ring-brand/40"
                       : "ring-1 ring-info/25",
@@ -289,6 +278,7 @@ export function DashboardSidebar({
           hasProvider && providerProfile ? (
             <Link
               href="/provider/dashboard"
+              prefetch={false}
               className="flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-brand-subtle/60 hover:text-brand-text"
             >
               <ArrowLeftRight className="size-4 shrink-0 text-brand-text" />
@@ -297,6 +287,7 @@ export function DashboardSidebar({
           ) : (
             <Link
               href={ROUTES.provider.profile}
+              prefetch={false}
               className="flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-brand-text transition-colors duration-150 hover:bg-brand-subtle/70"
             >
               <UserCheck className="size-4 shrink-0" />
@@ -308,6 +299,7 @@ export function DashboardSidebar({
             {providerProfile && (
               <Link
                 href={`${ROUTES.providers}/${providerProfile.slug}`}
+                prefetch={false}
                 className="flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-surface/85 hover:text-foreground"
               >
                 <ExternalLink className="size-4 shrink-0" />
@@ -317,6 +309,7 @@ export function DashboardSidebar({
 
             <Link
               href="/customer/dashboard"
+              prefetch={false}
               className="flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-info-subtle/60 hover:text-info-subtle-foreground"
             >
               <ArrowLeftRight className="size-4 shrink-0 text-info" />
@@ -330,6 +323,7 @@ export function DashboardSidebar({
             <Separator className="my-3 bg-sidebar-border/75" />
             <Link
               href="/admin/dashboard"
+              prefetch={false}
               className="flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary/10"
             >
               <ShieldCheck className="size-4 shrink-0" />
@@ -345,6 +339,7 @@ export function DashboardSidebar({
           </span>
           <Link
             href={ROUTES.services}
+            prefetch={false}
             className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-surface/85 hover:text-foreground"
           >
             <Compass className="size-3.5 shrink-0" />
@@ -352,6 +347,7 @@ export function DashboardSidebar({
           </Link>
           <Link
             href={ROUTES.providers}
+            prefetch={false}
             className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-surface/85 hover:text-foreground"
           >
             <Briefcase className="size-3.5 shrink-0" />
@@ -359,6 +355,7 @@ export function DashboardSidebar({
           </Link>
           <Link
             href={ROUTES.assistant}
+            prefetch={false}
             className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs font-medium text-brand-text transition-colors duration-150 hover:bg-brand-subtle/60"
           >
             <Sparkles className="size-3.5 shrink-0" />
