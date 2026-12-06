@@ -46,6 +46,7 @@ interface ModelPricingPerMillion {
 }
 
 const MODEL_PRICING_TABLE: Readonly<Record<string, ModelPricingPerMillion>> = {
+  "openrouter/free": { inputUsd: 0, outputUsd: 0 },
   "openai/gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
   "gpt-4o-mini": { inputUsd: 0.15, outputUsd: 0.6 },
   "openai/gpt-4.1-mini": { inputUsd: 0.4, outputUsd: 1.6 },
@@ -75,6 +76,9 @@ export function estimateTokenCostUsd(
     Number.isFinite(completionTokens) && completionTokens > 0 ? completionTokens : 0;
 
   const normalizedModel = model.trim().toLowerCase();
+  if (normalizedModel === "openrouter/free" || normalizedModel.endsWith(":free")) {
+    return 0;
+  }
   const pricing =
     MODEL_PRICING_TABLE[normalizedModel] ??
     Object.entries(MODEL_PRICING_TABLE).find(([key]) =>

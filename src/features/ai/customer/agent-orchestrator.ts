@@ -52,6 +52,11 @@ import {
 } from "./tools";
 
 const MAX_TOOL_ROUNDS = 3;
+const CUSTOMER_CHAT_MAX_TOKENS = 520;
+const CUSTOMER_CHAT_FREE_MODEL_MAX_TOKENS = 1600;
+const CUSTOMER_CHAT_HISTORY_TURNS = 6;
+const CUSTOMER_CHAT_HISTORY_CHARS = 450;
+const CUSTOMER_CHAT_TOOL_RESULT_CHARS = 2600;
 const VALID_TOOL_NAME_SET = new Set<string>(DALILAK_CUSTOMER_TOOL_NAMES);
 
 export interface CustomerTurnProgressEvent {
@@ -164,32 +169,29 @@ function serializeToolOutputForModel(
       exactCount: out.recommendations.exactCount,
       nearCount: out.recommendations.nearCount,
       itemsCount: out.recommendations.items.length,
-      items: out.recommendations.items.slice(0, 6).map((item) => ({
+      items: out.recommendations.items.slice(0, 5).map((item) => ({
         serviceId: item.serviceId,
-        serviceSlug: item.serviceSlug,
         serviceUrl: `/${locale}/services/${item.serviceId}`,
         providerUrl: `/${locale}/providers/${item.provider.slug}`,
-        titleAr: item.titleAr,
-        titleEn: item.titleEn,
+        title: locale === "ar" ? item.titleAr : item.titleEn || item.titleAr,
         providerName: item.provider.displayName,
         providerSlug: item.provider.slug,
-        providerHeadlineAr: item.provider.headlineAr,
-        providerSpecialization: item.provider.primarySpecialization,
+        ...(item.provider.primarySpecialization
+          ? { specialty: item.provider.primarySpecialization }
+          : {}),
         isVerified: item.provider.isVerified,
         isAvailable: item.provider.isAvailable,
         yearsOfExperience: item.provider.yearsOfExperience,
         priceAmount: item.priceAmount,
         currencyCode: item.currencyCode,
         pricingModel: item.pricingModel,
-        pricingUnit: item.pricingUnit,
+        ...(item.pricingUnit ? { pricingUnit: item.pricingUnit } : {}),
         deliveryType: item.deliveryType,
-        city: item.city,
-        area: item.area,
+        ...(item.city ? { city: item.city } : {}),
         averageRating: item.averageRating,
         reviewCount: item.reviewCount,
         matchTier: item.matchTier,
-        differences: item.differences,
-        matchReasons: item.matchReasons,
+        ...(item.differences.length > 0 ? { differences: item.differences } : {}),
       })),
     });
   }
@@ -200,7 +202,7 @@ function serializeToolOutputForModel(
       focus: out.focus,
       matchStatus: out.matchStatus,
       notice: out.recommendations.notice,
-      comparisonRows: out.comparisonRows,
+      comparisonRows: out.comparisonRows.slice(0, 5),
     });
   }
 
@@ -227,23 +229,19 @@ function mergeUsageMetrics(
 
 function buildCompactCatalogSummary(
   categories: readonly CategoryWithSubcategories[],
+  locale: Locale,
 ): string {
-  return JSON.stringify(
-    categories
-      .filter((c) => c.isActive)
-      .map((c) => ({
-        slug: c.slug,
-        nameAr: c.nameAr,
-        nameEn: c.nameEn,
-        subcategories: c.subcategories
-          .filter((s) => s.isActive)
-          .map((s) => ({
-            slug: s.slug,
-            nameAr: s.nameAr,
-            nameEn: s.nameEn,
-          })),
-      })),
-  );
+  return categories
+    .filter((c) => c.isActive)
+    .map((c) => {
+      const catLabel = locale === "ar" ? c.nameAr : c.nameEn;
+      const subs = c.subcategories
+        .filter((s) => s.isActive)
+        .map((s) => s.slug)
+        .join(",");
+      return subs ? `${c.slug}(${catLabel}):${subs}` : `${c.slug}(${catLabel})`;
+    })
+    .join(" | ");
 }
 
 function buildQuickOptionsForClarification(params: {
@@ -426,6 +424,13 @@ export async function runCustomerLlmAgentTurn(
     });
   }
 
+  const isFreeModel =
+    runtime.model.trim().toLowerCase() === "openrouter/free" ||
+    runtime.model.trim().toLowerCase().endsWith(":free");
+  const effectiveMaxTokens = isFreeModel
+    ? CUSTOMER_CHAT_FREE_MODEL_MAX_TOKENS
+    : CUSTOMER_CHAT_MAX_TOKENS;
+
   const capabilities = resolveAiProviderCapabilities({
     providerName: runtime.providerName,
     model: runtime.model,
@@ -442,12 +447,14 @@ export async function runCustomerLlmAgentTurn(
       previousContext.activeMode === "service_comparison",
   );
 
-  // Preserve genuine multi-turn conversation history (never wiped by pre-LLM regexes!)
+  // Preserve bounded multi-turn conversation history so prompts stay within API credit/cost ceilings
   const dedupedHistory = deduplicateTrailingUserMessage(history, message);
-  const recentTurns = dedupedHistory.slice(-10).map((h) => ({
-    role: h.role,
-    content: sanitizeAiUserInput(h.content, 1200),
-  }));
+  const recentTurns = dedupedHistory
+    .slice(-CUSTOMER_CHAT_HISTORY_TURNS)
+    .map((h) => ({
+      role: h.role,
+      content: sanitizeAiUserInput(h.content, CUSTOMER_CHAT_HISTORY_CHARS),
+    }));
 
   const hasPriorSearchContext = Boolean(
     previousContext.activeSlots.needSummary ||
@@ -461,26 +468,57 @@ export async function runCustomerLlmAgentTurn(
     activeMode: previousContext.activeMode,
   };
   if (previousContext.activeTopic) {
-    contextPayload.activeTopic = previousContext.activeTopic;
+    contextPayload.activeTopic = previousContext.activeTopic.slice(0, 100);
   }
   if (hasPriorSearchContext) {
-    contextPayload.previousSearchSlots = {
-      needSummary: previousContext.activeSlots.needSummary,
-      categorySlug: previousContext.activeSlots.categorySlug,
-      subcategorySlug: previousContext.activeSlots.subcategorySlug,
-      subjectOrSpecialty: previousContext.activeSlots.subjectOrSpecialty,
-      deliveryType: previousContext.activeSlots.deliveryType,
-      city: previousContext.activeSlots.city,
-      maxBudget: previousContext.activeSlots.maxBudget,
-      currencyCode: previousContext.activeSlots.currencyCode,
-    };
+    const compactSlots: Record<string, unknown> = {};
+    if (previousContext.activeSlots.needSummary) {
+      compactSlots.needSummary = previousContext.activeSlots.needSummary;
+    }
+    if (previousContext.activeSlots.categorySlug) {
+      compactSlots.categorySlug = previousContext.activeSlots.categorySlug;
+    }
+    if (previousContext.activeSlots.subcategorySlug) {
+      compactSlots.subcategorySlug = previousContext.activeSlots.subcategorySlug;
+    }
+    if (previousContext.activeSlots.subjectOrSpecialty) {
+      compactSlots.subjectOrSpecialty =
+        previousContext.activeSlots.subjectOrSpecialty;
+    }
+    if (previousContext.activeSlots.deliveryType) {
+      compactSlots.deliveryType = previousContext.activeSlots.deliveryType;
+    }
+    if (previousContext.activeSlots.city) {
+      compactSlots.city = previousContext.activeSlots.city;
+    }
+    if (previousContext.activeSlots.maxBudget !== null) {
+      compactSlots.maxBudget = previousContext.activeSlots.maxBudget;
+      compactSlots.currencyCode = previousContext.activeSlots.currencyCode;
+    }
+    if (Object.keys(compactSlots).length > 0) {
+      contextPayload.previousSearchSlots = compactSlots;
+    }
   }
   if (
     previousContext.lastResultSummaries &&
     previousContext.lastResultSummaries.length > 0
   ) {
-    contextPayload.lastDisplayedCandidates =
-      previousContext.lastResultSummaries;
+    contextPayload.lastDisplayedCandidates = previousContext.lastResultSummaries
+      .slice(0, 4)
+      .map((item) => ({
+        serviceId: item.serviceId,
+        title: item.serviceTitle.slice(0, 80),
+        provider: item.providerName,
+        slug: item.providerSlug,
+        ...(item.priceAmount !== null
+          ? { price: item.priceAmount, cur: item.currencyCode }
+          : {}),
+        ...(item.city ? { city: item.city } : {}),
+        ...(item.averageRating !== null
+          ? { rating: item.averageRating, reviews: item.reviewCount }
+          : {}),
+        verified: item.isVerified,
+      }));
   }
 
   const useContext =
@@ -491,9 +529,9 @@ export async function runCustomerLlmAgentTurn(
   const contextSummary = useContext ? JSON.stringify(contextPayload) : null;
 
   const taskDirective = [
-    `ACTIVE DALILAK MARKETPLACE TAXONOMY (use exact slugs ONLY when relevant):\n${buildCompactCatalogSummary(categories)}`,
-    `URL FORMAT RULE: For internal links, always use relative paths starting with "/${locale}" (e.g., "/${locale}/services/<serviceId>" or "/${locale}/providers/<providerSlug>").`,
-  ].join("\n\n");
+    `CATALOG SLUGS: ${buildCompactCatalogSummary(categories, locale)}`,
+    `LINKS: Use relative paths starting with "/${locale}/services/<id>" or "/${locale}/providers/<slug>".`,
+  ].join("\n");
 
   const loopMessages: AiChatMessage[] = buildDalilakAiRequestMessages({
     mode: "agent_orchestration",
@@ -613,7 +651,7 @@ export async function runCustomerLlmAgentTurn(
           feature: "customer_chat" as const,
           messages: loopMessages,
           temperature: 0.35,
-          maxTokens: 1100,
+          maxTokens: effectiveMaxTokens,
           jsonMode: false,
           locale,
           instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
@@ -681,7 +719,7 @@ export async function runCustomerLlmAgentTurn(
               toolCallId: tc.id,
               content: wrapUntrustedUserContent(
                 `tool_result_${fnName}`,
-                serialized.slice(0, 6000),
+                serialized.slice(0, CUSTOMER_CHAT_TOOL_RESULT_CHARS),
               ),
             });
           } else {
@@ -740,7 +778,7 @@ export async function runCustomerLlmAgentTurn(
           feature: "customer_chat",
           messages: selectionMessages,
           temperature: 0.1,
-          maxTokens: 350,
+          maxTokens: 250,
           locale,
           instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
           signal,
@@ -796,7 +834,7 @@ export async function runCustomerLlmAgentTurn(
           feature: "customer_chat" as const,
           messages: groundedMessages,
           temperature: 0.35,
-          maxTokens: 1100,
+          maxTokens: effectiveMaxTokens,
           jsonMode: false,
           locale,
           instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,
@@ -829,7 +867,7 @@ export async function runCustomerLlmAgentTurn(
           feature: "customer_chat" as const,
           messages: directMessages,
           temperature: 0.4,
-          maxTokens: 1100,
+          maxTokens: effectiveMaxTokens,
           jsonMode: false,
           locale,
           instructionsVersion: DALILAK_SYSTEM_INSTRUCTIONS_VERSION,

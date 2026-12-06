@@ -275,7 +275,7 @@ export function getUpstashRedisConfig(): { url: string; token: string } | null {
 }
 
 const DEFAULT_AI_BASE_URL = "https://openrouter.ai/api/v1";
-const DEFAULT_AI_MODEL = "openai/gpt-4o-mini";
+const DEFAULT_AI_MODEL = "nvidia/nemotron-3.5-lightning:free";
 const DEFAULT_AI_TIMEOUT_MS = 18_000;
 const MIN_AI_TIMEOUT_MS = 3_000;
 const MAX_AI_TIMEOUT_MS = 45_000;

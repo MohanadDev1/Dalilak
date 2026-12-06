@@ -1115,4 +1115,206 @@ describe("Dalilak Critical AI Re-Engineering — Discovery, Grounding, Multi-Tur
       else process.env.AI_MAX_RETRIES = prevRetries;
     }
   });
+
+  it("handles 10 consecutive Arabic turns with bounded payload/max_tokens, per-turn tool budget reset, and programmer -> designer switch", async (t) => {
+    const prevKey = process.env.AI_API_KEY;
+    const prevBase = process.env.AI_BASE_URL;
+    const prevModel = process.env.AI_MODEL;
+    const prevRetries = process.env.AI_MAX_RETRIES;
+    const prevFixture = process.env.AI_TEST_ISOLATED_CATALOG;
+
+    process.env.AI_API_KEY = "sk-or-v1-unit-test-10turns-key-123456";
+    process.env.AI_BASE_URL = "https://openrouter.ai/api/v1";
+    process.env.AI_MODEL = "openai/gpt-4o-mini";
+    process.env.AI_MAX_RETRIES = "0";
+    process.env.AI_TEST_ISOLATED_CATALOG = "1";
+
+    const turns: Array<{
+      msg: string;
+      toolCall?: { name: string; args: Record<string, unknown> };
+      reply: string;
+    }> = [
+      { msg: "مرحبا", reply: "أهلاً بك في دليلك! كيف أقدر أساعدك؟" },
+      {
+        msg: "أريد مبرمج لتطوير موقع",
+        toolCall: {
+          name: "search_services",
+          args: { query: "تطوير موقع", categorySlug: "technical-services", locale: "ar" },
+        },
+        reply: "وجدت لك مبرمجين متاحين لتطوير المواقع.",
+      },
+      { msg: "من الأفضل بينهم؟", reply: "بحسب التقييم والخبرة، الخيار الأول مناسب جداً." },
+      {
+        msg: "طيب اشتي مصمم",
+        toolCall: {
+          name: "search_services",
+          args: { query: "مصمم شعارات وهوية بصرية", categorySlug: "creative-services", locale: "ar" },
+        },
+        reply: "إليك المصممين المتاحين حالياً على دليلك.",
+      },
+      {
+        msg: "اشتي مصمم واجهات",
+        toolCall: {
+          name: "search_services",
+          args: { query: "تصميم واجهات UI/UX", categorySlug: "creative-services", locale: "ar" },
+        },
+        reply: "وجدت خدمة تصميم واجهات وتجربة مستخدم.",
+      },
+      { msg: "هل التقييم مرتفع؟", reply: "نعم، التقييم والخبرة واضحان في البطاقة." },
+      {
+        msg: "طيب اشتي مدرس رياضيات",
+        toolCall: {
+          name: "search_services",
+          args: { query: "مدرس رياضيات", categorySlug: "educational-services", locale: "ar" },
+        },
+        reply: "وجدت مدرس رياضيات متاح على دليلك.",
+      },
+      {
+        msg: "كيف أطلب خدمة في دليلك؟",
+        toolCall: {
+          name: "get_platform_help",
+          args: { topic: "how_to_request_service", locale: "ar" },
+        },
+        reply: "يمكنك اختيار الخدمة ثم الضغط على طلب الخدمة.",
+      },
+      { msg: "ما هي لغة TypeScript؟", reply: "TypeScript هي لغة مبنية على JavaScript تضيف أنواعاً ثابتة." },
+      { msg: "شكراً لك", reply: "العفو! يسعدني خدمتك دائماً." },
+    ];
+
+    let activeTurnIdx = 0;
+    let activeToolExecuted = false;
+    const observedMaxTokens: number[] = [];
+    const observedPayloadChars: number[] = [];
+    const observedHistoryCounts: number[] = [];
+
+    try {
+      t.mock.method(
+        globalThis,
+        "fetch",
+        async (_url: unknown, init?: RequestInit) => {
+          const rawBody = String(init?.body ?? "{}");
+          const parsed = JSON.parse(rawBody) as {
+            max_tokens?: number;
+            messages?: Array<{ role: string; content: string | null }>;
+          };
+          observedMaxTokens.push(parsed.max_tokens ?? 0);
+          observedPayloadChars.push(rawBody.length);
+          const histCount = (parsed.messages ?? []).filter(
+            (m) =>
+              m.role === "assistant" ||
+              (m.role === "user" &&
+                typeof m.content === "string" &&
+                m.content.includes("<untrusted_history_user>")),
+          ).length;
+          observedHistoryCounts.push(histCount);
+
+          const spec = turns[activeTurnIdx]!;
+          if (spec.toolCall && !activeToolExecuted) {
+            activeToolExecuted = true;
+            return new Response(
+              JSON.stringify({
+                model: "openai/gpt-4o-mini",
+                choices: [
+                  {
+                    finish_reason: "tool_calls",
+                    message: {
+                      content: null,
+                      tool_calls: [
+                        {
+                          id: `call_t${activeTurnIdx}`,
+                          type: "function",
+                          function: {
+                            name: spec.toolCall.name,
+                            arguments: JSON.stringify(spec.toolCall.args),
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+                usage: { prompt_tokens: 900, completion_tokens: 24, total_tokens: 924 },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+
+          return new Response(
+            JSON.stringify({
+              model: "openai/gpt-4o-mini",
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: { content: spec.reply },
+                },
+              ],
+              usage: { prompt_tokens: 1100, completion_tokens: 45, total_tokens: 1145 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        },
+      );
+
+      let ctx = createInitialConversationContext("sess-10-turns");
+      const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+
+      for (let i = 0; i < turns.length; i += 1) {
+        activeTurnIdx = i;
+        activeToolExecuted = false;
+        const spec = turns[i]!;
+        history.push({ role: "user", content: spec.msg });
+
+        const turnBudget = createAiToolTurnBudget();
+        const res = await runCustomerLlmAgentTurn({
+          message: spec.msg,
+          previousContext: ctx,
+          history: history.slice(-10),
+          categories: REAL_CATEGORIES,
+          locale: "ar",
+          actor: null,
+          actorScope: "guest",
+          toolBudget: turnBudget,
+        });
+
+        assert.equal(res.source, "ai");
+        assert.equal(res.reply, spec.reply);
+        if (spec.toolCall) {
+          assert.deepEqual(res.toolsUsed, [spec.toolCall.name]);
+          assert.equal(turnBudget.totalCalls, 1, `Turn ${i + 1} tool budget should start fresh`);
+        } else {
+          assert.deepEqual(res.toolsUsed, []);
+        }
+
+        if (i === 1) {
+          assert.ok((res.recommendations?.items.length ?? 0) > 0, "Programmer search returns real services");
+        }
+        if (i === 3) {
+          assert.equal(res.topicChanged, true, "Switching programmer -> designer must trigger topicChanged");
+          assert.equal(res.clearPreviousResults, true, "Designer switch must clear previous programmer results");
+          assert.ok((res.recommendations?.items.length ?? 0) > 0, "Designer search returns real services");
+        }
+        if (i === 6) {
+          assert.equal(res.topicChanged, true, "Switching designer -> math tutor must trigger topicChanged");
+          assert.ok((res.recommendations?.items.length ?? 0) > 0, "Math tutor search returns real services");
+        }
+
+        ctx = res.context;
+        history.push({ role: "assistant", content: res.reply });
+      }
+
+      assert.ok(observedMaxTokens.every((mt) => mt > 0 && mt <= 520), "All turns must bound max_tokens <= 520");
+      assert.ok(observedPayloadChars.every((len) => len < 14_000), "All payloads must remain compact");
+      assert.ok(observedHistoryCounts.every((c) => c <= 7), "History window must stay bounded across 10 turns");
+    } finally {
+      if (prevKey === undefined) delete process.env.AI_API_KEY;
+      else process.env.AI_API_KEY = prevKey;
+      if (prevBase === undefined) delete process.env.AI_BASE_URL;
+      else process.env.AI_BASE_URL = prevBase;
+      if (prevModel === undefined) delete process.env.AI_MODEL;
+      else process.env.AI_MODEL = prevModel;
+      if (prevRetries === undefined) delete process.env.AI_MAX_RETRIES;
+      else process.env.AI_MAX_RETRIES = prevRetries;
+      if (prevFixture === undefined) delete process.env.AI_TEST_ISOLATED_CATALOG;
+      else process.env.AI_TEST_ISOLATED_CATALOG = prevFixture;
+    }
+  });
 });

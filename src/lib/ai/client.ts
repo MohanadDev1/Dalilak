@@ -370,7 +370,7 @@ export async function callOpenAiCompatibleChat(
   const resolvedProviderName = resolvedBaseUrl.toLowerCase().includes("openrouter")
     ? "openrouter"
     : (runtime?.providerName ?? "openai-compatible");
-  const model = options.modelOverride?.trim() || runtime?.model || "openai/gpt-4o-mini";
+  const model = options.modelOverride?.trim() || runtime?.model || "nvidia/nemotron-3.5-lightning:free";
   const perCallTimeoutMs = options.timeoutMs ?? runtime?.timeoutMs ?? 18_000;
   const maxRetries = runtime?.maxRetries ?? 1;
   const endpoint = `${resolvedBaseUrl}/chat/completions`;
@@ -395,10 +395,16 @@ export async function callOpenAiCompatibleChat(
     model,
   });
 
+  const isFreeOpenRouterModel =
+    resolvedProviderName === "openrouter" &&
+    (model.trim().toLowerCase() === "openrouter/free" ||
+      model.trim().toLowerCase().endsWith(":free"));
+
   const buildPayload = (
     includeResponseFormat: boolean,
     downgradeDeveloperRole: boolean,
     includeTools: boolean,
+    includeReasoning: boolean,
   ) => ({
     model,
     messages: options.messages.map((m) =>
@@ -406,6 +412,9 @@ export async function callOpenAiCompatibleChat(
     ),
     temperature: options.temperature ?? 0.2,
     max_tokens: options.maxTokens ?? 1100,
+    ...(includeReasoning && isFreeOpenRouterModel
+      ? { reasoning: { max_tokens: 192 } }
+      : {}),
     ...(includeResponseFormat &&
     options.jsonMode &&
     capabilities.supportsJsonObjectFormat
@@ -437,6 +446,7 @@ export async function callOpenAiCompatibleChat(
     Boolean(options.jsonMode) && capabilities.supportsJsonObjectFormat;
   let downgradeDeveloperRole = capabilities.instructionRole !== "developer";
   let useTools = requestedTools && capabilities.supportsToolCalling;
+  let useReasoning = isFreeOpenRouterModel;
 
   let transientAttempt = 0;
   let capabilityDowngradesUsed = 0;
@@ -461,7 +471,12 @@ export async function callOpenAiCompatibleChat(
         method: "POST",
         headers,
         body: JSON.stringify(
-          buildPayload(useResponseFormat, downgradeDeveloperRole, useTools),
+          buildPayload(
+            useResponseFormat,
+            downgradeDeveloperRole,
+            useTools,
+            useReasoning,
+          ),
         ),
         cache: "no-store",
         signal: buildRequestAbortSignal(effectiveTimeoutMs, options.signal),
@@ -485,6 +500,11 @@ export async function callOpenAiCompatibleChat(
             options.messages.some((m) => m.role === "developer")
           ) {
             downgradeDeveloperRole = true;
+            capabilityDowngradesUsed += 1;
+            continue;
+          }
+          if (useReasoning) {
+            useReasoning = false;
             capabilityDowngradesUsed += 1;
             continue;
           }
@@ -771,7 +791,7 @@ export async function streamOpenAiCompatibleChat(
     ? "openrouter"
     : (runtime?.providerName ?? "openai-compatible");
   const model =
-    options.modelOverride?.trim() || runtime?.model || "openai/gpt-4o-mini";
+    options.modelOverride?.trim() || runtime?.model || "nvidia/nemotron-3.5-lightning:free";
   const perCallTimeoutMs = Math.max(
     options.timeoutMs ?? runtime?.timeoutMs ?? 18_000,
     24_000,
@@ -798,10 +818,15 @@ export async function streamOpenAiCompatibleChat(
     model,
   });
 
+  const isFreeOpenRouterModel =
+    resolvedProviderName === "openrouter" &&
+    (model.trim().toLowerCase() === "openrouter/free" ||
+      model.trim().toLowerCase().endsWith(":free"));
   const requestedTools = Boolean(options.tools && options.tools.length > 0);
   let useStreamOptions = true;
   let downgradeDeveloperRole = capabilities.instructionRole !== "developer";
   let useTools = requestedTools && capabilities.supportsToolCalling;
+  let useReasoning = isFreeOpenRouterModel;
 
   const buildPayload = () => ({
     model,
@@ -811,6 +836,9 @@ export async function streamOpenAiCompatibleChat(
     temperature: options.temperature ?? 0.2,
     max_tokens: options.maxTokens ?? 1100,
     stream: true,
+    ...(useReasoning && isFreeOpenRouterModel
+      ? { reasoning: { max_tokens: 192 } }
+      : {}),
     ...(useStreamOptions ? { stream_options: { include_usage: true } } : {}),
     ...(useTools &&
     options.tools &&
@@ -876,6 +904,11 @@ export async function streamOpenAiCompatibleChat(
             options.messages.some((m) => m.role === "developer")
           ) {
             downgradeDeveloperRole = true;
+            capabilityDowngradesUsed += 1;
+            continue;
+          }
+          if (useReasoning) {
+            useReasoning = false;
             capabilityDowngradesUsed += 1;
             continue;
           }

@@ -132,58 +132,19 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "search_services",
-      description: DALILAK_AI_TOOL_POLICIES.search_services.description,
+      description: "Search published Dalilak services by need, category, specialty, delivery, city, or budget.",
       parameters: {
         type: "object",
         properties: {
-          query: {
-            type: "string",
-            maxLength: 200,
-            description:
-              "Concise description of the service or specialist requested (e.g., 'مدرس رياضيات للثانوية', 'تطوير موقع Next.js', 'كهربائي في تعز', 'مصمم شعارات').",
-          },
-          categorySlug: {
-            type: "string",
-            description:
-              "Optional verified Dalilak category slug from the active catalog (e.g. 'educational-services', 'technical-services', 'creative-services', 'professional-services', 'academic-services').",
-          },
-          subcategorySlug: {
-            type: "string",
-            description:
-              "Optional verified Dalilak subcategory slug from the active catalog.",
-          },
-          subjectOrSpecialty: {
-            type: "string",
-            description:
-              "Optional specific subject, academic stage, or tech stack stated by the user (e.g., 'رياضيات للثانوية', 'Next.js', 'Flutter'). Leave omitted for broad requests.",
-          },
-          keywords: {
-            type: "array",
-            items: { type: "string" },
-            maxItems: 8,
-            description:
-              "Optional 2-5 semantic search keywords in Arabic/English matching marketplace service titles/specialties (especially helpful for dialectal or English queries against an Arabic-primary catalog).",
-          },
-          deliveryType: {
-            type: "string",
-            enum: ["in_person", "remote", "both"],
-            description:
-              "Preferred delivery mode: 'in_person', 'remote', or 'both'.",
-          },
-          city: {
-            type: "string",
-            description:
-              "Yemeni governorate/city name when in-person or requested (e.g., 'صنعاء', 'تعز', 'عدن', 'إب'). Omit for remote.",
-          },
-          maxBudget: {
-            type: "number",
-            minimum: 0,
-            description: "Optional maximum budget amount if stated by the user.",
-          },
-          currencyCode: {
-            type: "string",
-            enum: ["YER", "USD", "SAR"],
-          },
+          query: { type: "string", maxLength: 200, description: "Requested service or specialist." },
+          categorySlug: { type: "string", description: "Active category slug if clear." },
+          subcategorySlug: { type: "string", description: "Active subcategory slug if clear." },
+          subjectOrSpecialty: { type: "string", description: "Specific subject or stack if stated." },
+          keywords: { type: "array", items: { type: "string" }, maxItems: 8, description: "2-5 Arabic/English search terms." },
+          deliveryType: { type: "string", enum: ["in_person", "remote", "both"] },
+          city: { type: "string", description: "Yemeni city (omit for remote)." },
+          maxBudget: { type: "number", minimum: 0 },
+          currencyCode: { type: "string", enum: ["YER", "USD", "SAR"] },
           locale: { type: "string", enum: ["ar", "en"] },
           limit: { type: "integer", minimum: 1, maximum: 12 },
         },
@@ -195,7 +156,7 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "search_providers",
-      description: DALILAK_AI_TOOL_POLICIES.search_providers.description,
+      description: "Search published Dalilak providers by query, specialty, or city.",
       parameters: {
         type: "object",
         properties: {
@@ -211,7 +172,7 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "get_service_details",
-      description: DALILAK_AI_TOOL_POLICIES.get_service_details.description,
+      description: "Get public details of a published service by UUID or slug.",
       parameters: {
         type: "object",
         properties: {
@@ -225,7 +186,7 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "get_provider_profile",
-      description: DALILAK_AI_TOOL_POLICIES.get_provider_profile.description,
+      description: "Get public profile, skills, verification, ratings, and services of a provider by slug.",
       parameters: {
         type: "object",
         properties: {
@@ -239,24 +200,15 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "compare_providers",
-      description: DALILAK_AI_TOOL_POLICIES.compare_providers.description,
+      description: "Compare published services/providers by price, rating, verification, or overall fit.",
       parameters: {
         type: "object",
         properties: {
-          query: {
-            type: "string",
-            maxLength: 200,
-            description:
-              "Service or specialty to compare providers for (e.g., 'تطوير مواقع', 'مدرس رياضيات').",
-          },
+          query: { type: "string", maxLength: 200 },
           categorySlug: { type: "string" },
           subcategorySlug: { type: "string" },
           subjectOrSpecialty: { type: "string" },
-          keywords: {
-            type: "array",
-            items: { type: "string" },
-            maxItems: 8,
-          },
+          keywords: { type: "array", items: { type: "string" }, maxItems: 8 },
           deliveryType: { type: "string", enum: ["in_person", "remote", "both"] },
           city: { type: "string" },
           maxBudget: { type: "number", minimum: 0 },
@@ -273,7 +225,7 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "get_categories",
-      description: DALILAK_AI_TOOL_POLICIES.get_categories.description,
+      description: "List active Dalilak categories and subcategories.",
       parameters: {
         type: "object",
         properties: {
@@ -286,7 +238,7 @@ export const DALILAK_AI_TOOL_DEFINITIONS: readonly AiToolFunctionDefinition[] = 
     type: "function",
     function: {
       name: "get_platform_help",
-      description: DALILAK_AI_TOOL_POLICIES.get_platform_help.description,
+      description: "Get official Dalilak platform help by topic.",
       parameters: {
         type: "object",
         properties: {
