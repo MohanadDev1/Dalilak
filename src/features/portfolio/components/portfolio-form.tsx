@@ -18,6 +18,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AiWritingTriggerButton,
+  DescriptionRefineToolbar,
+  detectPredominantTextLanguage,
+  useContextualAiField,
+} from "@/features/ai/provider/components/description-refine-toolbar";
 import { focusFirstInvalidField } from "@/lib/form-validation";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import type { Locale } from "@/types";
@@ -35,9 +41,16 @@ import {
   isAllowedPortfolioImageMimeType,
 } from "../lib/portfolio-validation";
 
+export interface PortfolioProviderWritingContext {
+  categoryName?: string;
+  specialization?: string;
+  skills?: readonly string[];
+}
+
 export interface PortfolioFormProps {
   item?: PortfolioItem | null;
   locale?: Locale;
+  providerContext?: PortfolioProviderWritingContext;
   onSuccess?: (item: PortfolioItem) => void;
   onCancel?: () => void;
 }
@@ -45,6 +58,7 @@ export interface PortfolioFormProps {
 export function PortfolioForm({
   item,
   locale = "ar",
+  providerContext,
   onSuccess,
   onCancel,
 }: PortfolioFormProps) {
@@ -92,6 +106,22 @@ export function PortfolioForm({
       return next;
     });
   };
+
+  const applyPortfolioDescription = React.useCallback((next: string) => {
+    setDescription(next);
+    setFieldErrors((prev) => {
+      if (!prev.description) return prev;
+      const copy = { ...prev };
+      delete copy.description;
+      return copy;
+    });
+  }, []);
+
+  const descAi = useContextualAiField({
+    currentValue: description,
+    onApplyValue: applyPortfolioDescription,
+    maxChars: MAX_PORTFOLIO_DESC_LENGTH,
+  });
 
   // Clean up object URL on unmount or file change
   React.useEffect(() => {
@@ -327,9 +357,19 @@ export function PortfolioForm({
 
       {/* 2. Project Description */}
       <div className="space-y-2">
-        <Label htmlFor="portfolio-description" className="text-sm font-medium">
-          {t("descriptionLabel")}
-        </Label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="portfolio-description" className="text-sm font-medium">
+            {t("descriptionLabel")}
+          </Label>
+          <AiWritingTriggerButton
+            fieldId="portfolio-description"
+            isOpen={descAi.isOpen}
+            onToggle={descAi.toggleOpen}
+            canUndo={descAi.canUndo}
+            onUndo={descAi.undoLastApply}
+            disabled={isSubmitting}
+          />
+        </div>
         <Textarea
           id="portfolio-description"
           name="description"
@@ -341,12 +381,30 @@ export function PortfolioForm({
           placeholder={t("descriptionPlaceholder")}
           disabled={isSubmitting}
           rows={3}
-          maxLength={2000}
+          maxLength={MAX_PORTFOLIO_DESC_LENGTH}
           aria-invalid={Boolean(fieldErrors.description)}
           aria-describedby={
             fieldErrors.description ? "portfolio-description-error" : undefined
           }
         />
+        {descAi.isOpen && (
+          <DescriptionRefineToolbar
+            fieldType="portfolio_description"
+            targetLanguage={detectPredominantTextLanguage(description, locale)}
+            locale={locale}
+            currentTitle={title}
+            currentDescription={description}
+            categoryName={providerContext?.categoryName}
+            specialization={providerContext?.specialization}
+            skills={providerContext?.skills ?? []}
+            maxChars={MAX_PORTFOLIO_DESC_LENGTH}
+            disabled={isSubmitting}
+            canExternalUndo={descAi.canUndo}
+            onExternalUndo={descAi.undoLastApply}
+            onApplyDescription={descAi.applyGeneratedText}
+            onClose={() => descAi.setIsOpen(false)}
+          />
+        )}
         <div className="flex justify-between items-start gap-2">
           <div className="min-w-0 flex-1">
             <FormFieldError
@@ -355,7 +413,7 @@ export function PortfolioForm({
             />
           </div>
           <span className="shrink-0 text-xs text-muted-foreground font-numeric">
-            {description.length}/2000
+            {description.length}/{MAX_PORTFOLIO_DESC_LENGTH}
           </span>
         </div>
       </div>

@@ -96,12 +96,16 @@ export function buildDeterministicDescriptionRefinement(params: {
       locale === "ar"
         ? "تم تنظيم الوصف في نقاط واضحة للعملاء بالاعتماد على نصك الأصلي فقط."
         : "Organized your description into clear bullet points using only your original text.";
-  } else if (action === "rewrite_professional" || action === "improve") {
+  } else if (
+    action === "rewrite_professional" ||
+    action === "improve" ||
+    action === "generate"
+  ) {
     refinedText =
       targetLanguage === "ar"
         ? `نقدم لكم: ${cleaned}`
         : `Service overview: ${cleaned}`;
-  } else if (action === "fix_spelling") {
+  } else if (action === "fix_spelling" || action === "fix_grammar") {
     refinedText = cleaned
       .replace(/\s{2,}/g, " ")
       .replace(/([،.,؛])([^\s])/g, "$1 $2");

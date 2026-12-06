@@ -126,12 +126,46 @@ export interface CategoryCheckResult {
   source: "ai" | "fallback";
 }
 
+export const WRITING_ASSISTANT_FIELD_TYPES = [
+  "service_description",
+  "profile_bio",
+  "experience_summary",
+  "portfolio_description",
+] as const;
+
+export type WritingAssistantFieldType =
+  (typeof WRITING_ASSISTANT_FIELD_TYPES)[number];
+
+export const WRITING_FIELD_MAX_CHARS: Readonly<
+  Record<WritingAssistantFieldType, number>
+> = {
+  service_description: 3000,
+  profile_bio: 2000,
+  experience_summary: 2000,
+  portfolio_description: 2000,
+} as const;
+
+export const CONTEXTUAL_WRITING_CORE_ACTIONS = [
+  "generate",
+  "improve",
+  "shorten",
+  "expand",
+  "fix_grammar",
+  "translate",
+] as const;
+
+export type ContextualWritingCoreAction =
+  (typeof CONTEXTUAL_WRITING_CORE_ACTIONS)[number];
+
 export const DESCRIPTION_REFINE_ACTIONS = [
+  "generate",
   "improve",
   "rewrite_professional",
+  "fix_grammar",
   "fix_spelling",
   "shorten",
   "expand",
+  "translate",
   "clarify",
   "extract_highlights",
   "suggest_title",
@@ -141,20 +175,115 @@ export type DescriptionRefineAction = (typeof DESCRIPTION_REFINE_ACTIONS)[number
 
 export const descriptionRefineRequestSchema = z.object({
   action: z.enum(DESCRIPTION_REFINE_ACTIONS),
+  fieldType: z
+    .enum(WRITING_ASSISTANT_FIELD_TYPES)
+    .default("service_description"),
   targetLanguage: z.enum(["ar", "en"]).default("ar"),
   locale: aiLocaleSchema,
-  currentTitle: z.string().trim().max(AI_INPUT_LIMITS.maxServiceTitleChars).default(""),
+  currentTitle: z
+    .string()
+    .trim()
+    .max(AI_INPUT_LIMITS.maxServiceTitleChars)
+    .default(""),
   currentDescription: z
     .string()
     .trim()
-    .min(5)
-    .max(AI_INPUT_LIMITS.maxServiceDescriptionChars),
+    .max(AI_INPUT_LIMITS.maxServiceDescriptionChars)
+    .default(""),
+  counterpartText: z
+    .string()
+    .trim()
+    .max(AI_INPUT_LIMITS.maxServiceDescriptionChars)
+    .optional()
+    .default(""),
+  userPrompt: z.string().trim().max(600).optional().default(""),
   categoryName: z.string().trim().max(120).optional(),
+  subcategoryName: z.string().trim().max(120).optional(),
+  specialization: z.string().trim().max(120).optional(),
+  skills: z
+    .array(z.string().trim().min(1).max(60))
+    .max(25)
+    .optional()
+    .default([]),
+  yearsOfExperience: z.number().int().min(0).max(70).optional(),
+  deliveryType: z.enum(["in_person", "remote", "both"]).optional(),
+  city: z.string().trim().max(80).optional(),
+  pricingSummary: z.string().trim().max(120).optional(),
+  maxChars: z.number().int().min(80).max(3000).optional(),
 });
 
 export type DescriptionRefineRequestInput = z.infer<
   typeof descriptionRefineRequestSchema
 >;
+
+/**
+ * Evaluates whether the caller supplied sufficient existing text or form context
+ * for the requested AI writing action (shared between UI and server validation).
+ */
+export function hasSufficientWritingContext(params: {
+  action: DescriptionRefineAction;
+  currentDescription?: string;
+  counterpartText?: string;
+  userPrompt?: string;
+  currentTitle?: string;
+  categoryName?: string;
+  subcategoryName?: string;
+  specialization?: string;
+  skills?: readonly string[];
+}): boolean {
+  const desc = (params.currentDescription ?? "").trim();
+  const counterpart = (params.counterpartText ?? "").trim();
+  const prompt = (params.userPrompt ?? "").trim();
+  const title = (params.currentTitle ?? "").trim();
+  const spec = (params.specialization ?? "").trim();
+  const cat = (params.categoryName ?? "").trim();
+  const sub = (params.subcategoryName ?? "").trim();
+  const skillsCount = (params.skills ?? []).filter((s) => s.trim().length > 0).length;
+
+  if (params.action === "translate") {
+    return desc.length >= 3 || counterpart.length >= 3;
+  }
+
+  if (params.action === "generate") {
+    return (
+      prompt.length >= 5 ||
+      desc.length >= 8 ||
+      counterpart.length >= 10 ||
+      title.length >= 3 ||
+      spec.length >= 2 ||
+      (skillsCount >= 1 && Boolean(cat || sub)) ||
+      skillsCount >= 2
+    );
+  }
+
+  return desc.length >= 5;
+}
+
+/**
+ * Clamps AI-generated text strictly within the target field's character limit
+ * at a clean sentence or word boundary without mid-word truncation.
+ */
+export function clampWritingTextToLimit(text: string, maxChars: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxChars) {
+    return trimmed;
+  }
+  const sliced = trimmed.slice(0, maxChars);
+  const lastSentenceBreak = Math.max(
+    sliced.lastIndexOf("."),
+    sliced.lastIndexOf("؟"),
+    sliced.lastIndexOf("!"),
+    sliced.lastIndexOf("\n"),
+  );
+  if (lastSentenceBreak >= Math.floor(maxChars * 0.7)) {
+    return sliced.slice(0, lastSentenceBreak + 1).trim();
+  }
+  const lastSpace = sliced.lastIndexOf(" ");
+  if (lastSpace >= Math.floor(maxChars * 0.7)) {
+    return sliced.slice(0, lastSpace).trim();
+  }
+  return sliced.trim();
+}
 
 export const descriptionRefineAiOutputSchema = z.object({
   refinedText: z.string().trim().max(3000).default(""),
@@ -165,6 +294,7 @@ export const descriptionRefineAiOutputSchema = z.object({
 
 export interface DescriptionRefineResult {
   action: DescriptionRefineAction;
+  fieldType?: WritingAssistantFieldType;
   targetLanguage: "ar" | "en";
   originalText: string;
   refinedText: string;

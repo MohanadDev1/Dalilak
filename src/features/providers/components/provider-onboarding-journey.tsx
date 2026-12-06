@@ -65,6 +65,12 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
+import {
+  AiWritingTriggerButton,
+  DescriptionRefineToolbar,
+  detectPredominantTextLanguage,
+  useContextualAiField,
+} from "@/features/ai/provider/components/description-refine-toolbar";
 import { ProfileImproveAssistant } from "@/features/ai/provider/components/profile-improve-assistant";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import {
@@ -80,6 +86,7 @@ import {
   updateServiceAction,
 } from "@/features/services/actions";
 import {
+  MAX_SERVICE_DESC_LENGTH,
   SERVICE_PRICING_MODELS,
   SUPPORTED_SERVICE_CURRENCIES,
 } from "@/features/services/constants";
@@ -107,6 +114,8 @@ import {
   saveProviderOnboardingDraftAction,
 } from "../actions";
 import {
+  MAX_EXPERIENCE_SUMMARY_LENGTH,
+  MAX_PROVIDER_BIO_LENGTH,
   MAX_SKILLS_COUNT,
   MIN_DISPLAY_NAME_LENGTH,
   MIN_HEADLINE_LENGTH,
@@ -497,6 +506,66 @@ export function ProviderOnboardingJourney({
     () => categories.find((c) => c.id === primaryCategoryId) ?? null,
     [categories, primaryCategoryId],
   );
+  const activePrimaryCategoryName = activePrimaryCategoryObj
+    ? locale === "ar"
+      ? activePrimaryCategoryObj.nameAr
+      : activePrimaryCategoryObj.nameEn
+    : undefined;
+  const activeServiceCategoryName = activeServiceCategory
+    ? locale === "ar"
+      ? activeServiceCategory.nameAr
+      : activeServiceCategory.nameEn
+    : activePrimaryCategoryName;
+  const activeServiceSubcategoryObj = React.useMemo(
+    () =>
+      (activeServiceCategory?.subcategories ?? []).find(
+        (s) => s.id === serviceSubcategoryId,
+      ) ?? null,
+    [activeServiceCategory, serviceSubcategoryId],
+  );
+  const activeServiceSubcategoryName = activeServiceSubcategoryObj
+    ? locale === "ar"
+      ? activeServiceSubcategoryObj.nameAr
+      : activeServiceSubcategoryObj.nameEn
+    : undefined;
+
+  const applyOnboardingBioAr = React.useCallback((next: string) => {
+    setBioAr(next);
+    setStepErrors((prev) => {
+      if (!prev.bioAr) return prev;
+      const copy = { ...prev };
+      delete copy.bioAr;
+      return copy;
+    });
+  }, []);
+  const applyOnboardingExpSummary = React.useCallback((next: string) => {
+    setExperienceSummary(next);
+  }, []);
+  const applyOnboardingServiceDescAr = React.useCallback((next: string) => {
+    setServiceDescriptionAr(next);
+    setStepErrors((prev) => {
+      if (!prev.serviceDescriptionAr) return prev;
+      const copy = { ...prev };
+      delete copy.serviceDescriptionAr;
+      return copy;
+    });
+  }, []);
+
+  const onbBioAi = useContextualAiField({
+    currentValue: bioAr,
+    onApplyValue: applyOnboardingBioAr,
+    maxChars: MAX_PROVIDER_BIO_LENGTH,
+  });
+  const onbExpAi = useContextualAiField({
+    currentValue: experienceSummary,
+    onApplyValue: applyOnboardingExpSummary,
+    maxChars: MAX_EXPERIENCE_SUMMARY_LENGTH,
+  });
+  const onbSvcDescAi = useContextualAiField({
+    currentValue: serviceDescriptionAr,
+    onApplyValue: applyOnboardingServiceDescAr,
+    maxChars: MAX_SERVICE_DESC_LENGTH,
+  });
 
   const navigateToStage = (target: ProviderOnboardingStageId) => {
     const currentIdx = PROVIDER_ONBOARDING_STAGES.indexOf(activeStage);
@@ -1809,17 +1878,28 @@ export function ProviderOnboardingJourney({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label htmlFor="onb-bio" required>
                       {tProvider("form.bioArLabel")}
                     </Label>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {bioAr.trim().length}/{MIN_PROVIDER_BIO_LENGTH}+
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {bioAr.trim().length}/{MIN_PROVIDER_BIO_LENGTH}+
+                      </span>
+                      <AiWritingTriggerButton
+                        fieldId="onb-bio-ar"
+                        isOpen={onbBioAi.isOpen}
+                        onToggle={onbBioAi.toggleOpen}
+                        canUndo={onbBioAi.canUndo}
+                        onUndo={onbBioAi.undoLastApply}
+                        disabled={isSaving}
+                      />
+                    </div>
                   </div>
                   <Textarea
                     id="onb-bio"
                     rows={4}
+                    maxLength={MAX_PROVIDER_BIO_LENGTH}
                     value={bioAr}
                     onChange={(e) => {
                       setBioAr(e.target.value);
@@ -1839,6 +1919,28 @@ export function ProviderOnboardingJourney({
                       stepErrors.bioAr ? "onb-bio-error" : undefined
                     }
                   />
+                  {onbBioAi.isOpen && (
+                    <DescriptionRefineToolbar
+                      fieldType="profile_bio"
+                      targetLanguage="ar"
+                      locale={locale}
+                      currentTitle={headlineAr || headlineEn || ""}
+                      currentDescription={bioAr}
+                      counterpartText={bioEn}
+                      categoryName={activePrimaryCategoryName}
+                      specialization={primarySpecialization || undefined}
+                      skills={skills}
+                      yearsOfExperience={yearsOfExperience || undefined}
+                      deliveryType={deliveryPreference}
+                      city={city || undefined}
+                      maxChars={MAX_PROVIDER_BIO_LENGTH}
+                      disabled={isSaving}
+                      canExternalUndo={onbBioAi.canUndo}
+                      onExternalUndo={onbBioAi.undoLastApply}
+                      onApplyDescription={onbBioAi.applyGeneratedText}
+                      onClose={() => onbBioAi.setIsOpen(false)}
+                    />
+                  )}
                   <FormFieldError
                     id="onb-bio-error"
                     message={stepErrors.bioAr}
@@ -2258,17 +2360,51 @@ export function ProviderOnboardingJourney({
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="onb-experience-summary">
-                      {tProvider("form.experienceSummaryLabel")}
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="onb-experience-summary">
+                        {tProvider("form.experienceSummaryLabel")}
+                      </Label>
+                      <AiWritingTriggerButton
+                        fieldId="onb-experience-summary"
+                        isOpen={onbExpAi.isOpen}
+                        onToggle={onbExpAi.toggleOpen}
+                        canUndo={onbExpAi.canUndo}
+                        onUndo={onbExpAi.undoLastApply}
+                        disabled={isSaving}
+                      />
+                    </div>
                     <Textarea
                       id="onb-experience-summary"
                       rows={3}
+                      maxLength={MAX_EXPERIENCE_SUMMARY_LENGTH}
                       value={experienceSummary}
                       onChange={(e) => setExperienceSummary(e.target.value)}
                       placeholder={tProvider("form.experienceSummaryPlaceholder")}
                       disabled={isSaving}
                     />
+                    {onbExpAi.isOpen && (
+                      <DescriptionRefineToolbar
+                        fieldType="experience_summary"
+                        targetLanguage={detectPredominantTextLanguage(
+                          experienceSummary,
+                          locale,
+                        )}
+                        locale={locale}
+                        currentTitle={headlineAr || headlineEn || ""}
+                        currentDescription={experienceSummary}
+                        categoryName={activePrimaryCategoryName}
+                        specialization={primarySpecialization || undefined}
+                        skills={skills}
+                        yearsOfExperience={yearsOfExperience || undefined}
+                        city={city || undefined}
+                        maxChars={MAX_EXPERIENCE_SUMMARY_LENGTH}
+                        disabled={isSaving}
+                        canExternalUndo={onbExpAi.canUndo}
+                        onExternalUndo={onbExpAi.undoLastApply}
+                        onApplyDescription={onbExpAi.applyGeneratedText}
+                        onClose={() => onbExpAi.setIsOpen(false)}
+                      />
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -2915,17 +3051,28 @@ export function ProviderOnboardingJourney({
                         </div>
 
                         <div className="space-y-2 sm:col-span-2">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <Label htmlFor="onb-svc-desc" required>
                               {tServices("form.descriptionArLabel")}
                             </Label>
-                            <span className="font-mono text-[11px] text-muted-foreground">
-                              {serviceDescriptionAr.trim().length}/15+
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                {serviceDescriptionAr.trim().length}/15+
+                              </span>
+                              <AiWritingTriggerButton
+                                fieldId="onb-svc-desc"
+                                isOpen={onbSvcDescAi.isOpen}
+                                onToggle={onbSvcDescAi.toggleOpen}
+                                canUndo={onbSvcDescAi.canUndo}
+                                onUndo={onbSvcDescAi.undoLastApply}
+                                disabled={isSaving}
+                              />
+                            </div>
                           </div>
                           <Textarea
                             id="onb-svc-desc"
                             rows={3}
+                            maxLength={MAX_SERVICE_DESC_LENGTH}
                             value={serviceDescriptionAr}
                             onChange={(e) => {
                               setServiceDescriptionAr(e.target.value);
@@ -2951,6 +3098,30 @@ export function ProviderOnboardingJourney({
                                 : undefined
                             }
                           />
+                          {onbSvcDescAi.isOpen && (
+                            <DescriptionRefineToolbar
+                              fieldType="service_description"
+                              targetLanguage="ar"
+                              locale={locale}
+                              currentTitle={serviceTitleAr}
+                              currentDescription={serviceDescriptionAr}
+                              categoryName={activeServiceCategoryName}
+                              subcategoryName={activeServiceSubcategoryName}
+                              specialization={primarySpecialization || undefined}
+                              skills={skills}
+                              deliveryType={serviceDeliveryType}
+                              city={city || undefined}
+                              maxChars={MAX_SERVICE_DESC_LENGTH}
+                              disabled={isSaving}
+                              canExternalUndo={onbSvcDescAi.canUndo}
+                              onExternalUndo={onbSvcDescAi.undoLastApply}
+                              onApplyDescription={onbSvcDescAi.applyGeneratedText}
+                              onApplySuggestedTitle={(nextTitle) =>
+                                setServiceTitleAr(nextTitle)
+                              }
+                              onClose={() => onbSvcDescAi.setIsOpen(false)}
+                            />
+                          )}
                           <FormFieldError
                             id="onb-svc-desc-error"
                             message={stepErrors.serviceDescriptionAr}
@@ -3202,6 +3373,11 @@ export function ProviderOnboardingJourney({
           </DialogHeader>
           <PortfolioForm
             locale={locale}
+            providerContext={{
+              categoryName: activePrimaryCategoryName,
+              specialization: primarySpecialization || undefined,
+              skills,
+            }}
             onSuccess={(createdItem) => {
               setPortfolioItems((prev) => [createdItem, ...prev]);
               setIsPortfolioDialogOpen(false);

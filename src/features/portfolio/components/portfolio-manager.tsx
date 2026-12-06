@@ -28,17 +28,22 @@ import {
   deletePortfolioItemAction,
   togglePortfolioItemPublishAction,
 } from "../actions/portfolio-actions";
-import { PortfolioForm } from "./portfolio-form";
+import {
+  PortfolioForm,
+  type PortfolioProviderWritingContext,
+} from "./portfolio-form";
 import { PortfolioGrid } from "./portfolio-grid";
 
 export interface PortfolioManagerProps {
   initialItems: PortfolioItem[];
   locale?: Locale;
+  providerContext?: PortfolioProviderWritingContext;
 }
 
 export function PortfolioManager({
   initialItems,
   locale = "ar",
+  providerContext,
 }: PortfolioManagerProps) {
   const t = useTranslations("Portfolio");
 
@@ -264,6 +269,7 @@ export function PortfolioManager({
           <PortfolioForm
             item={editingItem}
             locale={locale}
+            providerContext={providerContext}
             onSuccess={handleFormSuccess}
             onCancel={() => {
               setIsFormOpen(false);

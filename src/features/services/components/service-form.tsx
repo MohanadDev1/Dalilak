@@ -48,7 +48,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryMismatchAlert } from "@/features/ai/provider/components/category-mismatch-alert";
-import { DescriptionRefineToolbar } from "@/features/ai/provider/components/description-refine-toolbar";
+import {
+  AiWritingTriggerButton,
+  DescriptionRefineToolbar,
+  useContextualAiField,
+} from "@/features/ai/provider/components/description-refine-toolbar";
 import { ServiceDraftAssistantPanel } from "@/features/ai/provider/components/service-draft-assistant-panel";
 import type { ServiceDraftSuggestion } from "@/features/ai/provider/schemas";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
@@ -69,6 +73,7 @@ import type {
 import { createServiceAction, updateServiceAction } from "../actions";
 import {
   ALLOWED_SERVICE_IMAGE_MIME_TYPES,
+  MAX_SERVICE_DESC_LENGTH,
   SERVICE_DELIVERY_TYPES,
   SERVICE_FORM_STEPS,
   SERVICE_PRICING_MODELS,
@@ -269,6 +274,45 @@ export function ServiceForm({
       null,
     [availableSubcategories, selectedSubcategoryId],
   );
+
+  const applyDescriptionAr = React.useCallback(
+    (next: string) =>
+      setValue("descriptionAr", next, {
+        shouldValidate: true,
+        shouldDirty: true,
+      }),
+    [setValue],
+  );
+  const applyDescriptionEn = React.useCallback(
+    (next: string) =>
+      setValue("descriptionEn", next, {
+        shouldValidate: true,
+        shouldDirty: true,
+      }),
+    [setValue],
+  );
+
+  const descArAi = useContextualAiField({
+    currentValue: watchedDescriptionAr ?? "",
+    onApplyValue: applyDescriptionAr,
+    maxChars: MAX_SERVICE_DESC_LENGTH,
+  });
+  const descEnAi = useContextualAiField({
+    currentValue: watchedDescriptionEn ?? "",
+    onApplyValue: applyDescriptionEn,
+    maxChars: MAX_SERVICE_DESC_LENGTH,
+  });
+
+  const activeCategoryName = activeCategoryObj
+    ? locale === "ar"
+      ? activeCategoryObj.nameAr
+      : activeCategoryObj.nameEn
+    : undefined;
+  const activeSubcategoryName = activeSubcategoryObj
+    ? locale === "ar"
+      ? activeSubcategoryObj.nameAr
+      : activeSubcategoryObj.nameEn
+    : undefined;
 
   const matchedCityCatalog = React.useMemo(() => {
     const normalized = watchedCity?.trim().toLowerCase() ?? "";
@@ -813,8 +857,13 @@ export function ServiceForm({
                   variant="ghost"
                   size="sm"
                   data-service-ai-refine-toggle="true"
-                  aria-expanded={showAiRefineTools}
-                  onClick={() => setShowAiRefineTools((v) => !v)}
+                  aria-expanded={showAiRefineTools || descArAi.isOpen || descEnAi.isOpen}
+                  onClick={() => {
+                    const nextOpen = !(showAiRefineTools || descArAi.isOpen || descEnAi.isOpen);
+                    setShowAiRefineTools(nextOpen);
+                    descArAi.setIsOpen(nextOpen);
+                    descEnAi.setIsOpen(nextOpen);
+                  }}
                   className="gap-1.5 self-start text-xs text-primary hover:text-primary sm:self-auto"
                 >
                   <Sparkles className="size-3.5" aria-hidden="true" />
@@ -879,13 +928,27 @@ export function ServiceForm({
 
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="descriptionAr" required>
-                      {tServices("form.descriptionArLabel")}
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="descriptionAr" required>
+                        {tServices("form.descriptionArLabel")}
+                      </Label>
+                      <AiWritingTriggerButton
+                        fieldId="service-description-ar"
+                        isOpen={showAiRefineTools || descArAi.isOpen}
+                        onToggle={() => {
+                          if (showAiRefineTools) setShowAiRefineTools(false);
+                          descArAi.toggleOpen();
+                        }}
+                        canUndo={descArAi.canUndo}
+                        onUndo={descArAi.undoLastApply}
+                        disabled={isSubmitting}
+                      />
+                    </div>
                     <Textarea
                       id="descriptionAr"
                       dir="rtl"
                       rows={5}
+                      maxLength={MAX_SERVICE_DESC_LENGTH}
                       placeholder={tServices("form.descriptionArPlaceholder")}
                       aria-required="true"
                       aria-invalid={Boolean(errors.descriptionAr)}
@@ -894,31 +957,33 @@ export function ServiceForm({
                       }
                       {...register("descriptionAr")}
                     />
-                    {showAiRefineTools && (
+                    {(showAiRefineTools || descArAi.isOpen) && (
                       <DescriptionRefineToolbar
+                        fieldType="service_description"
                         targetLanguage="ar"
                         locale={locale}
-                        currentTitle={watchedTitleAr ?? ""}
+                        currentTitle={watchedTitleAr || watchedTitleEn || ""}
                         currentDescription={watchedDescriptionAr ?? ""}
-                        categoryName={
-                          activeCategoryObj
-                            ? locale === "ar"
-                              ? activeCategoryObj.nameAr
-                              : activeCategoryObj.nameEn
-                            : undefined
-                        }
-                        onApplyDescription={(next) =>
-                          setValue("descriptionAr", next, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                          })
-                        }
+                        counterpartText={watchedDescriptionEn ?? ""}
+                        categoryName={activeCategoryName}
+                        subcategoryName={activeSubcategoryName}
+                        deliveryType={selectedDeliveryType}
+                        city={watchedCity || undefined}
+                        maxChars={MAX_SERVICE_DESC_LENGTH}
+                        disabled={isSubmitting}
+                        canExternalUndo={descArAi.canUndo}
+                        onExternalUndo={descArAi.undoLastApply}
+                        onApplyDescription={descArAi.applyGeneratedText}
                         onApplySuggestedTitle={(nextTitle) =>
                           setValue("titleAr", nextTitle, {
                             shouldValidate: true,
                             shouldDirty: true,
                           })
                         }
+                        onClose={() => {
+                          setShowAiRefineTools(false);
+                          descArAi.setIsOpen(false);
+                        }}
                       />
                     )}
                     <FormFieldError
@@ -928,13 +993,27 @@ export function ServiceForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="descriptionEn">
-                      {tServices("form.descriptionEnLabel")}
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="descriptionEn">
+                        {tServices("form.descriptionEnLabel")}
+                      </Label>
+                      <AiWritingTriggerButton
+                        fieldId="service-description-en"
+                        isOpen={showAiRefineTools || descEnAi.isOpen}
+                        onToggle={() => {
+                          if (showAiRefineTools) setShowAiRefineTools(false);
+                          descEnAi.toggleOpen();
+                        }}
+                        canUndo={descEnAi.canUndo}
+                        onUndo={descEnAi.undoLastApply}
+                        disabled={isSubmitting}
+                      />
+                    </div>
                     <Textarea
                       id="descriptionEn"
                       dir="ltr"
                       rows={5}
+                      maxLength={MAX_SERVICE_DESC_LENGTH}
                       placeholder={tServices("form.descriptionEnPlaceholder")}
                       aria-invalid={Boolean(errors.descriptionEn)}
                       aria-describedby={
@@ -942,31 +1021,33 @@ export function ServiceForm({
                       }
                       {...register("descriptionEn")}
                     />
-                    {showAiRefineTools && (
+                    {(showAiRefineTools || descEnAi.isOpen) && (
                       <DescriptionRefineToolbar
+                        fieldType="service_description"
                         targetLanguage="en"
                         locale={locale}
-                        currentTitle={watchedTitleEn ?? ""}
+                        currentTitle={watchedTitleEn || watchedTitleAr || ""}
                         currentDescription={watchedDescriptionEn ?? ""}
-                        categoryName={
-                          activeCategoryObj
-                            ? locale === "ar"
-                              ? activeCategoryObj.nameAr
-                              : activeCategoryObj.nameEn
-                            : undefined
-                        }
-                        onApplyDescription={(next) =>
-                          setValue("descriptionEn", next, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                          })
-                        }
+                        counterpartText={watchedDescriptionAr ?? ""}
+                        categoryName={activeCategoryName}
+                        subcategoryName={activeSubcategoryName}
+                        deliveryType={selectedDeliveryType}
+                        city={watchedCity || undefined}
+                        maxChars={MAX_SERVICE_DESC_LENGTH}
+                        disabled={isSubmitting}
+                        canExternalUndo={descEnAi.canUndo}
+                        onExternalUndo={descEnAi.undoLastApply}
+                        onApplyDescription={descEnAi.applyGeneratedText}
                         onApplySuggestedTitle={(nextTitle) =>
                           setValue("titleEn", nextTitle, {
                             shouldValidate: true,
                             shouldDirty: true,
                           })
                         }
+                        onClose={() => {
+                          setShowAiRefineTools(false);
+                          descEnAi.setIsOpen(false);
+                        }}
                       />
                     )}
                     <FormFieldError

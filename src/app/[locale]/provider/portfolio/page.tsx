@@ -147,7 +147,14 @@ export default async function ProviderPortfolioPage({
       </div>
 
       <Container as="div" className="py-8">
-        <PortfolioManager initialItems={items} locale={resolvedLocale} />
+        <PortfolioManager
+          initialItems={items}
+          locale={resolvedLocale}
+          providerContext={{
+            specialization: provider.primary_specialization || undefined,
+            skills: provider.skills ?? [],
+          }}
+        />
       </Container>
     </div>
   );

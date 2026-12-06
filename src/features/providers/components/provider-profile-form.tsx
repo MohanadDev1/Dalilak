@@ -54,6 +54,12 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
+import {
+  AiWritingTriggerButton,
+  DescriptionRefineToolbar,
+  detectPredominantTextLanguage,
+  useContextualAiField,
+} from "@/features/ai/provider/components/description-refine-toolbar";
 import type { ProfileImproveResult } from "@/features/ai/provider/schemas";
 import type { ProviderPaymentMethodItem } from "@/features/payments/types";
 import type { CityCatalogItem } from "@/features/users/types";
@@ -65,6 +71,8 @@ import { cn } from "@/lib/utils";
 import type { Locale, ProviderDeliveryPreference } from "@/types";
 import { upsertProviderProfileAction } from "../actions";
 import {
+  MAX_EXPERIENCE_SUMMARY_LENGTH,
+  MAX_PROVIDER_BIO_LENGTH,
   MAX_SKILLS_COUNT,
   PROVIDER_DELIVERY_TYPES,
 } from "../constants";
@@ -243,6 +251,52 @@ export function ProviderProfileForm({
   });
 
   const watchedValues = watch();
+
+  const selectedProfileCategory = React.useMemo(
+    () =>
+      categories.find((c) => c.id === watchedValues.primaryCategoryId) ?? null,
+    [categories, watchedValues.primaryCategoryId],
+  );
+  const selectedProfileCategoryName = selectedProfileCategory
+    ? locale === "ar"
+      ? selectedProfileCategory.nameAr
+      : selectedProfileCategory.nameEn
+    : undefined;
+
+  const applyBioAr = React.useCallback(
+    (next: string) =>
+      setValue("bioAr", next, { shouldValidate: true, shouldDirty: true }),
+    [setValue],
+  );
+  const applyBioEn = React.useCallback(
+    (next: string) =>
+      setValue("bioEn", next, { shouldValidate: true, shouldDirty: true }),
+    [setValue],
+  );
+  const applyExperienceSummary = React.useCallback(
+    (next: string) =>
+      setValue("experienceSummary", next, {
+        shouldValidate: true,
+        shouldDirty: true,
+      }),
+    [setValue],
+  );
+
+  const bioArAi = useContextualAiField({
+    currentValue: watchedValues.bioAr ?? "",
+    onApplyValue: applyBioAr,
+    maxChars: MAX_PROVIDER_BIO_LENGTH,
+  });
+  const bioEnAi = useContextualAiField({
+    currentValue: watchedValues.bioEn ?? "",
+    onApplyValue: applyBioEn,
+    maxChars: MAX_PROVIDER_BIO_LENGTH,
+  });
+  const expSummaryAi = useContextualAiField({
+    currentValue: watchedValues.experienceSummary ?? "",
+    onApplyValue: applyExperienceSummary,
+    maxChars: MAX_EXPERIENCE_SUMMARY_LENGTH,
+  });
 
   const selectedCityCatalog = React.useMemo(() => {
     const trimmedCity = (watchedValues.city ?? "").trim().toLowerCase();
@@ -846,13 +900,24 @@ export function ProviderProfileForm({
 
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="provider-bio-ar" required>
-                      {tProvider("form.bioArLabel")}
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="provider-bio-ar" required>
+                        {tProvider("form.bioArLabel")}
+                      </Label>
+                      <AiWritingTriggerButton
+                        fieldId="provider-bio-ar"
+                        isOpen={bioArAi.isOpen}
+                        onToggle={bioArAi.toggleOpen}
+                        canUndo={bioArAi.canUndo}
+                        onUndo={bioArAi.undoLastApply}
+                        disabled={isSubmitting}
+                      />
+                    </div>
                     <Textarea
                       id="provider-bio-ar"
                       rows={5}
                       dir="rtl"
+                      maxLength={MAX_PROVIDER_BIO_LENGTH}
                       placeholder={tProvider("form.bioArPlaceholder")}
                       disabled={isSubmitting}
                       aria-required="true"
@@ -862,6 +927,36 @@ export function ProviderProfileForm({
                       }
                       {...register("bioAr")}
                     />
+                    {bioArAi.isOpen && (
+                      <DescriptionRefineToolbar
+                        fieldType="profile_bio"
+                        targetLanguage="ar"
+                        locale={locale}
+                        currentTitle={
+                          watchedValues.headlineAr ||
+                          watchedValues.headlineEn ||
+                          ""
+                        }
+                        currentDescription={watchedValues.bioAr ?? ""}
+                        counterpartText={watchedValues.bioEn ?? ""}
+                        categoryName={selectedProfileCategoryName}
+                        specialization={
+                          watchedValues.primarySpecialization || undefined
+                        }
+                        skills={watchedValues.skills ?? []}
+                        yearsOfExperience={
+                          Number(watchedValues.yearsOfExperience) || undefined
+                        }
+                        deliveryType={watchedValues.deliveryPreference}
+                        city={watchedValues.city || undefined}
+                        maxChars={MAX_PROVIDER_BIO_LENGTH}
+                        disabled={isSubmitting}
+                        canExternalUndo={bioArAi.canUndo}
+                        onExternalUndo={bioArAi.undoLastApply}
+                        onApplyDescription={bioArAi.applyGeneratedText}
+                        onClose={() => bioArAi.setIsOpen(false)}
+                      />
+                    )}
                     <FormFieldError
                       id="provider-bio-ar-error"
                       message={errors.bioAr?.message}
@@ -869,13 +964,24 @@ export function ProviderProfileForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="provider-bio-en">
-                      {tProvider("form.bioEnLabel")}
-                    </Label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="provider-bio-en">
+                        {tProvider("form.bioEnLabel")}
+                      </Label>
+                      <AiWritingTriggerButton
+                        fieldId="provider-bio-en"
+                        isOpen={bioEnAi.isOpen}
+                        onToggle={bioEnAi.toggleOpen}
+                        canUndo={bioEnAi.canUndo}
+                        onUndo={bioEnAi.undoLastApply}
+                        disabled={isSubmitting}
+                      />
+                    </div>
                     <Textarea
                       id="provider-bio-en"
                       rows={5}
                       dir="ltr"
+                      maxLength={MAX_PROVIDER_BIO_LENGTH}
                       placeholder={tProvider("form.bioEnPlaceholder")}
                       disabled={isSubmitting}
                       aria-invalid={Boolean(errors.bioEn)}
@@ -884,6 +990,36 @@ export function ProviderProfileForm({
                       }
                       {...register("bioEn")}
                     />
+                    {bioEnAi.isOpen && (
+                      <DescriptionRefineToolbar
+                        fieldType="profile_bio"
+                        targetLanguage="en"
+                        locale={locale}
+                        currentTitle={
+                          watchedValues.headlineEn ||
+                          watchedValues.headlineAr ||
+                          ""
+                        }
+                        currentDescription={watchedValues.bioEn ?? ""}
+                        counterpartText={watchedValues.bioAr ?? ""}
+                        categoryName={selectedProfileCategoryName}
+                        specialization={
+                          watchedValues.primarySpecialization || undefined
+                        }
+                        skills={watchedValues.skills ?? []}
+                        yearsOfExperience={
+                          Number(watchedValues.yearsOfExperience) || undefined
+                        }
+                        deliveryType={watchedValues.deliveryPreference}
+                        city={watchedValues.city || undefined}
+                        maxChars={MAX_PROVIDER_BIO_LENGTH}
+                        disabled={isSubmitting}
+                        canExternalUndo={bioEnAi.canUndo}
+                        onExternalUndo={bioEnAi.undoLastApply}
+                        onApplyDescription={bioEnAi.applyGeneratedText}
+                        onClose={() => bioEnAi.setIsOpen(false)}
+                      />
+                    )}
                     <FormFieldError
                       id="provider-bio-en-error"
                       message={errors.bioEn?.message}
@@ -1179,12 +1315,23 @@ export function ProviderProfileForm({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="provider-experience-summary">
-                    {tProvider("form.experienceSummaryLabel")}
-                  </Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="provider-experience-summary">
+                      {tProvider("form.experienceSummaryLabel")}
+                    </Label>
+                    <AiWritingTriggerButton
+                      fieldId="provider-experience-summary"
+                      isOpen={expSummaryAi.isOpen}
+                      onToggle={expSummaryAi.toggleOpen}
+                      canUndo={expSummaryAi.canUndo}
+                      onUndo={expSummaryAi.undoLastApply}
+                      disabled={isSubmitting}
+                    />
+                  </div>
                   <Textarea
                     id="provider-experience-summary"
                     rows={3}
+                    maxLength={MAX_EXPERIENCE_SUMMARY_LENGTH}
                     placeholder={tProvider("form.experienceSummaryPlaceholder")}
                     disabled={isSubmitting}
                     aria-invalid={Boolean(errors.experienceSummary)}
@@ -1195,6 +1342,37 @@ export function ProviderProfileForm({
                     }
                     {...register("experienceSummary")}
                   />
+                  {expSummaryAi.isOpen && (
+                    <DescriptionRefineToolbar
+                      fieldType="experience_summary"
+                      targetLanguage={detectPredominantTextLanguage(
+                        watchedValues.experienceSummary ?? "",
+                        locale,
+                      )}
+                      locale={locale}
+                      currentTitle={
+                        watchedValues.headlineAr ||
+                        watchedValues.headlineEn ||
+                        ""
+                      }
+                      currentDescription={watchedValues.experienceSummary ?? ""}
+                      categoryName={selectedProfileCategoryName}
+                      specialization={
+                        watchedValues.primarySpecialization || undefined
+                      }
+                      skills={watchedValues.skills ?? []}
+                      yearsOfExperience={
+                        Number(watchedValues.yearsOfExperience) || undefined
+                      }
+                      city={watchedValues.city || undefined}
+                      maxChars={MAX_EXPERIENCE_SUMMARY_LENGTH}
+                      disabled={isSubmitting}
+                      canExternalUndo={expSummaryAi.canUndo}
+                      onExternalUndo={expSummaryAi.undoLastApply}
+                      onApplyDescription={expSummaryAi.applyGeneratedText}
+                      onClose={() => expSummaryAi.setIsOpen(false)}
+                    />
+                  )}
                   <FormFieldError
                     id="provider-experience-summary-error"
                     message={errors.experienceSummary?.message}
@@ -1376,6 +1554,12 @@ export function ProviderProfileForm({
               <PortfolioManager
                 initialItems={[...workspace.portfolioItems]}
                 locale={locale}
+                providerContext={{
+                  categoryName: selectedProfileCategoryName,
+                  specialization:
+                    watchedValues.primarySpecialization || undefined,
+                  skills: watchedValues.skills ?? [],
+                }}
               />
             ) : (
               <Alert variant="info">

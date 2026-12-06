@@ -9,7 +9,8 @@ export async function POST(request: NextRequest) {
     request,
     feature: "description_refine",
     schema: descriptionRefineRequestSchema,
-    requireProviderProfile: true,
+    // Allow authenticated active users drafting their initial provider bio/onboarding before saving profile row
+    requireProviderProfile: false,
     execute: (input, actor) => refineProviderServiceDescription(input, actor),
   });
 }

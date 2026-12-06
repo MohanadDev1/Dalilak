@@ -23,17 +23,19 @@ import type {
 import type { AuthenticatedAiActor } from "../server/auth-guard";
 import { checkDailyAiBudget, recordAiUsageLog } from "../server/usage-logger";
 import {
-  buildDeterministicDescriptionRefinement,
   buildDeterministicGroundedReply,
   buildDeterministicProfileImprovement,
   type RealServiceFactContext,
 } from "./fallback-helpers";
 import {
   categoryCheckAiOutputSchema,
+  clampWritingTextToLimit,
   descriptionRefineAiOutputSchema,
+  hasSufficientWritingContext,
   profileImproveAiOutputSchema,
   replySuggestAiOutputSchema,
   serviceDraftAiOutputSchema,
+  WRITING_FIELD_MAX_CHARS,
   type CategoryCheckRequestInput,
   type CategoryCheckResult,
   type DescriptionRefineRequestInput,
@@ -44,6 +46,7 @@ import {
   type ReplySuggestResult,
   type ServiceDraftRequestInput,
   type ServiceDraftSuggestion,
+  type WritingAssistantFieldType,
 } from "./schemas";
 import {
   buildDeterministicServiceDraft,
@@ -453,39 +456,109 @@ export async function checkProviderServiceCategoryMismatch(
 }
 
 /**
- * 3. Provider Assistant — Description Refinement (`POST /api/ai/provider/refine-description`)
+ * 3. Provider Assistant — Contextual Writing & Description Refinement (`POST /api/ai/provider/refine-description`)
+ *
+ * Strictly calls the configured server-side OpenRouter AI model (`callStructuredAi`).
+ * Never returns hardcoded, keyword-based, or fabricated responses.
  */
 export async function refineProviderServiceDescription(
   input: DescriptionRefineRequestInput,
   actor: AuthenticatedAiActor,
 ): Promise<DescriptionRefineResult> {
+  const fieldType: WritingAssistantFieldType =
+    input.fieldType ?? "service_description";
+  const fieldMaxLimit = WRITING_FIELD_MAX_CHARS[fieldType];
+  const effectiveMaxChars = Math.min(
+    input.maxChars ?? fieldMaxLimit,
+    fieldMaxLimit,
+  );
+
   const cleanDescription = sanitizeAiUserInput(
-    input.currentDescription,
+    input.currentDescription ?? "",
     AI_INPUT_LIMITS.maxServiceDescriptionChars,
   );
+  const cleanCounterpart = sanitizeAiUserInput(
+    input.counterpartText ?? "",
+    AI_INPUT_LIMITS.maxServiceDescriptionChars,
+  );
+  const cleanUserPrompt = sanitizeAiUserInput(input.userPrompt ?? "", 600);
   const cleanTitle = sanitizeAiUserInput(
-    input.currentTitle,
+    input.currentTitle ?? "",
     AI_INPUT_LIMITS.maxServiceTitleChars,
   );
-  assertSafeUserText(`${cleanTitle}\n${cleanDescription}`);
+  const cleanCategory = input.categoryName
+    ? sanitizeAiUserInput(input.categoryName, 120)
+    : "";
+  const cleanSubcategory = input.subcategoryName
+    ? sanitizeAiUserInput(input.subcategoryName, 120)
+    : "";
+  const cleanSpecialization = sanitizeAiUserInput(
+    input.specialization ||
+      actor.providerProfile?.primary_specialization ||
+      "",
+    120,
+  );
+  const rawSkills =
+    input.skills && input.skills.length > 0
+      ? input.skills
+      : (actor.providerProfile?.skills ?? []);
+  const cleanSkills = rawSkills
+    .map((s) => sanitizeAiUserInput(s, 60))
+    .filter(Boolean)
+    .slice(0, 25);
+  const cleanCity = input.city ? sanitizeAiUserInput(input.city, 80) : "";
+  const cleanPricing = input.pricingSummary
+    ? sanitizeAiUserInput(input.pricingSummary, 120)
+    : "";
+  const safeYears =
+    typeof input.yearsOfExperience === "number" && input.yearsOfExperience > 0
+      ? input.yearsOfExperience
+      : undefined;
+
+  if (
+    !hasSufficientWritingContext({
+      action: input.action,
+      currentDescription: cleanDescription,
+      counterpartText: cleanCounterpart,
+      userPrompt: cleanUserPrompt,
+      currentTitle: cleanTitle,
+      categoryName: cleanCategory,
+      subcategoryName: cleanSubcategory,
+      specialization: cleanSpecialization,
+      skills: cleanSkills,
+    })
+  ) {
+    throw new AiServiceError({
+      code: "AI_INVALID_INPUT",
+      message:
+        input.locale === "ar"
+          ? "يرجى كتابة نص أو نبذة قصيرة (أو تعبئة العنوان/التخصص) ليتمكن المساعد من الصياغة بدقة."
+          : "Please enter text or a short description (or fill in the title/specialization) so AI can assist accurately.",
+    });
+  }
+
+  assertSafeUserText(
+    [
+      cleanTitle,
+      cleanDescription,
+      cleanCounterpart,
+      cleanUserPrompt,
+      cleanCategory,
+      cleanSubcategory,
+      cleanSpecialization,
+      cleanSkills.join(", "),
+      cleanCity,
+      cleanPricing,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
 
   if (!isAiProviderConfigured()) {
-    const fallback = buildDeterministicDescriptionRefinement({
-      action: input.action,
-      targetLanguage: input.targetLanguage,
-      currentTitle: cleanTitle,
-      currentDescription: cleanDescription,
-      locale: input.locale,
+    throw new AiServiceError({
+      code: "AI_NOT_CONFIGURED",
+      message: "AI provider credentials are not configured on the server.",
     });
-    await recordAiUsageLog({
-      userId: actor.userId,
-      actorScope: "provider",
-      feature: "description_refine",
-      status: "fallback",
-      locale: input.locale,
-      metadata: { action: input.action },
-    });
-    return fallback;
   }
 
   const budget = await checkDailyAiBudget();
@@ -496,32 +569,85 @@ export async function refineProviderServiceDescription(
     });
   }
 
+  const fieldRoleDescriptions: Record<WritingAssistantFieldType, string> = {
+    service_description:
+      "a marketplace service listing description explaining clearly what the client receives, scope, and workflow",
+    profile_bio:
+      "a provider's professional profile biography introducing their real expertise and services to prospective clients",
+    experience_summary:
+      "a provider's practical experience summary highlighting their real background, domains practiced, and work approach",
+    portfolio_description:
+      "a portfolio project description summarizing the project goal, work executed, and tools/skills applied",
+  };
+
+  const targetLangName =
+    input.targetLanguage === "ar"
+      ? "Arabic (clear, natural Modern Standard Arabic)"
+      : "English (clear, natural professional English)";
+
   const actionDirectives: Record<DescriptionRefineRequestInput["action"], string> = {
-    improve: "Improve overall clarity, structure, and flow while keeping every fact strictly faithful to the original text.",
-    rewrite_professional: "Rewrite in a polished, professional marketplace tone suitable for clients, without adding unstated claims.",
-    fix_spelling: "Fix only spelling, grammar, and punctuation errors while keeping the original wording and meaning intact.",
-    shorten: "Condense into a crisp, high-impact summary preserving the core offering.",
-    expand: "Organize and expand the presentation clearly (e.g. structured sections or bullet points) strictly elaborating on what the provider already stated — never invent new credentials, prices, guarantees, or deliverables.",
-    clarify: "Make the service scope and client expectations easier to understand using simple, direct phrasing.",
-    extract_highlights: "Extract 3-6 concise factual highlights strictly from the provider's text into `highlights`.",
-    suggest_title: "Suggest 3-5 clear, accurate service titles strictly matching the description into `suggestedTitles`.",
+    generate: `Draft a clear, engaging, professional text for ${fieldRoleDescriptions[fieldType]} grounded strictly in the provided context, brief, and any existing draft.`,
+    improve:
+      "Improve overall clarity, structure, readability, and professional tone while keeping every fact strictly faithful to the original text.",
+    rewrite_professional:
+      "Rewrite in a polished, professional marketplace tone suitable for clients, without adding unstated claims.",
+    fix_grammar:
+      "Correct only grammar, spelling, and punctuation errors while preserving the original meaning, tone, and structure.",
+    fix_spelling:
+      "Fix only spelling, grammar, and punctuation errors while keeping the original wording and meaning intact.",
+    shorten:
+      "Condense the existing text into a crisp, concise, high-impact version preserving all essential facts.",
+    expand:
+      "Organize and expand the existing text clearly (e.g. structured paragraphs or concise bullet points) elaborating ONLY on what the provider already stated — never invent new facts.",
+    translate: `Translate the provided source text accurately and naturally into ${targetLangName}, preserving every stated detail without adding or omitting claims.`,
+    clarify:
+      "Make the scope and expectations easier for clients to understand using simple, direct phrasing.",
+    extract_highlights:
+      "Extract 3-6 concise factual highlights strictly from the provider's text into `highlights`.",
+    suggest_title:
+      "Suggest 3-5 clear, accurate titles strictly matching the description into `suggestedTitles`.",
   };
 
   const systemPrompt = [
-    "You are the Dalilak AI Writing Assistant for service providers.",
+    `You are the Dalilak Contextual AI Writing Assistant helping a service provider write ${fieldRoleDescriptions[fieldType]}.`,
     AI_CORE_SECURITY_SYSTEM_PREAMBLE,
     AI_JSON_OUTPUT_SECURITY_RULE,
+    `FIELD TYPE: ${fieldType} (strict maximum length: ${effectiveMaxChars} characters — keep \`refinedText\` well below ${effectiveMaxChars} characters).`,
     `ACTION: ${input.action} — ${actionDirectives[input.action]}`,
-    `TARGET OUTPUT LANGUAGE for refinedText/highlights/suggestedTitles: ${input.targetLanguage === "ar" ? "Arabic" : "English"}.`,
-    `SUMMARY LANGUAGE for summaryOfChanges: ${input.locale === "ar" ? "Arabic" : "English"}.`,
-    "TRUTHFULNESS GUARDRAIL: NEVER invent certificates, degrees, years of experience, prices, discounts, turnaround promises, or guarantees not explicitly mentioned in the input.",
+    `REQUIRED OUTPUT LANGUAGE: Write \`refinedText\` (and any \`highlights\` / \`suggestedTitles\`) STRICTLY in ${targetLangName}, regardless of the interface locale or input language.`,
+    `SUMMARY LANGUAGE: Write \`summaryOfChanges\` briefly in ${input.locale === "ar" ? "Arabic" : "English"}.`,
+    "STRICT TRUTHFULNESS & ANTI-HALLUCINATION RULES:",
+    "- NEVER invent qualifications, academic degrees, certifications, licenses, awards, employers, client names, or statistics.",
+    "- NEVER invent years of experience unless an explicit positive `Years of experience` value is provided in the context.",
+    "- NEVER invent prices, discounts, turnaround promises, or guaranteed outcomes.",
+    "- Use ONLY the non-sensitive context and text provided by the user.",
     "Return JSON: { refinedText, highlights, suggestedTitles, summaryOfChanges }.",
   ].join("\n\n");
 
+  const translationSource =
+    input.action === "translate" && !cleanDescription && cleanCounterpart
+      ? cleanCounterpart
+      : cleanDescription;
+
   const userPrompt = [
-    cleanTitle ? `Current title: ${cleanTitle}` : "",
-    input.categoryName ? `Category: ${input.categoryName}` : "",
-    wrapUntrustedUserContent("service_description", cleanDescription),
+    cleanTitle ? `Title / Headline: ${cleanTitle}` : "",
+    cleanCategory ? `Category: ${cleanCategory}` : "",
+    cleanSubcategory ? `Subcategory: ${cleanSubcategory}` : "",
+    cleanSpecialization ? `Specialization: ${cleanSpecialization}` : "",
+    cleanSkills.length > 0 ? `Skills: ${cleanSkills.join(", ")}` : "",
+    safeYears !== undefined ? `Years of experience: ${safeYears}` : "",
+    input.deliveryType ? `Delivery mode: ${input.deliveryType}` : "",
+    cleanCity ? `City: ${cleanCity}` : "",
+    cleanPricing ? `Pricing context: ${cleanPricing}` : "",
+    cleanUserPrompt
+      ? wrapUntrustedUserContent("provider_brief", cleanUserPrompt)
+      : "",
+    translationSource
+      ? wrapUntrustedUserContent("current_field_text", translationSource)
+      : "",
+    cleanCounterpart && translationSource !== cleanCounterpart
+      ? wrapUntrustedUserContent("counterpart_language_text", cleanCounterpart)
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -534,12 +660,33 @@ export async function refineProviderServiceDescription(
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.25,
-        maxTokens: 900,
+        temperature:
+          input.action === "fix_grammar" ||
+          input.action === "fix_spelling" ||
+          input.action === "translate"
+            ? 0.15
+            : 0.3,
+        maxTokens: 1000,
         locale: input.locale,
       },
       descriptionRefineAiOutputSchema,
     );
+
+    const clampedRefinedText = clampWritingTextToLimit(
+      completion.data.refinedText,
+      effectiveMaxChars,
+    );
+
+    if (
+      input.action !== "extract_highlights" &&
+      input.action !== "suggest_title" &&
+      !clampedRefinedText
+    ) {
+      throw new AiServiceError({
+        code: "AI_SCHEMA_VALIDATION_FAILED",
+        message: "AI returned an empty text suggestion.",
+      });
+    }
 
     await recordAiUsageLog({
       userId: actor.userId,
@@ -548,14 +695,19 @@ export async function refineProviderServiceDescription(
       status: "success",
       locale: input.locale,
       usage: completion.usage,
-      metadata: { action: input.action, targetLanguage: input.targetLanguage },
+      metadata: {
+        action: input.action,
+        fieldType,
+        targetLanguage: input.targetLanguage,
+      },
     });
 
     return {
       action: input.action,
+      fieldType,
       targetLanguage: input.targetLanguage,
       originalText: cleanDescription,
-      refinedText: completion.data.refinedText,
+      refinedText: clampedRefinedText,
       highlights: completion.data.highlights,
       suggestedTitles: completion.data.suggestedTitles,
       summaryOfChanges: completion.data.summaryOfChanges,
@@ -569,11 +721,16 @@ export async function refineProviderServiceDescription(
       status:
         error instanceof AiServiceError && error.code === "AI_TIMEOUT"
           ? "timeout"
-          : "error",
+          : error instanceof AiServiceError &&
+              (error.code === "AI_INVALID_JSON" ||
+                error.code === "AI_SCHEMA_VALIDATION_FAILED")
+            ? "invalid_output"
+            : "error",
       locale: input.locale,
       usage: error instanceof AiServiceError ? error.usage : undefined,
       metadata: {
         action: input.action,
+        fieldType,
         errorCode: error instanceof AiServiceError ? error.code : "UNKNOWN",
       },
     });
