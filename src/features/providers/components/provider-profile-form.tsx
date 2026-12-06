@@ -5,26 +5,30 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
+  Award,
   Briefcase,
   CheckCircle2,
+  ChevronDown,
   Eye,
   FileText,
-  Globe,
+  FolderKanban,
+  Landmark,
   MapPin,
   Plus,
   Save,
+  Settings,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, type FieldErrors, useForm } from "react-hook-form";
 
 import {
   FormFieldError,
   RequiredFieldsLegend,
 } from "@/components/shared/form-field-error";
-import { FadeIn } from "@/components/shared/motion-primitives";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,17 +49,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
 import { ProfileImproveAssistant } from "@/features/ai/provider/components/profile-improve-assistant";
 import type { ProfileImproveResult } from "@/features/ai/provider/schemas";
+import { ProviderIdentityVerificationCard } from "@/features/identity-verification";
+import { ProviderPaymentMethodsManager } from "@/features/payments/components/provider-payment-methods-manager";
+import type { ProviderPaymentMethodItem } from "@/features/payments/types";
+import { PortfolioManager } from "@/features/portfolio/components/portfolio-manager";
 import type { CityCatalogItem } from "@/features/users/types";
 import { ROUTES } from "@/lib/constants";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
-import {
-  createRhfInvalidHandler,
-  focusFirstInvalidField,
-} from "@/lib/form-validation";
+import { focusFirstInvalidField } from "@/lib/form-validation";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale, ProviderDeliveryPreference } from "@/types";
@@ -73,8 +79,7 @@ import type {
   ProviderQualificationItem,
   ProviderWorkspaceViewModel,
 } from "../types";
-import { calculateProviderProfileCompletion } from "../utils";
-import { ProviderCompletionCard } from "./provider-completion-card";
+import type { ProviderProfileEditorTab } from "./provider-profile-experience";
 import { ProviderQualificationsManager } from "./provider-qualifications-manager";
 
 export interface ProviderProfileFormProps {
@@ -82,23 +87,45 @@ export interface ProviderProfileFormProps {
   categories: readonly ProviderCategoryOption[];
   citiesCatalog: readonly CityCatalogItem[];
   locale: Locale;
+  initialTab?: ProviderProfileEditorTab;
+  onSwitchToOnboarding?: () => void;
 }
+
+const SETTINGS_TAB_FIELDS = new Set<keyof UpsertProviderProfileFormValues>([
+  "slug",
+  "isAvailable",
+  "isPublished",
+]);
+
+const QUALIFICATIONS_TAB_FIELDS = new Set<keyof UpsertProviderProfileFormValues>([
+  "yearsOfExperience",
+  "experienceSummary",
+]);
 
 export function ProviderProfileForm({
   workspace,
   categories,
   citiesCatalog,
   locale,
+  initialTab = "info",
+  onSwitchToOnboarding,
 }: ProviderProfileFormProps) {
   const tProvider = useTranslations("ProviderProfile");
   const tValidation = useTranslations("Validation");
   const tCommon = useTranslations("Common");
   const router = useRouter();
+  const BackIcon = locale === "ar" ? ArrowRight : ArrowLeft;
 
+  const [activeTab, setActiveTab] =
+    React.useState<ProviderProfileEditorTab>(initialTab);
+  const [showAiTools, setShowAiTools] = React.useState(false);
   const [skillInput, setSkillInput] = React.useState("");
   const [qualifications, setQualifications] = React.useState<
     readonly ProviderQualificationItem[]
   >(workspace.qualifications);
+  const [paymentMethods, setPaymentMethods] = React.useState<
+    readonly ProviderPaymentMethodItem[]
+  >(workspace.paymentMethods);
   const [hasCreatedProfile, setHasCreatedProfile] = React.useState(
     workspace.hasProviderProfile,
   );
@@ -112,6 +139,12 @@ export function ProviderProfileForm({
     experienceSummary: string;
     skills: string[];
   } | null>(null);
+
+  React.useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   const schema = React.useMemo(
     () =>
@@ -147,6 +180,7 @@ export function ProviderProfileForm({
     formState: { errors, isSubmitting },
   } = useForm<UpsertProviderProfileFormValues>({
     resolver: zodResolver(schema),
+    shouldUnregister: false,
     defaultValues: {
       displayName: workspace.displayName,
       slug: workspace.slug,
@@ -168,38 +202,6 @@ export function ProviderProfileForm({
   });
 
   const watchedValues = watch();
-
-  const liveCompletion = React.useMemo(
-    () =>
-      calculateProviderProfileCompletion({
-        headlineAr: watchedValues.headlineAr,
-        headlineEn: watchedValues.headlineEn,
-        bioAr: watchedValues.bioAr,
-        bioEn: watchedValues.bioEn,
-        primarySpecialization: watchedValues.primarySpecialization,
-        primaryCategoryId: watchedValues.primaryCategoryId,
-        skills: watchedValues.skills ?? [],
-        yearsOfExperience: Number(watchedValues.yearsOfExperience) || 0,
-        experienceSummary: watchedValues.experienceSummary,
-        city: watchedValues.city,
-        area: watchedValues.area,
-        qualificationsCount: qualifications.length,
-      }),
-    [
-      watchedValues.headlineAr,
-      watchedValues.headlineEn,
-      watchedValues.bioAr,
-      watchedValues.bioEn,
-      watchedValues.primarySpecialization,
-      watchedValues.primaryCategoryId,
-      watchedValues.skills,
-      watchedValues.yearsOfExperience,
-      watchedValues.experienceSummary,
-      watchedValues.city,
-      watchedValues.area,
-      qualifications.length,
-    ],
-  );
 
   const selectedCityCatalog = React.useMemo(() => {
     const trimmedCity = (watchedValues.city ?? "").trim().toLowerCase();
@@ -238,10 +240,28 @@ export function ProviderProfileForm({
   };
 
   const formRef = React.useRef<HTMLFormElement | null>(null);
-  const handleInvalidSubmit = React.useMemo(
-    () => createRhfInvalidHandler<UpsertProviderProfileFormValues>(formRef),
-    [],
-  );
+
+  const resolveTabForField = (
+    field: keyof UpsertProviderProfileFormValues,
+  ): ProviderProfileEditorTab => {
+    if (SETTINGS_TAB_FIELDS.has(field)) return "settings";
+    if (QUALIFICATIONS_TAB_FIELDS.has(field)) return "qualifications";
+    return "info";
+  };
+
+  const handleInvalidSubmit = (
+    fieldErrors: FieldErrors<UpsertProviderProfileFormValues>,
+  ) => {
+    const firstKey = Object.keys(
+      fieldErrors,
+    )[0] as keyof UpsertProviderProfileFormValues | undefined;
+    if (firstKey) {
+      setActiveTab(resolveTabForField(firstKey));
+    }
+    window.requestAnimationFrame(() => {
+      focusFirstInvalidField(formRef.current);
+    });
+  };
 
   const onSubmit = async (values: UpsertProviderProfileFormValues) => {
     setServerError(null);
@@ -265,18 +285,26 @@ export function ProviderProfileForm({
 
     if (!result.success) {
       if (result.error.fieldErrors) {
+        let switchedTab = false;
         for (const [field, messages] of Object.entries(
           result.error.fieldErrors,
         )) {
           const firstMsg = messages?.[0];
           if (firstMsg && field in values) {
-            setError(field as keyof UpsertProviderProfileFormValues, {
+            const typedField = field as keyof UpsertProviderProfileFormValues;
+            setError(typedField, {
               type: "server",
               message: firstMsg,
             });
+            if (!switchedTab) {
+              setActiveTab(resolveTabForField(typedField));
+              switchedTab = true;
+            }
           }
         }
-        focusFirstInvalidField(formRef.current);
+        window.requestAnimationFrame(() => {
+          focusFirstInvalidField(formRef.current);
+        });
       } else {
         setServerError(
           resolveUserFacingErrorMessage(result.error, locale, {
@@ -304,8 +332,34 @@ export function ProviderProfileForm({
     return tProvider("deliveryTypes.bothDesc");
   };
 
+  const renderFormSaveBar = () => (
+    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border/80 pt-4">
+      <Button
+        asChild
+        type="button"
+        variant="outline"
+        disabled={isSubmitting}
+      >
+        <Link href={ROUTES.provider.dashboard}>{tCommon("cancel")}</Link>
+      </Button>
+      <Button type="submit" isLoading={isSubmitting} disabled={isSubmitting}>
+        {!isSubmitting && <Save className="size-4" aria-hidden="true" />}
+        <span>
+          {isSubmitting
+            ? hasCreatedProfile
+              ? tProvider("savingChangesButton")
+              : tProvider("activatingProfileButton")
+            : hasCreatedProfile
+              ? tProvider("saveChangesButton")
+              : tProvider("activateProfileButton")}
+        </span>
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
           <Heading variant="page">
@@ -321,9 +375,20 @@ export function ProviderProfileForm({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onSwitchToOnboarding && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onSwitchToOnboarding}
+              className="text-xs"
+            >
+              {tProvider("onboarding.journeyBadge")}
+            </Button>
+          )}
           <Button asChild variant="outline" size="sm">
-            <Link href={ROUTES.provider.root}>
-              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+            <Link href={ROUTES.provider.dashboard}>
+              <BackIcon className="size-4" aria-hidden="true" />
               <span>{tProvider("backToWorkspaceButton")}</span>
             </Link>
           </Button>
@@ -337,104 +402,6 @@ export function ProviderProfileForm({
           )}
         </div>
       </div>
-
-      {/* Single Account Business Rule Callout */}
-      <FadeIn>
-        <div className="rounded-lg border border-border bg-surface p-4 flex items-start gap-3">
-          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-            <ShieldCheck className="size-5" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-foreground">
-              {tProvider("singleAccountCalloutTitle")}
-            </h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {tProvider("singleAccountCalloutBody")}
-            </p>
-          </div>
-        </div>
-      </FadeIn>
-
-      {/* Live Completion Progress */}
-      <FadeIn delay={0.04}>
-        <ProviderCompletionCard completion={liveCompletion} />
-      </FadeIn>
-
-      {/* AI Provider Profile Improvement Assistant */}
-      <FadeIn delay={0.06}>
-        <ProfileImproveAssistant
-          locale={locale}
-          profileSnapshot={{
-            displayName: watchedValues.displayName ?? "",
-            primaryCategoryName:
-              categories.find((c) => c.id === watchedValues.primaryCategoryId)
-                ?.nameAr ?? "",
-            primarySpecialization: watchedValues.primarySpecialization ?? "",
-            headlineAr: watchedValues.headlineAr ?? "",
-            headlineEn: watchedValues.headlineEn ?? "",
-            bioAr: watchedValues.bioAr ?? "",
-            bioEn: watchedValues.bioEn ?? "",
-            experienceSummary: watchedValues.experienceSummary ?? "",
-            yearsOfExperience: Number(watchedValues.yearsOfExperience) || 0,
-            skills: [...(watchedValues.skills ?? [])],
-            city: watchedValues.city ?? "",
-            area: watchedValues.area ?? "",
-            qualificationsCount: qualifications.length,
-          }}
-          onApplyProfileSuggestion={(suggestion: Partial<ProfileImproveResult>) => {
-            setProfileAiUndoSnapshot({
-              headlineAr: watchedValues.headlineAr ?? "",
-              headlineEn: watchedValues.headlineEn ?? "",
-              bioAr: watchedValues.bioAr ?? "",
-              bioEn: watchedValues.bioEn ?? "",
-              experienceSummary: watchedValues.experienceSummary ?? "",
-              skills: [...(watchedValues.skills ?? [])],
-            });
-            const opts = { shouldValidate: true, shouldDirty: true };
-            if (suggestion.headlineAr) {
-              setValue("headlineAr", suggestion.headlineAr, opts);
-            }
-            if (suggestion.headlineEn) {
-              setValue("headlineEn", suggestion.headlineEn, opts);
-            }
-            if (suggestion.bioAr) {
-              setValue("bioAr", suggestion.bioAr, opts);
-            }
-            if (suggestion.bioEn) {
-              setValue("bioEn", suggestion.bioEn, opts);
-            }
-            if (suggestion.experienceSummary) {
-              setValue("experienceSummary", suggestion.experienceSummary, opts);
-            }
-            if (
-              suggestion.organizedSkills &&
-              suggestion.organizedSkills.length > 0
-            ) {
-              setValue(
-                "skills",
-                suggestion.organizedSkills.slice(0, MAX_SKILLS_COUNT),
-                opts,
-              );
-            }
-          }}
-          onUndo={() => {
-            if (!profileAiUndoSnapshot) return;
-            const opts = { shouldValidate: true, shouldDirty: true };
-            setValue("headlineAr", profileAiUndoSnapshot.headlineAr, opts);
-            setValue("headlineEn", profileAiUndoSnapshot.headlineEn, opts);
-            setValue("bioAr", profileAiUndoSnapshot.bioAr, opts);
-            setValue("bioEn", profileAiUndoSnapshot.bioEn, opts);
-            setValue(
-              "experienceSummary",
-              profileAiUndoSnapshot.experienceSummary,
-              opts,
-            );
-            setValue("skills", profileAiUndoSnapshot.skills, opts);
-            setProfileAiUndoSnapshot(null);
-          }}
-          canUndo={Boolean(profileAiUndoSnapshot)}
-        />
-      </FadeIn>
 
       {serverError && (
         <Alert variant="destructive">
@@ -453,33 +420,231 @@ export function ProviderProfileForm({
         </Alert>
       )}
 
-      <form
-        ref={formRef}
-        onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
-        noValidate
+      {/* 6 Organized Professional Profile Tabs */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as ProviderProfileEditorTab)}
+        data-provider-profile-tabs="true"
         className="space-y-6"
       >
-        <RequiredFieldsLegend />
+        <div className="overflow-x-auto pb-1">
+          <TabsList className="h-auto w-max min-w-full justify-start gap-1 p-1.5 sm:w-auto">
+            <TabsTrigger
+              value="info"
+              data-profile-tab="info"
+              className="gap-1.5 px-3 py-2 text-xs sm:text-sm"
+            >
+              <Briefcase className="size-4 shrink-0" aria-hidden="true" />
+              <span>{tProvider("editorTabs.info")}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="qualifications"
+              data-profile-tab="qualifications"
+              className="gap-1.5 px-3 py-2 text-xs sm:text-sm"
+            >
+              <Award className="size-4 shrink-0" aria-hidden="true" />
+              <span>{tProvider("editorTabs.qualifications")}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="identity"
+              data-profile-tab="identity"
+              className="gap-1.5 px-3 py-2 text-xs sm:text-sm"
+            >
+              <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+              <span>{tProvider("editorTabs.identity")}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="payments"
+              data-profile-tab="payments"
+              className="gap-1.5 px-3 py-2 text-xs sm:text-sm"
+            >
+              <Landmark className="size-4 shrink-0" aria-hidden="true" />
+              <span>{tProvider("editorTabs.payments")}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="portfolio"
+              data-profile-tab="portfolio"
+              className="gap-1.5 px-3 py-2 text-xs sm:text-sm"
+            >
+              <FolderKanban className="size-4 shrink-0" aria-hidden="true" />
+              <span>{tProvider("editorTabs.portfolio")}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="settings"
+              data-profile-tab="settings"
+              className="gap-1.5 px-3 py-2 text-xs sm:text-sm"
+            >
+              <Settings className="size-4 shrink-0" aria-hidden="true" />
+              <span>{tProvider("editorTabs.settings")}</span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
-        {/* 1. Professional Identity & Specialization */}
-        <FadeIn delay={0.08}>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <Briefcase className="size-5" aria-hidden="true" />
+        {/* Single RHF form wrapping `info`, `qualifications` (experience fields), and `settings` */}
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
+          noValidate
+        >
+          {/* TAB 1: Professional Information */}
+          <TabsContent value="info" className="mt-0 space-y-6">
+            {/* Concise Expandable AI Profile Writing Tools */}
+            <Card className="border-border/85 bg-surface/45">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Sparkles className="size-4" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="block text-xs font-semibold text-foreground">
+                      {tProvider("aiToolsToggleLabel")}
+                    </span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      {tProvider("aiToolsToggleDesc")}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <CardTitle>{tProvider("form.identitySectionTitle")}</CardTitle>
-                  <CardDescription>
-                    {tProvider("form.identitySectionDesc")}
-                  </CardDescription>
-                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-profile-ai-tools-toggle="true"
+                  aria-expanded={showAiTools}
+                  onClick={() => setShowAiTools((v) => !v)}
+                  className="gap-1.5 text-xs"
+                >
+                  <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                  <span>
+                    {showAiTools
+                      ? tProvider("aiToolsHideButton")
+                      : tProvider("aiToolsShowButton")}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      showAiTools && "rotate-180",
+                    )}
+                    aria-hidden="true"
+                  />
+                </Button>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2">
+
+              {showAiTools && (
+                <div className="border-t border-border/75 p-4">
+                  <ProfileImproveAssistant
+                    locale={locale}
+                    profileSnapshot={{
+                      displayName: watchedValues.displayName ?? "",
+                      primaryCategoryName:
+                        categories.find(
+                          (c) => c.id === watchedValues.primaryCategoryId,
+                        )?.nameAr ?? "",
+                      primarySpecialization:
+                        watchedValues.primarySpecialization ?? "",
+                      headlineAr: watchedValues.headlineAr ?? "",
+                      headlineEn: watchedValues.headlineEn ?? "",
+                      bioAr: watchedValues.bioAr ?? "",
+                      bioEn: watchedValues.bioEn ?? "",
+                      experienceSummary: watchedValues.experienceSummary ?? "",
+                      yearsOfExperience:
+                        Number(watchedValues.yearsOfExperience) || 0,
+                      skills: [...(watchedValues.skills ?? [])],
+                      city: watchedValues.city ?? "",
+                      area: watchedValues.area ?? "",
+                      qualificationsCount: qualifications.length,
+                    }}
+                    onApplyProfileSuggestion={(
+                      suggestion: Partial<ProfileImproveResult>,
+                    ) => {
+                      setProfileAiUndoSnapshot({
+                        headlineAr: watchedValues.headlineAr ?? "",
+                        headlineEn: watchedValues.headlineEn ?? "",
+                        bioAr: watchedValues.bioAr ?? "",
+                        bioEn: watchedValues.bioEn ?? "",
+                        experienceSummary:
+                          watchedValues.experienceSummary ?? "",
+                        skills: [...(watchedValues.skills ?? [])],
+                      });
+                      const opts = { shouldValidate: true, shouldDirty: true };
+                      if (suggestion.headlineAr) {
+                        setValue("headlineAr", suggestion.headlineAr, opts);
+                      }
+                      if (suggestion.headlineEn) {
+                        setValue("headlineEn", suggestion.headlineEn, opts);
+                      }
+                      if (suggestion.bioAr) {
+                        setValue("bioAr", suggestion.bioAr, opts);
+                      }
+                      if (suggestion.bioEn) {
+                        setValue("bioEn", suggestion.bioEn, opts);
+                      }
+                      if (suggestion.experienceSummary) {
+                        setValue(
+                          "experienceSummary",
+                          suggestion.experienceSummary,
+                          opts,
+                        );
+                      }
+                      if (
+                        suggestion.organizedSkills &&
+                        suggestion.organizedSkills.length > 0
+                      ) {
+                        setValue(
+                          "skills",
+                          suggestion.organizedSkills.slice(0, MAX_SKILLS_COUNT),
+                          opts,
+                        );
+                      }
+                    }}
+                    onUndo={() => {
+                      if (!profileAiUndoSnapshot) return;
+                      const opts = { shouldValidate: true, shouldDirty: true };
+                      setValue(
+                        "headlineAr",
+                        profileAiUndoSnapshot.headlineAr,
+                        opts,
+                      );
+                      setValue(
+                        "headlineEn",
+                        profileAiUndoSnapshot.headlineEn,
+                        opts,
+                      );
+                      setValue("bioAr", profileAiUndoSnapshot.bioAr, opts);
+                      setValue("bioEn", profileAiUndoSnapshot.bioEn, opts);
+                      setValue(
+                        "experienceSummary",
+                        profileAiUndoSnapshot.experienceSummary,
+                        opts,
+                      );
+                      setValue("skills", profileAiUndoSnapshot.skills, opts);
+                      setProfileAiUndoSnapshot(null);
+                    }}
+                    canUndo={Boolean(profileAiUndoSnapshot)}
+                  />
+                </div>
+              )}
+            </Card>
+
+            <RequiredFieldsLegend />
+
+            {/* Core Identity & Specialization */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Briefcase className="size-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <CardTitle>{tProvider("form.identitySectionTitle")}</CardTitle>
+                    <CardDescription>
+                      {tProvider("form.identitySectionDesc")}
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="grid gap-5 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="provider-display-name" required>
                     {tProvider("form.displayNameLabel")}
                   </Label>
@@ -501,41 +666,6 @@ export function ProviderProfileForm({
                     id="provider-display-name-error"
                     message={errors.displayName?.message}
                   />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="provider-slug" required>
-                    {tProvider("form.slugLabel")}
-                  </Label>
-                  <Input
-                    id="provider-slug"
-                    type="text"
-                    dir="ltr"
-                    placeholder={tProvider("form.slugPlaceholder")}
-                    disabled={isSubmitting}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors.slug)}
-                    aria-describedby={
-                      errors.slug ? "provider-slug-error" : "provider-slug-hint"
-                    }
-                    {...register("slug")}
-                  />
-                  {errors.slug ? (
-                    <FormFieldError
-                      id="provider-slug-error"
-                      message={errors.slug.message}
-                    />
-                  ) : (
-                    <p
-                      id="provider-slug-hint"
-                      className="font-mono text-xs text-muted-foreground"
-                      dir="ltr"
-                    >
-                      {tProvider("form.slugHint", {
-                        slug: watchedValues.slug || "specialist",
-                      })}
-                    </p>
-                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -603,540 +733,615 @@ export function ProviderProfileForm({
                     message={errors.primarySpecialization?.message}
                   />
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </FadeIn>
+              </CardContent>
+            </Card>
 
-        {/* 2. Headline & Professional Biography */}
-        <FadeIn delay={0.12}>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <FileText className="size-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <CardTitle>{tProvider("form.headlineSectionTitle")}</CardTitle>
-                  <CardDescription>
-                    {tProvider("form.headlineSectionDesc")}
-                  </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="provider-headline-ar" required>
-                    {tProvider("form.headlineArLabel")}
-                  </Label>
-                  <Input
-                    id="provider-headline-ar"
-                    type="text"
-                    dir="rtl"
-                    placeholder={tProvider("form.headlineArPlaceholder")}
-                    disabled={isSubmitting}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors.headlineAr)}
-                    aria-describedby={
-                      errors.headlineAr
-                        ? "provider-headline-ar-error"
-                        : undefined
-                    }
-                    {...register("headlineAr")}
-                  />
-                  <FormFieldError
-                    id="provider-headline-ar-error"
-                    message={errors.headlineAr?.message}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="provider-headline-en">
-                    {tProvider("form.headlineEnLabel")}
-                  </Label>
-                  <Input
-                    id="provider-headline-en"
-                    type="text"
-                    dir="ltr"
-                    placeholder={tProvider("form.headlineEnPlaceholder")}
-                    disabled={isSubmitting}
-                    aria-invalid={Boolean(errors.headlineEn)}
-                    aria-describedby={
-                      errors.headlineEn
-                        ? "provider-headline-en-error"
-                        : undefined
-                    }
-                    {...register("headlineEn")}
-                  />
-                  <FormFieldError
-                    id="provider-headline-en-error"
-                    message={errors.headlineEn?.message}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="provider-bio-ar" required>
-                    {tProvider("form.bioArLabel")}
-                  </Label>
-                  <Textarea
-                    id="provider-bio-ar"
-                    rows={5}
-                    dir="rtl"
-                    placeholder={tProvider("form.bioArPlaceholder")}
-                    disabled={isSubmitting}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors.bioAr)}
-                    aria-describedby={
-                      errors.bioAr ? "provider-bio-ar-error" : undefined
-                    }
-                    {...register("bioAr")}
-                  />
-                  <FormFieldError
-                    id="provider-bio-ar-error"
-                    message={errors.bioAr?.message}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="provider-bio-en">
-                    {tProvider("form.bioEnLabel")}
-                  </Label>
-                  <Textarea
-                    id="provider-bio-en"
-                    rows={5}
-                    dir="ltr"
-                    placeholder={tProvider("form.bioEnPlaceholder")}
-                    disabled={isSubmitting}
-                    aria-invalid={Boolean(errors.bioEn)}
-                    aria-describedby={
-                      errors.bioEn ? "provider-bio-en-error" : undefined
-                    }
-                    {...register("bioEn")}
-                  />
-                  <FormFieldError
-                    id="provider-bio-en-error"
-                    message={errors.bioEn?.message}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </FadeIn>
-
-        {/* 3. Experience & Core Skills */}
-        <FadeIn delay={0.16}>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <Sparkles className="size-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <CardTitle>{tProvider("form.experienceSkillsTitle")}</CardTitle>
-                  <CardDescription>
-                    {tProvider("form.experienceSkillsDesc")}
-                  </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="max-w-xs space-y-2">
-                <Label htmlFor="provider-years-experience">
-                  {tProvider("form.yearsExperienceLabel")}
-                </Label>
-                <Input
-                  id="provider-years-experience"
-                  type="number"
-                  min={0}
-                  max={70}
-                  dir="ltr"
-                  disabled={isSubmitting}
-                  aria-invalid={Boolean(errors.yearsOfExperience)}
-                  aria-describedby={
-                    errors.yearsOfExperience
-                      ? "provider-years-experience-error"
-                      : undefined
-                  }
-                  {...register("yearsOfExperience", { valueAsNumber: true })}
-                />
-                <FormFieldError
-                  id="provider-years-experience-error"
-                  message={errors.yearsOfExperience?.message}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="provider-experience-summary">
-                  {tProvider("form.experienceSummaryLabel")}
-                </Label>
-                <Textarea
-                  id="provider-experience-summary"
-                  rows={3}
-                  placeholder={tProvider("form.experienceSummaryPlaceholder")}
-                  disabled={isSubmitting}
-                  aria-invalid={Boolean(errors.experienceSummary)}
-                  aria-describedby={
-                    errors.experienceSummary
-                      ? "provider-experience-summary-error"
-                      : undefined
-                  }
-                  {...register("experienceSummary")}
-                />
-                <FormFieldError
-                  id="provider-experience-summary-error"
-                  message={errors.experienceSummary?.message}
-                />
-              </div>
-
-              {/* Interactive Skills Tag Manager */}
-              <div className="space-y-3">
-                <Label htmlFor="provider-skill-input">
-                  {tProvider("form.skillsLabel")}
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="provider-skill-input"
-                    type="text"
-                    value={skillInput}
-                    onChange={(e) => setSkillInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddSkill();
-                      }
-                    }}
-                    placeholder={tProvider("form.skillsPlaceholder")}
-                    disabled={isSubmitting}
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={handleAddSkill}
-                    disabled={isSubmitting || !skillInput.trim()}
-                  >
-                    <Plus className="size-4" aria-hidden="true" />
-                    <span>{tProvider("form.addSkillButton")}</span>
-                  </Button>
-                </div>
-
-                {(watchedValues.skills ?? []).length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {tProvider("form.noSkillsAddedYet")}
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {(watchedValues.skills ?? []).map((skill) => (
-                      <Badge
-                        key={skill}
-                        variant="secondary"
-                        className="flex items-center gap-1.5 py-1 ps-3 pe-2 text-xs"
-                      >
-                        <span>{skill}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSkill(skill)}
-                          aria-label={tProvider("form.removeSkillLabel", {
-                            skill,
-                          })}
-                          className="rounded-full p-0.5 hover:bg-background/80 cursor-pointer"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </Badge>
-                    ))}
+            {/* Headline, Biography & Skills */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <FileText className="size-5" aria-hidden="true" />
                   </div>
-                )}
-
-                <FormFieldError
-                  id="provider-skills-error"
-                  message={errors.skills?.message}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </FadeIn>
-
-        {/* 4. Location & Service Delivery Preferences ('in_person' | 'remote' | 'both') */}
-        <FadeIn delay={0.2}>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <MapPin className="size-5" aria-hidden="true" />
+                  <div>
+                    <CardTitle>{tProvider("form.headlineSectionTitle")}</CardTitle>
+                    <CardDescription>
+                      {tProvider("form.headlineSectionDesc")}
+                    </CardDescription>
+                  </div>
                 </div>
-                <div>
-                  <CardTitle>{tProvider("form.locationDeliveryTitle")}</CardTitle>
-                  <CardDescription>
-                    {tProvider("form.locationDeliveryDesc")}
-                  </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="provider-headline-ar" required>
+                      {tProvider("form.headlineArLabel")}
+                    </Label>
+                    <Input
+                      id="provider-headline-ar"
+                      type="text"
+                      dir="rtl"
+                      placeholder={tProvider("form.headlineArPlaceholder")}
+                      disabled={isSubmitting}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.headlineAr)}
+                      aria-describedby={
+                        errors.headlineAr
+                          ? "provider-headline-ar-error"
+                          : undefined
+                      }
+                      {...register("headlineAr")}
+                    />
+                    <FormFieldError
+                      id="provider-headline-ar-error"
+                      message={errors.headlineAr?.message}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="provider-headline-en">
+                      {tProvider("form.headlineEnLabel")}
+                    </Label>
+                    <Input
+                      id="provider-headline-en"
+                      type="text"
+                      dir="ltr"
+                      placeholder={tProvider("form.headlineEnPlaceholder")}
+                      disabled={isSubmitting}
+                      aria-invalid={Boolean(errors.headlineEn)}
+                      aria-describedby={
+                        errors.headlineEn
+                          ? "provider-headline-en-error"
+                          : undefined
+                      }
+                      {...register("headlineEn")}
+                    />
+                    <FormFieldError
+                      id="provider-headline-en-error"
+                      message={errors.headlineEn?.message}
+                    />
+                  </div>
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2.5">
-                  <Label htmlFor="provider-city" required>
-                    {tProvider("form.cityLabel")}
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="provider-bio-ar" required>
+                      {tProvider("form.bioArLabel")}
+                    </Label>
+                    <Textarea
+                      id="provider-bio-ar"
+                      rows={5}
+                      dir="rtl"
+                      placeholder={tProvider("form.bioArPlaceholder")}
+                      disabled={isSubmitting}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.bioAr)}
+                      aria-describedby={
+                        errors.bioAr ? "provider-bio-ar-error" : undefined
+                      }
+                      {...register("bioAr")}
+                    />
+                    <FormFieldError
+                      id="provider-bio-ar-error"
+                      message={errors.bioAr?.message}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="provider-bio-en">
+                      {tProvider("form.bioEnLabel")}
+                    </Label>
+                    <Textarea
+                      id="provider-bio-en"
+                      rows={5}
+                      dir="ltr"
+                      placeholder={tProvider("form.bioEnPlaceholder")}
+                      disabled={isSubmitting}
+                      aria-invalid={Boolean(errors.bioEn)}
+                      aria-describedby={
+                        errors.bioEn ? "provider-bio-en-error" : undefined
+                      }
+                      {...register("bioEn")}
+                    />
+                    <FormFieldError
+                      id="provider-bio-en-error"
+                      message={errors.bioEn?.message}
+                    />
+                  </div>
+                </div>
+
+                {/* Skills Manager */}
+                <div className="space-y-3 pt-1">
+                  <Label htmlFor="provider-skill-input">
+                    {tProvider("form.skillsLabel")}
                   </Label>
-                  <Input
-                    id="provider-city"
-                    type="text"
-                    placeholder={tProvider("form.cityPlaceholder")}
-                    disabled={isSubmitting}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors.city)}
-                    aria-describedby={
-                      errors.city ? "provider-city-error" : undefined
-                    }
-                    {...register("city")}
-                  />
-                  <FormFieldError
-                    id="provider-city-error"
-                    message={errors.city?.message}
-                  />
+                  <div className="flex gap-2">
+                    <Input
+                      id="provider-skill-input"
+                      type="text"
+                      value={skillInput}
+                      onChange={(e) => setSkillInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddSkill();
+                        }
+                      }}
+                      placeholder={tProvider("form.skillsPlaceholder")}
+                      disabled={isSubmitting}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleAddSkill}
+                      disabled={isSubmitting || !skillInput.trim()}
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                      <span>{tProvider("form.addSkillButton")}</span>
+                    </Button>
+                  </div>
 
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {citiesCatalog.map((c) => {
-                      const label = locale === "ar" ? c.nameAr : c.nameEn;
+                  {(watchedValues.skills ?? []).length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {tProvider("form.noSkillsAddedYet")}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {(watchedValues.skills ?? []).map((skill) => (
+                        <Badge
+                          key={skill}
+                          variant="secondary"
+                          className="flex items-center gap-1.5 py-1 ps-3 pe-2 text-xs"
+                        >
+                          <span>{skill}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSkill(skill)}
+                            aria-label={tProvider("form.removeSkillLabel", {
+                              skill,
+                            })}
+                            className="rounded-full p-0.5 hover:bg-background/80 cursor-pointer"
+                          >
+                            <X className="size-3" aria-hidden="true" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+
+                  <FormFieldError
+                    id="provider-skills-error"
+                    message={errors.skills?.message}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Location & Delivery Preferences */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <MapPin className="size-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <CardTitle>
+                      {tProvider("form.locationDeliveryTitle")}
+                    </CardTitle>
+                    <CardDescription>
+                      {tProvider("form.locationDeliveryDesc")}
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="space-y-2.5">
+                    <Label htmlFor="provider-city" required>
+                      {tProvider("form.cityLabel")}
+                    </Label>
+                    <Input
+                      id="provider-city"
+                      type="text"
+                      placeholder={tProvider("form.cityPlaceholder")}
+                      disabled={isSubmitting}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.city)}
+                      aria-describedby={
+                        errors.city ? "provider-city-error" : undefined
+                      }
+                      {...register("city")}
+                    />
+                    <FormFieldError
+                      id="provider-city-error"
+                      message={errors.city?.message}
+                    />
+
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {citiesCatalog.map((c) => {
+                        const label = locale === "ar" ? c.nameAr : c.nameEn;
+                        const isSelected =
+                          (watchedValues.city ?? "").trim() === label;
+                        return (
+                          <button
+                            key={c.slug}
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() =>
+                              setValue("city", label, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                              })
+                            }
+                            className={cn(
+                              "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                              isSelected
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-surface text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <Label htmlFor="provider-area" required>
+                      {tProvider("form.areaLabel")}
+                    </Label>
+                    <Input
+                      id="provider-area"
+                      type="text"
+                      placeholder={tProvider("form.areaPlaceholder")}
+                      disabled={isSubmitting}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.area)}
+                      aria-describedby={
+                        errors.area ? "provider-area-error" : undefined
+                      }
+                      {...register("area")}
+                    />
+                    <FormFieldError
+                      id="provider-area-error"
+                      message={errors.area?.message}
+                    />
+
+                    {selectedCityCatalog &&
+                      selectedCityCatalog.areas.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {selectedCityCatalog.areas.map((a) => {
+                            const areaLabel =
+                              locale === "ar" ? a.nameAr : a.nameEn;
+                            const isSelected =
+                              (watchedValues.area ?? "").trim() === areaLabel;
+                            return (
+                              <button
+                                key={a.slug}
+                                type="button"
+                                disabled={isSubmitting}
+                                onClick={() =>
+                                  setValue("area", areaLabel, {
+                                    shouldValidate: true,
+                                    shouldDirty: true,
+                                  })
+                                }
+                                className={cn(
+                                  "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                                  isSelected
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border bg-surface text-muted-foreground hover:text-foreground",
+                                )}
+                              >
+                                {areaLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <Label>{tProvider("deliveryTypes.label")}</Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {tProvider("deliveryTypes.description")}
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {PROVIDER_DELIVERY_TYPES.map((pref) => {
                       const isSelected =
-                        (watchedValues.city ?? "").trim() === label;
+                        watchedValues.deliveryPreference === pref;
                       return (
                         <button
-                          key={c.slug}
+                          key={pref}
                           type="button"
                           disabled={isSubmitting}
                           onClick={() =>
-                            setValue("city", label, {
+                            setValue("deliveryPreference", pref, {
                               shouldValidate: true,
                               shouldDirty: true,
                             })
                           }
+                          aria-pressed={isSelected}
                           className={cn(
-                            "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                            "flex flex-col items-start gap-1.5 rounded-lg border p-4 text-start transition-colors cursor-pointer",
                             isSelected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-surface text-muted-foreground hover:text-foreground",
+                              ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                              : "border-border bg-surface/50 hover:bg-surface",
                           )}
                         >
-                          {label}
+                          <span className="text-sm font-semibold text-foreground">
+                            {getDeliveryLabel(pref)}
+                          </span>
+                          <span className="text-xs text-muted-foreground leading-relaxed">
+                            {getDeliveryDesc(pref)}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
-                  <Label htmlFor="provider-area" required>
-                    {tProvider("form.areaLabel")}
+                {renderFormSaveBar()}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 2 (Part A — Experience fields inside main form): Qualifications & Experience */}
+          <TabsContent value="qualifications" className="mt-0 space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <Sparkles className="size-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <CardTitle>
+                        {tProvider("form.experienceSkillsTitle")}
+                      </CardTitle>
+                      <CardDescription>
+                        {tProvider("form.experienceSkillsDesc")}
+                      </CardDescription>
+                    </div>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="max-w-xs space-y-2">
+                  <Label htmlFor="provider-years-experience">
+                    {tProvider("form.yearsExperienceLabel")}
                   </Label>
                   <Input
-                    id="provider-area"
-                    type="text"
-                    placeholder={tProvider("form.areaPlaceholder")}
+                    id="provider-years-experience"
+                    type="number"
+                    min={0}
+                    max={70}
+                    dir="ltr"
                     disabled={isSubmitting}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors.area)}
+                    aria-invalid={Boolean(errors.yearsOfExperience)}
                     aria-describedby={
-                      errors.area ? "provider-area-error" : undefined
+                      errors.yearsOfExperience
+                        ? "provider-years-experience-error"
+                        : undefined
                     }
-                    {...register("area")}
+                    {...register("yearsOfExperience", { valueAsNumber: true })}
                   />
                   <FormFieldError
-                    id="provider-area-error"
-                    message={errors.area?.message}
+                    id="provider-years-experience-error"
+                    message={errors.yearsOfExperience?.message}
                   />
-
-                  {selectedCityCatalog &&
-                    selectedCityCatalog.areas.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {selectedCityCatalog.areas.map((a) => {
-                          const areaLabel =
-                            locale === "ar" ? a.nameAr : a.nameEn;
-                          const isSelected =
-                            (watchedValues.area ?? "").trim() === areaLabel;
-                          return (
-                            <button
-                              key={a.slug}
-                              type="button"
-                              disabled={isSubmitting}
-                              onClick={() =>
-                                setValue("area", areaLabel, {
-                                  shouldValidate: true,
-                                  shouldDirty: true,
-                                })
-                              }
-                              className={cn(
-                                "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
-                                isSelected
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-border bg-surface text-muted-foreground hover:text-foreground",
-                              )}
-                            >
-                              {areaLabel}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                </div>
-              </div>
-
-              {/* Service Delivery Preferences: Strictly In-person, Remote, or Both */}
-              <div className="space-y-3">
-                <div>
-                  <Label>{tProvider("deliveryTypes.label")}</Label>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {tProvider("deliveryTypes.description")}
-                  </p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {PROVIDER_DELIVERY_TYPES.map((pref) => {
-                    const isSelected =
-                      watchedValues.deliveryPreference === pref;
-                    return (
-                      <button
-                        key={pref}
-                        type="button"
+                <div className="space-y-2">
+                  <Label htmlFor="provider-experience-summary">
+                    {tProvider("form.experienceSummaryLabel")}
+                  </Label>
+                  <Textarea
+                    id="provider-experience-summary"
+                    rows={3}
+                    placeholder={tProvider("form.experienceSummaryPlaceholder")}
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(errors.experienceSummary)}
+                    aria-describedby={
+                      errors.experienceSummary
+                        ? "provider-experience-summary-error"
+                        : undefined
+                    }
+                    {...register("experienceSummary")}
+                  />
+                  <FormFieldError
+                    id="provider-experience-summary-error"
+                    message={errors.experienceSummary?.message}
+                  />
+                </div>
+
+                {renderFormSaveBar()}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 6: Settings (URL Slug, Availability, Publication, Single Account Rule) */}
+          <TabsContent value="settings" className="mt-0 space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Settings className="size-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <CardTitle>{tProvider("form.visibilitySectionTitle")}</CardTitle>
+                    <CardDescription>
+                      {tProvider("form.visibilitySectionDesc")}
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="max-w-lg space-y-2">
+                  <Label htmlFor="provider-slug" required>
+                    {tProvider("form.slugLabel")}
+                  </Label>
+                  <Input
+                    id="provider-slug"
+                    type="text"
+                    dir="ltr"
+                    placeholder={tProvider("form.slugPlaceholder")}
+                    disabled={isSubmitting}
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.slug)}
+                    aria-describedby={
+                      errors.slug ? "provider-slug-error" : "provider-slug-hint"
+                    }
+                    {...register("slug")}
+                  />
+                  {errors.slug ? (
+                    <FormFieldError
+                      id="provider-slug-error"
+                      message={errors.slug.message}
+                    />
+                  ) : (
+                    <p
+                      id="provider-slug-hint"
+                      className="font-mono text-xs text-muted-foreground"
+                      dir="ltr"
+                    >
+                      {tProvider("form.slugHint", {
+                        slug: watchedValues.slug || "specialist",
+                      })}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="provider-is-available"
+                      className="cursor-pointer font-semibold"
+                    >
+                      {tProvider("form.isAvailableLabel")}
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      {tProvider("form.isAvailableHint")}
+                    </p>
+                  </div>
+                  <Controller
+                    control={control}
+                    name="isAvailable"
+                    render={({ field }) => (
+                      <Switch
+                        id="provider-is-available"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
                         disabled={isSubmitting}
-                        onClick={() =>
-                          setValue("deliveryPreference", pref, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                          })
-                        }
-                        aria-pressed={isSelected}
-                        className={cn(
-                          "flex flex-col items-start gap-1.5 rounded-lg border p-4 text-start transition-colors cursor-pointer",
-                          isSelected
-                            ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                            : "border-border bg-surface/50 hover:bg-surface",
-                        )}
-                      >
-                        <span className="text-sm font-semibold text-foreground">
-                          {getDeliveryLabel(pref)}
-                        </span>
-                        <span className="text-xs text-muted-foreground leading-relaxed">
-                          {getDeliveryDesc(pref)}
-                        </span>
-                      </button>
-                    );
-                  })}
+                      />
+                    )}
+                  />
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </FadeIn>
 
-        {/* 5. Availability & Profile Visibility */}
-        <FadeIn delay={0.24}>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <Globe className="size-5" aria-hidden="true" />
+                <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="provider-is-published"
+                      className="cursor-pointer font-semibold"
+                    >
+                      {tProvider("form.isPublishedLabel")}
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      {tProvider("form.isPublishedHint")}
+                    </p>
+                  </div>
+                  <Controller
+                    control={control}
+                    name="isPublished"
+                    render={({ field }) => (
+                      <Switch
+                        id="provider-is-published"
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={isSubmitting}
+                      />
+                    )}
+                  />
                 </div>
-                <div>
-                  <CardTitle>{tProvider("form.visibilitySectionTitle")}</CardTitle>
-                  <CardDescription>
-                    {tProvider("form.visibilitySectionDesc")}
-                  </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
-                <div className="space-y-1">
-                  <Label
-                    htmlFor="provider-is-available"
-                    className="cursor-pointer font-semibold"
-                  >
-                    {tProvider("form.isAvailableLabel")}
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    {tProvider("form.isAvailableHint")}
-                  </p>
-                </div>
-                <Controller
-                  control={control}
-                  name="isAvailable"
-                  render={({ field }) => (
-                    <Switch
-                      id="provider-is-available"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      disabled={isSubmitting}
-                    />
-                  )}
-                />
-              </div>
 
-              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-surface/60 p-4">
-                <div className="space-y-1">
-                  <Label
-                    htmlFor="provider-is-published"
-                    className="cursor-pointer font-semibold"
-                  >
-                    {tProvider("form.isPublishedLabel")}
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    {tProvider("form.isPublishedHint")}
-                  </p>
+                <div className="rounded-lg border border-border bg-surface p-4 flex items-start gap-3">
+                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <ShieldCheck className="size-4" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-semibold text-foreground">
+                      {tProvider("singleAccountCalloutTitle")}
+                    </h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {tProvider("singleAccountCalloutBody")}
+                    </p>
+                  </div>
                 </div>
-                <Controller
-                  control={control}
-                  name="isPublished"
-                  render={({ field }) => (
-                    <Switch
-                      id="provider-is-published"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      disabled={isSubmitting}
-                    />
-                  )}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </FadeIn>
 
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <Button
-            asChild
-            type="button"
-            variant="outline"
-            disabled={isSubmitting}
-          >
-            <Link href={ROUTES.provider.root}>{tCommon("cancel")}</Link>
-          </Button>
-          <Button type="submit" isLoading={isSubmitting} disabled={isSubmitting}>
-            {!isSubmitting && <Save className="size-4" aria-hidden="true" />}
-            <span>
-              {isSubmitting
-                ? hasCreatedProfile
-                  ? tProvider("savingChangesButton")
-                  : tProvider("activatingProfileButton")
-                : hasCreatedProfile
-                  ? tProvider("saveChangesButton")
-                  : tProvider("activateProfileButton")}
-            </span>
-          </Button>
-        </div>
-      </form>
+                {renderFormSaveBar()}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </form>
 
-      {/* 6. Qualifications & Private Supporting Documents Manager */}
-      {hasCreatedProfile && (
-        <FadeIn delay={0.28}>
+        {/* TAB 2 (Part B — Standalone Qualifications Manager outside nested `<form>`): */}
+        {activeTab === "qualifications" && hasCreatedProfile && (
           <ProviderQualificationsManager
             locale={locale}
             initialQualifications={qualifications}
             onQualificationsChange={(updated) => setQualifications(updated)}
           />
-        </FadeIn>
-      )}
+        )}
+
+        {/* TAB 3: Identity Verification */}
+        <TabsContent value="identity" className="mt-0">
+          <ProviderIdentityVerificationCard
+            locale={locale}
+            initialStatus={workspace.ownIdentityStatus ?? null}
+            hasProviderProfile={hasCreatedProfile}
+          />
+        </TabsContent>
+
+        {/* TAB 4: Payment Methods */}
+        <TabsContent value="payments" className="mt-0">
+          {hasCreatedProfile ? (
+            <ProviderPaymentMethodsManager
+              locale={locale}
+              initialMethods={paymentMethods}
+              onMethodsChange={(next) => setPaymentMethods(next)}
+            />
+          ) : (
+            <Alert variant="info">
+              <AlertCircle className="size-4" aria-hidden="true" />
+              <AlertDescription>
+                {tProvider("onboarding.saveBasicBeforeStepNotice")}
+              </AlertDescription>
+            </Alert>
+          )}
+        </TabsContent>
+
+        {/* TAB 5: Portfolio */}
+        <TabsContent value="portfolio" className="mt-0">
+          {hasCreatedProfile ? (
+            <PortfolioManager
+              initialItems={[...workspace.portfolioItems]}
+              locale={locale}
+            />
+          ) : (
+            <Alert variant="info">
+              <AlertCircle className="size-4" aria-hidden="true" />
+              <AlertDescription>
+                {tProvider("onboarding.saveBasicBeforeStepNotice")}
+              </AlertDescription>
+            </Alert>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

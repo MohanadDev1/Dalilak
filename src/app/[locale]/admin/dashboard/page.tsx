@@ -5,7 +5,10 @@ import { getAdminOverviewStatsAction } from "@/features/admin/actions/admin-acti
 import { AdminOverview } from "@/features/admin/components/admin-overview";
 import { AdminStatsErrorState } from "@/features/admin/components/admin-stats-error-state";
 import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
-import { getRecentAdminAuditActivity } from "@/features/admin/lib/admin-shell-queries";
+import {
+  getAdminOperationalQueueCounts,
+  getRecentAdminAuditActivity,
+} from "@/features/admin/lib/admin-shell-queries";
 import { isValidLocale } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
 
@@ -37,8 +40,9 @@ export default async function AdminDashboardPage({
   setRequestLocale(resolvedLocale);
 
   const admin = await requireAdminUser(resolvedLocale, "/admin/dashboard");
-  const [statsResult, recentAudit] = await Promise.all([
+  const [statsResult, operationalCounts, recentAudit] = await Promise.all([
     getAdminOverviewStatsAction(),
+    getAdminOperationalQueueCounts(admin),
     getRecentAdminAuditActivity(admin, 8),
   ]);
 
@@ -49,6 +53,7 @@ export default async function AdminDashboardPage({
   return (
     <AdminOverview
       stats={statsResult.data}
+      operationalCounts={operationalCounts}
       admin={admin}
       recentAudit={recentAudit.items}
       canReadAudit={recentAudit.authorized}

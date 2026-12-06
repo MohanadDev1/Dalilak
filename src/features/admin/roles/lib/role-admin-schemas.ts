@@ -228,6 +228,39 @@ export const SUPPORT_ADMIN_PERMISSION_GROUPS: readonly PermissionGroupDefinition
     },
   ] as const;
 
+export const ADMIN_OPT_IN_SENSITIVE_PERMISSIONS = [
+  ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+  ADMIN_PERMISSIONS.DISPUTES_READ,
+  ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+  ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+  ADMIN_PERMISSIONS.REPORTS_READ,
+  ADMIN_PERMISSIONS.REPORTS_MANAGE,
+  ADMIN_PERMISSIONS.TRUST_READ,
+  ADMIN_PERMISSIONS.TRUST_MANAGE,
+  ADMIN_PERMISSIONS.TRUST_APPROVE,
+] as const;
+
+export const ADMIN_SENSITIVE_PERMISSION_GROUPS: readonly PermissionGroupDefinition[] =
+  [
+    {
+      id: "providers",
+      permissions: [ADMIN_PERMISSIONS.IDENTITY_REVIEW],
+    },
+    {
+      id: "oversight",
+      permissions: [
+        ADMIN_PERMISSIONS.DISPUTES_READ,
+        ADMIN_PERMISSIONS.DISPUTES_MANAGE,
+        ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
+        ADMIN_PERMISSIONS.REPORTS_READ,
+        ADMIN_PERMISSIONS.REPORTS_MANAGE,
+        ADMIN_PERMISSIONS.TRUST_READ,
+        ADMIN_PERMISSIONS.TRUST_MANAGE,
+        ADMIN_PERMISSIONS.TRUST_APPROVE,
+      ],
+    },
+  ] as const;
+
 export function normalizePermissionsForRole(
   role: AdminRole,
   rawPermissions: readonly string[] = [],
@@ -244,17 +277,9 @@ export function normalizePermissionsForRole(
     return { ok: true, permissions: ["*"] };
   }
   if (role === "admin") {
-    const optInSensitivePerms = new Set<string>([
-      ADMIN_PERMISSIONS.IDENTITY_REVIEW,
-      ADMIN_PERMISSIONS.DISPUTES_READ,
-      ADMIN_PERMISSIONS.DISPUTES_MANAGE,
-      ADMIN_PERMISSIONS.DISPUTES_RESOLVE,
-      ADMIN_PERMISSIONS.REPORTS_READ,
-      ADMIN_PERMISSIONS.REPORTS_MANAGE,
-      ADMIN_PERMISSIONS.TRUST_READ,
-      ADMIN_PERMISSIONS.TRUST_MANAGE,
-      ADMIN_PERMISSIONS.TRUST_APPROVE,
-    ]);
+    const optInSensitivePerms = new Set<string>(
+      ADMIN_OPT_IN_SENSITIVE_PERMISSIONS,
+    );
     const grantedSensitive = rawPermissions
       .map((p) => String(p ?? "").trim().toLowerCase())
       .filter((p) => optInSensitivePerms.has(p));

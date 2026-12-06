@@ -73,7 +73,10 @@ export default async function CustomerRouteLayout({
         >
           {children}
         </CustomerLayoutShell>
-        <FloatingAiChatbotWidget locale={resolvedLocale} />
+        <FloatingAiChatbotWidget
+          locale={resolvedLocale}
+          accountScope={user.id}
+        />
       </PlatformOperationsGuard>
     </ScopedIntlProvider>
   );

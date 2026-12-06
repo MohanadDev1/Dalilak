@@ -123,6 +123,7 @@ export type {
   AdminRoleRow,
   AdminUserContext,
   AdminOverviewStats,
+  AdminOperationalQueueCounts,
   AdminShellTaskCounters,
   AdminRecentAuditItem,
   AdminNavItem,

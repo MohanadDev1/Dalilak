@@ -6,8 +6,10 @@ import {
   ArrowUpRight,
   Layers,
   RefreshCw,
+  Scale,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -25,7 +27,12 @@ import {
 } from "@/components/ui/card";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { AdminUserContext } from "@/types";
-import { getAdminRoleLabel } from "../lib/admin-shell-helpers";
+import { ADMIN_PERMISSIONS } from "../constants";
+import { hasAdminPermission } from "../lib/admin-rbac";
+import {
+  getAdminRoleLabel,
+  resolveAdminNavItemHref,
+} from "../lib/admin-shell-helpers";
 
 export interface AdminStatsErrorStateProps {
   admin: AdminUserContext;
@@ -48,36 +55,69 @@ export function AdminStatsErrorState({ admin }: AdminStatsErrorStateProps) {
     });
   };
 
-  const quickLinks = [
-    {
-      id: "users",
-      href: "/admin/users",
-      icon: Users,
-      title: tAdmin("modules.usersTitle"),
-      description: tAdmin("modules.usersDesc"),
-    },
-    {
-      id: "providers",
-      href: "/admin/providers",
-      icon: ShieldCheck,
-      title: tAdmin("modules.providersTitle"),
-      description: tAdmin("modules.providersDesc"),
-    },
-    {
-      id: "categories",
-      href: "/admin/categories",
-      icon: Layers,
-      title: tAdmin("modules.categoriesTitle"),
-      description: tAdmin("modules.categoriesDesc"),
-    },
-    {
-      id: "settings",
-      href: "/admin/settings",
-      icon: Settings,
-      title: tAdmin("modules.settingsTitle"),
-      description: tAdmin("modules.settingsDesc"),
-    },
-  ];
+  const quickLinks = React.useMemo(() => {
+    const candidates = [
+      {
+        id: "users",
+        href: "/admin/users",
+        icon: Users,
+        title: tAdmin("modules.usersTitle"),
+        description: tAdmin("modules.usersDesc"),
+        allowed: hasAdminPermission(admin, ADMIN_PERMISSIONS.USERS_READ),
+      },
+      {
+        id: "providers",
+        href: resolveAdminNavItemHref(
+          { id: "providers", href: "/admin/providers" },
+          admin,
+        ),
+        icon: ShieldCheck,
+        title: tAdmin("modules.providersTitle"),
+        description: tAdmin("modules.providersDesc"),
+        allowed:
+          hasAdminPermission(admin, ADMIN_PERMISSIONS.PROVIDERS_READ) ||
+          hasAdminPermission(admin, ADMIN_PERMISSIONS.IDENTITY_REVIEW),
+      },
+      {
+        id: "disputes",
+        href: resolveAdminNavItemHref(
+          { id: "disputes", href: "/admin/disputes" },
+          admin,
+        ),
+        icon: Scale,
+        title: tAdmin("modules.disputesTitle"),
+        description: tAdmin("modules.disputesDesc"),
+        allowed:
+          hasAdminPermission(admin, ADMIN_PERMISSIONS.DISPUTES_READ) ||
+          hasAdminPermission(admin, ADMIN_PERMISSIONS.REPORTS_READ),
+      },
+      {
+        id: "trust-safety",
+        href: "/admin/trust-safety",
+        icon: ShieldAlert,
+        title: tAdmin("modules.trustSafetyTitle"),
+        description: tAdmin("modules.trustSafetyDesc"),
+        allowed: hasAdminPermission(admin, ADMIN_PERMISSIONS.TRUST_READ),
+      },
+      {
+        id: "categories",
+        href: "/admin/categories",
+        icon: Layers,
+        title: tAdmin("modules.categoriesTitle"),
+        description: tAdmin("modules.categoriesDesc"),
+        allowed: hasAdminPermission(admin, ADMIN_PERMISSIONS.CATEGORIES_READ),
+      },
+      {
+        id: "settings",
+        href: "/admin/settings",
+        icon: Settings,
+        title: tAdmin("modules.settingsTitle"),
+        description: tAdmin("modules.settingsDesc"),
+        allowed: hasAdminPermission(admin, ADMIN_PERMISSIONS.SETTINGS_READ),
+      },
+    ];
+    return candidates.filter((item) => item.allowed);
+  }, [admin, tAdmin]);
 
   return (
     <div className="space-y-6">
@@ -130,43 +170,45 @@ export function AdminStatsErrorState({ admin }: AdminStatsErrorStateProps) {
         </div>
       </Alert>
 
-      <section className="space-y-3">
-        <h3 className="text-sm font-semibold text-foreground">
-          {tAdmin("statsError.quickLinksTitle")}
-        </h3>
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {quickLinks.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <Link
-                key={mod.id}
-                href={mod.href}
-                className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
-              >
-                <Card className="group h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/45">
-                  <CardHeader className="pb-2">
-                    <div className="flex size-8 items-center justify-center rounded-md bg-brand-subtle text-brand-text">
-                      <Icon className="size-4" />
-                    </div>
-                    <CardTitle className="flex items-center justify-between gap-2 pt-2 text-sm font-semibold">
-                      <span>{mod.title}</span>
-                      <ArrowUpRight
-                        className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-text rtl:group-hover:-translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <CardDescription className="text-xs leading-relaxed">
-                      {mod.description}
-                    </CardDescription>
-                  </CardContent>
-                </Card>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+      {quickLinks.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold text-foreground">
+            {tAdmin("statsError.quickLinksTitle")}
+          </h3>
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {quickLinks.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <Link
+                  key={mod.id}
+                  href={mod.href}
+                  className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+                >
+                  <Card className="group h-full border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/45">
+                    <CardHeader className="pb-2">
+                      <div className="flex size-8 items-center justify-center rounded-md bg-brand-subtle text-brand-text">
+                        <Icon className="size-4" />
+                      </div>
+                      <CardTitle className="flex items-center justify-between gap-2 pt-2 text-sm font-semibold">
+                        <span>{mod.title}</span>
+                        <ArrowUpRight
+                          className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-text rtl:group-hover:-translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <CardDescription className="text-xs leading-relaxed">
+                        {mod.description}
+                      </CardDescription>
+                    </CardContent>
+                  </Card>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

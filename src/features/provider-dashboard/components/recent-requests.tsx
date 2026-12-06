@@ -7,12 +7,14 @@ import {
   Calendar,
   Inbox,
   MapPin,
+  MessageSquare,
   Plus,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { StateTransition } from "@/components/shared/motion-primitives";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,7 +49,7 @@ export function RecentRequests({
 
   return (
     <Card className="min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs">
-      <CardHeader className="flex flex-col gap-2 border-b border-border/75 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-6 sm:pb-4">
+      <CardHeader className="flex flex-col gap-2 border-b border-border/75 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5 sm:pb-4">
         <div className="min-w-0 space-y-0.5">
           <CardTitle className="text-base font-semibold text-foreground">
             {tDash("recentRequests.title")}
@@ -63,7 +65,7 @@ export function RecentRequests({
           size="sm"
           className="shrink-0 self-start gap-1.5 px-2 text-xs text-brand-text hover:bg-brand-subtle/60 hover:text-brand-text sm:self-auto sm:px-3"
         >
-          <Link href="/provider/requests">
+          <Link href={ROUTES.provider.requests}>
             <span>{tDash("recentRequests.viewAll")}</span>
             <ForwardIcon className="size-3.5" />
           </Link>
@@ -132,6 +134,8 @@ export function RecentRequests({
                   request.created_at,
                   locale,
                 );
+                const unreadChatCount = request.unread_chat_count ?? 0;
+                const canOpenChat = request.status !== "rejected";
 
                 return (
                   <div
@@ -190,7 +194,27 @@ export function RecentRequests({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center justify-end">
+                    <div className="flex shrink-0 items-center justify-end gap-2">
+                      {canOpenChat && (
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="sm"
+                          className="gap-1.5 text-xs"
+                        >
+                          <Link href={`/provider/requests/${request.id}/chat`}>
+                            <MessageSquare
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            {unreadChatCount > 0 && (
+                              <Badge variant="default" className="h-4 px-1.5 text-[10px]">
+                                {unreadChatCount}
+                              </Badge>
+                            )}
+                          </Link>
+                        </Button>
+                      )}
                       <Button
                         asChild
                         variant="outline"

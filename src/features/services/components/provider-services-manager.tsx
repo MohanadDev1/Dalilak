@@ -6,7 +6,10 @@ import {
   CheckCircle2,
   Edit3,
   Eye,
+  FileText,
+  LayoutDashboard,
   MapPin,
+  MoreVertical,
   Plus,
   Sparkles,
   Trash2,
@@ -31,6 +34,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Heading, Text } from "@/components/ui/typography";
 import { CategoryIcon } from "@/features/categories/components/category-icon";
 import { ProviderReadinessChecklist } from "@/features/providers/components/provider-readiness-checklist";
@@ -173,9 +183,10 @@ export function ProviderServicesManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href={ROUTES.provider.root}>
-              {tServices("activateProviderProfileButton")}
+          <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <Link href={ROUTES.provider.dashboard}>
+              <LayoutDashboard className="size-4" aria-hidden="true" />
+              <span>{tServices("backToDashboardButton")}</span>
             </Link>
           </Button>
           <Button asChild size="sm">
@@ -398,10 +409,22 @@ export function ProviderServicesManager({
                     </CardContent>
                   </div>
 
-                  {/* Provider Management Actions */}
-                  <div className="px-5 pb-4 pt-3 border-t border-border/60 space-y-2.5">
+                  {/* Simplified Provider Management Actions (Zero Duplication) */}
+                  <div
+                    data-service-card-actions="true"
+                    className="flex items-center justify-between gap-2 border-t border-border/60 px-5 pb-4 pt-3"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
-                      {service.status !== "published" && (
+                      <Button asChild size="sm" variant="outline" className="gap-1.5">
+                        <Link
+                          href={`${ROUTES.provider.services}/${service.id}/edit`}
+                        >
+                          <Edit3 className="size-3.5" aria-hidden="true" />
+                          <span>{tServices("actions.edit")}</span>
+                        </Link>
+                      </Button>
+
+                      {service.status !== "published" ? (
                         <Button
                           type="button"
                           size="sm"
@@ -415,13 +438,11 @@ export function ProviderServicesManager({
                         >
                           {tServices("actions.publish")}
                         </Button>
-                      )}
-
-                      {service.status === "published" && (
+                      ) : (
                         <Button
                           type="button"
                           size="sm"
-                          variant="outline"
+                          variant="secondary"
                           disabled={isBusy}
                           onClick={() =>
                             void handleStatusChange(service.id, "inactive")
@@ -430,53 +451,53 @@ export function ProviderServicesManager({
                           {tServices("actions.deactivate")}
                         </Button>
                       )}
+                    </div>
 
-                      {service.status !== "draft" && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
                         <Button
                           type="button"
-                          size="sm"
                           variant="ghost"
+                          size="icon"
                           disabled={isBusy}
-                          onClick={() =>
-                            void handleStatusChange(service.id, "draft")
-                          }
+                          aria-label={tServices("actions.moreActions")}
+                          className="size-8 shrink-0"
                         >
-                          {tServices("actions.moveToDraft")}
+                          <MoreVertical className="size-4" aria-hidden="true" />
                         </Button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex items-center gap-1.5">
-                        <Button asChild size="sm" variant="outline">
-                          <Link
-                            href={`${ROUTES.provider.services}/${service.id}/edit`}
-                          >
-                            <Edit3 className="size-3.5" aria-hidden="true" />
-                            <span>{tServices("actions.edit")}</span>
-                          </Link>
-                        </Button>
-
-                        <Button asChild size="sm" variant="ghost">
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuItem asChild className="cursor-pointer">
                           <Link href={`${ROUTES.services}/${service.id}`}>
-                            <Eye className="size-3.5" aria-hidden="true" />
+                            <Eye className="me-2 size-4 text-muted-foreground" />
                             <span>{tServices("actions.viewPublic")}</span>
                           </Link>
-                        </Button>
-                      </div>
+                        </DropdownMenuItem>
 
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={isBusy}
-                        onClick={() => setServiceToDelete(service)}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                        <span>{tServices("actions.delete")}</span>
-                      </Button>
-                    </div>
+                        {service.status !== "draft" && (
+                          <DropdownMenuItem
+                            onClick={() =>
+                              void handleStatusChange(service.id, "draft")
+                            }
+                            disabled={isBusy}
+                            className="cursor-pointer"
+                          >
+                            <FileText className="me-2 size-4 text-muted-foreground" />
+                            <span>{tServices("actions.moveToDraft")}</span>
+                          </DropdownMenuItem>
+                        )}
+
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => setServiceToDelete(service)}
+                          disabled={isBusy}
+                          className="cursor-pointer text-destructive focus:text-destructive"
+                        >
+                          <Trash2 className="me-2 size-4" />
+                          <span>{tServices("actions.delete")}</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </Card>
               </StaggerItem>

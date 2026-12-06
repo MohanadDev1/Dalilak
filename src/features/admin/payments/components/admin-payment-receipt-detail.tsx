@@ -237,43 +237,33 @@ export function AdminPaymentReceiptDetailView({
 
   return (
     <div className="space-y-6">
-      {/* Header & Read-Only Oversight Notice */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          {showBackLink && (
-            <Link
-              href="/admin/payments"
-              onClick={() => startNavigationProgress()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <ArrowLeft
-                className="size-3.5 rtl:rotate-180"
-                aria-hidden="true"
-              />
-              <span>{t("detail.backToList")}</span>
-            </Link>
-          )}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-              {t("detail.title")}
-            </h2>
-            <ReceiptStatusBadge
-              status={detail.status}
-              label={t(`status.${detail.status}`)}
+      {/* Header */}
+      <div className="space-y-1">
+        {showBackLink && (
+          <Link
+            href="/admin/payments"
+            onClick={() => startNavigationProgress()}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft
+              className="size-3.5 rtl:rotate-180"
+              aria-hidden="true"
             />
-          </div>
-          <p className="font-mono text-xs text-muted-foreground">
-            {detail.id}
-          </p>
+            <span>{t("detail.backToList")}</span>
+          </Link>
+        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            {t("detail.title")}
+          </h2>
+          <ReceiptStatusBadge
+            status={detail.status}
+            label={t(`status.${detail.status}`)}
+          />
         </div>
-
-        <Badge
-          variant="outline"
-          className="w-fit gap-1.5 border-brand/35 bg-brand-subtle/60 px-3 py-1 text-xs text-brand-text"
-        >
-          <Lock className="size-3.5" aria-hidden="true" />
-          <span>{t("readOnlyOversightBadge")}</span>
-        </Badge>
+        <p className="font-mono text-xs text-muted-foreground">
+          {detail.id}
+        </p>
       </div>
 
       {/* Explicit Read-Only Scope Banner */}

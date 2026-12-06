@@ -3,7 +3,12 @@ import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { requireAdminUser } from "@/features/admin/lib/admin-permissions";
+import { AdminAccessDeniedState } from "@/features/admin/components/admin-access-denied-state";
+import {
+  ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  requireAdminUser,
+} from "@/features/admin/lib/admin-permissions";
 import { getPlatformSettingsWorkspaceAction } from "@/features/admin/settings/actions/settings-actions";
 import { PlatformSettingsPanel } from "@/features/admin/settings/components/platform-settings-panel";
 import { isValidLocale } from "@/lib/i18n/routing";
@@ -40,7 +45,10 @@ export default async function AdminSettingsPage({
     : "ar";
   setRequestLocale(resolvedLocale);
 
-  await requireAdminUser(resolvedLocale, "/admin/settings");
+  const admin = await requireAdminUser(resolvedLocale, "/admin/settings");
+  if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.SETTINGS_READ)) {
+    return <AdminAccessDeniedState />;
+  }
 
   const [t, workspaceResult] = await Promise.all([
     getTranslations({

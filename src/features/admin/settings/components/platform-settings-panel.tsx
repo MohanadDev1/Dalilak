@@ -190,6 +190,8 @@ export function PlatformSettingsPanel({
   // Extended request policy
   const [requestPolicy, setRequestPolicy] =
     React.useState<RequestPolicySettings>(initialWorkspace.requestPolicy);
+  const [savedRequestPolicy, setSavedRequestPolicy] =
+    React.useState<RequestPolicySettings>(initialWorkspace.requestPolicy);
   const [maxActiveInput, setMaxActiveInput] = React.useState<string>(
     String(initialWorkspace.requestPolicy.maxActiveRequestsPerCustomer),
   );
@@ -201,6 +203,10 @@ export function PlatformSettingsPanel({
 
   // Transaction deadlines & stage timers policy (WP04)
   const [deadlinePolicy, setDeadlinePolicy] =
+    React.useState<TransactionDeadlinePolicySettings>(
+      initialWorkspace.deadlinePolicy,
+    );
+  const [savedDeadlinePolicy, setSavedDeadlinePolicy] =
     React.useState<TransactionDeadlinePolicySettings>(
       initialWorkspace.deadlinePolicy,
     );
@@ -251,6 +257,7 @@ export function PlatformSettingsPanel({
         return;
       }
       setDeadlinePolicy(result.data);
+      setSavedDeadlinePolicy(result.data);
       setDeadlinePolicyFeedback({
         type: "success",
         message: t("deadlines.savedSuccess", {
@@ -281,6 +288,10 @@ export function PlatformSettingsPanel({
     React.useState<LocalPaymentPolicySettings>(
       initialWorkspace.localPaymentPolicy,
     );
+  const [savedPaymentPolicy, setSavedPaymentPolicy] =
+    React.useState<LocalPaymentPolicySettings>(
+      initialWorkspace.localPaymentPolicy,
+    );
   const [receiptSizeInput, setReceiptSizeInput] = React.useState<string>(
     String(initialWorkspace.localPaymentPolicy.maxReceiptSizeMb),
   );
@@ -292,6 +303,8 @@ export function PlatformSettingsPanel({
 
   // Operations & maintenance policy
   const [operationsPolicy, setOperationsPolicy] =
+    React.useState<OperationsPolicySettings>(initialWorkspace.operationsPolicy);
+  const [savedOperationsPolicy, setSavedOperationsPolicy] =
     React.useState<OperationsPolicySettings>(initialWorkspace.operationsPolicy);
   const [isSavingOperations, setIsSavingOperations] = React.useState(false);
   const [operationsFeedback, setOperationsFeedback] = React.useState<{
@@ -309,22 +322,74 @@ export function PlatformSettingsPanel({
     setSnapshot(initialWorkspace.autoCancel);
     setDaysInput(String(initialWorkspace.autoCancel.expirationDays));
     setRequestPolicy(initialWorkspace.requestPolicy);
+    setSavedRequestPolicy(initialWorkspace.requestPolicy);
     setMaxActiveInput(
       String(initialWorkspace.requestPolicy.maxActiveRequestsPerCustomer),
     );
+    setDeadlinePolicy(initialWorkspace.deadlinePolicy);
+    setSavedDeadlinePolicy(initialWorkspace.deadlinePolicy);
     setLastRunMeta(initialWorkspace.lastAutoCancelRun);
     setPaymentPolicy(initialWorkspace.localPaymentPolicy);
+    setSavedPaymentPolicy(initialWorkspace.localPaymentPolicy);
     setReceiptSizeInput(
       String(initialWorkspace.localPaymentPolicy.maxReceiptSizeMb),
     );
     setOperationsPolicy(initialWorkspace.operationsPolicy);
+    setSavedOperationsPolicy(initialWorkspace.operationsPolicy);
     setSystemHealth(initialWorkspace.systemHealth);
   }, [initialWorkspace]);
 
-  const parsedDraftDays = Number(daysInput.trim());
-  const isDaysDirty =
-    Number.isInteger(parsedDraftDays) &&
-    parsedDraftDays !== snapshot.expirationDays;
+  const isDaysDirty = daysInput.trim() !== String(snapshot.expirationDays);
+
+  const isRequestPolicyDirty =
+    requestPolicy.autoCancelEnabled !== savedRequestPolicy.autoCancelEnabled ||
+    maxActiveInput.trim() !==
+      String(savedRequestPolicy.maxActiveRequestsPerCustomer);
+
+  const isDeadlinePolicyDirty =
+    deadlinePolicy.responseReminderHours !==
+      savedDeadlinePolicy.responseReminderHours ||
+    deadlinePolicy.paymentWindowHours !==
+      savedDeadlinePolicy.paymentWindowHours ||
+    deadlinePolicy.paymentReviewTargetHours !==
+      savedDeadlinePolicy.paymentReviewTargetHours ||
+    deadlinePolicy.deliveryReviewWindowHours !==
+      savedDeadlinePolicy.deliveryReviewWindowHours ||
+    deadlinePolicy.revisionDeliveryWindowHours !==
+      savedDeadlinePolicy.revisionDeliveryWindowHours ||
+    deadlinePolicy.disputeHandlingTargetHours !==
+      savedDeadlinePolicy.disputeHandlingTargetHours ||
+    deadlinePolicy.reminderBeforeHours !==
+      savedDeadlinePolicy.reminderBeforeHours ||
+    deadlinePolicy.maxExtensionsPerRequest !==
+      savedDeadlinePolicy.maxExtensionsPerRequest ||
+    deadlinePolicy.maxExtensionHours !== savedDeadlinePolicy.maxExtensionHours;
+
+  const isPaymentPolicyDirty =
+    paymentPolicy.defaultCurrency !== savedPaymentPolicy.defaultCurrency ||
+    receiptSizeInput.trim() !== String(savedPaymentPolicy.maxReceiptSizeMb) ||
+    [...paymentPolicy.enabledCurrencies].sort().join(",") !==
+      [...savedPaymentPolicy.enabledCurrencies].sort().join(",") ||
+    [...paymentPolicy.allowedMethods].sort().join(",") !==
+      [...savedPaymentPolicy.allowedMethods].sort().join(",");
+
+  const isOperationsPolicyDirty =
+    operationsPolicy.announcementBannerEnabled !==
+      savedOperationsPolicy.announcementBannerEnabled ||
+    operationsPolicy.announcementBannerAr !==
+      savedOperationsPolicy.announcementBannerAr ||
+    operationsPolicy.announcementBannerEn !==
+      savedOperationsPolicy.announcementBannerEn ||
+    operationsPolicy.maintenanceMode !== savedOperationsPolicy.maintenanceMode ||
+    operationsPolicy.maintenanceMessageAr !==
+      savedOperationsPolicy.maintenanceMessageAr ||
+    operationsPolicy.maintenanceMessageEn !==
+      savedOperationsPolicy.maintenanceMessageEn;
+
+  const isRequestsTabDirty =
+    isDaysDirty || isRequestPolicyDirty || isDeadlinePolicyDirty;
+  const isPaymentsTabDirty = isPaymentPolicyDirty;
+  const isOperationsTabDirty = isOperationsPolicyDirty;
 
   const isEditingDisabled =
     !snapshot.canEdit || snapshot.migrationPending || isSavingDays;
@@ -432,6 +497,7 @@ export function PlatformSettingsPanel({
         return;
       }
       setRequestPolicy(res.data);
+      setSavedRequestPolicy(res.data);
       setMaxActiveInput(String(res.data.maxActiveRequestsPerCustomer));
       setReqPolicyFeedback({
         type: "success",
@@ -577,6 +643,7 @@ export function PlatformSettingsPanel({
         return;
       }
       setPaymentPolicy(res.data);
+      setSavedPaymentPolicy(res.data);
       setReceiptSizeInput(String(res.data.maxReceiptSizeMb));
       setPaymentFeedback({
         type: "success",
@@ -604,6 +671,7 @@ export function PlatformSettingsPanel({
         return;
       }
       setOperationsPolicy(res.data);
+      setSavedOperationsPolicy(res.data);
       setOperationsFeedback({
         type: "success",
         message: t("operations.saveSuccess"),
@@ -631,12 +699,13 @@ export function PlatformSettingsPanel({
               <ShieldCheck className="me-1 size-3" aria-hidden="true" />
               {t("securityBadge")}
             </Badge>
-            <Badge
-              variant="secondary"
-              className="font-mono text-[10px] text-muted-foreground"
-            >
-              {snapshot.settingKey}
-            </Badge>
+            {(isRequestsTabDirty ||
+              isPaymentsTabDirty ||
+              isOperationsTabDirty) && (
+              <Badge variant="warning" className="text-[11px]">
+                {t("unsavedChangesBadge")}
+              </Badge>
+            )}
           </div>
           <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
             {t("pageTitle")}
@@ -705,6 +774,12 @@ export function PlatformSettingsPanel({
           >
             <Sliders className="size-3.5" aria-hidden="true" />
             <span>{t("tabs.requests")}</span>
+            {isRequestsTabDirty && (
+              <span
+                aria-label={t("unsavedChangesBadge")}
+                className="size-2 rounded-full bg-warning"
+              />
+            )}
           </TabsTrigger>
           <TabsTrigger
             value="payments"
@@ -713,6 +788,12 @@ export function PlatformSettingsPanel({
           >
             <Coins className="size-3.5" aria-hidden="true" />
             <span>{t("tabs.payments")}</span>
+            {isPaymentsTabDirty && (
+              <span
+                aria-label={t("unsavedChangesBadge")}
+                className="size-2 rounded-full bg-warning"
+              />
+            )}
           </TabsTrigger>
           <TabsTrigger
             value="operations"
@@ -721,6 +802,12 @@ export function PlatformSettingsPanel({
           >
             <Wrench className="size-3.5" aria-hidden="true" />
             <span>{t("tabs.operations")}</span>
+            {isOperationsTabDirty && (
+              <span
+                aria-label={t("unsavedChangesBadge")}
+                className="size-2 rounded-full bg-warning"
+              />
+            )}
           </TabsTrigger>
           <TabsTrigger
             value="health"
@@ -811,13 +898,30 @@ export function PlatformSettingsPanel({
             </Card>
           </div>
 
+          {/* Group 1: Lifecycle & Stage Policies */}
+          <div className="space-y-1 pt-1">
+            <h3 className="text-sm font-bold text-foreground">
+              {t("groups.lifecyclePoliciesTitle")}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t("groups.lifecyclePoliciesDesc")}
+            </p>
+          </div>
+
           {/* Main Auto-Cancel Days Form & Policy Safeguards */}
           <div className="grid gap-6 lg:grid-cols-12 items-start">
             <Card className="lg:col-span-7 border border-border/85 bg-surface shadow-xs">
               <CardHeader className="border-b border-border/60 pb-4">
-                <CardTitle className="text-base font-bold text-foreground">
-                  {t("form.cardTitle")}
-                </CardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base font-bold text-foreground">
+                    {t("form.cardTitle")}
+                  </CardTitle>
+                  {isDaysDirty && (
+                    <Badge variant="warning" className="text-[10px]">
+                      {t("unsavedChangesBadge")}
+                    </Badge>
+                  )}
+                </div>
                 <CardDescription className="text-xs leading-relaxed">
                   {t("form.cardDescription")}
                 </CardDescription>
@@ -1004,9 +1108,16 @@ export function PlatformSettingsPanel({
             <div className="lg:col-span-5 space-y-4">
               <Card className="border border-border/85 bg-surface shadow-2xs">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-semibold text-foreground">
-                    {t("requestPolicy.cardTitle")}
-                  </CardTitle>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="text-sm font-semibold text-foreground">
+                      {t("requestPolicy.cardTitle")}
+                    </CardTitle>
+                    {isRequestPolicyDirty && (
+                      <Badge variant="warning" className="text-[10px]">
+                        {t("unsavedChangesBadge")}
+                      </Badge>
+                    )}
+                  </div>
                   <CardDescription className="text-xs">
                     {t("requestPolicy.cardDescription")}
                   </CardDescription>
@@ -1097,23 +1208,44 @@ export function PlatformSettingsPanel({
                       </p>
                     </div>
 
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={
-                        !snapshot.canEdit ||
-                        snapshot.migrationPending ||
-                        isSavingReqPolicy
-                      }
-                      className="gap-1.5"
-                    >
-                      <Save className="size-3.5" aria-hidden="true" />
-                      <span>
-                        {isSavingReqPolicy
-                          ? t("form.savingButton")
-                          : t("requestPolicy.saveButton")}
-                      </span>
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {isRequestPolicyDirty && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isSavingReqPolicy}
+                          onClick={() => {
+                            setRequestPolicy(savedRequestPolicy);
+                            setMaxActiveInput(
+                              String(
+                                savedRequestPolicy.maxActiveRequestsPerCustomer,
+                              ),
+                            );
+                            setReqPolicyFeedback(null);
+                          }}
+                        >
+                          {t("form.resetButton")}
+                        </Button>
+                      )}
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={
+                          !snapshot.canEdit ||
+                          snapshot.migrationPending ||
+                          isSavingReqPolicy
+                        }
+                        className="gap-1.5"
+                      >
+                        <Save className="size-3.5" aria-hidden="true" />
+                        <span>
+                          {isSavingReqPolicy
+                            ? t("form.savingButton")
+                            : t("requestPolicy.saveButton")}
+                        </span>
+                      </Button>
+                    </div>
                   </form>
                 </CardContent>
               </Card>
@@ -1157,11 +1289,18 @@ export function PlatformSettingsPanel({
                     {t("deadlines.description")}
                   </CardDescription>
                 </div>
-                <Badge variant="outline" className="font-numeric text-xs">
-                  {t("deadlines.policyVersionBadge", {
-                    version: deadlinePolicy.policyVersion,
-                  })}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  {isDeadlinePolicyDirty && (
+                    <Badge variant="warning" className="text-[10px]">
+                      {t("unsavedChangesBadge")}
+                    </Badge>
+                  )}
+                  <Badge variant="outline" className="font-numeric text-xs">
+                    {t("deadlines.policyVersionBadge", {
+                      version: deadlinePolicy.policyVersion,
+                    })}
+                  </Badge>
+                </div>
               </div>
             </CardHeader>
 
@@ -1285,7 +1424,21 @@ export function PlatformSettingsPanel({
                   ))}
                 </div>
 
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {isDeadlinePolicyDirty && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isSavingDeadlinePolicy}
+                      onClick={() => {
+                        setDeadlinePolicy(savedDeadlinePolicy);
+                        setDeadlinePolicyFeedback(null);
+                      }}
+                    >
+                      {t("form.resetButton")}
+                    </Button>
+                  )}
                   <Button
                     type="submit"
                     size="sm"
@@ -1307,6 +1460,18 @@ export function PlatformSettingsPanel({
               </form>
             </CardContent>
           </Card>
+
+          <Separator className="my-2" />
+
+          {/* Group 2: Operational Tools & Audit History */}
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-foreground">
+              {t("groups.operationalToolsTitle")}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t("groups.operationalToolsDesc")}
+            </p>
+          </div>
 
           {/* Manual Auto-Cancel Operations Card (Dry-Run Preview + Controlled Execute) */}
           <Card
@@ -1477,72 +1642,129 @@ export function PlatformSettingsPanel({
                       {t("manualRun.dryRunEmpty")}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto rounded-lg border border-border/70 bg-background">
-                      <table className="w-full text-start text-xs">
-                        <thead>
-                          <tr className="border-b border-border/70 bg-muted/30 text-muted-foreground">
-                            <th className="px-3 py-2 text-start font-semibold">
-                              {t("manualRun.colService")}
-                            </th>
-                            <th className="px-3 py-2 text-start font-semibold">
-                              {t("manualRun.colCustomer")}
-                            </th>
-                            <th className="px-3 py-2 text-start font-semibold">
-                              {t("manualRun.colProvider")}
-                            </th>
-                            <th className="px-3 py-2 text-start font-semibold">
-                              {t("manualRun.colDaysPending")}
-                            </th>
-                            <th className="px-3 py-2 text-end font-semibold">
-                              {t("manualRun.colAction")}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/50">
-                          {dryRunResult.items.map((item) => {
-                            const serviceTitle =
-                              locale === "ar"
-                                ? (item.serviceTitleAr ??
-                                  item.serviceTitleEn ??
-                                  "—")
-                                : (item.serviceTitleEn ??
-                                  item.serviceTitleAr ??
-                                  "—");
-                            return (
-                              <tr key={item.id}>
-                                <td className="px-3 py-2 font-medium text-foreground">
+                    <>
+                      {/* Desktop Table */}
+                      <div className="hidden overflow-x-auto rounded-lg border border-border/70 bg-background md:block">
+                        <table className="w-full text-start text-xs">
+                          <thead>
+                            <tr className="border-b border-border/70 bg-muted/30 text-muted-foreground">
+                              <th className="px-3 py-2 text-start font-semibold">
+                                {t("manualRun.colService")}
+                              </th>
+                              <th className="px-3 py-2 text-start font-semibold">
+                                {t("manualRun.colCustomer")}
+                              </th>
+                              <th className="px-3 py-2 text-start font-semibold">
+                                {t("manualRun.colProvider")}
+                              </th>
+                              <th className="px-3 py-2 text-start font-semibold">
+                                {t("manualRun.colDaysPending")}
+                              </th>
+                              <th className="px-3 py-2 text-end font-semibold">
+                                {t("manualRun.colAction")}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/50">
+                            {dryRunResult.items.map((item) => {
+                              const serviceTitle =
+                                locale === "ar"
+                                  ? (item.serviceTitleAr ??
+                                    item.serviceTitleEn ??
+                                    "—")
+                                  : (item.serviceTitleEn ??
+                                    item.serviceTitleAr ??
+                                    "—");
+                              return (
+                                <tr key={item.id}>
+                                  <td className="px-3 py-2 font-medium text-foreground">
+                                    {serviceTitle}
+                                  </td>
+                                  <td className="px-3 py-2 text-muted-foreground">
+                                    {item.customerName ?? "—"}
+                                  </td>
+                                  <td className="px-3 py-2 text-muted-foreground">
+                                    {item.providerName ?? "—"}
+                                  </td>
+                                  <td className="px-3 py-2 font-numeric">
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[10px]"
+                                    >
+                                      {t("daysValue", {
+                                        days: item.daysPending,
+                                      })}
+                                    </Badge>
+                                  </td>
+                                  <td className="px-3 py-2 text-end">
+                                    <Link
+                                      href={`/admin/requests/${item.id}`}
+                                      className="text-[11px] font-medium text-primary hover:underline"
+                                    >
+                                      {t("manualRun.viewRequest")}
+                                    </Link>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Mobile Cards */}
+                      <div className="space-y-2.5 md:hidden">
+                        {dryRunResult.items.map((item) => {
+                          const serviceTitle =
+                            locale === "ar"
+                              ? (item.serviceTitleAr ??
+                                item.serviceTitleEn ??
+                                "—")
+                              : (item.serviceTitleEn ??
+                                item.serviceTitleAr ??
+                                "—");
+                          return (
+                            <div
+                              key={item.id}
+                              className="space-y-2 rounded-lg border border-border/70 bg-background p-3 text-xs"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-semibold text-foreground">
                                   {serviceTitle}
-                                </td>
-                                <td className="px-3 py-2 text-muted-foreground">
-                                  {item.customerName ?? "—"}
-                                </td>
-                                <td className="px-3 py-2 text-muted-foreground">
-                                  {item.providerName ?? "—"}
-                                </td>
-                                <td className="px-3 py-2 font-numeric">
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-[10px]"
-                                  >
-                                    {t("daysValue", {
-                                      days: item.daysPending,
-                                    })}
-                                  </Badge>
-                                </td>
-                                <td className="px-3 py-2 text-end">
-                                  <Link
-                                    href={`/admin/requests/${item.id}`}
-                                    className="text-[11px] font-medium text-primary hover:underline"
-                                  >
-                                    {t("manualRun.viewRequest")}
-                                  </Link>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                                </p>
+                                <Badge
+                                  variant="secondary"
+                                  className="shrink-0 font-numeric text-[10px]"
+                                >
+                                  {t("daysValue", { days: item.daysPending })}
+                                </Badge>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                                <div>
+                                  <span className="block font-medium text-foreground">
+                                    {t("manualRun.colCustomer")}
+                                  </span>
+                                  <span>{item.customerName ?? "—"}</span>
+                                </div>
+                                <div>
+                                  <span className="block font-medium text-foreground">
+                                    {t("manualRun.colProvider")}
+                                  </span>
+                                  <span>{item.providerName ?? "—"}</span>
+                                </div>
+                              </div>
+                              <div className="border-t border-border/50 pt-2 text-end">
+                                <Link
+                                  href={`/admin/requests/${item.id}`}
+                                  className="text-[11px] font-medium text-primary hover:underline"
+                                >
+                                  {t("manualRun.viewRequest")}
+                                </Link>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -1577,45 +1799,78 @@ export function PlatformSettingsPanel({
                   {t("audit.empty")}
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead>
-                      <tr className="border-b border-border/70 text-muted-foreground">
-                        <th className="py-2.5 pe-4 font-semibold text-start">
-                          {t("audit.colChange")}
-                        </th>
-                        <th className="py-2.5 px-4 font-semibold text-start">
-                          {t("audit.colAdmin")}
-                        </th>
-                        <th className="py-2.5 ps-4 font-semibold text-start">
-                          {t("audit.colDate")}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/50">
-                      {snapshot.auditLogs.map((entry) => (
-                        <tr key={entry.id}>
-                          <td className="py-2.5 pe-4 font-medium text-foreground">
-                            {entry.previousDays !== null
-                              ? t("audit.changedFromTo", {
-                                  from: entry.previousDays,
-                                  to: entry.newDays,
-                                })
-                              : t("audit.setTo", { to: entry.newDays })}
-                          </td>
-                          <td className="py-2.5 px-4 text-muted-foreground">
-                            {entry.changedByName || t("audit.unknownAdmin")}
-                          </td>
-                          <td className="py-2.5 ps-4 text-muted-foreground font-numeric">
-                            <time dateTime={entry.createdAt}>
-                              {formatDateTime(entry.createdAt, locale)}
-                            </time>
-                          </td>
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-start text-xs">
+                      <thead>
+                        <tr className="border-b border-border/70 text-muted-foreground">
+                          <th className="py-2.5 pe-4 font-semibold text-start">
+                            {t("audit.colChange")}
+                          </th>
+                          <th className="py-2.5 px-4 font-semibold text-start">
+                            {t("audit.colAdmin")}
+                          </th>
+                          <th className="py-2.5 ps-4 font-semibold text-start">
+                            {t("audit.colDate")}
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {snapshot.auditLogs.map((entry) => (
+                          <tr key={entry.id}>
+                            <td className="py-2.5 pe-4 font-medium text-foreground">
+                              {entry.previousDays !== null
+                                ? t("audit.changedFromTo", {
+                                    from: entry.previousDays,
+                                    to: entry.newDays,
+                                  })
+                                : t("audit.setTo", { to: entry.newDays })}
+                            </td>
+                            <td className="py-2.5 px-4 text-muted-foreground">
+                              {entry.changedByName || t("audit.unknownAdmin")}
+                            </td>
+                            <td className="py-2.5 ps-4 text-muted-foreground font-numeric">
+                              <time dateTime={entry.createdAt}>
+                                {formatDateTime(entry.createdAt, locale)}
+                              </time>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <div className="space-y-2.5 md:hidden">
+                    {snapshot.auditLogs.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="space-y-1.5 rounded-lg border border-border/70 bg-muted/15 p-3 text-xs"
+                      >
+                        <p className="font-semibold text-foreground">
+                          {entry.previousDays !== null
+                            ? t("audit.changedFromTo", {
+                                from: entry.previousDays,
+                                to: entry.newDays,
+                              })
+                            : t("audit.setTo", { to: entry.newDays })}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span>
+                            {entry.changedByName || t("audit.unknownAdmin")}
+                          </span>
+                          <time
+                            dateTime={entry.createdAt}
+                            className="font-numeric"
+                          >
+                            {formatDateTime(entry.createdAt, locale)}
+                          </time>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>
@@ -1637,9 +1892,16 @@ export function PlatformSettingsPanel({
 
           <Card className="border border-border/85 bg-surface shadow-xs">
             <CardHeader className="border-b border-border/60 pb-4">
-              <CardTitle className="text-base font-bold text-foreground">
-                {t("localPayment.cardTitle")}
-              </CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-base font-bold text-foreground">
+                  {t("localPayment.cardTitle")}
+                </CardTitle>
+                {isPaymentPolicyDirty && (
+                  <Badge variant="warning" className="text-[10px]">
+                    {t("unsavedChangesBadge")}
+                  </Badge>
+                )}
+              </div>
               <CardDescription className="text-xs">
                 {t("localPayment.cardDescription")}
               </CardDescription>
@@ -1768,7 +2030,7 @@ export function PlatformSettingsPanel({
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs font-medium text-muted-foreground"
                     >
-                      MB
+                      {t("localPayment.mbUnit")}
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
@@ -1814,22 +2076,41 @@ export function PlatformSettingsPanel({
 
                 <Separator />
 
-                <Button
-                  type="submit"
-                  disabled={
-                    !snapshot.canEdit ||
-                    snapshot.migrationPending ||
-                    isSavingPayments
-                  }
-                  className="gap-2"
-                >
-                  <Save className="size-4" aria-hidden="true" />
-                  <span>
-                    {isSavingPayments
-                      ? t("form.savingButton")
-                      : t("localPayment.saveButton")}
-                  </span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="submit"
+                    disabled={
+                      !snapshot.canEdit ||
+                      snapshot.migrationPending ||
+                      isSavingPayments
+                    }
+                    className="gap-2"
+                  >
+                    <Save className="size-4" aria-hidden="true" />
+                    <span>
+                      {isSavingPayments
+                        ? t("form.savingButton")
+                        : t("localPayment.saveButton")}
+                    </span>
+                  </Button>
+                  {isPaymentPolicyDirty && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isSavingPayments}
+                      onClick={() => {
+                        setPaymentPolicy(savedPaymentPolicy);
+                        setReceiptSizeInput(
+                          String(savedPaymentPolicy.maxReceiptSizeMb),
+                        );
+                        setPaymentFeedback(null);
+                      }}
+                    >
+                      {t("form.resetButton")}
+                    </Button>
+                  )}
+                </div>
               </form>
             </CardContent>
           </Card>
@@ -1851,9 +2132,16 @@ export function PlatformSettingsPanel({
 
           <Card className="border border-border/85 bg-surface shadow-xs">
             <CardHeader className="border-b border-border/60 pb-4">
-              <CardTitle className="text-base font-bold text-foreground">
-                {t("operations.cardTitle")}
-              </CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-base font-bold text-foreground">
+                  {t("operations.cardTitle")}
+                </CardTitle>
+                {isOperationsPolicyDirty && (
+                  <Badge variant="warning" className="text-[10px]">
+                    {t("unsavedChangesBadge")}
+                  </Badge>
+                )}
+              </div>
               <CardDescription className="text-xs">
                 {t("operations.cardDescription")}
               </CardDescription>
@@ -2061,22 +2349,38 @@ export function PlatformSettingsPanel({
                   </div>
                 </div>
 
-                <Button
-                  type="submit"
-                  disabled={
-                    !snapshot.canEdit ||
-                    snapshot.migrationPending ||
-                    isSavingOperations
-                  }
-                  className="gap-2"
-                >
-                  <Save className="size-4" aria-hidden="true" />
-                  <span>
-                    {isSavingOperations
-                      ? t("form.savingButton")
-                      : t("operations.saveButton")}
-                  </span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="submit"
+                    disabled={
+                      !snapshot.canEdit ||
+                      snapshot.migrationPending ||
+                      isSavingOperations
+                    }
+                    className="gap-2"
+                  >
+                    <Save className="size-4" aria-hidden="true" />
+                    <span>
+                      {isSavingOperations
+                        ? t("form.savingButton")
+                        : t("operations.saveButton")}
+                    </span>
+                  </Button>
+                  {isOperationsPolicyDirty && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isSavingOperations}
+                      onClick={() => {
+                        setOperationsPolicy(savedOperationsPolicy);
+                        setOperationsFeedback(null);
+                      }}
+                    >
+                      {t("form.resetButton")}
+                    </Button>
+                  )}
+                </div>
               </form>
             </CardContent>
           </Card>

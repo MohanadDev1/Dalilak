@@ -42,7 +42,9 @@ import {
   MAX_PROVIDERS_PAGE_SIZE,
 } from "./constants";
 import { evaluateProviderOnboardingReadiness } from "./onboarding";
-import { getAuthoritativeProviderReadinessForUser } from "./server/readiness-server";
+import {
+  getAuthoritativeProviderReadinessWithIdentityForUser,
+} from "./server/readiness-server";
 import type {
   GetPublishedProvidersParams,
   ProviderCategoryOption,
@@ -250,6 +252,11 @@ export async function requireProviderWorkspaceContext(
     qualificationsCount: qualifications.length,
   });
 
+  const { readiness, ownIdentityStatus } =
+    await getAuthoritativeProviderReadinessWithIdentityForUser(
+      accountContext.userId,
+    );
+
   const onboardingReadiness = evaluateProviderOnboardingReadiness({
     displayName,
     city,
@@ -267,11 +274,12 @@ export async function requireProviderWorkspaceContext(
     services,
     portfolioCount: portfolioItems.length,
     identityVerificationStatus,
+    providerTermsAccepted: readiness.terms.isCurrentVersionAccepted,
+    requirePaymentMethod: readiness.policy.requirePaymentMethod,
+    activePaymentMethodsCount: readiness.activePaymentMethodsCount,
+    isPublished,
+    canCreateService: readiness.canCreateService,
   });
-
-  const readiness = await getAuthoritativeProviderReadinessForUser(
-    accountContext.userId,
-  );
 
   return {
     userId: accountContext.userId,
@@ -300,6 +308,7 @@ export async function requireProviderWorkspaceContext(
     verifiedAt,
     identityVerificationStatus,
     identityVerifiedAt,
+    ownIdentityStatus,
     isAvailable,
     isPublished,
     qualifications,

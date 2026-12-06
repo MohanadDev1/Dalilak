@@ -45,6 +45,7 @@ import { ADMIN_NAV_SECTIONS } from "../constants";
 import {
   filterAdminNavForPermissions,
   getAdminRoleLabel,
+  resolveAdminNavItemHref,
 } from "../lib/admin-shell-helpers";
 
 export interface AdminSidebarProps {
@@ -191,8 +192,17 @@ export function AdminSidebar({
 
     badges.providers =
       (taskCounters.pendingProviders ?? 0) +
-      (taskCounters.pendingQualifications ?? 0);
-    badges.requests = taskCounters.expiredPendingRequests ?? 0;
+      (taskCounters.pendingQualifications ?? 0) +
+      (taskCounters.pendingIdentityReviews ?? 0);
+    badges.requests =
+      (taskCounters.expiredPendingRequests ?? 0) +
+      (taskCounters.stageOverdueRequests ?? 0);
+    badges.disputes =
+      (taskCounters.activeDisputes ?? 0) +
+      (taskCounters.activeSafetyReports ?? 0);
+    badges["trust-safety"] =
+      (taskCounters.pendingTrustAppeals ?? 0) +
+      (taskCounters.pendingTrustApprovals ?? 0);
     badges.payments = taskCounters.pendingPaymentReceipts ?? 0;
 
     return badges;
@@ -324,13 +334,14 @@ export function AdminSidebar({
             {activeNavSections.map((item) => {
               const Icon = ICON_MAP[item.iconName] ?? LayoutDashboard;
               const active = isActiveLink(item.href);
+              const resolvedHref = resolveAdminNavItemHref(item, admin);
               const badgeCount = navBadges[item.id] ?? 0;
 
               return (
                 <Link
                   key={item.id}
-                  href={item.href}
-                  onClick={() => handleNavClick(item.href)}
+                  href={resolvedHref}
+                  onClick={() => handleNavClick(resolvedHref)}
                   className={cn(
                     "relative flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 md:min-h-9",
                     active

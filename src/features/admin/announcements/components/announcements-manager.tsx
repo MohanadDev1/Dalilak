@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { PaginationNav } from "@/components/shared/pagination-nav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -199,18 +200,13 @@ export function AnnouncementsManager({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            {t("pageTitle")}
-          </h2>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            {t("pageSubtitle")}
-          </p>
-        </div>
-        <Badge variant="outline" className="w-fit font-mono text-[11px]">
-          system_announcement
-        </Badge>
+      <div className="space-y-1">
+        <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {t("pageTitle")}
+        </h2>
+        <p className="text-xs text-muted-foreground sm:text-sm">
+          {t("pageSubtitle")}
+        </p>
       </div>
 
       {initialHistory.migrationPending && (
@@ -530,84 +526,150 @@ export function AnnouncementsManager({
             {t("history.description")}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           {initialHistory.items.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 py-10 text-center text-xs text-muted-foreground">
               {t("history.empty")}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-start text-xs">
-                <thead>
-                  <tr className="border-b border-border/80 bg-surface/80 font-semibold text-muted-foreground">
-                    <th className="px-3.5 py-2.5 text-start">
-                      {t("history.colContent")}
-                    </th>
-                    <th className="px-3.5 py-2.5 text-start">
-                      {t("history.colAudience")}
-                    </th>
-                    <th className="px-3.5 py-2.5 text-start">
-                      {t("history.colRecipients")}
-                    </th>
-                    <th className="px-3.5 py-2.5 text-start">
-                      {t("history.colReadRate")}
-                    </th>
-                    <th className="px-3.5 py-2.5 text-start">
-                      {t("history.colSentAt")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {initialHistory.items.map((item) => (
-                    <tr key={item.id} className="hover:bg-surface/60">
-                      <td className="max-w-sm px-3.5 py-3">
+            <>
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full border-collapse text-start text-xs">
+                  <thead>
+                    <tr className="border-b border-border/80 bg-surface/80 font-semibold text-muted-foreground">
+                      <th className="px-3.5 py-2.5 text-start">
+                        {t("history.colContent")}
+                      </th>
+                      <th className="px-3.5 py-2.5 text-start">
+                        {t("history.colAudience")}
+                      </th>
+                      <th className="px-3.5 py-2.5 text-start">
+                        {t("history.colRecipients")}
+                      </th>
+                      <th className="px-3.5 py-2.5 text-start">
+                        {t("history.colReadRate")}
+                      </th>
+                      <th className="px-3.5 py-2.5 text-start">
+                        {t("history.colSentAt")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {initialHistory.items.map((item) => (
+                      <tr key={item.id} className="hover:bg-surface/60">
+                        <td className="max-w-sm px-3.5 py-3">
+                          <p className="font-semibold text-foreground">
+                            {locale === "ar" ? item.titleAr : item.titleEn}
+                          </p>
+                          <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                            {locale === "ar" ? item.bodyAr : item.bodyEn}
+                          </p>
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <div className="flex flex-col items-start gap-1">
+                            <Badge variant="outline" className="text-[10px]">
+                              {t(`audiences.${item.audience}`)}
+                            </Badge>
+                            {item.targetUserName && (
+                              <span className="text-[11px] text-muted-foreground">
+                                {item.targetUserName}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="font-numeric px-3.5 py-3 font-semibold text-foreground">
+                          {item.recipientCount}
+                        </td>
+                        <td className="font-numeric px-3.5 py-3">
+                          {item.readRatePct !== null ? (
+                            <div className="space-y-0.5">
+                              <Badge variant="success" className="text-[10px]">
+                                {item.readRatePct}%
+                              </Badge>
+                              <p className="text-[10px] text-muted-foreground">
+                                {item.readCount} / {item.deliveredCount}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="font-numeric whitespace-nowrap px-3.5 py-3 text-muted-foreground">
+                          <p>{formatDateTime(item.createdAt, locale)}</p>
+                          {item.createdByName && (
+                            <p className="text-[10px]">{item.createdByName}</p>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Cards */}
+              <div className="space-y-3 md:hidden">
+                {initialHistory.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="space-y-2.5 rounded-xl border border-border/80 bg-surface/60 p-3.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
                         <p className="font-semibold text-foreground">
                           {locale === "ar" ? item.titleAr : item.titleEn}
                         </p>
                         <p className="line-clamp-2 text-[11px] text-muted-foreground">
                           {locale === "ar" ? item.bodyAr : item.bodyEn}
                         </p>
-                      </td>
-                      <td className="px-3.5 py-3">
-                        <div className="flex flex-col items-start gap-1">
-                          <Badge variant="outline" className="text-[10px]">
-                            {t(`audiences.${item.audience}`)}
+                      </div>
+                      <Badge variant="outline" className="shrink-0 text-[10px]">
+                        {t(`audiences.${item.audience}`)}
+                      </Badge>
+                    </div>
+
+                    {item.targetUserName && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {item.targetUserName}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-2 font-numeric">
+                        <span>
+                          {t("history.colRecipients")}:{" "}
+                          <strong className="text-foreground">
+                            {item.recipientCount}
+                          </strong>
+                        </span>
+                        {item.readRatePct !== null && (
+                          <Badge variant="success" className="text-[10px]">
+                            {item.readRatePct}% ({item.readCount}/
+                            {item.deliveredCount})
                           </Badge>
-                          {item.targetUserName && (
-                            <span className="text-[11px] text-muted-foreground">
-                              {item.targetUserName}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="font-numeric px-3.5 py-3 font-semibold text-foreground">
-                        {item.recipientCount}
-                      </td>
-                      <td className="font-numeric px-3.5 py-3">
-                        {item.readRatePct !== null ? (
-                          <div className="space-y-0.5">
-                            <Badge variant="success" className="text-[10px]">
-                              {item.readRatePct}%
-                            </Badge>
-                            <p className="text-[10px] text-muted-foreground">
-                              {item.readCount} / {item.deliveredCount}
-                            </p>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
                         )}
-                      </td>
-                      <td className="font-numeric whitespace-nowrap px-3.5 py-3 text-muted-foreground">
-                        <p>{formatDateTime(item.createdAt, locale)}</p>
-                        {item.createdByName && (
-                          <p className="text-[10px]">{item.createdByName}</p>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                      <span className="font-numeric">
+                        {formatDateTime(item.createdAt, locale)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {initialHistory.totalPages > 1 && (
+                <PaginationNav
+                  page={initialHistory.page}
+                  totalPages={initialHistory.totalPages}
+                  totalCount={initialHistory.totalCount}
+                  hrefForPage={(p) =>
+                    p <= 1
+                      ? "/admin/announcements"
+                      : `/admin/announcements?page=${p}`
+                  }
+                />
+              )}
+            </>
           )}
         </CardContent>
       </Card>

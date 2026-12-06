@@ -5,11 +5,9 @@ import { Container } from "@/components/layout/container";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import {
   ProviderProfileExperience,
+  type ProviderProfileEditorTab,
 } from "@/features/providers/components/provider-profile-experience";
-import {
-  PROVIDER_ONBOARDING_STAGES,
-  type ProviderOnboardingStageId,
-} from "@/features/providers/onboarding";
+import { resolveOnboardingStageParam } from "@/features/providers/onboarding";
 import {
   getActiveProviderCategories,
   requireProviderWorkspaceContext,
@@ -20,8 +18,17 @@ import { isValidLocale, routing } from "@/lib/i18n/routing";
 
 interface ProviderProfileEditPageProps {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ step?: string; mode?: string }>;
+  searchParams: Promise<{ step?: string; mode?: string; tab?: string }>;
 }
+
+const VALID_EDITOR_TABS: readonly ProviderProfileEditorTab[] = [
+  "info",
+  "qualifications",
+  "identity",
+  "payments",
+  "portfolio",
+  "settings",
+] as const;
 
 export async function generateMetadata({
   params,
@@ -48,8 +55,7 @@ export async function generateMetadata({
 }
 
 /**
- * Protected Provider Profile Edit Page (`/[locale]/workspace/profile`).
- * Allows an authenticated user to create or edit their professional provider profile.
+ * Protected Provider Onboarding & Tabbed Professional Profile Page (`/[locale]/workspace/profile`).
  */
 export default async function ProviderProfileEditPage({
   params,
@@ -59,23 +65,27 @@ export default async function ProviderProfileEditPage({
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
-  const [resolvedSearchParams, workspace, categories, categoriesWithSubcategories] =
-    await Promise.all([
-      searchParams,
-      requireProviderWorkspaceContext(resolvedLocale, ROUTES.provider.profile),
-      getActiveProviderCategories(),
-      getActiveCategoriesWithSubcategories(),
-    ]);
+  const [
+    resolvedSearchParams,
+    workspace,
+    categories,
+    categoriesWithSubcategories,
+  ] = await Promise.all([
+    searchParams,
+    requireProviderWorkspaceContext(resolvedLocale, ROUTES.provider.profile),
+    getActiveProviderCategories(),
+    getActiveCategoriesWithSubcategories(),
+  ]);
 
-  const rawStep = resolvedSearchParams.step;
-  const initialStage =
-    rawStep &&
-    (PROVIDER_ONBOARDING_STAGES as readonly string[]).includes(rawStep)
-      ? (rawStep as ProviderOnboardingStageId)
+  const initialStage = resolveOnboardingStageParam(resolvedSearchParams.step);
+  const rawTab = resolvedSearchParams.tab?.trim();
+  const initialTab =
+    rawTab && (VALID_EDITOR_TABS as readonly string[]).includes(rawTab)
+      ? (rawTab as ProviderProfileEditorTab)
       : undefined;
 
   return (
-    <Container as="div" className="py-10">
+    <Container as="div" className="py-8 sm:py-10">
       <ProviderProfileExperience
         workspace={workspace}
         categories={categories}
@@ -83,7 +93,10 @@ export default async function ProviderProfileEditPage({
         citiesCatalog={YEMEN_CITIES_CATALOG}
         locale={resolvedLocale}
         initialStage={initialStage}
-        preferFullEditor={resolvedSearchParams.mode === "full"}
+        initialTab={initialTab}
+        preferFullEditor={
+          resolvedSearchParams.mode === "full" || Boolean(initialTab)
+        }
       />
     </Container>
   );

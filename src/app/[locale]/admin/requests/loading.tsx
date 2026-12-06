@@ -17,8 +17,8 @@ export default function AdminRequestsLoading() {
         <Skeleton className="h-20 w-full rounded-xl" />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, idx) => (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+        {Array.from({ length: 8 }).map((_, idx) => (
           <Card key={idx} className="border border-border/80">
             <CardHeader className="pb-2">
               <Skeleton className="h-4 w-20" />

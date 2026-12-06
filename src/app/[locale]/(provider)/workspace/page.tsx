@@ -1,23 +1,15 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { Container } from "@/components/layout/container";
-import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
-import { ProviderWorkspaceDashboard } from "@/features/providers/components/provider-workspace-dashboard";
-import {
-  PROVIDER_ONBOARDING_STAGES,
-  type ProviderOnboardingStageId,
-} from "@/features/providers/onboarding";
+import { resolveOnboardingStageParam } from "@/features/providers/onboarding";
 import { requireProviderWorkspaceContext } from "@/features/providers/queries";
-import type { ProviderCategoryOption } from "@/features/providers/types";
-import { YEMEN_CITIES_CATALOG } from "@/features/users/constants";
 import { ROUTES } from "@/lib/constants";
 import { redirect } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
 interface ProviderWorkspacePageProps {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ step?: string }>;
+  searchParams: Promise<{ step?: string; tab?: string; mode?: string }>;
 }
 
 export async function generateMetadata({
@@ -45,15 +37,15 @@ export async function generateMetadata({
 }
 
 /**
- * Provider Workspace & "Become a Service Provider" Entry Page (`/[locale]/workspace`).
+ * Legacy `/[locale]/workspace` Entry Route.
  *
- * Consolidation Rule:
- * - Published providers (`hasProviderProfile === true && isPublished === true`)
- *   are redirected cleanly to `/[locale]/provider/dashboard` as their single
- *   unified workspace unless an explicit onboarding `step` query param is given.
- * - Authenticated users without a provider profile OR with an unpublished draft
- *   (`isPublished === false`) stay in the interactive guided onboarding journey
- *   with their saved draft data pre-loaded so they resume right where they left off.
+ * UX06 Consolidation Rule:
+ * Eliminates redundant navigation between onboarding, the legacy workspace, and
+ * `/provider/dashboard` while preserving every deep link:
+ * - Explicit `?step=` links route directly to `/workspace/profile?step=<stage>`.
+ * - Explicit `?tab=` / `?mode=full` links route directly to `/workspace/profile`.
+ * - Existing provider accounts route directly to `/provider/dashboard` (when published)
+ *   or `/workspace/profile` (to resume saved onboarding progress).
  */
 export default async function ProviderWorkspacePage({
   params,
@@ -71,41 +63,35 @@ export default async function ProviderWorkspacePage({
     ROUTES.provider.workspace,
   );
 
-  const rawStep = resolvedSearchParams.step;
-  const initialStage =
-    rawStep &&
-    (PROVIDER_ONBOARDING_STAGES as readonly string[]).includes(rawStep)
-      ? (rawStep as ProviderOnboardingStageId)
-      : undefined;
+  const initialStage = resolveOnboardingStageParam(resolvedSearchParams.step);
+  if (initialStage) {
+    return redirect({
+      href: `${ROUTES.provider.profile}?step=${initialStage}`,
+      locale: resolvedLocale,
+    });
+  }
 
-  if (workspace.hasProviderProfile && workspace.isPublished && !initialStage) {
+  if (resolvedSearchParams.tab || resolvedSearchParams.mode === "full") {
+    const query = new URLSearchParams();
+    query.set("mode", "full");
+    if (resolvedSearchParams.tab) {
+      query.set("tab", resolvedSearchParams.tab);
+    }
+    return redirect({
+      href: `${ROUTES.provider.profile}?${query.toString()}`,
+      locale: resolvedLocale,
+    });
+  }
+
+  if (workspace.hasProviderProfile && workspace.isPublished) {
     return redirect({
       href: ROUTES.provider.dashboard,
       locale: resolvedLocale,
     });
   }
 
-  const categoriesWithSubcategories =
-    await getActiveCategoriesWithSubcategories();
-  const categories: ProviderCategoryOption[] = categoriesWithSubcategories.map(
-    (cat) => ({
-      id: cat.id,
-      slug: cat.slug,
-      nameAr: cat.nameAr,
-      nameEn: cat.nameEn,
-    }),
-  );
-
-  return (
-    <Container as="div" className="py-10">
-      <ProviderWorkspaceDashboard
-        workspace={workspace}
-        categories={categories}
-        categoriesWithSubcategories={categoriesWithSubcategories}
-        citiesCatalog={YEMEN_CITIES_CATALOG}
-        locale={resolvedLocale}
-        initialStage={initialStage}
-      />
-    </Container>
-  );
+  return redirect({
+    href: ROUTES.provider.profile,
+    locale: resolvedLocale,
+  });
 }

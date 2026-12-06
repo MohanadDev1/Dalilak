@@ -27,9 +27,10 @@ import { Link, usePathname } from "@/lib/i18n/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import type { AdminShellTaskCounters, AdminUserContext } from "@/types";
 import {
-  buildAttentionQueueItems,
+  canAccessAdminHref,
   getAdminRoleLabel,
   resolveAdminRouteMeta,
+  buildAttentionQueueItems,
 } from "../lib/admin-shell-helpers";
 
 export interface AdminHeaderProps {
@@ -98,7 +99,7 @@ export function AdminHeader({
                       aria-hidden="true"
                     />
                   )}
-                  {crumb.href && !isLast ? (
+                  {crumb.href && !isLast && canAccessAdminHref(crumb.href, admin) ? (
                     <Link
                       href={crumb.href}
                       onClick={() => startNavigationProgress()}

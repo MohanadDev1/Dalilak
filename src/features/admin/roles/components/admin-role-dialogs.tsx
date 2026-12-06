@@ -47,6 +47,8 @@ import {
   updateAdminRoleAction,
 } from "../actions/role-admin-actions";
 import {
+  ADMIN_OPT_IN_SENSITIVE_PERMISSIONS,
+  ADMIN_SENSITIVE_PERMISSION_GROUPS,
   MAX_ADMIN_ROLE_NOTES_LENGTH,
   resolvePermissionMessageKey,
   SUPPORT_ADMIN_OPERATIONAL_PERMISSIONS,
@@ -70,15 +72,25 @@ interface PermissionMatrixSelectorProps {
   selected: string[];
   onChange: (next: string[]) => void;
   disabled?: boolean;
+  mode?: "support_admin" | "admin_sensitive";
 }
+
+const ADMIN_SENSITIVE_PERMISSION_SET = new Set<string>(
+  ADMIN_OPT_IN_SENSITIVE_PERMISSIONS,
+);
 
 function PermissionMatrixSelector({
   selected,
   onChange,
   disabled = false,
+  mode = "support_admin",
 }: PermissionMatrixSelectorProps) {
   const t = useTranslations("AdminRoles");
   const selectedSet = React.useMemo(() => new Set(selected), [selected]);
+  const isSensitiveOnly = mode === "admin_sensitive";
+  const groups = isSensitiveOnly
+    ? ADMIN_SENSITIVE_PERMISSION_GROUPS
+    : SUPPORT_ADMIN_PERMISSION_GROUPS;
 
   const togglePermission = (perm: string) => {
     const next = new Set(selectedSet);
@@ -90,8 +102,12 @@ function PermissionMatrixSelector({
     onChange(Array.from(next).sort());
   };
 
-  const selectAllOperational = () => {
-    onChange([...SUPPORT_ADMIN_OPERATIONAL_PERMISSIONS]);
+  const selectAllAvailable = () => {
+    onChange(
+      isSensitiveOnly
+        ? [...ADMIN_OPT_IN_SENSITIVE_PERMISSIONS]
+        : [...SUPPORT_ADMIN_OPERATIONAL_PERMISSIONS],
+    );
   };
 
   const clearAll = () => {
@@ -103,23 +119,29 @@ function PermissionMatrixSelector({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-semibold text-foreground">
-            {t("permissionsMatrix.title")}
+            {isSensitiveOnly
+              ? t("permissionsMatrix.sensitiveOptInTitle")
+              : t("permissionsMatrix.title")}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            {t("permissionsMatrix.subtitle")}
+            {isSensitiveOnly
+              ? t("permissionsMatrix.sensitiveOptInSubtitle")
+              : t("permissionsMatrix.subtitle")}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={selectAllOperational}
-            disabled={disabled}
-            className="h-7 px-2 text-[11px]"
-          >
-            {t("permissionsMatrix.selectAll")}
-          </Button>
+          {!isSensitiveOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={selectAllAvailable}
+              disabled={disabled}
+              className="h-7 px-2 text-[11px]"
+            >
+              {t("permissionsMatrix.selectAll")}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -134,7 +156,7 @@ function PermissionMatrixSelector({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        {SUPPORT_ADMIN_PERMISSION_GROUPS.map((group) => (
+        {groups.map((group) => (
           <div
             key={group.id}
             className="space-y-1.5 rounded-md border border-border/60 bg-background/80 p-2.5"
@@ -277,7 +299,14 @@ export function PromoteAdminDialog({
         {
           targetUserId: selectedUser.userId,
           role,
-          permissions: role === "support_admin" ? permissions : [],
+          permissions:
+            role === "support_admin"
+              ? permissions
+              : role === "admin"
+                ? permissions.filter((p) =>
+                    ADMIN_SENSITIVE_PERMISSION_SET.has(p),
+                  )
+                : [],
           notes: notes.trim() || undefined,
         },
         locale,
@@ -424,7 +453,21 @@ export function PromoteAdminDialog({
             </Label>
             <Select
               value={role}
-              onValueChange={(val) => setRole(val as AdminRole)}
+              onValueChange={(val) => {
+                const nextRole = val as AdminRole;
+                setRole(nextRole);
+                if (nextRole === "admin") {
+                  setPermissions((prev) =>
+                    prev.filter((p) => ADMIN_SENSITIVE_PERMISSION_SET.has(p)),
+                  );
+                } else if (nextRole === "support_admin") {
+                  setPermissions((prev) =>
+                    prev.length > 0 ? prev : ["users:read", "providers:read"],
+                  );
+                } else {
+                  setPermissions([]);
+                }
+              }}
               disabled={isSubmitting}
             >
               <SelectTrigger id="promote-role-select">
@@ -445,12 +488,13 @@ export function PromoteAdminDialog({
             </p>
           </div>
 
-          {/* Granular Permissions for support_admin */}
-          {role === "support_admin" && (
+          {/* Granular Permissions for support_admin or explicit opt-in sensitive permissions for admin */}
+          {(role === "support_admin" || role === "admin") && (
             <PermissionMatrixSelector
               selected={permissions}
               onChange={setPermissions}
               disabled={isSubmitting}
+              mode={role === "admin" ? "admin_sensitive" : "support_admin"}
             />
           )}
 
@@ -547,7 +591,9 @@ export function EditAdminRoleDialog({
     setPermissions(
       resolvedRole === "support_admin"
         ? item.permissions.filter((p) => p !== "*" && p !== "all" && p !== "roles:manage")
-        : ["users:read"],
+        : resolvedRole === "admin"
+          ? item.permissions.filter((p) => ADMIN_SENSITIVE_PERMISSION_SET.has(p))
+          : [],
     );
     setNotes(item.notes ?? "");
     setErrorMsg(null);
@@ -574,7 +620,14 @@ export function EditAdminRoleDialog({
         {
           targetUserId: item.userId,
           role,
-          permissions: role === "support_admin" ? permissions : [],
+          permissions:
+            role === "support_admin"
+              ? permissions
+              : role === "admin"
+                ? permissions.filter((p) =>
+                    ADMIN_SENSITIVE_PERMISSION_SET.has(p),
+                  )
+                : [],
           notes: notes.trim() || undefined,
         },
         locale,
@@ -626,7 +679,21 @@ export function EditAdminRoleDialog({
             </Label>
             <Select
               value={role}
-              onValueChange={(val) => setRole(val as AdminRole)}
+              onValueChange={(val) => {
+                const nextRole = val as AdminRole;
+                setRole(nextRole);
+                if (nextRole === "admin") {
+                  setPermissions((prev) =>
+                    prev.filter((p) => ADMIN_SENSITIVE_PERMISSION_SET.has(p)),
+                  );
+                } else if (nextRole === "support_admin") {
+                  setPermissions((prev) =>
+                    prev.length > 0 ? prev : ["users:read"],
+                  );
+                } else {
+                  setPermissions([]);
+                }
+              }}
               disabled={isSubmitting}
             >
               <SelectTrigger id="edit-role-select">
@@ -649,11 +716,12 @@ export function EditAdminRoleDialog({
             </p>
           </div>
 
-          {role === "support_admin" && (
+          {(role === "support_admin" || role === "admin") && (
             <PermissionMatrixSelector
               selected={permissions}
               onChange={setPermissions}
               disabled={isSubmitting}
+              mode={role === "admin" ? "admin_sensitive" : "support_admin"}
             />
           )}
 

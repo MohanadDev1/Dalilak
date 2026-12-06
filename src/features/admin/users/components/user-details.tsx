@@ -114,6 +114,17 @@ function getVerificationBadgeVariant(
   return "outline";
 }
 
+const KNOWN_REQUEST_STATUSES = new Set([
+  "pending",
+  "accepted",
+  "in_progress",
+  "delivered",
+  "revision_requested",
+  "completed",
+  "rejected",
+  "cancelled",
+]);
+
 function getRequestStatusBadgeVariant(
   status: string,
 ): "success" | "warning" | "destructive" | "info" | "secondary" {
@@ -141,6 +152,16 @@ export function UserDetails({
   locale = "ar",
 }: UserDetailsProps) {
   const t = useTranslations("AdminUsers");
+  const tRequests = useTranslations("AdminRequests");
+
+  const getRequestStatusLabel = (status: string): string => {
+    if (KNOWN_REQUEST_STATUSES.has(status)) {
+      return tRequests(
+        `statuses.${status as "pending" | "accepted" | "in_progress" | "delivered" | "revision_requested" | "completed" | "rejected" | "cancelled"}`,
+      );
+    }
+    return status.replace(/_/g, " ");
+  };
   const [detail, setDetail] =
     React.useState<AdminManagedUserDetail>(initialDetail);
   const [isLoadingMoreAudit, setIsLoadingMoreAudit] = React.useState(false);
@@ -989,7 +1010,7 @@ export function UserDetails({
                             variant={getRequestStatusBadgeVariant(req.status)}
                             className="text-[10px]"
                           >
-                            {req.status}
+                            {getRequestStatusLabel(req.status)}
                           </Badge>
                           <span className="font-numeric text-[10px] text-muted-foreground">
                             {formatDateTime(req.createdAt, locale)}

@@ -56,6 +56,8 @@ export type AdminModuleTitleKey =
   | "modules.providersTitle"
   | "modules.servicesTitle"
   | "modules.requestsTitle"
+  | "modules.disputesTitle"
+  | "modules.trustSafetyTitle"
   | "modules.paymentsTitle"
   | "modules.reviewsTitle"
   | "modules.announcementsTitle"
@@ -126,11 +128,26 @@ export interface AdminOverviewStats {
  * Sidebar badges, and Attention Queue. Null fields denote domains the current
  * administrator is not permitted to view.
  */
+export interface AdminOperationalQueueCounts {
+  pendingIdentityReviews: number | null;
+  activeDisputes: number | null;
+  activeSafetyReports: number | null;
+  stageOverdueRequests: number | null;
+  pendingTrustAppeals: number | null;
+  pendingTrustApprovals: number | null;
+}
+
 export interface AdminShellTaskCounters {
   pendingProviders: number | null;
   pendingQualifications: number | null;
   expiredPendingRequests: number | null;
   pendingPaymentReceipts: number | null;
+  pendingIdentityReviews?: number | null;
+  activeDisputes?: number | null;
+  activeSafetyReports?: number | null;
+  stageOverdueRequests?: number | null;
+  pendingTrustAppeals?: number | null;
+  pendingTrustApprovals?: number | null;
   totalPendingTasks: number;
 }
 
@@ -161,4 +178,5 @@ export interface AdminNavItem {
   isComingSoon?: boolean;
   descriptionKey?: AdminModuleDescKey;
   requiredPermission?: string;
+  anyOfPermissions?: readonly string[];
 }

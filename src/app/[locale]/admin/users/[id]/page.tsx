@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { AdminAccessDeniedState } from "@/features/admin/components/admin-access-denied-state";
 import {
   ADMIN_PERMISSIONS,
   hasAdminPermission,
@@ -48,6 +49,9 @@ export default async function AdminUserDetailPage({
   setRequestLocale(resolvedLocale);
 
   const admin = await requireAdminUser(resolvedLocale, `/admin/users/${id}`);
+  if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.USERS_READ)) {
+    return <AdminAccessDeniedState />;
+  }
   const t = await getTranslations({
     locale: resolvedLocale,
     namespace: "AdminUsers",

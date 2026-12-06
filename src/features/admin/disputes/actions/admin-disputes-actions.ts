@@ -180,7 +180,27 @@ export async function getAdminDisputeCaseDetailAction(
     p_dispute_id: disputeId.trim(),
   });
 
-  if (error || !data || typeof data !== "object" || Array.isArray(data)) {
+  if (error) {
+    const rawMsg = (error.message ?? "").toUpperCase();
+    if (error.code === "42501" || rawMsg.includes("FORBIDDEN")) {
+      return {
+        success: false,
+        error: { code: "FORBIDDEN", message: t("errors.forbidden") },
+      };
+    }
+    if (rawMsg.includes("NOT_FOUND") || rawMsg.includes("NOT FOUND")) {
+      return {
+        success: false,
+        error: { code: "NOT_FOUND", message: t("errors.notFound") },
+      };
+    }
+    return {
+      success: false,
+      error: { code: "LOAD_FAILED", message: t("errors.loadFailed") },
+    };
+  }
+
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
     return {
       success: false,
       error: { code: "NOT_FOUND", message: t("errors.notFound") },

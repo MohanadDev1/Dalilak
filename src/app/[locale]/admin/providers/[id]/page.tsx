@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { AdminAccessDeniedState } from "@/features/admin/components/admin-access-denied-state";
 import {
   ADMIN_PERMISSIONS,
   hasAdminPermission,
@@ -69,13 +70,7 @@ export default async function AdminProviderDetailPage({
   });
 
   if (!canReadProviders) {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle className="size-4" />
-        <AlertTitle>{t("feedback.loadErrorTitle")}</AlertTitle>
-        <AlertDescription>{t("feedback.forbidden")}</AlertDescription>
-      </Alert>
-    );
+    return <AdminAccessDeniedState description={t("feedback.forbidden")} />;
   }
 
   const detailResult = await getAdminProviderDetailAction(id, resolvedLocale);

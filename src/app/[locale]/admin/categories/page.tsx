@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getAdminCategoriesOverviewAction } from "@/features/admin/categories/actions/category-actions";
 import { CategoryTable } from "@/features/admin/categories/components/category-table";
+import { AdminAccessDeniedState } from "@/features/admin/components/admin-access-denied-state";
 import {
   ADMIN_PERMISSIONS,
   hasAdminPermission,
@@ -52,6 +53,9 @@ export default async function AdminCategoriesPage({
     sp.status === "active" || sp.status === "inactive" ? sp.status : "all";
 
   const admin = await requireAdminUser(resolvedLocale, "/admin/categories");
+  if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CATEGORIES_READ)) {
+    return <AdminAccessDeniedState />;
+  }
   const canManageCategories = hasAdminPermission(
     admin,
     ADMIN_PERMISSIONS.CATEGORIES_MANAGE,

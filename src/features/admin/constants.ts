@@ -99,6 +99,10 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavItem[] = [
     isComingSoon: false,
     descriptionKey: "modules.providersDesc",
     requiredPermission: ADMIN_PERMISSIONS.PROVIDERS_READ,
+    anyOfPermissions: [
+      ADMIN_PERMISSIONS.PROVIDERS_READ,
+      ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+    ],
   },
   {
     id: "services",
@@ -126,6 +130,10 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavItem[] = [
     isComingSoon: false,
     descriptionKey: "modules.disputesDesc",
     requiredPermission: ADMIN_PERMISSIONS.DISPUTES_READ,
+    anyOfPermissions: [
+      ADMIN_PERMISSIONS.DISPUTES_READ,
+      ADMIN_PERMISSIONS.REPORTS_READ,
+    ],
   },
   {
     id: "trust-safety",

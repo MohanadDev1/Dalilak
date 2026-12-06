@@ -4,8 +4,8 @@ import * as React from "react";
 import {
   Briefcase,
   CheckCircle2,
-  Clock,
-  ThumbsUp,
+  Inbox,
+  ReceiptText,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -32,28 +32,28 @@ export function ProviderStats({
 
   const items = [
     {
-      key: "publishedServices",
-      label: tDash("stats.publishedServices"),
-      description: tDash("stats.publishedServicesDesc"),
-      value: stats.publishedServicesCount,
-      icon: Briefcase,
-      iconStyles: "border border-brand/25 bg-brand-subtle text-brand-text",
-    },
-    {
       key: "pendingRequests",
       label: tDash("stats.pendingRequests"),
       description: tDash("stats.pendingRequestsDesc"),
       value: stats.pendingRequestsCount,
-      icon: Clock,
+      icon: Inbox,
       iconStyles:
         "border border-warning/25 bg-warning-subtle text-warning-subtle-foreground",
     },
     {
-      key: "acceptedRequests",
-      label: tDash("stats.acceptedRequests"),
-      description: tDash("stats.acceptedRequestsDesc"),
-      value: stats.acceptedRequestsCount,
-      icon: ThumbsUp,
+      key: "activeWork",
+      label: tDash("stats.activeWork"),
+      description: tDash("stats.activeWorkDesc"),
+      value: stats.activeWorkCount,
+      icon: Briefcase,
+      iconStyles: "border border-brand/25 bg-brand-subtle text-brand-text",
+    },
+    {
+      key: "pendingPaymentReviews",
+      label: tDash("stats.pendingPaymentReviews"),
+      description: tDash("stats.pendingPaymentReviewsDesc"),
+      value: stats.pendingPaymentReviewsCount,
+      icon: ReceiptText,
       iconStyles:
         "border border-info/25 bg-info-subtle text-info-subtle-foreground",
     },
@@ -69,7 +69,10 @@ export function ProviderStats({
   ];
 
   return (
-    <section aria-label={tDash("stats.sectionTitle")}>
+    <section
+      aria-label={tDash("stats.sectionTitle")}
+      data-provider-dashboard-stats="true"
+    >
       <StaggerContainer
         staggerChildren={0.035}
         delayChildren={0.01}
@@ -79,7 +82,10 @@ export function ProviderStats({
           const Icon = item.icon;
           return (
             <StaggerItem key={item.key} distance={6} className="min-w-0">
-              <Card className="h-full min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30">
+              <Card
+                data-provider-stat-key={item.key}
+                className="h-full min-w-0 border border-border/90 bg-emerald-card-gradient shadow-xs transition-colors duration-150 hover:border-brand/30"
+              >
                 <CardContent className="flex items-start justify-between gap-3 p-4 sm:gap-4 sm:p-5">
                   <div className="min-w-0 flex-1 space-y-1">
                     <span className="block text-xs font-medium text-muted-foreground">

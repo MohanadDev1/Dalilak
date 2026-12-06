@@ -5,14 +5,26 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Heading, Text } from "@/components/ui/typography";
+import {
+  ADMIN_PERMISSIONS,
+  getAuthorizedAdminContext,
+  hasAdminPermission,
+} from "@/features/admin/lib/admin-permissions";
 import { Link } from "@/lib/i18n/navigation";
 
 /**
  * Branded Admin Console 404 page rendered inside `AdminLayout` whenever
  * an admin route calls `notFound()` or an unknown `/admin/*` URL is requested.
+ * Filters secondary navigation strictly by caller permissions.
  */
 export default async function AdminNotFoundPage() {
-  const tAdmin = await getTranslations("Admin");
+  const [tAdmin, auth] = await Promise.all([
+    getTranslations("Admin"),
+    getAuthorizedAdminContext(),
+  ]);
+
+  const canBrowseUsers =
+    auth.ok && hasAdminPermission(auth.admin, ADMIN_PERMISSIONS.USERS_READ);
 
   return (
     <div
@@ -33,7 +45,7 @@ export default async function AdminNotFoundPage() {
           </Badge>
 
           <div className="space-y-1.5">
-            <Heading variant="page" className="text-xl sm:text-2xl">
+            <Heading variant="page" as="h2" className="text-xl sm:text-2xl">
               {tAdmin("notFound.title")}
             </Heading>
             <Text variant="muted" className="text-sm font-medium">
@@ -52,12 +64,14 @@ export default async function AdminNotFoundPage() {
                 {tAdmin("notFound.backToDashboard")}
               </Link>
             </Button>
-            <Button asChild variant="outline" className="gap-2">
-              <Link href="/admin/users">
-                <Users className="size-4" aria-hidden="true" />
-                {tAdmin("notFound.browseUsers")}
-              </Link>
-            </Button>
+            {canBrowseUsers && (
+              <Button asChild variant="outline" className="gap-2">
+                <Link href="/admin/users">
+                  <Users className="size-4" aria-hidden="true" />
+                  {tAdmin("notFound.browseUsers")}
+                </Link>
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

@@ -7,7 +7,6 @@ import {
   EyeOff,
   Image as ImageIcon,
   Loader2,
-  MoreVertical,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -16,13 +15,6 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Heading, Text } from "@/components/ui/typography";
 import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type { PortfolioItem } from "@/types/portfolio";
@@ -58,7 +50,7 @@ export function PortfolioCard({
 
   return (
     <Card className="group relative flex h-full flex-col overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs transition-[border-color,box-shadow] duration-200 hover:shadow-lg hover:border-brand/45">
-      {/* 1. Project Image Container (compact on mobile, 16:10 on sm+) */}
+      {/* 1. Project Image Container */}
       <div className="relative aspect-[2/1] max-h-40 sm:max-h-none sm:aspect-[16/10] w-full overflow-hidden bg-surface border-b border-border/70">
         {item.image_url && !imageError ? (
           <Image
@@ -98,68 +90,9 @@ export function PortfolioCard({
             </Badge>
           </div>
         )}
-
-        {/* Owner Quick Actions Dropdown */}
-        {isOwner && (
-          <div className="absolute top-2 end-2 z-10">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  className="size-8 rounded-full bg-background/80 shadow-xs backdrop-blur-xs hover:bg-background"
-                  aria-label={t("actions")}
-                >
-                  <MoreVertical className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                {onEdit && (
-                  <DropdownMenuItem
-                    onClick={() => onEdit(item)}
-                    className="cursor-pointer"
-                  >
-                    <Pencil className="me-2 size-4 text-muted-foreground" />
-                    <span>{t("editItemButton")}</span>
-                  </DropdownMenuItem>
-                )}
-                {onTogglePublish && (
-                  <DropdownMenuItem
-                    onClick={handleTogglePublish}
-                    disabled={isToggling}
-                    className="cursor-pointer"
-                  >
-                    {isToggling ? (
-                      <Loader2 className="me-2 size-4 animate-spin text-muted-foreground" />
-                    ) : item.is_published ? (
-                      <EyeOff className="me-2 size-4 text-muted-foreground" />
-                    ) : (
-                      <Eye className="me-2 size-4 text-muted-foreground" />
-                    )}
-                    <span>
-                      {item.is_published ? t("statusDraft") : t("statusPublished")}
-                    </span>
-                  </DropdownMenuItem>
-                )}
-                {onDelete && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => onDelete(item.id)}
-                      className="cursor-pointer text-destructive focus:text-destructive"
-                    >
-                      <Trash2 className="me-2 size-4" />
-                      <span>{t("deleteItemButton")}</span>
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
       </div>
 
-      {/* 2. Project Details */}
+      {/* 2. Project Details & Single Unified Owner Action Row */}
       <CardContent className="flex flex-1 flex-col justify-between p-3 sm:p-4">
         <div className="space-y-1 sm:space-y-1.5">
           <Heading
@@ -186,42 +119,66 @@ export function PortfolioCard({
           )}
         </div>
 
-        {/* Owner footer button controls */}
         {isOwner && (
-          <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onEdit?.(item)}
-              className="h-8 gap-1.5 text-xs font-medium"
-            >
-              <Pencil className="size-3.5" />
-              <span>{t("editItemButton")}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleTogglePublish}
-              disabled={isToggling}
-              className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              {isToggling ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : item.is_published ? (
-                <>
-                  <EyeOff className="size-3.5" />
-                  <span>{t("statusDraft")}</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="size-3.5" />
-                  <span>{t("statusPublished")}</span>
-                </>
+          <div
+            data-portfolio-card-actions="true"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onEdit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onEdit(item)}
+                  className="h-8 gap-1.5 text-xs font-medium"
+                >
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                  <span>{t("editItemButton")}</span>
+                </Button>
               )}
-            </Button>
+
+              {onTogglePublish && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleTogglePublish}
+                  disabled={isToggling}
+                  className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  {isToggling ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : item.is_published ? (
+                    <>
+                      <EyeOff className="size-3.5" aria-hidden="true" />
+                      <span>{t("unpublishItemAction")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="size-3.5" aria-hidden="true" />
+                      <span>{t("publishItemAction")}</span>
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+
+            {onDelete && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => void onDelete(item.id)}
+                aria-label={t("deleteItemButton")}
+                className="size-8 shrink-0 text-destructive hover:text-destructive"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         )}
       </CardContent>

@@ -62,6 +62,8 @@ export interface ProviderDirectoryProps {
   data: AdminProviderListResult;
   pendingQualifications: AdminPendingQualificationsResult;
   identityQueue?: AdminIdentityQueueResult | null;
+  identityLoadError?: string | null;
+  canReadProviders?: boolean;
   canVerifyProviders: boolean;
   canManageProviders: boolean;
   canReviewIdentity?: boolean;
@@ -110,6 +112,8 @@ export function ProviderDirectory({
   data,
   pendingQualifications,
   identityQueue = null,
+  identityLoadError = null,
+  canReadProviders = true,
   canVerifyProviders,
   canManageProviders,
   canReviewIdentity = false,
@@ -313,8 +317,8 @@ export function ProviderDirectory({
         )}
       </div>
 
-      {/* Read-Only Permission Banner */}
-      {!canVerifyProviders && !canManageProviders && (
+      {/* Read-Only Permission Banner (shown only when viewing provider directory without verify/manage rights) */}
+      {canReadProviders && !canVerifyProviders && !canManageProviders && (
         <Alert className="border-border bg-muted/50">
           <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
           <AlertTitle className="text-sm font-semibold">
@@ -354,102 +358,115 @@ export function ProviderDirectory({
         </Alert>
       )}
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-        {statCards.map((stat, idx) => {
-          const Icon = stat.icon;
-          const isOddLast =
-            statCards.length % 2 === 1 && idx === statCards.length - 1;
-          return (
-            <div
-              key={stat.id}
-              className={cn(isOddLast && "col-span-2 lg:col-span-1")}
-            >
-              <Card className="h-full border border-border/90 bg-emerald-card-gradient shadow-xs">
-                <CardHeader className="flex flex-row items-center justify-between gap-2 p-3.5 pb-1.5 sm:p-5 sm:pb-2">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">
-                    {stat.label}
-                  </CardTitle>
-                  <div
-                    className={cn(
-                      "flex size-8 shrink-0 items-center justify-center rounded-lg",
-                      stat.tone,
-                    )}
-                  >
-                    <Icon className="size-4" aria-hidden="true" />
-                  </div>
-                </CardHeader>
-                <CardContent className="p-3.5 pt-0 sm:p-5 sm:pt-0">
-                  <div className="font-heading font-numeric text-xl font-bold text-foreground sm:text-2xl">
-                    {stat.value.toLocaleString(numberLocale)}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          );
-        })}
-      </div>
+      {/* Summary Stats (shown only when authorized for provider directory) */}
+      {canReadProviders && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          {statCards.map((stat, idx) => {
+            const Icon = stat.icon;
+            const isOddLast =
+              statCards.length % 2 === 1 && idx === statCards.length - 1;
+            return (
+              <div
+                key={stat.id}
+                className={cn(isOddLast && "col-span-2 lg:col-span-1")}
+              >
+                <Card className="h-full border border-border/90 bg-emerald-card-gradient shadow-xs">
+                  <CardHeader className="flex flex-row items-center justify-between gap-2 p-3.5 pb-1.5 sm:p-5 sm:pb-2">
+                    <CardTitle className="text-xs font-medium text-muted-foreground">
+                      {stat.label}
+                    </CardTitle>
+                    <div
+                      className={cn(
+                        "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                        stat.tone,
+                      )}
+                    >
+                      <Icon className="size-4" aria-hidden="true" />
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-3.5 pt-0 sm:p-5 sm:pt-0">
+                    <div className="font-heading font-numeric text-xl font-bold text-foreground sm:text-2xl">
+                      {stat.value.toLocaleString(numberLocale)}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-      {/* Mode Switcher Tabs: All Providers / Verification Queue / Pending Qualifications */}
+      {/* Mode Switcher Tabs: All Providers / Verification Queue / Pending Qualifications / Identity */}
       <div
         role="tablist"
         aria-label={t("pageTitle")}
         className="flex flex-wrap items-center gap-2 border-b border-border/80 pb-3"
       >
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "directory"}
-          variant={activeTab === "directory" ? "default" : "outline"}
-          size="sm"
-          onClick={() => navigateWithParams({ tab: "directory", page: 1 })}
-          className="min-h-10 gap-1.5 text-xs"
-        >
-          <span>{t("tabs.directory")}</span>
-          <Badge variant="secondary" className="font-numeric px-1.5 py-0 text-[10px]">
-            {summary.totalProviders}
-          </Badge>
-        </Button>
+        {canReadProviders && (
+          <>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "directory"}
+              variant={activeTab === "directory" ? "default" : "outline"}
+              size="sm"
+              onClick={() => navigateWithParams({ tab: "directory", page: 1 })}
+              className="min-h-10 gap-1.5 text-xs"
+            >
+              <span>{t("tabs.directory")}</span>
+              <Badge
+                variant="secondary"
+                className="font-numeric px-1.5 py-0 text-[10px]"
+              >
+                {summary.totalProviders}
+              </Badge>
+            </Button>
 
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "queue"}
-          variant={activeTab === "queue" ? "default" : "outline"}
-          size="sm"
-          onClick={() =>
-            navigateWithParams({ tab: "queue", status: "all", page: 1 })
-          }
-          className="min-h-10 gap-1.5 text-xs"
-        >
-          <Clock className="size-3.5" aria-hidden="true" />
-          <span>{t("tabs.queue")}</span>
-          <Badge
-            variant={queueTotal > 0 ? "warning" : "secondary"}
-            className="font-numeric px-1.5 py-0 text-[10px]"
-          >
-            {queueTotal}
-          </Badge>
-        </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "queue"}
+              variant={activeTab === "queue" ? "default" : "outline"}
+              size="sm"
+              onClick={() =>
+                navigateWithParams({ tab: "queue", status: "all", page: 1 })
+              }
+              className="min-h-10 gap-1.5 text-xs"
+            >
+              <Clock className="size-3.5" aria-hidden="true" />
+              <span>{t("tabs.queue")}</span>
+              <Badge
+                variant={queueTotal > 0 ? "warning" : "secondary"}
+                className="font-numeric px-1.5 py-0 text-[10px]"
+              >
+                {queueTotal}
+              </Badge>
+            </Button>
 
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "qualifications"}
-          variant={activeTab === "qualifications" ? "default" : "outline"}
-          size="sm"
-          onClick={() => navigateWithParams({ tab: "qualifications", page: 1 })}
-          className="min-h-10 gap-1.5 text-xs"
-        >
-          <Award className="size-3.5" aria-hidden="true" />
-          <span>{t("tabs.qualifications")}</span>
-          <Badge
-            variant={summary.pendingQualifications > 0 ? "warning" : "secondary"}
-            className="font-numeric px-1.5 py-0 text-[10px]"
-          >
-            {summary.pendingQualifications}
-          </Badge>
-        </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "qualifications"}
+              variant={activeTab === "qualifications" ? "default" : "outline"}
+              size="sm"
+              onClick={() =>
+                navigateWithParams({ tab: "qualifications", page: 1 })
+              }
+              className="min-h-10 gap-1.5 text-xs"
+            >
+              <Award className="size-3.5" aria-hidden="true" />
+              <span>{t("tabs.qualifications")}</span>
+              <Badge
+                variant={
+                  summary.pendingQualifications > 0 ? "warning" : "secondary"
+                }
+                className="font-numeric px-1.5 py-0 text-[10px]"
+              >
+                {summary.pendingQualifications}
+              </Badge>
+            </Button>
+          </>
+        )}
 
         {canReviewIdentity && (
           <Button
@@ -482,6 +499,8 @@ export function ProviderDirectory({
         canReviewIdentity ? (
           <IdentityVerificationReviewPanel
             initialData={identityQueue}
+            initialError={identityLoadError}
+            canReadProviders={canReadProviders}
             currentAdminId={currentAdminId}
             initialSubmissionId={initialSubmissionId}
             locale={locale}

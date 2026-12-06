@@ -1,8 +1,10 @@
 import { cache } from "react";
 
+import { parseAdminIdentityQueuePayload } from "@/features/identity-verification/schemas";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
+  AdminOperationalQueueCounts,
   AdminOverviewStats,
   AdminRecentAuditItem,
   AdminShellTaskCounters,
@@ -234,14 +236,185 @@ export interface AdminShellServerData {
   counters: AdminShellTaskCounters | null;
 }
 
+const getCachedOperationalQueueCountsByScope = cache(
+  async (
+    _scopeKey: string,
+    canReviewIdentity: boolean,
+    canReadDisputes: boolean,
+    canReadReports: boolean,
+    canReadRequests: boolean,
+    canReadTrust: boolean,
+  ): Promise<AdminOperationalQueueCounts> => {
+    const empty: AdminOperationalQueueCounts = {
+      pendingIdentityReviews: canReviewIdentity ? 0 : null,
+      activeDisputes: canReadDisputes ? 0 : null,
+      activeSafetyReports: canReadReports ? 0 : null,
+      stageOverdueRequests: canReadRequests ? 0 : null,
+      pendingTrustAppeals: canReadTrust ? 0 : null,
+      pendingTrustApprovals: canReadTrust ? 0 : null,
+    };
+
+    if (!isSupabaseConfigured()) {
+      return empty;
+    }
+
+    try {
+      const supabase = await createSupabaseServerClient();
+      const nowIso = new Date().toISOString();
+
+      const [
+        identityRes,
+        disputesRes,
+        reportsRes,
+        overdueStageRes,
+        trustAppealsRes,
+        trustApprovalsRes,
+      ] = await Promise.all([
+        canReviewIdentity
+          ? supabase.rpc("admin_list_identity_submissions", {
+              p_search: null,
+              p_status: "pending_review",
+              p_review_queue: "all",
+              p_priority: "all",
+              p_assigned_filter: "all",
+              p_date_from: null,
+              p_date_to: null,
+              p_limit: 1,
+              p_offset: 0,
+            })
+          : Promise.resolve(null),
+        canReadDisputes
+          ? supabase
+              .from("request_disputes")
+              .select("id", { count: "exact", head: true })
+              .not("status", "in", "(resolved,closed)")
+          : Promise.resolve(null),
+        canReadReports
+          ? supabase
+              .from("safety_reports")
+              .select("id", { count: "exact", head: true })
+              .in("status", ["submitted", "under_review", "awaiting_evidence"])
+          : Promise.resolve(null),
+        canReadRequests
+          ? supabase
+              .from("service_requests")
+              .select("id", { count: "exact", head: true })
+              .in("status", [
+                "accepted",
+                "in_progress",
+                "delivered",
+                "revision_requested",
+              ])
+              .is("deadline_paused_at", null)
+              .eq("has_active_dispute", false)
+              .lt("stage_deadline_at", nowIso)
+          : Promise.resolve(null),
+        canReadTrust
+          ? supabase.rpc("admin_list_trust_ledger", {
+              p_filter: "pending_appeals",
+              p_search: null,
+              p_page: 1,
+              p_page_size: 1,
+            })
+          : Promise.resolve(null),
+        canReadTrust
+          ? supabase.rpc("admin_list_trust_ledger", {
+              p_filter: "pending_approval",
+              p_search: null,
+              p_page: 1,
+              p_page_size: 1,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      const parsedIdentity =
+        identityRes && !identityRes.error
+          ? parseAdminIdentityQueuePayload(identityRes.data, 1, 1)
+          : null;
+
+      const extractRpcTotal = (
+        res: { data: unknown; error: unknown } | null,
+      ): number => {
+        if (!res || res.error || !res.data || typeof res.data !== "object") {
+          return 0;
+        }
+        const total = (res.data as Record<string, unknown>).total;
+        const n = Number(total);
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+      };
+
+      return {
+        pendingIdentityReviews: canReviewIdentity
+          ? (parsedIdentity?.summary.pendingReview ?? 0)
+          : null,
+        activeDisputes: canReadDisputes
+          ? (disputesRes && !disputesRes.error ? (disputesRes.count ?? 0) : 0)
+          : null,
+        activeSafetyReports: canReadReports
+          ? (reportsRes && !reportsRes.error ? (reportsRes.count ?? 0) : 0)
+          : null,
+        stageOverdueRequests: canReadRequests
+          ? (overdueStageRes && !overdueStageRes.error
+              ? (overdueStageRes.count ?? 0)
+              : 0)
+          : null,
+        pendingTrustAppeals: canReadTrust
+          ? extractRpcTotal(trustAppealsRes)
+          : null,
+        pendingTrustApprovals: canReadTrust
+          ? extractRpcTotal(trustApprovalsRes)
+          : null,
+      };
+    } catch {
+      return empty;
+    }
+  },
+);
+
+export async function getAdminOperationalQueueCounts(
+  admin: AdminUserContext,
+): Promise<AdminOperationalQueueCounts> {
+  const canReviewIdentity = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+  );
+  const canReadDisputes = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.DISPUTES_READ,
+  );
+  const canReadReports = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.REPORTS_READ,
+  );
+  const canReadRequests = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.REQUESTS_READ,
+  );
+  const canReadTrust = hasAdminPermission(admin, ADMIN_PERMISSIONS.TRUST_READ);
+
+  const scopeKey = `${admin.userId}:${admin.role}:${[...admin.permissions].sort().join(",")}`;
+  return getCachedOperationalQueueCountsByScope(
+    scopeKey,
+    canReviewIdentity,
+    canReadDisputes,
+    canReadReports,
+    canReadRequests,
+    canReadTrust,
+  );
+}
+
 /**
  * Loads permission-scoped live task counters for the Admin Shell (Header & Sidebar)
- * reusing `getCachedAdminOverviewStats()` without duplicate queries.
+ * reusing `getCachedAdminOverviewStats()` and `getAdminOperationalQueueCounts()`
+ * without duplicate queries.
  */
 export async function getAdminShellServerData(
   admin: AdminUserContext,
 ): Promise<AdminShellServerData> {
-  const statsRes = await getCachedAdminOverviewStats();
+  const [statsRes, operationalCounts] = await Promise.all([
+    getCachedAdminOverviewStats(),
+    getAdminOperationalQueueCounts(admin),
+  ]);
   if (!statsRes.ok) {
     return {
       statsAvailable: false,
@@ -251,7 +424,11 @@ export async function getAdminShellServerData(
 
   return {
     statsAvailable: true,
-    counters: buildPermissionScopedTaskCounters(statsRes.stats, admin),
+    counters: buildPermissionScopedTaskCounters(
+      statsRes.stats,
+      admin,
+      operationalCounts,
+    ),
   };
 }
 

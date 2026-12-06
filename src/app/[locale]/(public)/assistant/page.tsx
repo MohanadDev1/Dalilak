@@ -90,6 +90,7 @@ export default async function AiAssistantPage({
             locale={resolvedLocale}
             initialQuery={initialQuery}
             isAuthenticated={isActiveUser}
+            accountScope={isActiveUser && authCtx ? authCtx.userId : null}
             initialConversations={savedConversations}
           />
         </RefreshableSectionBoundary>

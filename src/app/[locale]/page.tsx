@@ -236,7 +236,10 @@ export default async function HomePage({ params }: HomePageProps) {
               />
             </HomepageScrollExperience>
           </PublicLayout>
-          <FloatingAiChatbotWidget locale={resolvedLocale} />
+          <FloatingAiChatbotWidget
+            locale={resolvedLocale}
+            accountScope={user?.id ?? null}
+          />
         </SmoothScrollProvider>
       </PlatformOperationsGuard>
     </ScopedIntlProvider>

@@ -1,4 +1,5 @@
 import type { IdentityVerificationStatus } from "@/features/identity-verification/constants";
+import type { ProviderOwnIdentityStatus } from "@/features/identity-verification/types";
 import type { ProviderPaymentMethodItem } from "@/features/payments/types";
 import type {
   ProviderDeliveryPreference,
@@ -153,6 +154,7 @@ export interface ProviderWorkspaceViewModel {
   verifiedAt: string | null;
   identityVerificationStatus: IdentityVerificationStatus;
   identityVerifiedAt: string | null;
+  ownIdentityStatus?: ProviderOwnIdentityStatus | null;
   isAvailable: boolean;
   isPublished: boolean;
   qualifications: readonly ProviderQualificationItem[];

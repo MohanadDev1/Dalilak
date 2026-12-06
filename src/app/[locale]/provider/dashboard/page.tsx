@@ -72,6 +72,12 @@ export default async function ProviderDashboardPage({
           isAccountActive: false,
         }),
         stats: calculateProviderDashboardStats([], [], 0),
+        performance: {
+          rating: null,
+          reviewCount: 0,
+          trustMetrics: null,
+        },
+        actionableTasks: [],
         services: [],
         recentRequests: [],
         recentNotifications: [],

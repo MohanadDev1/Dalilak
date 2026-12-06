@@ -342,6 +342,10 @@ export function LocationsManager({
     },
   ];
 
+  const hasActiveFilters =
+    Boolean(initialSearch.trim()) ||
+    initialStatus !== "all" ||
+    initialLevel !== "all";
   const activeCities = data.cities.filter((c) => c.isActive);
   const replacementCandidates = deletingItem
     ? data.cities.filter(
@@ -511,161 +515,357 @@ export function LocationsManager({
           </CardContent>
         </Card>
       ) : (
-        <Card className="overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-start text-sm">
-              <thead>
-                <tr className="border-b border-border/80 bg-surface/80 text-xs font-semibold text-muted-foreground">
-                  <th className="px-4 py-3 text-start">{t("table.location")}</th>
-                  <th className="px-4 py-3 text-start">{t("table.level")}</th>
-                  <th className="px-4 py-3 text-start">{t("table.usage")}</th>
-                  <th className="px-4 py-3 text-start">{t("table.order")}</th>
-                  <th className="px-4 py-3 text-start">{t("table.status")}</th>
-                  <th className="px-4 py-3 text-end">{t("table.actions")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/65">
-                {data.items.map((item, idx) => {
-                  const isBusy = busyId === item.id;
-                  const parentLabel =
-                    locale === "ar" ? item.parentNameAr : item.parentNameEn;
-                  return (
-                    <tr key={item.id} className="hover:bg-surface/65">
-                      <td className="px-4 py-3">
-                        <div className="space-y-0.5">
-                          <p className="font-semibold text-foreground">
-                            {item.nameAr} · {item.nameEn}
-                          </p>
-                          <p className="font-mono text-[11px] text-muted-foreground">
-                            /{item.slug}
-                            {parentLabel ? ` · ${parentLabel}` : ""}
-                          </p>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
+        <>
+          {/* Desktop Table */}
+          <Card className="hidden overflow-hidden border border-border/90 bg-emerald-card-gradient shadow-xs md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-start text-sm">
+                <thead>
+                  <tr className="border-b border-border/80 bg-surface/80 text-xs font-semibold text-muted-foreground">
+                    <th className="px-4 py-3 text-start">{t("table.location")}</th>
+                    <th className="px-4 py-3 text-start">{t("table.level")}</th>
+                    <th className="px-4 py-3 text-start">{t("table.usage")}</th>
+                    <th className="px-4 py-3 text-start">{t("table.order")}</th>
+                    <th className="px-4 py-3 text-start">{t("table.status")}</th>
+                    <th className="px-4 py-3 text-end">{t("table.actions")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/65">
+                  {data.items.map((item, idx) => {
+                    const isBusy = busyId === item.id;
+                    const parentLabel =
+                      locale === "ar" ? item.parentNameAr : item.parentNameEn;
+                    const prevItem = idx > 0 ? data.items[idx - 1] : null;
+                    const nextItem =
+                      idx < data.items.length - 1 ? data.items[idx + 1] : null;
+                    const canMoveUp =
+                      !hasActiveFilters &&
+                      !isBusy &&
+                      Boolean(prevItem) &&
+                      prevItem?.level === item.level &&
+                      prevItem?.parentId === item.parentId;
+                    const canMoveDown =
+                      !hasActiveFilters &&
+                      !isBusy &&
+                      Boolean(nextItem) &&
+                      nextItem?.level === item.level &&
+                      nextItem?.parentId === item.parentId;
+                    return (
+                      <tr key={item.id} className="hover:bg-surface/65">
+                        <td className="px-4 py-3">
+                          <div className="space-y-0.5">
+                            <p className="font-semibold text-foreground">
+                              {item.nameAr} · {item.nameEn}
+                            </p>
+                            <p className="font-mono text-[11px] text-muted-foreground">
+                              /{item.slug}
+                              {parentLabel ? ` · ${parentLabel}` : ""}
+                            </p>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            variant={item.level === "city" ? "brand" : "outline"}
+                            className="text-[11px]"
+                          >
+                            {t(`levels.${item.level}`)}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          <div className="flex flex-wrap gap-1.5">
+                            <Badge variant="outline" className="font-numeric text-[10px]">
+                              {t("table.usersCount", { count: item.profilesCount })}
+                            </Badge>
+                            <Badge variant="outline" className="font-numeric text-[10px]">
+                              {t("table.providersCount", {
+                                count: item.providersCount,
+                              })}
+                            </Badge>
+                            <Badge variant="outline" className="font-numeric text-[10px]">
+                              {t("table.servicesCount", {
+                                count: item.servicesCount,
+                              })}
+                            </Badge>
+                            {item.childrenCount > 0 && (
+                              <Badge variant="secondary" className="font-numeric text-[10px]">
+                                {t("table.districtsCount", {
+                                  count: item.childrenCount,
+                                })}
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div
+                            className="flex items-center gap-1"
+                            title={
+                              hasActiveFilters
+                                ? t("reorderDisabledFilteredHint")
+                                : undefined
+                            }
+                          >
+                            <span className="font-numeric min-w-6 text-xs font-medium">
+                              {item.sortOrder}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              disabled={!canMoveUp}
+                              onClick={() => handleSwapOrder(idx, idx - 1)}
+                              aria-label={t("actions.moveUp")}
+                              className="size-7"
+                            >
+                              <ArrowUp className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              disabled={!canMoveDown}
+                              onClick={() => handleSwapOrder(idx, idx + 1)}
+                              aria-label={t("actions.moveDown")}
+                              className="size-7"
+                            >
+                              <ArrowDown className="size-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant={item.isActive ? "success" : "secondary"}>
+                            {item.isActive
+                              ? t("status.active")
+                              : t("status.inactive")}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => openEditModal(item)}
+                              className="h-8 gap-1 text-xs"
+                            >
+                              <Edit3 className="size-3.5" />
+                              <span>{t("actions.edit")}</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => handleToggleStatus(item)}
+                              className="h-8 gap-1 text-xs"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Power className="size-3.5" />
+                              )}
+                              <span>
+                                {item.isActive
+                                  ? t("actions.deactivate")
+                                  : t("actions.activate")}
+                              </span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setDeletingItem(item);
+                                setReassignTargetId("");
+                                setDeleteError(null);
+                              }}
+                              className="h-8 px-2"
+                              aria-label={t("actions.delete")}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* Mobile Cards */}
+          <div className="space-y-3 md:hidden">
+            {data.items.map((item, idx) => {
+              const isBusy = busyId === item.id;
+              const parentLabel =
+                locale === "ar" ? item.parentNameAr : item.parentNameEn;
+              const prevItem = idx > 0 ? data.items[idx - 1] : null;
+              const nextItem =
+                idx < data.items.length - 1 ? data.items[idx + 1] : null;
+              const canMoveUp =
+                !hasActiveFilters &&
+                !isBusy &&
+                Boolean(prevItem) &&
+                prevItem?.level === item.level &&
+                prevItem?.parentId === item.parentId;
+              const canMoveDown =
+                !hasActiveFilters &&
+                !isBusy &&
+                Boolean(nextItem) &&
+                nextItem?.level === item.level &&
+                nextItem?.parentId === item.parentId;
+              return (
+                <Card
+                  key={item.id}
+                  className="border border-border/90 bg-emerald-card-gradient shadow-xs"
+                >
+                  <CardContent className="space-y-3 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-semibold text-foreground">
+                          {item.nameAr} · {item.nameEn}
+                        </p>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          /{item.slug}
+                          {parentLabel ? ` · ${parentLabel}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <Badge
                           variant={item.level === "city" ? "brand" : "outline"}
-                          className="text-[11px]"
+                          className="text-[10px]"
                         >
                           {t(`levels.${item.level}`)}
                         </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        <div className="flex flex-wrap gap-1.5">
-                          <Badge variant="outline" className="font-numeric text-[10px]">
-                            {t("table.usersCount", { count: item.profilesCount })}
-                          </Badge>
-                          <Badge variant="outline" className="font-numeric text-[10px]">
-                            {t("table.providersCount", {
-                              count: item.providersCount,
-                            })}
-                          </Badge>
-                          <Badge variant="outline" className="font-numeric text-[10px]">
-                            {t("table.servicesCount", {
-                              count: item.servicesCount,
-                            })}
-                          </Badge>
-                          {item.childrenCount > 0 && (
-                            <Badge variant="secondary" className="font-numeric text-[10px]">
-                              {t("table.districtsCount", {
-                                count: item.childrenCount,
-                              })}
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1">
-                          <span className="font-numeric min-w-6 text-xs font-medium">
-                            {item.sortOrder}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={idx === 0 || isBusy}
-                            onClick={() => handleSwapOrder(idx, idx - 1)}
-                            aria-label={t("actions.moveUp")}
-                            className="size-7"
-                          >
-                            <ArrowUp className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={idx === data.items.length - 1 || isBusy}
-                            onClick={() => handleSwapOrder(idx, idx + 1)}
-                            aria-label={t("actions.moveDown")}
-                            className="size-7"
-                          >
-                            <ArrowDown className="size-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
                         <Badge variant={item.isActive ? "success" : "secondary"}>
                           {item.isActive
                             ? t("status.active")
                             : t("status.inactive")}
                         </Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => openEditModal(item)}
-                            className="h-8 gap-1 text-xs"
-                          >
-                            <Edit3 className="size-3.5" />
-                            <span>{t("actions.edit")}</span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => handleToggleStatus(item)}
-                            className="h-8 gap-1 text-xs"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <Power className="size-3.5" />
-                            )}
-                            <span>
-                              {item.isActive
-                                ? t("actions.deactivate")
-                                : t("actions.activate")}
-                            </span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => {
-                              setDeletingItem(item);
-                              setReassignTargetId("");
-                              setDeleteError(null);
-                            }}
-                            className="h-8 px-2"
-                            aria-label={t("actions.delete")}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge variant="outline" className="font-numeric text-[10px]">
+                        {t("table.usersCount", { count: item.profilesCount })}
+                      </Badge>
+                      <Badge variant="outline" className="font-numeric text-[10px]">
+                        {t("table.providersCount", {
+                          count: item.providersCount,
+                        })}
+                      </Badge>
+                      <Badge variant="outline" className="font-numeric text-[10px]">
+                        {t("table.servicesCount", {
+                          count: item.servicesCount,
+                        })}
+                      </Badge>
+                      {item.childrenCount > 0 && (
+                        <Badge
+                          variant="secondary"
+                          className="font-numeric text-[10px]"
+                        >
+                          {t("table.districtsCount", {
+                            count: item.childrenCount,
+                          })}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                      <div
+                        className="flex items-center gap-1"
+                        title={
+                          hasActiveFilters
+                            ? t("reorderDisabledFilteredHint")
+                            : undefined
+                        }
+                      >
+                        <span className="text-[11px] text-muted-foreground">
+                          {t("table.order")}:
+                        </span>
+                        <span className="font-numeric text-xs font-semibold text-foreground">
+                          {item.sortOrder}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={!canMoveUp}
+                          onClick={() => handleSwapOrder(idx, idx - 1)}
+                          aria-label={t("actions.moveUp")}
+                          className="size-7"
+                        >
+                          <ArrowUp className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={!canMoveDown}
+                          onClick={() => handleSwapOrder(idx, idx + 1)}
+                          aria-label={t("actions.moveDown")}
+                          className="size-7"
+                        >
+                          <ArrowDown className="size-3.5" />
+                        </Button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => openEditModal(item)}
+                          className="h-8 gap-1 text-xs"
+                        >
+                          <Edit3 className="size-3.5" />
+                          <span>{t("actions.edit")}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => handleToggleStatus(item)}
+                          className="h-8 gap-1 text-xs"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Power className="size-3.5" />
+                          )}
+                          <span>
+                            {item.isActive
+                              ? t("actions.deactivate")
+                              : t("actions.activate")}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setDeletingItem(item);
+                            setReassignTargetId("");
+                            setDeleteError(null);
+                          }}
+                          className="h-8 px-2"
+                          aria-label={t("actions.delete")}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
-        </Card>
+        </>
       )}
 
       {/* Pagination */}

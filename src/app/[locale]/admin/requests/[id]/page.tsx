@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { AlertCircle, ShieldAlert } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { AdminAccessDeniedState } from "@/features/admin/components/admin-access-denied-state";
 import {
   ADMIN_PERMISSIONS,
   hasAdminPermission,
@@ -58,11 +59,10 @@ export default async function AdminRequestDetailPage({
   );
   if (!canReadRequests) {
     return (
-      <Alert variant="destructive">
-        <ShieldAlert className="size-4" aria-hidden="true" />
-        <AlertTitle>{t("feedback.forbiddenTitle")}</AlertTitle>
-        <AlertDescription>{t("feedback.forbidden")}</AlertDescription>
-      </Alert>
+      <AdminAccessDeniedState
+        title={t("feedback.forbiddenTitle")}
+        description={t("feedback.forbidden")}
+      />
     );
   }
 

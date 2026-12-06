@@ -76,7 +76,10 @@ export default async function PublicLayout({
         >
           {children}
         </PublicLayoutShell>
-        <FloatingAiChatbotWidget locale={resolvedLocale} />
+        <FloatingAiChatbotWidget
+          locale={resolvedLocale}
+          accountScope={user?.id ?? null}
+        />
       </PlatformOperationsGuard>
     </ScopedIntlProvider>
   );

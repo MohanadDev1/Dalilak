@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   Bot,
   BotMessageSquare,
@@ -29,7 +30,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { CustomerChatResponse } from "@/features/ai/customer/schemas";
 import type { RankedRecommendationItem } from "@/features/ai/recommendations/types";
 import { formatServicePrice } from "@/features/services/utils";
@@ -39,11 +39,20 @@ import { Link, usePathname } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
 import { AiMessageMarkdown } from "./ai-message-markdown";
+import {
+  deduplicateProviderResults,
+  deduplicateRecommendationItems,
+  resolveActiveRecommendationMessageIds,
+} from "./assistant-continuity";
 import { useCustomerAiChat } from "./use-customer-ai-chat";
 
 export interface FloatingAiChatbotWidgetProps {
   locale: Locale;
+  accountScope?: string | null;
 }
+
+const COMPACT_CARD_LIMIT = 4;
+const NEAR_BOTTOM_THRESHOLD_PX = 96;
 
 function CompactChatResultCard({
   item,
@@ -219,6 +228,7 @@ function CompactProviderDirectoryCard({
   return (
     <div
       data-ai-result-card="true"
+      data-provider-id={provider.id}
       className="rounded-xl border border-border/90 bg-card p-3 space-y-2 shadow-2xs transition-colors hover:border-brand/45"
     >
       <div className="flex items-start gap-2.5">
@@ -291,22 +301,56 @@ function CompactProviderDirectoryCard({
 }
 
 /**
- * Floating Dalilak AI Chatbot Icon & Multi-Domain Popup Window.
- * Powered by the unified `useCustomerAiChat` hook & OpenRouter LLM-first backend.
+ * Floating Dalilak AI Chatbot Launcher & Multi-Domain Popup Window.
+ * Shares live in-tab conversation continuity with `/assistant` (`CustomerAssistantWorkspace`)
+ * via `useCustomerAiChat`, with account-scoped isolation, deduplicated inline
+ * recommendations, accessible focus management, and mobile keyboard awareness.
  */
 export function FloatingAiChatbotWidget({
   locale,
+  accountScope = null,
 }: FloatingAiChatbotWidgetProps) {
   const pathname = usePathname();
   const tAi = useTranslations("Ai");
 
   const [isOpen, setIsOpen] = React.useState(false);
-  const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const endRef = React.useRef<HTMLDivElement | null>(null);
+  const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
+  const [mobileViewport, setMobileViewport] = React.useState<{
+    isCompact: boolean;
+    height: number | null;
+    keyboardOffset: number;
+  }>({
+    isCompact: false,
+    height: null,
+    keyboardOffset: 0,
+  });
 
-  const scrollToBottom = React.useCallback(() => {
+  const launcherRef = React.useRef<HTMLButtonElement | null>(null);
+  const composerRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const endRef = React.useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = React.useRef(true);
+  const wasOpenRef = React.useRef(false);
+
+  const isOnAssistantPage = pathname === ROUTES.assistant;
+
+  const scrollToBottom = React.useCallback((force = false) => {
+    if (!force && !isNearBottomRef.current) {
+      setShowJumpToLatest(true);
+      return;
+    }
     requestAnimationFrame(() => {
-      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      const container = scrollContainerRef.current;
+      if (container) {
+        container.scrollTo({
+          top: container.scrollHeight,
+          behavior: force ? "smooth" : "auto",
+        });
+      } else {
+        endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      }
+      isNearBottomRef.current = true;
+      setShowJumpToLatest(false);
     });
   }, []);
 
@@ -320,6 +364,7 @@ export function FloatingAiChatbotWidget({
     setInputValue,
     phase,
     errorMessage,
+    dismissError,
     canRetry,
     sendMessage,
     cancelRequest,
@@ -327,9 +372,11 @@ export function FloatingAiChatbotWidget({
     handleClearSlot,
     handleStepBack,
     handleNewTopic,
+    prepareForNavigation,
   } = useCustomerAiChat({
     locale,
     sessionPrefix: "widget",
+    accountScope,
     onScrollToBottom: scrollToBottom,
   });
 
@@ -343,34 +390,146 @@ export function FloatingAiChatbotWidget({
     [tAi],
   );
 
-  // Close popup on Escape & auto-focus input on open
+  // Auto-resize multiline composer cleanly without jitter
   React.useEffect(() => {
-    if (!isOpen) return;
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    const nextHeight = Math.min(Math.max(el.scrollHeight, 40), 104);
+    el.style.height = `${nextHeight}px`;
+  }, [inputValue, isOpen]);
+
+  // Close floating dialog automatically if route enters `/assistant`
+  React.useEffect(() => {
+    if (isOnAssistantPage && isOpen) {
+      prepareForNavigation();
+      setIsOpen(false);
+    }
+  }, [isOnAssistantPage, isOpen, prepareForNavigation]);
+
+  // Focus management: focus composer on open, return focus to launcher on close, handle Escape
+  React.useEffect(() => {
+    const previouslyOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+
+    if (!isOpen) {
+      if (previouslyOpen && !isOnAssistantPage) {
+        requestAnimationFrame(() => {
+          launcherRef.current?.focus({ preventScroll: true });
+        });
+      }
+      return;
+    }
+
     const focusTimer = setTimeout(() => {
-      inputRef.current?.focus();
-    }, 120);
+      composerRef.current?.focus({ preventScroll: true });
+      if (messages.length > 0) {
+        scrollToBottom(true);
+      }
+    }, 100);
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setIsOpen(false);
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
     return () => {
       clearTimeout(focusTimer);
       window.removeEventListener("keydown", onKeyDown);
     };
+  }, [isOnAssistantPage, isOpen, messages.length, scrollToBottom]);
+
+  // Mobile virtual keyboard adaptation via visualViewport when dialog is open
+  React.useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+
+    const updateViewportMetrics = () => {
+      const isCompact = window.innerWidth < 640;
+      const vv = window.visualViewport;
+      if (!isCompact || !vv) {
+        setMobileViewport({
+          isCompact,
+          height: null,
+          keyboardOffset: 0,
+        });
+        return;
+      }
+
+      const keyboardOffset = Math.max(
+        0,
+        Math.round(window.innerHeight - (vv.height + vv.offsetTop)),
+      );
+      setMobileViewport({
+        isCompact: true,
+        height: Math.round(vv.height),
+        keyboardOffset,
+      });
+    };
+
+    updateViewportMetrics();
+
+    const vv = window.visualViewport;
+    window.addEventListener("resize", updateViewportMetrics);
+    vv?.addEventListener("resize", updateViewportMetrics);
+    vv?.addEventListener("scroll", updateViewportMetrics);
+
+    return () => {
+      window.removeEventListener("resize", updateViewportMetrics);
+      vv?.removeEventListener("resize", updateViewportMetrics);
+      vv?.removeEventListener("scroll", updateViewportMetrics);
+    };
   }, [isOpen]);
 
-  // Hide the floating launcher when already on the full-page `/assistant` view
-  if (pathname === ROUTES.assistant) {
+  const handleThreadScroll = React.useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    const nearBottom = distanceFromBottom <= NEAR_BOTTOM_THRESHOLD_PX;
+    isNearBottomRef.current = nearBottom;
+    setShowJumpToLatest(!nearBottom && container.scrollHeight > container.clientHeight + 80);
+  }, []);
+
+  const handleNavigateAway = React.useCallback(() => {
+    prepareForNavigation();
+    setIsOpen(false);
+  }, [prepareForNavigation]);
+
+  const handleSubmitMessage = React.useCallback(() => {
+    if (phase !== "idle" || !inputValue.trim()) return;
+    void sendMessage(inputValue);
+  }, [inputValue, phase, sendMessage]);
+
+  const handleComposerKeyDown = React.useCallback(
+    (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.nativeEvent.isComposing
+      ) {
+        event.preventDefault();
+        handleSubmitMessage();
+      }
+    },
+    [handleSubmitMessage],
+  );
+
+  const onResetAndFocus = React.useCallback(() => {
+    handleNewTopic();
+    setShowJumpToLatest(false);
+    isNearBottomRef.current = true;
+    requestAnimationFrame(() => {
+      composerRef.current?.focus({ preventScroll: true });
+    });
+  }, [handleNewTopic]);
+
+  // Hide floating widget on the dedicated full-page `/assistant` view
+  if (isOnAssistantPage) {
     return null;
   }
-
-  const onResetAndFocus = () => {
-    handleNewTopic();
-    inputRef.current?.focus();
-  };
 
   const isServiceMode =
     context?.activeMode === "service_discovery" ||
@@ -383,25 +542,61 @@ export function FloatingAiChatbotWidget({
         slots.subjectOrSpecialty ||
         slots.deliveryType ||
         slots.city ||
-        slots.maxBudget,
+        slots.maxBudget !== null,
     );
 
   const lastAssistantMessage = [...messages]
     .reverse()
     .find((m) => m.role === "assistant");
 
+  const { activeServiceMessageId, activeProviderMessageId } =
+    resolveActiveRecommendationMessageIds(messages, activeSearchId);
+
   const hasMobileBottomNav =
     pathname.startsWith("/customer") ||
     pathname.startsWith("/profile") ||
     pathname.startsWith("/account") ||
+    pathname.startsWith("/favorites") ||
     pathname.startsWith("/provider") ||
     pathname.startsWith("/workspace");
 
+  const hasServiceStickyBar =
+    pathname.startsWith("/services/") && pathname.length > "/services/".length;
+
+  const isMobileKeyboardOpen =
+    isOpen && mobileViewport.isCompact && mobileViewport.keyboardOffset > 60;
+
+  const mobileSheetStyle: React.CSSProperties | undefined =
+    isOpen && mobileViewport.isCompact && mobileViewport.height !== null
+      ? {
+          height: `${Math.max(280, Math.min(600, mobileViewport.height - 16))}px`,
+        }
+      : undefined;
+
+  const containerStyle: React.CSSProperties | undefined =
+    isOpen && mobileViewport.isCompact && mobileViewport.keyboardOffset > 0
+      ? {
+          bottom: `${mobileViewport.keyboardOffset + 8}px`,
+        }
+      : undefined;
+
+  const hasActiveConversation = messages.length > 0;
+
   return (
     <div
+      style={containerStyle}
       className={cn(
-        "fixed end-4 sm:end-6 z-50 flex flex-col items-end gap-3",
-        hasMobileBottomNav ? "bottom-20 md:bottom-6" : "bottom-4 sm:bottom-6",
+        "fixed z-50 flex flex-col items-end gap-3",
+        isOpen
+          ? "inset-x-3 bottom-3 sm:inset-x-auto sm:end-6 sm:bottom-6"
+            : cn(
+                "end-4 sm:end-6 pb-[env(safe-area-inset-bottom)]",
+                hasMobileBottomNav
+                  ? "bottom-20 md:bottom-6"
+                  : hasServiceStickyBar
+                    ? "bottom-24 lg:bottom-6"
+                    : "bottom-4 sm:bottom-6",
+              ),
       )}
     >
       {isOpen && (
@@ -410,10 +605,12 @@ export function FloatingAiChatbotWidget({
           aria-modal="false"
           aria-label={tAi("customer.badge")}
           data-ai-chatbot-dialog="true"
-          className="flex flex-col overflow-hidden rounded-2xl border border-brand/35 bg-card shadow-2xl ring-1 ring-brand/15 w-[calc(100vw-2rem)] sm:w-[420px] h-[min(600px,calc(100dvh-6.5rem))] animate-in fade-in slide-in-from-bottom-3 duration-200 motion-reduce:animate-none"
+          data-mobile-keyboard-open={isMobileKeyboardOpen ? "true" : "false"}
+          style={mobileSheetStyle}
+          className="flex flex-col overflow-hidden rounded-2xl border border-brand/35 bg-card shadow-2xl ring-1 ring-brand/15 w-full sm:w-[420px] sm:max-w-[calc(100vw-3rem)] h-[min(600px,calc(100dvh-5.5rem))] sm:h-[min(620px,calc(100dvh-7rem))] animate-in fade-in slide-in-from-bottom-3 duration-200 motion-reduce:animate-none"
         >
           {/* Popup Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-surface/90 px-4 py-3 backdrop-blur-md">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-surface/90 px-4 py-3 backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
                 <BotMessageSquare className="size-5" aria-hidden="true" />
@@ -471,7 +668,7 @@ export function FloatingAiChatbotWidget({
                 title={tAi("widget.expandLabel")}
                 className="size-8 text-muted-foreground hover:text-foreground"
               >
-                <Link href={ROUTES.assistant} onClick={() => setIsOpen(false)}>
+                <Link href={ROUTES.assistant} onClick={handleNavigateAway}>
                   <Maximize2 className="size-3.5" aria-hidden="true" />
                 </Link>
               </Button>
@@ -482,6 +679,7 @@ export function FloatingAiChatbotWidget({
                 size="icon-sm"
                 onClick={() => setIsOpen(false)}
                 aria-label={tAi("widget.closeLabel")}
+                title={tAi("widget.closeLabel")}
                 className="size-8 text-muted-foreground hover:text-foreground"
               >
                 <X className="size-4" aria-hidden="true" />
@@ -491,7 +689,7 @@ export function FloatingAiChatbotWidget({
 
           {/* Active Editable Criteria Strip */}
           {hasCollectedSlots && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface/55 px-3 py-2 text-[11px]">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface/55 px-3 py-2 text-[11px]">
               {slots.needSummary && (
                 <Badge variant="brand" className="text-[10px]">
                   {slots.needSummary}
@@ -502,9 +700,10 @@ export function FloatingAiChatbotWidget({
                   <span>{slots.subjectOrSpecialty}</span>
                   <button
                     type="button"
+                    disabled={phase !== "idle"}
                     onClick={() => handleClearSlot("subjectOrSpecialty")}
                     aria-label={tAi("customer.removeCriterionAria")}
-                    className="cursor-pointer hover:text-destructive"
+                    className="cursor-pointer hover:text-destructive disabled:opacity-40"
                   >
                     <X className="size-2.5" aria-hidden="true" />
                   </button>
@@ -515,9 +714,10 @@ export function FloatingAiChatbotWidget({
                   <span>{tAi(`delivery.${slots.deliveryType}`)}</span>
                   <button
                     type="button"
+                    disabled={phase !== "idle"}
                     onClick={() => handleClearSlot("deliveryType")}
                     aria-label={tAi("customer.removeCriterionAria")}
-                    className="cursor-pointer hover:text-destructive"
+                    className="cursor-pointer hover:text-destructive disabled:opacity-40"
                   >
                     <X className="size-2.5" aria-hidden="true" />
                   </button>
@@ -529,9 +729,34 @@ export function FloatingAiChatbotWidget({
                   <span>{slots.city}</span>
                   <button
                     type="button"
+                    disabled={phase !== "idle"}
                     onClick={() => handleClearSlot("city")}
                     aria-label={tAi("customer.removeCriterionAria")}
-                    className="cursor-pointer hover:text-destructive"
+                    className="cursor-pointer hover:text-destructive disabled:opacity-40"
+                  >
+                    <X className="size-2.5" aria-hidden="true" />
+                  </button>
+                </Badge>
+              )}
+              {slots.maxBudget !== null && (
+                <Badge
+                  variant="secondary"
+                  className="gap-1 text-[10px] font-numeric"
+                >
+                  <span>
+                    {tAi("customer.budgetChip", {
+                      amount: slots.maxBudget.toLocaleString(
+                        locale === "ar" ? "ar-YE" : "en-US",
+                      ),
+                      currency: slots.currencyCode ?? "YER",
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={phase !== "idle"}
+                    onClick={() => handleClearSlot("maxBudget")}
+                    aria-label={tAi("customer.removeCriterionAria")}
+                    className="cursor-pointer hover:text-destructive disabled:opacity-40"
                   >
                     <X className="size-2.5" aria-hidden="true" />
                   </button>
@@ -541,282 +766,458 @@ export function FloatingAiChatbotWidget({
           )}
 
           {/* Scrollable Chat Thread */}
-          <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3.5">
-            {messages.length === 0 ? (
-              <div className="py-4 text-center space-y-4">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-brand/25 bg-brand-subtle text-brand-text">
-                  <Sparkles className="size-5" aria-hidden="true" />
-                </div>
-                <div className="space-y-1 px-2">
-                  <p className="text-sm font-semibold text-foreground">
-                    {tAi("customer.welcomeHeading")}
-                  </p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {tAi("customer.welcomeDescription")}
-                  </p>
-                </div>
+          <div className="relative flex-1 min-h-0">
+            <div
+              ref={scrollContainerRef}
+              onScroll={handleThreadScroll}
+              className="h-full overflow-y-auto overscroll-contain p-3.5 space-y-3.5"
+            >
+              {messages.length === 0 ? (
+                <div className="py-4 text-center space-y-4">
+                  <div className="mx-auto flex size-11 items-center justify-center rounded-2xl border border-brand/25 bg-brand-subtle text-brand-text">
+                    <Sparkles className="size-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1 px-2">
+                    <p className="text-sm font-semibold text-foreground">
+                      {tAi("customer.welcomeHeading")}
+                    </p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {tAi("customer.welcomeDescription")}
+                    </p>
+                  </div>
 
-                <div className="flex flex-wrap justify-center gap-1.5 px-1">
-                  {starterExamples.map((example) => (
-                    <button
-                      key={example}
-                      type="button"
-                      onClick={() => void sendMessage(example)}
-                      className="rounded-full border border-border bg-surface px-3 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:border-brand/50 hover:bg-brand-subtle/60 hover:text-brand-text cursor-pointer"
-                    >
-                      {example}
-                    </button>
-                  ))}
+                  <div className="space-y-2 px-1">
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      {tAi("customer.tryAskingLabel")}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {starterExamples.map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          disabled={phase !== "idle"}
+                          onClick={() => void sendMessage(example)}
+                          className="rounded-full border border-border bg-surface px-3 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:border-brand/50 hover:bg-brand-subtle/60 hover:text-brand-text cursor-pointer disabled:opacity-50"
+                        >
+                          {example}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              messages.map((msg) => {
-                const showActiveCards =
-                  Boolean(activeSearchId) &&
-                  msg.searchId === activeSearchId &&
-                  Boolean(msg.recommendations) &&
-                  (msg.recommendations?.items.length ?? 0) > 0;
-                const showProviderCards =
-                  Boolean(msg.providerResults) &&
-                  (msg.providerResults?.length ?? 0) > 0;
+              ) : (
+                messages.map((msg) => {
+                  const isActiveServiceMessage =
+                    msg.id === activeServiceMessageId &&
+                    Boolean(msg.recommendations);
+                  const dedupedServiceItems = isActiveServiceMessage
+                    ? deduplicateRecommendationItems(msg.recommendations?.items)
+                    : [];
 
-                return (
-                  <div key={msg.id} className="space-y-2.5">
-                    <div
-                      className={cn(
-                        "flex items-start gap-2",
-                        msg.role === "user" ? "flex-row-reverse" : "flex-row",
-                      )}
-                    >
+                  const isActiveProviderMessage =
+                    !isActiveServiceMessage &&
+                    msg.id === activeProviderMessageId;
+                  const dedupedProviders = isActiveProviderMessage
+                    ? deduplicateProviderResults(msg.providerResults)
+                    : [];
+
+                  return (
+                    <div key={msg.id} className="space-y-2.5">
                       <div
                         className={cn(
-                          "flex size-7 shrink-0 items-center justify-center rounded-full border",
-                          msg.role === "user"
-                            ? "border-primary/30 bg-primary text-primary-foreground"
-                            : "border-brand/30 bg-brand-subtle text-brand-text",
+                          "flex items-start gap-2",
+                          msg.role === "user" ? "flex-row-reverse" : "flex-row",
                         )}
                       >
-                        {msg.role === "user" ? (
-                          <User className="size-3.5" aria-hidden="true" />
-                        ) : (
-                          <Bot className="size-3.5" aria-hidden="true" />
-                        )}
+                        <div
+                          className={cn(
+                            "flex size-7 shrink-0 items-center justify-center rounded-full border",
+                            msg.role === "user"
+                              ? "border-primary/30 bg-primary text-primary-foreground"
+                              : "border-brand/30 bg-brand-subtle text-brand-text",
+                          )}
+                        >
+                          {msg.role === "user" ? (
+                            <User className="size-3.5" aria-hidden="true" />
+                          ) : (
+                            <Bot className="size-3.5" aria-hidden="true" />
+                          )}
+                        </div>
+
+                        <div
+                          className={cn(
+                            "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed break-words",
+                            msg.role === "user"
+                              ? "bg-primary text-primary-foreground rounded-te-xs"
+                              : "border border-border/80 bg-surface text-foreground rounded-ts-xs",
+                          )}
+                        >
+                          {msg.role === "assistant" ? (
+                            <div>
+                              <AiMessageMarkdown
+                                content={msg.content}
+                                onLinkClick={handleNavigateAway}
+                              />
+                              {msg.isStreaming && (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-block h-3.5 w-1.5 ms-1 align-middle rounded-xs bg-brand animate-pulse"
+                                />
+                              )}
+                            </div>
+                          ) : (
+                            <p className="whitespace-pre-line">{msg.content}</p>
+                          )}
+                        </div>
                       </div>
 
-                      <div
-                        className={cn(
-                          "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed break-words",
-                          msg.role === "user"
-                            ? "bg-primary text-primary-foreground rounded-te-xs"
-                            : "border border-border/80 bg-surface text-foreground rounded-ts-xs",
-                        )}
-                      >
-                        {msg.role === "assistant" ? (
-                          <div>
-                            <AiMessageMarkdown
-                              content={msg.content}
-                              onLinkClick={() => setIsOpen(false)}
-                            />
-                            {msg.isStreaming && (
-                              <span
-                                aria-hidden="true"
-                                className="inline-block h-3.5 w-1.5 ms-1 align-middle rounded-xs bg-brand animate-pulse"
-                              />
+                      {isActiveServiceMessage && msg.recommendations && (
+                        <div
+                          data-ai-search-results="true"
+                          data-search-id={msg.searchId ?? ""}
+                          className="space-y-2 ps-9 pt-0.5"
+                        >
+                          {dedupedServiceItems.length > 0 ? (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-semibold text-muted-foreground">
+                                  {msg.recommendations.matchStatus === "near"
+                                    ? tAi("recommendations.nearResultsTitle")
+                                    : tAi("customer.matchingResultsLabel")}
+                                </p>
+                                <Badge
+                                  variant="brand"
+                                  className="px-1.5 py-0 text-[10px] font-numeric"
+                                >
+                                  {dedupedServiceItems.length}
+                                </Badge>
+                              </div>
+                              {dedupedServiceItems
+                                .slice(0, COMPACT_CARD_LIMIT)
+                                .map((item) => (
+                                  <CompactChatResultCard
+                                    key={`${msg.searchId}-${item.serviceId}`}
+                                    item={item}
+                                    locale={locale}
+                                    onNavigate={handleNavigateAway}
+                                  />
+                                ))}
+                              {dedupedServiceItems.length >
+                                COMPACT_CARD_LIMIT && (
+                                <Button
+                                  asChild
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 w-full gap-1.5 text-[11px]"
+                                >
+                                  <Link
+                                    href={ROUTES.assistant}
+                                    onClick={handleNavigateAway}
+                                  >
+                                    <Maximize2
+                                      className="size-3"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {tAi(
+                                        "customer.viewAllResultsInAssistant",
+                                        {
+                                          count: dedupedServiceItems.length,
+                                        },
+                                      )}
+                                    </span>
+                                  </Link>
+                                </Button>
+                              )}
+                            </>
+                          ) : (
+                            <div className="rounded-xl border border-dashed border-border bg-surface/55 p-3 text-xs space-y-2">
+                              <p className="font-semibold text-foreground">
+                                {tAi("states.noResultsTitle")}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {tAi("states.noResultsDesc")}
+                              </p>
+                              <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-7 gap-1 text-[11px]"
+                              >
+                                <Link
+                                  href={ROUTES.search}
+                                  onClick={handleNavigateAway}
+                                >
+                                  <Search
+                                    className="size-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {tAi("customer.openTraditionalSearch")}
+                                  </span>
+                                </Link>
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {isActiveProviderMessage &&
+                        dedupedProviders.length > 0 && (
+                          <div
+                            data-ai-search-results="true"
+                            className="space-y-2 ps-9 pt-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[11px] font-semibold text-muted-foreground">
+                                {tAi("customer.matchingResultsLabel")}
+                              </p>
+                              <Badge
+                                variant="brand"
+                                className="px-1.5 py-0 text-[10px] font-numeric"
+                              >
+                                {dedupedProviders.length}
+                              </Badge>
+                            </div>
+                            {dedupedProviders
+                              .slice(0, COMPACT_CARD_LIMIT)
+                              .map((prov) => (
+                                <CompactProviderDirectoryCard
+                                  key={prov.id}
+                                  provider={prov}
+                                  locale={locale}
+                                  onNavigate={handleNavigateAway}
+                                />
+                              ))}
+                            {dedupedProviders.length > COMPACT_CARD_LIMIT && (
+                              <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-8 w-full gap-1.5 text-[11px]"
+                              >
+                                <Link
+                                  href={ROUTES.assistant}
+                                  onClick={handleNavigateAway}
+                                >
+                                  <Maximize2
+                                    className="size-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {tAi("customer.viewAllResultsInAssistant", {
+                                      count: dedupedProviders.length,
+                                    })}
+                                  </span>
+                                </Link>
+                              </Button>
                             )}
                           </div>
-                        ) : (
-                          <p className="whitespace-pre-line">{msg.content}</p>
                         )}
-                      </div>
                     </div>
-
-                    {showActiveCards && msg.recommendations && (
-                      <div
-                        data-ai-search-results="true"
-                        data-search-id={msg.searchId ?? ""}
-                        className="space-y-2 ps-9 pt-0.5"
-                      >
-                        <p className="text-[11px] font-semibold text-muted-foreground">
-                          {tAi("customer.matchingResultsLabel")}
-                        </p>
-                        {msg.recommendations.items.slice(0, 4).map((item) => (
-                          <CompactChatResultCard
-                            key={`${msg.searchId}-${item.serviceId}`}
-                            item={item}
-                            locale={locale}
-                            onNavigate={() => setIsOpen(false)}
-                          />
-                        ))}
-                      </div>
-                    )}
-
-                    {showProviderCards && msg.providerResults && (
-                      <div
-                        data-ai-search-results="true"
-                        className="space-y-2 ps-9 pt-0.5"
-                      >
-                        <p className="text-[11px] font-semibold text-muted-foreground">
-                          {tAi("customer.matchingResultsLabel")}
-                        </p>
-                        {msg.providerResults.slice(0, 4).map((prov) => (
-                          <CompactProviderDirectoryCard
-                            key={prov.id}
-                            provider={prov}
-                            locale={locale}
-                            onNavigate={() => setIsOpen(false)}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-
-            {/* Quick Reply Chips */}
-            {phase === "idle" &&
-              lastAssistantMessage?.quickOptions &&
-              lastAssistantMessage.quickOptions.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 ps-9">
-                  {lastAssistantMessage.quickOptions.map((opt) => (
-                    <Button
-                      key={`${opt.label}-${opt.value}`}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void sendMessage(opt.value)}
-                      className="h-7 rounded-full border-brand/35 bg-card px-3 text-[11px] hover:bg-brand-subtle hover:text-brand-text"
-                    >
-                      {opt.label}
-                    </Button>
-                  ))}
-                </div>
+                  );
+                })
               )}
 
-            {(phase === "thinking" || phase === "searching") && (
-              <div className="flex items-center justify-between gap-2 ps-9 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <Loader2
-                    className="size-3.5 animate-spin text-brand"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {phase === "searching"
-                      ? tAi("states.searching")
-                      : tAi("states.thinking")}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={cancelRequest}
-                  className="h-6 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                >
-                  <Square className="size-2.5 fill-current" aria-hidden="true" />
-                  <span>{tAi("common.stop")}</span>
-                </Button>
-              </div>
-            )}
-
-            {errorMessage && (
-              <Alert variant="destructive" className="py-2.5 space-y-2">
-                <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription className="space-y-2 text-xs">
-                  <p>{errorMessage}</p>
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    {canRetry && (
+              {/* Quick Reply Chips */}
+              {phase === "idle" &&
+                lastAssistantMessage?.quickOptions &&
+                lastAssistantMessage.quickOptions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 ps-9">
+                    {lastAssistantMessage.quickOptions.map((opt) => (
                       <Button
+                        key={`${opt.label}-${opt.value}`}
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={retryLastTurn}
-                        className="h-7 px-2.5 text-[11px]"
+                        onClick={() => void sendMessage(opt.value)}
+                        className="h-7 rounded-full border-brand/35 bg-card px-3 text-[11px] hover:bg-brand-subtle hover:text-brand-text"
                       >
-                        {tAi("common.retry")}
+                        {opt.label}
                       </Button>
-                    )}
-                    <Button
-                      asChild
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 gap-1 px-2.5 text-[11px]"
-                    >
-                      <Link
-                        href={ROUTES.search}
-                        onClick={() => setIsOpen(false)}
-                      >
-                        <Search className="size-3" aria-hidden="true" />
-                        <span>{tAi("customer.openTraditionalSearch")}</span>
-                      </Link>
-                    </Button>
+                    ))}
                   </div>
-                </AlertDescription>
-              </Alert>
-            )}
+                )}
 
-            <div ref={endRef} />
+              {/* Honest Live Phase Indicator with Stop Control */}
+              {phase !== "idle" && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center justify-between gap-2 ps-9 text-xs text-muted-foreground"
+                >
+                  <div className="flex items-center gap-2">
+                    <Loader2
+                      className="size-3.5 animate-spin text-brand"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {phase === "searching"
+                        ? tAi("states.searching")
+                        : phase === "streaming"
+                          ? tAi("states.streaming")
+                          : tAi("states.thinking")}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={cancelRequest}
+                    className="h-6 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    <Square
+                      className="size-2.5 fill-current"
+                      aria-hidden="true"
+                    />
+                    <span>{tAi("common.stop")}</span>
+                  </Button>
+                </div>
+              )}
+
+              {/* Recoverable Error Alert */}
+              {errorMessage && (
+                <Alert variant="destructive" className="py-2.5 space-y-2">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="space-y-2 text-xs">
+                    <p>{errorMessage}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {canRetry && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={retryLastTurn}
+                          className="h-7 px-2.5 text-[11px]"
+                        >
+                          {tAi("common.retry")}
+                        </Button>
+                      )}
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1 px-2.5 text-[11px]"
+                      >
+                        <Link href={ROUTES.search} onClick={handleNavigateAway}>
+                          <Search className="size-3" aria-hidden="true" />
+                          <span>{tAi("customer.openTraditionalSearch")}</span>
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={dismissError}
+                        className="h-7 px-2 text-[11px]"
+                      >
+                        {tAi("common.dismiss")}
+                      </Button>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <div ref={endRef} />
+            </div>
+
+            {showJumpToLatest && messages.length > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => scrollToBottom(true)}
+                className="absolute bottom-2.5 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 h-7 gap-1 rounded-full border border-border/90 bg-card/95 px-2.5 text-[11px] shadow-md backdrop-blur-xs"
+              >
+                <ArrowDown className="size-3" aria-hidden="true" />
+                <span>{tAi("customer.jumpToLatest")}</span>
+              </Button>
+            )}
           </div>
 
-          {/* Bottom Message Composer */}
+          {/* Bottom Responsive Message Composer */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void sendMessage(inputValue);
+              handleSubmitMessage();
             }}
-            className="flex items-center gap-2 border-t border-border/80 bg-surface/85 p-3"
+            className="shrink-0 border-t border-border/80 bg-surface/85 p-3 space-y-1.5"
           >
-            <Input
-              ref={inputRef}
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              maxLength={800}
-              disabled={phase !== "idle"}
-              placeholder={tAi("customer.inputPlaceholder")}
-              aria-label={tAi("customer.inputPlaceholder")}
-              className="h-10 flex-1 bg-card text-xs sm:text-sm"
-            />
-            {phase !== "idle" ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={cancelRequest}
-                aria-label={tAi("common.stop")}
-                title={tAi("common.stop")}
-                className="size-10 shrink-0 rounded-xl"
-              >
-                <Square className="size-3.5 fill-current" aria-hidden="true" />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                variant="brand"
-                size="icon"
-                disabled={!inputValue.trim()}
-                aria-label={tAi("customer.sendButton")}
-                className="size-10 shrink-0 rounded-xl"
-              >
-                <Send className="size-4" aria-hidden="true" />
-              </Button>
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={composerRef}
+                rows={1}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleComposerKeyDown}
+                onFocus={() => {
+                  if (messages.length > 0) {
+                    setTimeout(() => scrollToBottom(false), 180);
+                  }
+                }}
+                maxLength={800}
+                disabled={phase !== "idle"}
+                placeholder={tAi("customer.inputPlaceholder")}
+                aria-label={tAi("customer.inputPlaceholder")}
+                className="min-h-10 max-h-[104px] flex-1 resize-none rounded-xl border border-input bg-card px-3 py-2 text-base sm:text-sm leading-5 text-foreground shadow-2xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              {phase !== "idle" ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={cancelRequest}
+                  aria-label={tAi("common.stop")}
+                  title={tAi("common.stop")}
+                  className="size-10 shrink-0 rounded-xl"
+                >
+                  <Square
+                    className="size-3.5 fill-current"
+                    aria-hidden="true"
+                  />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  variant="brand"
+                  size="icon"
+                  disabled={!inputValue.trim()}
+                  aria-label={tAi("customer.sendButton")}
+                  title={tAi("customer.sendButton")}
+                  className="size-10 shrink-0 rounded-xl"
+                >
+                  <Send className="size-4" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+
+            {inputValue.length >= 650 && (
+              <p className="text-end font-numeric text-[10px] text-muted-foreground">
+                {inputValue.length}/800
+              </p>
             )}
           </form>
         </section>
       )}
 
-      {/* Floating Chatbot Icon Launcher Button */}
+      {/* Floating Chatbot Launcher Button (hidden on mobile while dialog is open to maximize viewport above keyboard) */}
       <button
+        ref={launcherRef}
         type="button"
         data-ai-chatbot-launcher="true"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-label={
-          isOpen ? tAi("widget.closeLabel") : tAi("widget.openLabel")
+          isOpen
+            ? tAi("widget.closeLabel")
+            : hasActiveConversation
+              ? `${tAi("widget.openLabel")} — ${tAi("widget.activeConversationBadge")}`
+              : tAi("widget.openLabel")
         }
         title={tAi("widget.buttonTooltip")}
         className={cn(
           "group relative flex size-14 sm:size-15 items-center justify-center rounded-full border border-brand/45 bg-primary text-primary-foreground shadow-xl ring-4 ring-brand/15 transition-all duration-200 hover:scale-105 hover:bg-primary-hover hover:shadow-2xl active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer motion-reduce:transform-none",
+          isOpen && "hidden sm:flex",
         )}
       >
         {isOpen ? (
@@ -828,7 +1229,11 @@ export function FloatingAiChatbotWidget({
               aria-hidden="true"
               className="absolute -top-0.5 -end-0.5 flex size-4.5 items-center justify-center rounded-full border border-card bg-brand text-brand-foreground shadow-xs"
             >
-              <Sparkles className="size-2.5" />
+              {hasActiveConversation ? (
+                <span className="size-2 rounded-full bg-brand-foreground" />
+              ) : (
+                <Sparkles className="size-2.5" />
+              )}
             </span>
           </>
         )}

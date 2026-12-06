@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { parseProviderOwnIdentityStatusPayload } from "@/features/identity-verification/schemas";
+import type { ProviderOwnIdentityStatus } from "@/features/identity-verification/types";
 import { countValidActivePaymentMethods } from "@/features/payments/lib/payment-method-validation";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -54,25 +56,27 @@ async function resolveReadinessPolicy(
   };
 }
 
+export interface AuthoritativeProviderReadinessBundle {
+  readiness: ProviderReadinessResult;
+  ownIdentityStatus: ProviderOwnIdentityStatus | null;
+}
+
 /**
- * Authoritative server-side provider readiness evaluator for an authenticated user.
- *
- * Security:
- * - Always derives profile, provider, category active state, identity status,
- *   provider terms acceptance, active payment methods, and administrative
- *   restrictions directly from the database (never trusts client flags).
- * - Gracefully handles environments where migration `054` is not yet applied
- *   (fail-closed on missing terms/identity rather than silently passing!).
+ * Authoritative server-side provider readiness + sanitized own identity status
+ * evaluator for an authenticated user (single parallel DB round-trip).
  */
-export async function getAuthoritativeProviderReadinessForUser(
+export async function getAuthoritativeProviderReadinessWithIdentityForUser(
   userId: string,
   supabaseClient?: SupabaseClient<Database>,
-): Promise<ProviderReadinessResult> {
+): Promise<AuthoritativeProviderReadinessBundle> {
   if (!isSupabaseConfigured()) {
-    return evaluateProviderReadiness({
-      hasProviderProfile: false,
-      isAccountActive: false,
-    });
+    return {
+      readiness: evaluateProviderReadiness({
+        hasProviderProfile: false,
+        isAccountActive: false,
+      }),
+      ownIdentityStatus: null,
+    };
   }
 
   const supabase = supabaseClient ?? (await createSupabaseServerClient());
@@ -102,15 +106,26 @@ export async function getAuthoritativeProviderReadinessForUser(
   );
 
   if (!provider) {
-    return evaluateProviderReadiness({
-      hasProviderProfile: false,
-      providerId: null,
-      isAccountActive,
-      accountStatus: profile?.account_status ?? "suspended",
-      fullName: profile?.full_name ?? null,
-      currentTermsVersion: policy.currentTermsVersion,
-      requirePaymentMethod: policy.requirePaymentMethod,
-    });
+    return {
+      readiness: evaluateProviderReadiness({
+        hasProviderProfile: false,
+        providerId: null,
+        isAccountActive,
+        accountStatus: profile?.account_status ?? "suspended",
+        fullName: profile?.full_name ?? null,
+        currentTermsVersion: policy.currentTermsVersion,
+        requirePaymentMethod: policy.requirePaymentMethod,
+      }),
+      ownIdentityStatus: {
+        hasProviderProfile: false,
+        providerId: null,
+        status: "not_submitted",
+        verifiedAt: null,
+        totalVersions: 0,
+        canSubmit: false,
+        submission: null,
+      },
+    };
   }
 
   const [
@@ -153,6 +168,10 @@ export async function getAuthoritativeProviderReadinessForUser(
       .then((res) => res, () => ({ data: null, error: null })),
   ]);
 
+  const parsedOwnIdentity = parseProviderOwnIdentityStatusPayload(
+    identityOwnStatusRes.data,
+  );
+
   let identityRejectionReason: string | null = null;
   let identityResubmissionInstructions: string | null = null;
   const ownIdentityPayload = identityOwnStatusRes.data as
@@ -182,7 +201,24 @@ export async function getAuthoritativeProviderReadinessForUser(
     (s) => s.status === "inactive",
   ).length;
 
-  return evaluateProviderReadiness({
+  const normalizedIdentityStatus =
+    (provider.identity_verification_status as ProviderOwnIdentityStatus["status"]) ??
+    "not_submitted";
+
+  const fallbackOwnIdentity: ProviderOwnIdentityStatus = parsedOwnIdentity ?? {
+    hasProviderProfile: true,
+    providerId: provider.id,
+    status: normalizedIdentityStatus,
+    verifiedAt: provider.identity_verified_at ?? null,
+    totalVersions: normalizedIdentityStatus === "not_submitted" ? 0 : 1,
+    canSubmit:
+      normalizedIdentityStatus === "not_submitted" ||
+      normalizedIdentityStatus === "rejected" ||
+      normalizedIdentityStatus === "resubmission_required",
+    submission: null,
+  };
+
+  const readiness = evaluateProviderReadiness({
     hasProviderProfile: true,
     providerId: provider.id,
     isAccountActive,
@@ -224,6 +260,32 @@ export async function getAuthoritativeProviderReadinessForUser(
     draftServicesCount,
     inactiveServicesCount,
   });
+
+  return {
+    readiness,
+    ownIdentityStatus: fallbackOwnIdentity,
+  };
+}
+
+/**
+ * Authoritative server-side provider readiness evaluator for an authenticated user.
+ *
+ * Security:
+ * - Always derives profile, provider, category active state, identity status,
+ *   provider terms acceptance, active payment methods, and administrative
+ *   restrictions directly from the database (never trusts client flags).
+ * - Gracefully handles environments where migration `054` is not yet applied
+ *   (fail-closed on missing terms/identity rather than silently passing!).
+ */
+export async function getAuthoritativeProviderReadinessForUser(
+  userId: string,
+  supabaseClient?: SupabaseClient<Database>,
+): Promise<ProviderReadinessResult> {
+  const { readiness } = await getAuthoritativeProviderReadinessWithIdentityForUser(
+    userId,
+    supabaseClient,
+  );
+  return readiness;
 }
 
 /**

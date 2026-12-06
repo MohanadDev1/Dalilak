@@ -619,7 +619,10 @@
       "openFullDocumentButton": "Open Full File",
       "documentPreviewUnavailable": "Unable to generate a preview link for this document. Please try again.",
       "emptyOwnerText": "You have not added any qualifications yet. Adding credentials strengthens client trust.",
-      "privacyNotice": "Supporting documents are stored in the private provider-documents bucket and are never accessible to public visitors."
+      "privacyNotice": "Supporting documents are stored in the private provider-documents bucket and are never accessible to public visitors.",
+      "deleteConfirmTitle": "Remove Qualification",
+      "deleteConfirmDesc": "Are you sure you want to remove \"{title}\" and its attached supporting document? This action cannot be undone.",
+      "confirmDeleteButton": "Yes, Remove Qualification"
     },
     "publicProfile": {
       "aboutSectionTitle": "Professional Biography",
@@ -733,13 +736,18 @@
       "resumeBannerReadyDesc": "All required fields are complete. Review and publish your profile whenever you are ready.",
       "resumeBannerIncompleteDesc": "You have completed {completed} of {total} required items. Resume where you left off to publish.",
       "resumeBannerCta": "Resume Setup",
+      "saveBasicBeforeStepNotice": "Please save Step 1 (Basic Information) first before continuing.",
       "stages": {
         "basic": "Basic Profile",
         "expertise": "Bio & Skills",
         "experience": "Experience & Credentials",
         "service": "First Service",
         "portfolio": "Portfolio & Publish",
-        "identity": "Identity Verification"
+        "identity": "Identity Verification",
+        "terms": "Provider Terms",
+        "payment": "Payment Methods",
+        "optional": "Credentials & Portfolio (Optional)",
+        "readiness": "Readiness & Publish"
       },
       "fields": {
         "displayName": "Professional Name",
@@ -750,7 +758,18 @@
         "bio": "Professional Bio",
         "skills": "Skills (at least 1)",
         "firstService": "First Service Setup",
-        "identityDocument": "Identity Document"
+        "identityDocument": "Identity Document",
+        "providerTerms": "Provider Terms Acceptance",
+        "paymentMethod": "Active Receiving Payment Method"
+      },
+      "termsStage": {
+        "title": "Provider Terms & Policy Acceptance",
+        "subtitle": "Review Dalilak policies and record your acceptance to enable service publication and order fulfillment."
+      },
+      "paymentStage": {
+        "title": "Payment-Receiving Methods",
+        "subtitle": "Add at least one active local receiving payment method so clients know how to transfer agreed payments.",
+        "activeCountBadge": "{count} active"
       },
       "errors": {
         "categoryRequired": "Please select your primary service category.",
@@ -761,8 +780,13 @@
         "subtitle": "Details already on your personal profile are reused automatically—only fill in what is missing.",
         "reusedFromProfileTitle": "Reused automatically from your personal profile",
         "editPersonalProfileLink": "Edit Personal Profile",
+        "editAccountLink": "Edit Account Details",
+        "accountNameLabel": "Account Holder Name",
+        "accountPhoneLabel": "Registered Phone",
         "displayNamePrefilledHint": "Pre-filled from your account name",
+        "displayNameHint": "Displayed publicly on your specialist profile and services.",
         "locationAlreadyCompleteHint": "Carried over from your profile — no re-entry needed",
+        "locationReusedNote": "Reused automatically from your personal profile",
         "changeLocationButton": "Change Location",
         "missingCityHint": "Enter your city or select one below.",
         "missingAreaHint": "Enter your district or area so local clients can find you."
@@ -891,7 +915,27 @@
         "qualifications": "Qualifications & certificates",
         "portfolio": "Portfolio showcase",
         "experience": "Experience details"
+      },
+      "mandatoryCounter": "{completed} of {total} mandatory requirements",
+      "readySubtitle": "Your provider account meets all mandatory requirements and is eligible to create and publish services.",
+      "termsBoxBody": "I confirm that my professional information is accurate and agree to Dalilak service delivery standards, customer privacy safeguards, and payment & cancellation policies.",
+      "pendingAdminNotice": "All provider steps on your side are complete and saved. Your identity document is awaiting administrative review; once approved, you can publish your profile and create services.",
+      "status": {
+        "completed": "Completed",
+        "pending_admin": "Awaiting admin review"
       }
+    },
+    "aiToolsToggleLabel": "AI Profile Writing Tools",
+    "aiToolsToggleDesc": "Optional suggestions to refine your headline, bio, and skill tags.",
+    "aiToolsShowButton": "Show AI Tools",
+    "aiToolsHideButton": "Hide AI Tools",
+    "editorTabs": {
+      "info": "Professional Info",
+      "qualifications": "Qualifications",
+      "identity": "Identity",
+      "payments": "Payment Methods",
+      "portfolio": "Portfolio",
+      "settings": "Settings"
     },
     "trustMetrics": {
       "sectionTitle": "Trust & Performance Indicators (Independent Dimensions)",
@@ -991,7 +1035,10 @@
       "removingButton": "Removing...",
       "allowedFormatsHint": "Allowed formats: JPG, PNG, WebP · Maximum size: 2 MB",
       "uploadSuccess": "Profile picture updated successfully.",
-      "removeSuccess": "Profile picture removed."
+      "removeSuccess": "Profile picture removed.",
+      "removeConfirmTitle": "Remove Profile Picture",
+      "removeConfirmDesc": "Are you sure you want to remove your current profile picture?",
+      "confirmRemoveButton": "Yes, Remove Photo"
     },
     "feedback": {
       "updateSuccessTitle": "Profile Updated",
@@ -1086,6 +1133,8 @@
     "editServiceTitle": "Edit Service",
     "editServiceSubtitle": "Update your service details, pricing, cover image, or publication status.",
     "createServiceButton": "Create New Service",
+    "addNewServiceButton": "Open Full Service Editor",
+    "backToDashboardButton": "Dashboard",
     "backToProviderServices": "Back to My Services",
     "providerActivationRequiredTitle": "Provider Profile Required",
     "providerActivationRequiredDesc": "Activate your professional provider profile first before creating and publishing marketplace services.",
@@ -1188,7 +1237,28 @@
       "deleting": "Deleting...",
       "deleteConfirmTitle": "Delete Service Listing",
       "deleteConfirmDesc": "Are you sure you want to permanently delete \"{title}\"? You can also deactivate it if you only want to hide it temporarily.",
-      "viewPublic": "View Page"
+      "viewPublic": "View Page",
+      "moreActions": "More actions"
+    },
+    "wizardSteps": {
+      "ariaLabel": "Service editor steps",
+      "content": "Content & Category",
+      "pricing": "Pricing & Delivery",
+      "cover": "Cover & Details",
+      "review": "Review & Publish",
+      "nextStep": "Next Step",
+      "previousStep": "Previous Step",
+      "reviewSummaryTitle": "Review Service Summary",
+      "reviewSummaryDesc": "Verify your service details and select a publication status before saving.",
+      "coverAttached": "Cover image attached",
+      "coverOptionalNone": "No custom cover image (category icon will be shown)"
+    },
+    "aiTools": {
+      "draftToggleTitle": "AI Service Draft Assistant",
+      "draftToggleDesc": "Describe your service in one sentence to generate an editable draft.",
+      "showDraftButton": "Open Draft Assistant",
+      "refineToggleButton": "AI Text Refinement Tools",
+      "hideButton": "Hide AI Tools"
     },
     "details": {
       "aboutServiceTitle": "Service Description & Scope",
@@ -1645,6 +1715,8 @@
     "publishedHint": "When enabled, visitors can view this project on your public profile.",
     "statusPublished": "Published",
     "statusDraft": "Draft",
+    "publishItemAction": "Publish to Portfolio",
+    "unpublishItemAction": "Hide as Draft",
     "emptyTitle": "No Portfolio Projects Yet",
     "emptySubtitle": "Start showcasing your best work to build credibility and attract more client inquiries.",
     "totalCount": "Projects ({count})",
@@ -2567,8 +2639,46 @@
       "acceptedRequests": "Accepted Requests",
       "acceptedRequestsDesc": "Approved client requests",
       "completedRequests": "Completed Requests",
-      "completedRequestsDesc": "Successfully delivered client requests"
+      "completedRequestsDesc": "Successfully delivered client requests",
+      "activeWork": "Active Work",
+      "activeWorkDesc": "Accepted, in-progress, and under-review orders",
+      "pendingPaymentReviews": "Pending Payment Reviews",
+      "pendingPaymentReviewsDesc": "Transfer receipts awaiting your confirmation"
     },
+    "actionRequired": {
+      "title": "Action Required Now",
+      "subtitle": "Incoming inquiries and active order steps awaiting your direct response.",
+      "openChat": "Chat",
+      "kinds": {
+        "respond_incoming": "New Incoming Request",
+        "review_payment_receipt": "Payment Receipt Review",
+        "propose_agreement": "Propose Agreement",
+        "handle_revision": "Revision Requested",
+        "decide_extension": "Extension Request",
+        "submit_delivery": "Ready to Deliver"
+      },
+      "ctas": {
+        "respond_incoming": "Review & Respond",
+        "review_payment_receipt": "Review Receipt",
+        "propose_agreement": "Set Agreement",
+        "handle_revision": "Review Revision",
+        "decide_extension": "Review Extension",
+        "submit_delivery": "Continue Work"
+      }
+    },
+    "performance": {
+      "ratingLabel": "Customer Rating",
+      "reviewsCount": "{count} reviews",
+      "noReviewsYet": "No verified reviews yet",
+      "successRateLabel": "Transaction Success Rate",
+      "samplePending": "Calculated after {required} finalized orders ({current}/{required})",
+      "totalServicesSuffix": "total"
+    },
+    "readinessSummaryToggle": "Readiness Details",
+    "aiReplyContextTitle": "Customer Reply Assistant",
+    "aiReplyContextSubtitle": "Draft grounded, accurate replies using your real service details.",
+    "aiReplyShowButton": "Open Reply Assistant",
+    "aiReplyHideButton": "Hide Assistant",
     "recentRequests": {
       "title": "Recent Incoming Requests",
       "subtitle": "Latest service inquiries from clients.",
@@ -2735,8 +2845,31 @@
       "announcementsDesc": "Send bilingual announcements to all users, providers, or a specific account.",
       "auditLogsTitle": "Audit Log Center",
       "auditLogsDesc": "Inspect, filter, and safely export immutable administrative audit trails.",
+      "disputesTitle": "Disputes & Safety Reports",
       "disputesDesc": "Manage transaction dispute cases, general safety reports, and formal appeals with granular RBAC.",
+      "trustSafetyTitle": "Trust & Enforcement",
       "trustSafetyDesc": "Manage the confirmed violation ledger, approvals, appeals, progressive restrictions, and versioned trust policy."
+    },
+    "accessDenied": {
+      "title": "Administrative Permission Required",
+      "description": "Your administrator account does not hold the required permission to access this module.",
+      "backToDashboard": "Back to Operations Dashboard"
+    },
+    "operationalSummary": {
+      "sectionTitle": "Operational Action Queues",
+      "sectionSubtitle": "Live workload counters scoped strictly to your authorized administrative permissions.",
+      "pendingIdentityTitle": "Pending Identity Reviews",
+      "pendingIdentityDesc": "Provider identity submissions awaiting human review",
+      "activeDisputesAndReportsTitle": "Active Disputes & Safety Reports",
+      "activeDisputesTitle": "Active Transaction Disputes",
+      "activeReportsTitle": "Active Safety Reports",
+      "activeDisputesAndReportsDesc": "{disputes} disputes • {reports} safety reports",
+      "activeDisputesDesc": "Open transaction dispute cases awaiting triage or resolution",
+      "activeReportsDesc": "Open platform safety reports awaiting confidential review",
+      "overdueRequestsTitle": "Overdue Requests",
+      "overdueRequestsDesc": "{expired} expired pending • {stageOverdue} stage deadline overdue",
+      "pendingTrustAppealsTitle": "Pending Trust Appeals",
+      "pendingTrustAppealsDesc": "{appeals} appeals • {approvals} dual-approvals pending"
     },
     "roles": {
       "admin": "Admin",
@@ -2754,7 +2887,8 @@
       "userDetail": "User Details",
       "providerDetail": "Provider Review",
       "requestDetail": "Request Details",
-      "paymentDetail": "Transfer Receipt Details"
+      "paymentDetail": "Transfer Receipt Details",
+      "disputeDetail": "Dispute Case Details"
     },
     "notifications": {
       "bellLabel": "Admin notifications & pending tasks",
@@ -2805,6 +2939,22 @@
         "pending_receipts": {
           "title": "Pending Payment Receipts",
           "description": "Transfer receipts awaiting payment verification."
+        },
+        "pending_identity_reviews": {
+          "title": "Pending Identity Reviews",
+          "description": "Provider identity documents awaiting individual human review."
+        },
+        "active_disputes": {
+          "title": "Active Transaction Disputes",
+          "description": "Order dispute cases awaiting administrative review or resolution."
+        },
+        "active_safety_reports": {
+          "title": "Active Safety Reports",
+          "description": "General safety reports awaiting confidential administrative review."
+        },
+        "pending_trust_appeals": {
+          "title": "Pending Trust Reviews & Appeals",
+          "description": "Trust violation entries awaiting independent appeal review or dual approval."
         }
       }
     },
@@ -2829,7 +2979,11 @@
         "payment_receipt": "Payment Receipt",
         "platform_setting": "Platform Setting",
         "location": "Location",
-        "announcement": "Announcement"
+        "announcement": "Announcement",
+        "provider_identity": "Identity Verification",
+        "request_dispute": "Transaction Dispute",
+        "safety_report": "Safety Report",
+        "trust_violation_ledger": "Trust Ledger"
       },
       "actions": {
         "suspend_user": "User Suspended",
@@ -3464,6 +3618,7 @@
       "profileCardTitle": "Professional Profile Details",
       "profileCardDesc": "Specialization, skills, experience, location, and delivery mode.",
       "ownerAccountLabel": "Account Owner",
+      "phoneLabel": "Phone Number",
       "ownerLocaleLabel": "Notification Language",
       "localeAr": "Arabic",
       "localeEn": "English",
@@ -4600,6 +4755,7 @@
     "pageTitle": "Platform Settings & Operational Policies",
     "pageSubtitle": "Configure the automatic cancellation window for pending service requests that remain unaccepted by the provider beyond the waiting period.",
     "securityBadge": "Admin Settings Control",
+    "unsavedChangesBadge": "Unsaved changes",
     "currentPolicyLabel": "Active waiting period",
     "daysUnit": "days",
     "daysValue": "{days} days",
@@ -4678,6 +4834,12 @@
       "operations": "Operations & Maintenance",
       "health": "System Health & Integrations"
     },
+    "groups": {
+      "lifecyclePoliciesTitle": "Lifecycle & Stage Policies",
+      "lifecyclePoliciesDesc": "Configure request waiting windows, customer concurrency caps, and stage deadline targets.",
+      "operationalToolsTitle": "Operational Tools & Policy Audit History",
+      "operationalToolsDesc": "Preview or execute controlled auto-cancellation batches and inspect immutable policy changes."
+    },
     "requestPolicy": {
       "cardTitle": "Additional Request Controls",
       "cardDescription": "Toggle automatic cancellation and limit concurrent active requests per customer.",
@@ -4734,6 +4896,7 @@
       "enabledCurrenciesHint": "At least one currency must remain enabled.",
       "defaultCurrencyLabel": "Default Currency",
       "maxReceiptSizeLabel": "Maximum Receipt Upload Size",
+      "mbUnit": "MB",
       "maxReceiptSizeHint": "Allowed range: {min} to {max} MB (default 5 MB).",
       "receiptSizeRangeError": "Max receipt upload size must be an integer between {min} and {max} MB.",
       "allowedMethodsLabel": "Allowed Local Transfer Methods",
@@ -5238,6 +5401,8 @@
     "permissionsMatrix": {
       "title": "Support Admin Permissions (ADMIN_PERMISSIONS)",
       "subtitle": "Select at least one operational capability to scope this Support Admin.",
+      "sensitiveOptInTitle": "Optional Sensitive Permissions (Explicit Opt-In)",
+      "sensitiveOptInSubtitle": "Operations Admins receive standard operational permissions automatically, while sensitive identity, dispute, safety report, and trust permissions are granted strictly by explicit opt-in.",
       "selectAll": "Select All Operational",
       "clearAll": "Clear All",
       "rolesManageRestrictedNote": "Security policy: Role management (roles:manage) is strictly reserved for Super Admins and cannot be assigned to Support Admins.",
@@ -5478,6 +5643,7 @@
       "moveUp": "Move up",
       "moveDown": "Move down"
     },
+    "reorderDisabledFilteredHint": "Clear active search or filters to reorder locations within the same level.",
     "form": {
       "levelLabel": "Location Level",
       "sortOrderLabel": "Display Order",
@@ -5635,6 +5801,9 @@
       "thinking": "Thinking...",
       "analyzing": "Analyzing...",
       "searching": "Searching matching providers on Dalilak...",
+      "streaming": "Writing response...",
+      "loadingConversation": "Loading conversation...",
+      "savedConversationError": "Unable to open the saved conversation right now.",
       "suggestionReady": "Suggestion Ready",
       "errorTitle": "AI Request Unavailable",
       "noResultsTitle": "No Matching Results Found",
@@ -5753,6 +5922,9 @@
       "welcomeHeading": "How can I help you today?",
       "welcomeDescription": "Ask any general, coding, math, or career question — or tell me what service you need and I will search real Dalilak listings for you.",
       "inputPlaceholder": "Type your request or answer here...",
+      "composerHint": "Enter to send • Shift+Enter for a new line",
+      "jumpToLatest": "Latest",
+      "viewAllResultsInAssistant": "View all {count} results in full assistant",
       "sendButton": "Send",
       "openTraditionalSearch": "Classic Search",
       "browseCategoriesButton": "Browse Categories"
@@ -5790,7 +5962,8 @@
       "closeLabel": "Close AI chatbot window",
       "expandLabel": "Open assistant in full page",
       "buttonTooltip": "AI Chatbot",
-      "verifiedLabel": "Verified"
+      "verifiedLabel": "Verified",
+      "activeConversationBadge": "You have an active conversation"
     }
   },
   "Favorites": {
@@ -6070,7 +6243,18 @@
       "rejectionReasonLabel": "Clear rejection reason for provider (required)",
       "rejectionReasonPlaceholder": "Provide a clear, respectful rejection reason (minimum 10 characters)...",
       "historyTitle": "Review & Audit History",
-      "noHistory": "No audit events recorded yet."
+      "noHistory": "No audit events recorded yet.",
+      "prevSubmission": "Previous",
+      "nextSubmission": "Next",
+      "fitDocumentView": "Fit View",
+      "expandDocumentView": "Expand Image",
+      "refreshPreview": "Reload",
+      "allDocumentSides": "All Sides",
+      "requiredSidesLabel": "Required Sides",
+      "sidesCompleteYes": "Complete",
+      "sidesCompleteNo": "Incomplete",
+      "documentExpiredWarning": "Document expiry date appears past due — verify carefully",
+      "advanceToNextLabel": "Open the next submission in queue after saving decision"
     },
     "pagination": {
       "previous": "Previous",
@@ -6141,6 +6325,23 @@
     "common": {
       "cancel": "Cancel"
     },
+    "paginationSummary": "Showing {from}–{to} of {total}",
+    "retryButton": "Retry",
+    "reasonCategories": {
+      "non_delivery": "Non-delivery",
+      "incomplete_delivery": "Incomplete delivery",
+      "delivery_mismatch": "Delivery mismatch",
+      "delivery_quality": "Delivery quality issue",
+      "payment_not_received": "Payment not received",
+      "payment_evidence_disagreement": "Transfer receipt disagreement",
+      "payment_disagreement": "Payment disagreement",
+      "unjustified_delay": "Unjustified delay",
+      "unresponsive_party": "Unresponsive participant",
+      "unauthorized_cancellation": "Unauthorized cancellation",
+      "fraud_or_impersonation": "Fraud or impersonation",
+      "abusive_conduct": "Abusive or unprofessional conduct",
+      "other": "Other transaction issue"
+    },
     "tabs": {
       "disputes": "Transaction Disputes",
       "reports": "General Safety Reports"
@@ -6209,6 +6410,13 @@
       "internalNoteLabel": "Internal Admin Note (strictly admins only)",
       "saveDecision": "Save Report Decision",
       "savedSuccess": "Safety report decision saved and recorded in the audit log.",
+      "reporterLabel": "Reporter",
+      "targetTypes": {
+        "provider_profile": "Provider Profile",
+        "service": "Service Listing",
+        "user": "User Account",
+        "platform_safety": "General Platform Safety"
+      },
       "actions": {
         "no_violation_found": "No violation found",
         "warning_recorded": "Warning recorded",
@@ -6258,7 +6466,36 @@
       "appealUphold": "Uphold original decision",
       "appealOverturn": "Overturn original decision (reopen review)",
       "appealNotePlaceholder": "Provide clear reasoning for the appeal decision...",
-      "appealSubmitButton": "Record Appeal Decision"
+      "appealSubmitButton": "Record Appeal Decision",
+      "openRequestLink": "View Service Request",
+      "openCustomerLink": "Customer: {name}",
+      "openProviderLink": "Provider: {name}",
+      "openTrustRecordLink": "Record Trust Violation",
+      "openReceiptLink": "Inspect Receipt",
+      "deliveryStatuses": {
+        "submitted": "Submitted",
+        "pending": "Pending Review",
+        "accepted": "Accepted",
+        "approved": "Approved",
+        "revision_requested": "Revision Requested",
+        "rejected": "Rejected"
+      },
+      "roles": {
+        "customer": "Customer",
+        "provider": "Provider",
+        "admin": "Administrator",
+        "system": "System"
+      },
+      "entryTypes": {
+        "case_opened": "Case Opened",
+        "participant_response": "Participant Response",
+        "internal_note": "Internal Note",
+        "evidence_request": "Evidence Requested",
+        "status_change": "Status Updated",
+        "decision": "Final Resolution",
+        "appeal_request": "Appeal Requested",
+        "appeal_decision": "Appeal Decided"
+      }
     },
     "errors": {
       "forbiddenTitle": "Access Denied",
@@ -6364,6 +6601,13 @@
     "common": {
       "cancel": "Cancel"
     },
+    "paginationSummary": "Showing {from}–{to} of {total}",
+    "retryButton": "Retry",
+    "roles": {
+      "provider": "Service Provider",
+      "customer": "Customer",
+      "both": "Customer & Provider"
+    },
     "tabs": {
       "ledger": "Violation Ledger & Appeals",
       "record": "Record Confirmed Violation",
@@ -6381,6 +6625,31 @@
       "reverseButton": "Reverse / Correct",
       "actionReasonPlaceholder": "Enter documented administrative rationale (min 10 characters)...",
       "confirmActionButton": "Confirm & Execute",
+      "viewSubjectAccount": "View User Account",
+      "restrictedSubjectLabel": "Account ID: {id}",
+      "openRelatedDispute": "View Related Dispute",
+      "appealReasonHeading": "Submitted Appeal Explanation",
+      "approvalStatuses": {
+        "approved": "Approved",
+        "pending_approval": "Pending Dual Approval",
+        "rejected": "Rejected"
+      },
+      "appealBadge": {
+        "pending": "Appeal Pending",
+        "upheld": "Appeal Upheld",
+        "overturned": "Appeal Overturned"
+      },
+      "actionModes": {
+        "approve": "Dual-Approval Review",
+        "appeal": "Independent Appeal Review",
+        "reverse": "Auditable Ledger Reversal"
+      },
+      "decisions": {
+        "approved": "Approve Entry",
+        "rejected": "Reject Entry",
+        "upheld": "Uphold Original Decision",
+        "overturned": "Overturn & Reverse Points"
+      },
       "filters": {
         "all": "All Entries",
         "pending_approval": "Pending Dual Approval",
@@ -6392,9 +6661,19 @@
       "title": "Record Confirmed Violation",
       "description": "Points are only recorded from proven findings or resolved cases. High/critical categories require secondary approval with trust:approve.",
       "subjectUserLabel": "Subject User ID (UUID)",
+      "subjectUserPickerLabel": "Subject User Account",
+      "searchUserPlaceholder": "Search user by full name, email, or provider name...",
+      "noUsersFound": "No matching user accounts found.",
+      "userActiveBadge": "Active",
+      "userSuspendedBadge": "Suspended",
+      "clearSelectedUser": "Change",
+      "userRequiredError": "Please select the subject user account first.",
       "roleContextLabel": "Role Context",
       "categoryLabel": "Confirmed Violation Category",
       "relatedDisputeLabel": "Related Resolved Dispute ID (Optional)",
+      "relatedDisputePickerLabel": "Related Resolved Dispute (Optional)",
+      "searchDisputePlaceholder": "Filter resolved disputes by case number or service...",
+      "noRelatedDisputeOption": "No linked transaction dispute (independent confirmed finding)",
       "evidenceRefLabel": "Documented Evidence Reference",
       "evidenceRefPlaceholder": "e.g. DISP-2026-001 / verified investigation ref",
       "findingsLabel": "Internal Administrative Findings Summary",

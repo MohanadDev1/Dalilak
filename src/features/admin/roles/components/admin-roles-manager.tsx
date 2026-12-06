@@ -40,7 +40,10 @@ import {
 import { Link } from "@/lib/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { AdminRole, Locale } from "@/types";
-import { resolvePermissionMessageKey } from "../lib/role-admin-schemas";
+import {
+  ADMIN_OPT_IN_SENSITIVE_PERMISSIONS,
+  resolvePermissionMessageKey,
+} from "../lib/role-admin-schemas";
 import type {
   AdminRoleDirectoryItem,
   AdminRolesDirectoryResult,
@@ -175,11 +178,34 @@ export function AdminRolesManager({
       );
     }
     if (item.role === "admin") {
+      const sensitiveSet = new Set<string>(ADMIN_OPT_IN_SENSITIVE_PERMISSIONS);
+      const explicitSensitive = item.permissions.filter((p) =>
+        sensitiveSet.has(p),
+      );
       return (
-        <Badge variant="info" className="text-[11px]">
-          <ShieldCheck className="size-3" />
-          <span>{t("permissionsSummary.allOperational")}</span>
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge variant="info" className="text-[11px]">
+            <ShieldCheck className="size-3" />
+            <span>{t("permissionsSummary.allOperational")}</span>
+          </Badge>
+          {explicitSensitive.slice(0, 3).map((perm) => {
+            const msgKey = resolvePermissionMessageKey(perm);
+            return (
+              <Badge
+                key={perm}
+                variant="outline"
+                className="border-brand/40 bg-brand-subtle/40 px-1.5 py-0 text-[10px] font-normal text-brand-text"
+              >
+                {msgKey ? t(msgKey) : perm}
+              </Badge>
+            );
+          })}
+          {explicitSensitive.length > 3 && (
+            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+              +{explicitSensitive.length - 3}
+            </Badge>
+          )}
+        </div>
       );
     }
     if (item.permissions.length === 0) {

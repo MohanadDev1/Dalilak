@@ -619,7 +619,10 @@
       "openFullDocumentButton": "فتح الملف الكامل",
       "documentPreviewUnavailable": "تعذّر إنشاء رابط المعاينة لهذا المستند. يرجى المحاولة مرة أخرى.",
       "emptyOwnerText": "لم تقم بإضافة مؤهلات علمية بعد. إضافة الشهادات يعزز موثوقية ملفك لدى العملاء.",
-      "privacyNotice": "تُخزن المستندات المرفقة في حاوية خاصة (provider-documents) ولا يمكن للزوار العامين الوصول إليها مطلقاً."
+      "privacyNotice": "تُخزن المستندات المرفقة في حاوية خاصة (provider-documents) ولا يمكن للزوار العامين الوصول إليها مطلقاً.",
+      "deleteConfirmTitle": "حذف المؤهل العلمي",
+      "deleteConfirmDesc": "هل أنت متأكد من رغبتك في حذف المؤهل «{title}» ومستنده المرفق؟ لا يمكن التراجع عن هذا الإجراء.",
+      "confirmDeleteButton": "نعم، حذف المؤهل"
     },
     "publicProfile": {
       "aboutSectionTitle": "النبذة المهنية",
@@ -733,13 +736,18 @@
       "resumeBannerReadyDesc": "استوفيت جميع المتطلبات الأساسية! يمكنك مراجعة ملفك ونشره للعملاء الآن.",
       "resumeBannerIncompleteDesc": "أكملت {completed} من أصل {total} متطلبات أساسية. استكمل الخطوات المتبقية لنشر ملفك.",
       "resumeBannerCta": "استكمال رحلة التفعيل",
+      "saveBasicBeforeStepNotice": "احفظ البيانات الأساسية في الخطوة الأولى أولاً للمتابعة.",
       "stages": {
         "basic": "البيانات الأساسية",
         "expertise": "النبذة والتخصص",
         "experience": "المؤهلات والخبرات",
         "service": "إعداد أول خدمة",
         "portfolio": "المعرض والنشر",
-        "identity": "توثيق الهوية"
+        "identity": "توثيق الهوية",
+        "terms": "شروط مقدم الخدمة",
+        "payment": "وسائل استلام الدفع",
+        "optional": "المؤهلات والمعرض (اختياري)",
+        "readiness": "الجاهزية والنشر"
       },
       "fields": {
         "displayName": "الاسم المهني",
@@ -750,7 +758,18 @@
         "bio": "النبذة المهنية",
         "skills": "المهارات (مهارة واحدة على الأقل)",
         "firstService": "إعداد أول خدمة",
-        "identityDocument": "وثيقة الهوية الشخصية"
+        "identityDocument": "وثيقة الهوية الشخصية",
+        "providerTerms": "الموافقة على شروط مقدم الخدمة",
+        "paymentMethod": "وسيلة استلام دفعات نشطة"
+      },
+      "termsStage": {
+        "title": "الموافقة على شروط وسياسات مقدم الخدمة",
+        "subtitle": "راجع السياسات المعتمدة وسجّل موافقتك الرسمية لتفعيل نشر الخدمات واستقبال الطلبات."
+      },
+      "paymentStage": {
+        "title": "وسائل استلام الدفعات من العملاء",
+        "subtitle": "أضف وسيلة استلام دفع محلية نشطة واحدة على الأقل لتنسيق استلام التحويلات بوضوح.",
+        "activeCountBadge": "{count} وسيلة نشطة"
       },
       "errors": {
         "categoryRequired": "يرجى اختيار التصنيف الرئيسي لعملك.",
@@ -761,8 +780,13 @@
         "subtitle": "تمت تعبئة بياناتك الموجودة مسبقاً في ملفك الشخصي تلقائياً؛ أكمل فقط ما ينقصك إن وُجد.",
         "reusedFromProfileTitle": "مأخوذ تلقائياً من ملفك الشخصي الحالي",
         "editPersonalProfileLink": "تعديل الملف الشخصي",
+        "editAccountLink": "تعديل بيانات الحساب",
+        "accountNameLabel": "اسم صاحب الحساب",
+        "accountPhoneLabel": "رقم الهاتف المسجل",
         "displayNamePrefilledHint": "مُعبّأ مسبقاً من اسمك الكامل",
+        "displayNameHint": "الاسم الذي يظهر للعملاء في ملفك المهني وخدماتك.",
         "locationAlreadyCompleteHint": "مأخوذ من ملفك الشخصي — لا حاجة لإعادة إدخاله",
+        "locationReusedNote": "مأخوذ تلقائياً من ملفك الشخصي الحالي",
         "changeLocationButton": "تعديل الموقع",
         "missingCityHint": "أدخل مدينتك أو اخترها من القائمة أدناه.",
         "missingAreaHint": "أدخل المنطقة أو المديرية لتسهيل وصول العملاء."
@@ -891,7 +915,27 @@
         "qualifications": "المؤهلات والشهادات",
         "portfolio": "معرض الأعمال",
         "experience": "سنوات وملخص الخبرة"
+      },
+      "mandatoryCounter": "{completed} من {total} متطلبات إلزامية",
+      "readySubtitle": "حسابك مستوفٍ لجميع المتطلبات الإلزامية ومؤهّل لإضافة الخدمات ونشرها.",
+      "termsBoxBody": "أقرّ بصحة بياناتي المهنية وبالتزامي بسياسات تقديم الخدمات، وحماية بيانات العملاء، وشروط الدفع والإلغاء المعتمدة في منصة دليلك.",
+      "pendingAdminNotice": "أكملت كافة الخطوات المطلوبة من طرفك وتم حفظ تقدمك بالكامل. وثيقة الهوية حالياً بانتظار مراجعة الإدارة، وفور اعتمادها ستتمكن من تفعيل ملفك وإضافة خدماتك.",
+      "status": {
+        "completed": "مكتمل",
+        "pending_admin": "بانتظار مراجعة الإدارة"
       }
+    },
+    "aiToolsToggleLabel": "أدوات المساعدة الذكية لتحسين الملف",
+    "aiToolsToggleDesc": "اقتراحات غير ملزمة لتحسين العنوان والنبذة وتنظيم المهارات.",
+    "aiToolsShowButton": "إظهار الأدوات الذكية",
+    "aiToolsHideButton": "إخفاء الأدوات",
+    "editorTabs": {
+      "info": "المعلومات المهنية",
+      "qualifications": "المؤهلات والخبرات",
+      "identity": "توثيق الهوية",
+      "payments": "وسائل الدفع",
+      "portfolio": "معرض الأعمال",
+      "settings": "الإعدادات والظهور"
     },
     "trustMetrics": {
       "sectionTitle": "مؤشرات الثقة والأداء (أبعاد منفصلة ومستقلة)",
@@ -991,7 +1035,10 @@
       "removingButton": "جاري الإزالة...",
       "allowedFormatsHint": "الصيغ المسموحة: JPG, PNG, WebP · الحجم الأقصى: 2 ميجابايت",
       "uploadSuccess": "تم تحديث الصورة الشخصية بنجاح.",
-      "removeSuccess": "تمت إزالة الصورة الشخصية."
+      "removeSuccess": "تمت إزالة الصورة الشخصية.",
+      "removeConfirmTitle": "إزالة الصورة الشخصية",
+      "removeConfirmDesc": "هل أنت متأكد من رغبتك في إزالة صورتك الشخصية الحالية من الحساب؟",
+      "confirmRemoveButton": "نعم، إزالة الصورة"
     },
     "feedback": {
       "updateSuccessTitle": "تم تحديث الملف الشخصي",
@@ -1086,6 +1133,8 @@
     "editServiceTitle": "تعديل بيانات الخدمة",
     "editServiceSubtitle": "قم بتحديث عنوان الخدمة، الوصف، السعر، صورة الغلاف، أو حالة النشر.",
     "createServiceButton": "إضافة خدمة جديدة",
+    "addNewServiceButton": "فتح محرر الخدمة الكامل",
+    "backToDashboardButton": "لوحة التحكم",
     "backToProviderServices": "العودة إلى خدماتي",
     "providerActivationRequiredTitle": "يلزم تفعيل ملف مقدم الخدمة أولاً",
     "providerActivationRequiredDesc": "يرجى تفعيل وإعداد ملفك المهني كمقدم خدمة أولاً لتتمكن من إضافة ونشر الخدمات.",
@@ -1188,7 +1237,28 @@
       "deleting": "جاري الحذف...",
       "deleteConfirmTitle": "حذف الخدمة نهائياً",
       "deleteConfirmDesc": "هل أنت متأكد من رغبتك في حذف الخدمة \"{title}\" نهائياً؟ يمكنك أيضاً إيقاف تفعيلها إذا كنت ترغب في إخفائها مؤقتاً.",
-      "viewPublic": "عرض الصفحة"
+      "viewPublic": "عرض الصفحة",
+      "moreActions": "إجراءات إضافية"
+    },
+    "wizardSteps": {
+      "ariaLabel": "مراحل إعداد الخدمة",
+      "content": "المحتوى والتصنيف",
+      "pricing": "التسعير والتقديم",
+      "cover": "الغلاف والتفاصيل",
+      "review": "المراجعة والنشر",
+      "nextStep": "الخطوة التالية",
+      "previousStep": "الخطوة السابقة",
+      "reviewSummaryTitle": "ملخص مراجعة الخدمة قبل الحفظ",
+      "reviewSummaryDesc": "تحقق من دقة بيانات الخدمة واختر حالة النشر المناسبة.",
+      "coverAttached": "تم إرفاق صورة غلاف للخدمة",
+      "coverOptionalNone": "دون صورة غلاف مخصصة (سيتم عرض أيقونة التصنيف)"
+    },
+    "aiTools": {
+      "draftToggleTitle": "مساعد الصياغة الذكي للخدمة",
+      "draftToggleDesc": "اكتب فكرة خدمتك بجملة مختصرة ليقترح المساعد مسودة قابلة للمراجعة.",
+      "showDraftButton": "فتح مساعد الصياغة",
+      "refineToggleButton": "أدوات تحسين النص بالذكاء الاصطناعي",
+      "hideButton": "إخفاء الأدوات"
     },
     "details": {
       "aboutServiceTitle": "وصف الخدمة ونطاق العمل",
@@ -1645,6 +1715,8 @@
     "publishedHint": "عند التفعيل، سيتمكن زوار ملفك التعريفي من مشاهدة هذا المشروع.",
     "statusPublished": "منشور",
     "statusDraft": "مسودة",
+    "publishItemAction": "نشر في المعرض",
+    "unpublishItemAction": "إخفاء كمسودة",
     "emptyTitle": "لا توجد مشاريع في معرض الأعمال بعد",
     "emptySubtitle": "ابدأ بإضافة أفضل أعمالك ومشاريعك السابقة لبناء المصداقية وجذب المزيد من طلبات الخدمة.",
     "totalCount": "المشاريع ({count})",
@@ -2567,8 +2639,46 @@
       "acceptedRequests": "الطلبات المقبولة",
       "acceptedRequestsDesc": "طلبات العملاء التي وافقت عليها",
       "completedRequests": "الطلبات المكتملة",
-      "completedRequestsDesc": "طلبات العملاء التي تم إنجازها بنجاح"
+      "completedRequestsDesc": "طلبات العملاء التي تم إنجازها بنجاح",
+      "activeWork": "أعمال قيد التنفيذ",
+      "activeWorkDesc": "طلبات مقبولة أو قيد التنفيذ والمتابعة",
+      "pendingPaymentReviews": "مراجعات دفع معلقة",
+      "pendingPaymentReviewsDesc": "إيصالات تحويل بانتظار تأكيدك"
     },
+    "actionRequired": {
+      "title": "مطلوب منك الآن",
+      "subtitle": "طلبات واردة وإجراءات معاملات تنتظر قرارك المباشر.",
+      "openChat": "المحادثة",
+      "kinds": {
+        "respond_incoming": "طلب وارد جديد",
+        "review_payment_receipt": "إيصال دفع للمراجعة",
+        "propose_agreement": "إرسال عرض الاتفاق",
+        "handle_revision": "طلب تعديل على التسليم",
+        "decide_extension": "طلب تمديد مهلة",
+        "submit_delivery": "جاهز للتسليم"
+      },
+      "ctas": {
+        "respond_incoming": "مراجعة والرد",
+        "review_payment_receipt": "مراجعة الإيصال",
+        "propose_agreement": "تحديد الاتفاق",
+        "handle_revision": "مراجعة التعديل",
+        "decide_extension": "مراجعة التمديد",
+        "submit_delivery": "متابعة التنفيذ"
+      }
+    },
+    "performance": {
+      "ratingLabel": "متوسط تقييم العملاء",
+      "reviewsCount": "{count} تقييم",
+      "noReviewsYet": "لا توجد تقييمات موثقة بعد",
+      "successRateLabel": "معدل إنجاز المعاملات",
+      "samplePending": "يُحتسب بعد {required} طلبات مكتملة ({current}/{required})",
+      "totalServicesSuffix": "إجمالي"
+    },
+    "readinessSummaryToggle": "تفاصيل الجاهزية",
+    "aiReplyContextTitle": "مساعد صياغة الردود على العملاء",
+    "aiReplyContextSubtitle": "صياغة ردود مهنية مبنية على بيانات خدماتك الفعلية دون وعود غير موثقة.",
+    "aiReplyShowButton": "فتح مساعد الردود",
+    "aiReplyHideButton": "إخفاء المساعد",
     "recentRequests": {
       "title": "أحدث الطلبات الواردة",
       "subtitle": "آخر طلبات الخدمة الواردة من العملاء.",
@@ -2735,8 +2845,31 @@
       "announcementsDesc": "إرسال تنبيهات ثنائية اللغة لجميع المستخدمين أو مقدمي الخدمات أو مستخدم محدد.",
       "auditLogsTitle": "مركز سجل التدقيق",
       "auditLogsDesc": "استعراض وتصفية وتصدير كافة الإجراءات الإدارية المسجلة بشكل غير قابل للتعديل.",
+      "disputesTitle": "النزاعات وبلاغات الأمان",
       "disputesDesc": "إدارة قضايا نزاعات الطلبات وبلاغات الأمان العامة والطعون الإدارية بصلاحيات دقيقة.",
+      "trustSafetyTitle": "الثقة والتنفيذ التدريجي",
       "trustSafetyDesc": "إدارة سجل المخالفات المؤكدة، الاعتمادات، الطعون، والقيود التدريجية وسياسة نقاط الثقة."
+    },
+    "accessDenied": {
+      "title": "صلاحية إدارية مطلوبة",
+      "description": "لا يملك حسابك الإداري الصلاحية المطلوبة للوصول إلى هذه الوحدة.",
+      "backToDashboard": "العودة إلى مركز العمليات"
+    },
+    "operationalSummary": {
+      "sectionTitle": "طوابير العمل التشغيلي العاجلة",
+      "sectionSubtitle": "عدادات حية للمهام التشغيلية وفق الصلاحيات الممنوحة لحسابك الإداري فقط.",
+      "pendingIdentityTitle": "مراجعات الهوية المعلّقة",
+      "pendingIdentityDesc": "طلبات توثيق هوية بانتظار المراجعة البشرية",
+      "activeDisputesAndReportsTitle": "النزاعات وبلاغات الأمان النشطة",
+      "activeDisputesTitle": "نزاعات الطلبات النشطة",
+      "activeReportsTitle": "بلاغات الأمان النشطة",
+      "activeDisputesAndReportsDesc": "{disputes} نزاع • {reports} بلاغ أمان",
+      "activeDisputesDesc": "قضايا نزاعات طلبات مفتوحة بانتظار الفرز أو البت",
+      "activeReportsDesc": "بلاغات أمان عامة مفتوحة بانتظار المراجعة السرية",
+      "overdueRequestsTitle": "الطلبات المتأخرة",
+      "overdueRequestsDesc": "{expired} تجاوزت الانتظار • {stageOverdue} تجاوزت مهلة المرحلة",
+      "pendingTrustAppealsTitle": "طعون واعتمادات الثقة المعلّقة",
+      "pendingTrustAppealsDesc": "{appeals} طعن • {approvals} بانتظار الاعتماد المزدوج"
     },
     "roles": {
       "admin": "مشرف",
@@ -2754,7 +2887,8 @@
       "userDetail": "تفاصيل المستخدم",
       "providerDetail": "مراجعة مقدم الخدمة",
       "requestDetail": "تفاصيل الطلب",
-      "paymentDetail": "تفاصيل إيصال التحويل"
+      "paymentDetail": "تفاصيل إيصال التحويل",
+      "disputeDetail": "تفاصيل ملف النزاع"
     },
     "notifications": {
       "bellLabel": "التنبيهات والمهام الإدارية المعلقة",
@@ -2805,6 +2939,22 @@
         "pending_receipts": {
           "title": "إيصالات الدفع المعلقة",
           "description": "إيصالات تحويل بنكي بانتظار المراجعة والتحقق."
+        },
+        "pending_identity_reviews": {
+          "title": "مراجعات وثائق الهوية المعلقة",
+          "description": "وثائق هوية مقدمي الخدمات بانتظار الفحص البشري الفردي."
+        },
+        "active_disputes": {
+          "title": "قضايا نزاعات الطلبات النشطة",
+          "description": "نزاعات معاملات مفتوحة بانتظار المراجعة أو إصدار القرار."
+        },
+        "active_safety_reports": {
+          "title": "بلاغات الأمان العامة النشطة",
+          "description": "بلاغات أمان عامة بانتظار المراجعة الإدارية السرية."
+        },
+        "pending_trust_appeals": {
+          "title": "طعون واعتمادات الثقة المعلقة",
+          "description": "قيود سجل الثقة بانتظار مراجعة الطعن أو الاعتماد المزدوج."
         }
       }
     },
@@ -2829,7 +2979,11 @@
         "payment_receipt": "إيصال دفع",
         "platform_setting": "إعداد منصة",
         "location": "موقع",
-        "announcement": "إعلان"
+        "announcement": "إعلان",
+        "provider_identity": "توثيق هوية",
+        "request_dispute": "نزاع طلب",
+        "safety_report": "بلاغ أمان",
+        "trust_violation_ledger": "سجل الثقة"
       },
       "actions": {
         "suspend_user": "إيقاف حساب مستخدم",
@@ -3464,6 +3618,7 @@
       "profileCardTitle": "بيانات الملف المهني",
       "profileCardDesc": "التخصص والمهارات والخبرة ومعلومات الموقع ونمط التقديم.",
       "ownerAccountLabel": "صاحب الحساب",
+      "phoneLabel": "رقم الهاتف",
       "ownerLocaleLabel": "لغة الإشعارات",
       "localeAr": "العربية",
       "localeEn": "الإنجليزية",
@@ -4600,6 +4755,7 @@
     "pageTitle": "إعدادات المنصة والسياسات التشغيلية",
     "pageSubtitle": "إدارة سياسة الإلغاء التلقائي لطلبات الخدمة المعلّقة التي لم يقبلها مقدم الخدمة خلال مدة الانتظار المحددة.",
     "securityBadge": "صلاحيات إعدادات الإدارة",
+    "unsavedChangesBadge": "تعديلات غير محفوظة",
     "currentPolicyLabel": "مدة الانتظار المعتمدة حالياً",
     "daysUnit": "يوماً",
     "daysValue": "{days} يوماً",
@@ -4678,6 +4834,12 @@
       "operations": "التشغيل والصيانة",
       "health": "صحة النظام والتكاملات"
     },
+    "groups": {
+      "lifecyclePoliciesTitle": "سياسات دورة الطلب والمهل الزمنية",
+      "lifecyclePoliciesDesc": "ضبط مهلة الانتظار القصوى، والحد الأقصى للطلبات النشطة، والمهل الزمنية لمراحل التنفيذ.",
+      "operationalToolsTitle": "أدوات التشغيل اليدوي وسجل التعديلات",
+      "operationalToolsDesc": "معاينة وتنفيذ الإلغاء التلقائي الآمن ومراجعة السجل التاريخي لتعديلات السياسة."
+    },
     "requestPolicy": {
       "cardTitle": "ضوابط إضافية للطلبات",
       "cardDescription": "التحكم في تفعيل الإلغاء التلقائي والحد الأقصى للطلبات النشطة لكل عميل.",
@@ -4734,7 +4896,8 @@
       "enabledCurrenciesHint": "يجب إبقاء عملة واحدة على الأقل مفعّلة.",
       "defaultCurrencyLabel": "العملة الافتراضية",
       "maxReceiptSizeLabel": "الحد الأقصى لحجم ملف الإيصال",
-      "maxReceiptSizeHint": "القيمة المسموحة بين {min} و{max} ميجابايت (الافتراضي 5 MB).",
+      "mbUnit": "م.ب",
+      "maxReceiptSizeHint": "القيمة المسموحة بين {min} و{max} ميجابايت (الافتراضي 5 م.ب).",
       "receiptSizeRangeError": "يجب أن يكون الحجم الأقصى للإيصال عدداً صحيحاً بين {min} و{max} MB.",
       "allowedMethodsLabel": "وسائل التحويل المحلية المسموحة",
       "allowedMethodsHint": "يجب إبقاء وسيلة تحويل محلية واحدة على الأقل مفعّلة.",
@@ -5238,6 +5401,8 @@
     "permissionsMatrix": {
       "title": "صلاحيات مشرف الدعم (ADMIN_PERMISSIONS)",
       "subtitle": "اختر صلاحية واحدة على الأقل لتحديد نطاق عمل مشرف الدعم.",
+      "sensitiveOptInTitle": "الصلاحيات الحساسة الاختيارية (تفعيل صريح فقط)",
+      "sensitiveOptInSubtitle": "يحصل مشرف العمليات على الصلاحيات التشغيلية القياسية، بينما لا تُمنح صلاحيات الهوية والنزاعات وبلاغات الأمان والثقة إلا باختيار صريح.",
       "selectAll": "تحديد الكل التشغيلي",
       "clearAll": "مسح الكل",
       "rolesManageRestrictedNote": "ملاحظة أمنية: صلاحية إدارة الأدوار (roles:manage) محجوزة للمشرف العام فقط ولا يمكن منحها لمشرف الدعم.",
@@ -5478,6 +5643,7 @@
       "moveUp": "نقل لأعلى",
       "moveDown": "نقل لأسفل"
     },
+    "reorderDisabledFilteredHint": "أزل الفلاتر أو البحث النشط لإعادة ترتيب المواقع ضمن نفس المستوى.",
     "form": {
       "levelLabel": "مستوى الموقع",
       "sortOrderLabel": "ترتيب العرض",
@@ -5635,6 +5801,9 @@
       "thinking": "جاري التفكير...",
       "analyzing": "جاري التحليل...",
       "searching": "جاري البحث عن الخدمات المناسبة في دليلك...",
+      "streaming": "جاري كتابة الرد...",
+      "loadingConversation": "جاري تحميل المحادثة...",
+      "savedConversationError": "تعذر فتح المحادثة المحفوظة حالياً.",
       "suggestionReady": "تم العثور على اقتراح",
       "errorTitle": "تعذر إتمام الطلب الذكي",
       "noResultsTitle": "لا توجد نتائج مطابقة حالياً",
@@ -5753,6 +5922,9 @@
       "welcomeHeading": "كيف يمكنني مساعدتك اليوم؟",
       "welcomeDescription": "يمكنك سؤالي عن أي موضوع عام أو تقني أو تعليمي، أو طلب خدمة وسأبحث لك عن مقدمي الخدمات المطابقين في دليلك.",
       "inputPlaceholder": "اكتب طلبك أو إجابتك هنا...",
+      "composerHint": "Enter للإرسال • Shift+Enter لسطر جديد",
+      "jumpToLatest": "الأحدث",
+      "viewAllResultsInAssistant": "عرض جميع النتائج ({count}) في المساعد الكامل",
       "sendButton": "إرسال",
       "openTraditionalSearch": "البحث التقليدي",
       "browseCategoriesButton": "تصفح التصنيفات"
@@ -5790,7 +5962,8 @@
       "closeLabel": "إغلاق نافذة المساعد الذكي",
       "expandLabel": "فتح المساعد في صفحة كاملة",
       "buttonTooltip": "المساعد الذكي",
-      "verifiedLabel": "موثق"
+      "verifiedLabel": "موثق",
+      "activeConversationBadge": "لديك محادثة نشطة"
     }
   },
   "Favorites": {
@@ -6070,7 +6243,18 @@
       "rejectionReasonLabel": "سبب الرفض الواضح لمقدم الخدمة (إلزامي)",
       "rejectionReasonPlaceholder": "اذكر سبب الرفض بوضوح ومهنية (10 أحرف على الأقل)...",
       "historyTitle": "سجل المراجعة والتدقيق",
-      "noHistory": "لا توجد أحداث مسجلة بعد."
+      "noHistory": "لا توجد أحداث مسجلة بعد.",
+      "prevSubmission": "السابق",
+      "nextSubmission": "التالي",
+      "fitDocumentView": "احتواء كامل",
+      "expandDocumentView": "تكبير الصورة",
+      "refreshPreview": "إعادة تحميل",
+      "allDocumentSides": "جميع الأوجه",
+      "requiredSidesLabel": "الأوجه المطلوبة",
+      "sidesCompleteYes": "مكتملة",
+      "sidesCompleteNo": "غير مكتملة",
+      "documentExpiredWarning": "تاريخ انتهاء الوثيقة يبدو منتهياً — يرجى التحقق بدقة",
+      "advanceToNextLabel": "الانتقال تلقائياً إلى الطلب التالي في الطابور بعد حفظ القرار"
     },
     "pagination": {
       "previous": "السابق",
@@ -6141,6 +6325,23 @@
     "common": {
       "cancel": "إلغاء"
     },
+    "paginationSummary": "عرض {from}–{to} من أصل {total}",
+    "retryButton": "إعادة المحاولة",
+    "reasonCategories": {
+      "non_delivery": "عدم التسليم",
+      "incomplete_delivery": "نقص في التسليم",
+      "delivery_mismatch": "عدم مطابقة التسليم للاتفاق",
+      "delivery_quality": "ملاحظة على جودة التسليم",
+      "payment_not_received": "عدم استلام التحويل المالي",
+      "payment_evidence_disagreement": "خلاف حول إيصال التحويل",
+      "payment_disagreement": "خلاف حول المبلغ المالي",
+      "unjustified_delay": "تأخر غير مبرر",
+      "unresponsive_party": "عدم استجابة أحد الطرفين",
+      "unauthorized_cancellation": "إلغاء غير متفق عليه",
+      "fraud_or_impersonation": "احتيال أو انتحال صفة",
+      "abusive_conduct": "سلوك مسيء أو غير مهني",
+      "other": "سبب آخر متعلق بالطلب"
+    },
     "tabs": {
       "disputes": "نزاعات الطلبات",
       "reports": "بلاغات الأمان العامة"
@@ -6172,7 +6373,7 @@
     },
     "outcomes": {
       "restore_transaction": "استعادة المسار الطبيعي للطلب ورفع التعليق",
-      "return_for_revision": "إعادة الطلب للتعديل (revision_requested)",
+      "return_for_revision": "إعادة الطلب للتعديل",
       "dismiss_dispute": "رفض الشكوى لعدم كفاية الأدلة",
       "admin_cancel_order": "إلغاء إداري معتمد للطلب",
       "record_confirmed_settlement": "توثيق تسوية خارجية مؤكدة بين الطرفين",
@@ -6209,6 +6410,13 @@
       "internalNoteLabel": "ملاحظة إدارية داخلية (سرية للإدارة فقط)",
       "saveDecision": "حفظ قرار البلاغ",
       "savedSuccess": "تم تحديث حالة بلاغ الأمان وتوثيقه في سجل التدقيق.",
+      "reporterLabel": "مقدّم البلاغ",
+      "targetTypes": {
+        "provider_profile": "ملف مقدم خدمة",
+        "service": "خدمة منشورة",
+        "user": "حساب مستخدم",
+        "platform_safety": "بلاغ أمان عام"
+      },
       "actions": {
         "no_violation_found": "لم تثبت مخالفة",
         "warning_recorded": "تسجيل تنبيه موثّق",
@@ -6258,7 +6466,36 @@
       "appealUphold": "تأييد القرار الأصلي",
       "appealOverturn": "نقض القرار الأصلي وإعادة المراجعة",
       "appealNotePlaceholder": "اكتب تعليل قرار الاستئناف بوضوح...",
-      "appealSubmitButton": "اعتماد قرار الاستئناف"
+      "appealSubmitButton": "اعتماد قرار الاستئناف",
+      "openRequestLink": "عرض طلب الخدمة",
+      "openCustomerLink": "العميل: {name}",
+      "openProviderLink": "مقدم الخدمة: {name}",
+      "openTrustRecordLink": "تسجيل مخالفة ثقة",
+      "openReceiptLink": "فحص الإيصال",
+      "deliveryStatuses": {
+        "submitted": "تم التسليم",
+        "pending": "قيد المراجعة",
+        "accepted": "مقبول",
+        "approved": "معتمد",
+        "revision_requested": "مطلوب تعديل",
+        "rejected": "مرفوض"
+      },
+      "roles": {
+        "customer": "العميل",
+        "provider": "مقدم الخدمة",
+        "admin": "الإدارة",
+        "system": "النظام"
+      },
+      "entryTypes": {
+        "case_opened": "فتح ملف النزاع",
+        "participant_response": "رد أحد الأطراف",
+        "internal_note": "ملاحظة إدارية داخلية",
+        "evidence_request": "طلب أدلة إضافية",
+        "status_change": "تحديث الحالة",
+        "decision": "قرار البت النهائي",
+        "appeal_request": "تقديم طلب استئناف",
+        "appeal_decision": "قرار الاستئناف"
+      }
     },
     "errors": {
       "forbiddenTitle": "وصول غير مصرح به",
@@ -6364,6 +6601,13 @@
     "common": {
       "cancel": "إلغاء"
     },
+    "paginationSummary": "عرض {from}–{to} من أصل {total}",
+    "retryButton": "إعادة المحاولة",
+    "roles": {
+      "provider": "مقدم خدمة",
+      "customer": "عميل",
+      "both": "عميل ومقدم خدمة"
+    },
     "tabs": {
       "ledger": "سجل المخالفات والطعون",
       "record": "تسجيل مخالفة مؤكدة",
@@ -6381,6 +6625,31 @@
       "reverseButton": "قيد تراجع / تصحيح",
       "actionReasonPlaceholder": "اكتب التبرير الإداري الموثّق للقرار (10 أحرف على الأقل)...",
       "confirmActionButton": "تأكيد وتنفيذ القرار",
+      "viewSubjectAccount": "عرض حساب المستخدم",
+      "restrictedSubjectLabel": "معرّف الحساب: {id}",
+      "openRelatedDispute": "عرض ملف النزاع المرتبط",
+      "appealReasonHeading": "توضيح طلب الطعن المقدم من المستخدم",
+      "approvalStatuses": {
+        "approved": "معتمد",
+        "pending_approval": "بانتظار الاعتماد المزدوج",
+        "rejected": "مرفوض"
+      },
+      "appealBadge": {
+        "pending": "طعن قيد المراجعة",
+        "upheld": "تم تثبيت القرار",
+        "overturned": "تم قبول الطعن"
+      },
+      "actionModes": {
+        "approve": "مراجعة الاعتماد المزدوج",
+        "appeal": "مراجعة الطعن المستقل",
+        "reverse": "قيد تراجع وتصحيح موثّق"
+      },
+      "decisions": {
+        "approved": "اعتماد القيد",
+        "rejected": "رفض القيد",
+        "upheld": "تثبيت القرار الأصلي",
+        "overturned": "قبول الطعن وعكس النقاط"
+      },
       "filters": {
         "all": "جميع القيود",
         "pending_approval": "بانتظار الاعتماد المزدوج",
@@ -6392,9 +6661,19 @@
       "title": "تسجيل مخالفة مؤكدة في السجل",
       "description": "لا تُسجَّل نقاط إلا لمخالفة مثبتة ومستندة إلى قضية محسومة أو تحقيق موثّق؛ تتطلب الفئات الشديدة/الحرجة اعتماد مسؤول ثانٍ بصلاحية trust:approve.",
       "subjectUserLabel": "معرف المستخدم المعني (UUID)",
+      "subjectUserPickerLabel": "حساب المستخدم المعني",
+      "searchUserPlaceholder": "ابحث عن المستخدم بالاسم أو البريد الإلكتروني أو اسم مقدم الخدمة...",
+      "noUsersFound": "لا توجد حسابات مستخدمين مطابقة للبحث.",
+      "userActiveBadge": "نشط",
+      "userSuspendedBadge": "موقوف",
+      "clearSelectedUser": "تغيير",
+      "userRequiredError": "يرجى اختيار حساب المستخدم المعني أولاً.",
       "roleContextLabel": "سياق الدور في الواقعة",
       "categoryLabel": "تصنيف المخالفة المؤكدة",
       "relatedDisputeLabel": "معرف النزاع المحسوم المرتبط (اختياري)",
+      "relatedDisputePickerLabel": "النزاع المحسوم المرتبط (اختياري)",
+      "searchDisputePlaceholder": "ابحث في النزاعات المحسومة برقم القضية أو اسم الخدمة...",
+      "noRelatedDisputeOption": "بدون ربط بنزاع طلب (تحقيق إداري مستقل مؤكد)",
       "evidenceRefLabel": "مرجع الأدلة الموثّق",
       "evidenceRefPlaceholder": "مثال: DISP-2026-001 / مرجع تحقيق موثّق",
       "findingsLabel": "ملخص النتائج الإدارية الداخلية",

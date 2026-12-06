@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileText,
   Lock,
   MessageSquare,
@@ -13,7 +14,9 @@ import {
   Receipt,
   Scale,
   ShieldAlert,
+  ShieldCheck,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -52,8 +55,73 @@ export interface AdminDisputeDetailViewProps {
   currentAdminId: string;
   canManage: boolean;
   canResolve: boolean;
+  canReadRequests?: boolean;
+  canReadUsers?: boolean;
+  canReadProviders?: boolean;
+  canReadPayments?: boolean;
+  canManageTrust?: boolean;
   locale: Locale;
 }
+
+const KNOWN_ORDER_STATUSES = new Set([
+  "pending",
+  "accepted",
+  "in_progress",
+  "delivered",
+  "revision_requested",
+  "completed",
+  "rejected",
+  "cancelled",
+]);
+
+const KNOWN_RECEIPT_STATUSES = new Set([
+  "pending_review",
+  "confirmed",
+  "rejected",
+]);
+
+const KNOWN_DELIVERY_STATUSES = new Set([
+  "submitted",
+  "pending",
+  "accepted",
+  "approved",
+  "revision_requested",
+  "rejected",
+]);
+
+const KNOWN_DISPUTE_CATEGORIES = new Set([
+  "non_delivery",
+  "incomplete_delivery",
+  "delivery_mismatch",
+  "delivery_quality",
+  "payment_not_received",
+  "payment_evidence_disagreement",
+  "payment_disagreement",
+  "unjustified_delay",
+  "unresponsive_party",
+  "unauthorized_cancellation",
+  "fraud_or_impersonation",
+  "abusive_conduct",
+  "other",
+]);
+
+const KNOWN_ENTRY_TYPES = new Set([
+  "case_opened",
+  "participant_response",
+  "internal_note",
+  "evidence_request",
+  "status_change",
+  "decision",
+  "appeal_request",
+  "appeal_decision",
+]);
+
+const KNOWN_PARTICIPANT_ROLES = new Set([
+  "customer",
+  "provider",
+  "admin",
+  "system",
+]);
 
 function formatDate(iso: string | null, locale: Locale): string {
   if (!iso) return "—";
@@ -72,9 +140,16 @@ export function AdminDisputeDetailView({
   currentAdminId,
   canManage,
   canResolve,
+  canReadRequests = false,
+  canReadUsers = false,
+  canReadProviders = false,
+  canReadPayments = false,
+  canManageTrust = false,
   locale,
 }: AdminDisputeDetailViewProps) {
   const t = useTranslations("AdminDisputes");
+  const tRequests = useTranslations("AdminRequests");
+  const tPayments = useTranslations("AdminPayments");
   const router = useRouter();
 
   const { dispute, order } = detail;
@@ -240,9 +315,9 @@ export function AdminDisputeDetailView({
           </Button>
           <div className="flex flex-wrap items-center gap-2">
             <Scale className="size-5 text-primary" aria-hidden="true" />
-            <h1 className="text-lg font-bold font-mono text-foreground sm:text-xl">
+            <h2 className="font-mono text-lg font-bold text-foreground sm:text-xl">
               {dispute.caseNumber}
-            </h1>
+            </h2>
             <Badge
               variant={dispute.status === "appealed" ? "destructive" : "secondary"}
             >
@@ -257,6 +332,11 @@ export function AdminDisputeDetailView({
             >
               {t(`priorities.${dispute.priority}`)}
             </Badge>
+            {KNOWN_DISPUTE_CATEGORIES.has(dispute.reasonCategory) && (
+              <Badge variant="outline" className="text-[11px]">
+                {t(`reasonCategories.${dispute.reasonCategory}`)}
+              </Badge>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             {order.customerName || "—"} ↔ {order.providerName || "—"} ·{" "}
@@ -264,6 +344,85 @@ export function AdminDisputeDetailView({
               ? order.serviceTitleAr || order.serviceTitleEn || "—"
               : order.serviceTitleEn || order.serviceTitleAr || "—"}
           </p>
+
+          {/* Authorized Cross-Module Links (Request, Customer, Provider, Trust) */}
+          {(canReadRequests ||
+            canReadUsers ||
+            canReadProviders ||
+            (canManageTrust && dispute.status === "resolved")) && (
+            <div
+              data-dispute-authorized-links="true"
+              className="flex flex-wrap items-center gap-1.5 pt-1"
+            >
+              {canReadRequests && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-[11px]"
+                >
+                  <Link href={`/admin/requests/${order.id}`}>
+                    <FileText className="size-3" aria-hidden="true" />
+                    <span>{t("detail.openRequestLink")}</span>
+                    <ExternalLink className="size-2.5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              )}
+              {canReadUsers && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-[11px]"
+                >
+                  <Link href={`/admin/users/${order.customerId}`}>
+                    <Users className="size-3" aria-hidden="true" />
+                    <span>
+                      {t("detail.openCustomerLink", {
+                        name: order.customerName || "—",
+                      })}
+                    </span>
+                  </Link>
+                </Button>
+              )}
+              {canReadProviders && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-[11px]"
+                >
+                  <Link href={`/admin/providers/${order.providerId}`}>
+                    <ShieldCheck className="size-3" aria-hidden="true" />
+                    <span>
+                      {t("detail.openProviderLink", {
+                        name: order.providerName || "—",
+                      })}
+                    </span>
+                  </Link>
+                </Button>
+              )}
+              {canManageTrust && dispute.status === "resolved" && (
+                <Button
+                  asChild
+                  variant="secondary"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-[11px]"
+                >
+                  <Link
+                    href={`/admin/trust-safety?tab=record&disputeId=${dispute.id}${
+                      order.providerUserId
+                        ? `&userId=${order.providerUserId}`
+                        : ""
+                    }`}
+                  >
+                    <ShieldAlert className="size-3" aria-hidden="true" />
+                    <span>{t("detail.openTrustRecordLink")}</span>
+                  </Link>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {canManage && isCaseOpen && (
@@ -337,7 +496,11 @@ export function AdminDisputeDetailView({
                     {t("detail.orderStatusLabel")}
                   </span>
                   <span className="font-semibold text-foreground">
-                    {order.status}
+                    {KNOWN_ORDER_STATUSES.has(order.status)
+                      ? tRequests(
+                          `statuses.${order.status as "pending" | "accepted" | "in_progress" | "delivered" | "revision_requested" | "completed" | "rejected" | "cancelled"}`,
+                        )
+                      : order.status}
                   </span>
                 </div>
                 <div>
@@ -388,9 +551,27 @@ export function AdminDisputeDetailView({
                         <span>
                           {r.transferredAmount} {r.currencyCode}
                         </span>
-                        <Badge variant="outline" className="text-[10px]">
-                          {r.status}
-                        </Badge>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="outline" className="text-[10px]">
+                            {KNOWN_RECEIPT_STATUSES.has(r.status)
+                              ? tPayments(
+                                  `status.${r.status as "pending_review" | "confirmed" | "rejected"}`,
+                                )
+                              : r.status}
+                          </Badge>
+                          {canReadPayments && (
+                            <Link
+                              href={`/admin/payments/${r.id}`}
+                              className="text-primary hover:underline"
+                              title={t("detail.openReceiptLink")}
+                            >
+                              <ExternalLink
+                                className="size-3"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          )}
+                        </div>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
                         {r.transferChannelName}
@@ -423,7 +604,11 @@ export function AdminDisputeDetailView({
                       <div className="flex justify-between font-semibold">
                         <span>v{dl.versionNumber}</span>
                         <Badge variant="outline" className="text-[10px]">
-                          {dl.reviewStatus}
+                          {KNOWN_DELIVERY_STATUSES.has(dl.reviewStatus)
+                            ? t(
+                                `detail.deliveryStatuses.${dl.reviewStatus as "submitted" | "pending" | "accepted" | "approved" | "revision_requested" | "rejected"}`,
+                              )
+                            : dl.reviewStatus}
                         </Badge>
                       </div>
                       {dl.summary && (
@@ -460,8 +645,11 @@ export function AdminDisputeDetailView({
                     <div>
                       <p className="font-medium text-foreground">{ev.fileName}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        {ev.uploaderName || ev.uploaderRole} ·{" "}
-                        {formatDate(ev.createdAt, locale)}
+                        {ev.uploaderName ||
+                          (KNOWN_PARTICIPANT_ROLES.has(ev.uploaderRole)
+                            ? t(`detail.roles.${ev.uploaderRole}`)
+                            : ev.uploaderRole)}{" "}
+                        · {formatDate(ev.createdAt, locale)}
                       </p>
                     </div>
                     <Button
@@ -505,7 +693,9 @@ export function AdminDisputeDetailView({
                   >
                     <div className="flex justify-between text-[11px] text-muted-foreground">
                       <span className="font-semibold text-foreground">
-                        {m.senderName || m.senderRole} ({m.senderRole})
+                        {m.senderName ||
+                          t(`detail.roles.${m.senderRole}`)} (
+                        {t(`detail.roles.${m.senderRole}`)})
                       </span>
                       <span>{formatDate(m.createdAt, locale)}</span>
                     </div>
@@ -536,7 +726,14 @@ export function AdminDisputeDetailView({
                   >
                     <div className="flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground">
                       <span className="font-semibold text-foreground">
-                        {entry.authorName || entry.authorRole} · {entry.entryType}
+                        {entry.authorName ||
+                          (KNOWN_PARTICIPANT_ROLES.has(entry.authorRole)
+                            ? t(`detail.roles.${entry.authorRole}`)
+                            : entry.authorRole)}{" "}
+                        ·{" "}
+                        {KNOWN_ENTRY_TYPES.has(entry.entryType)
+                          ? t(`detail.entryTypes.${entry.entryType}`)
+                          : entry.entryType}
                       </span>
                       <span>{formatDate(entry.createdAt, locale)}</span>
                     </div>

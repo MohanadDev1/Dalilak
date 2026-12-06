@@ -157,15 +157,23 @@ export function ProviderIdentityVerificationCard({
   }, [locale, onStatusChanged]);
 
   React.useEffect(() => {
-    if (!initialStatus) {
-      void loadOwnStatus();
+    if (initialStatus) {
+      setIdentityState(initialStatus);
+      setLoadingInitial(false);
+      return;
     }
-  }, [initialStatus, loadOwnStatus]);
+    if (!hasProviderProfile) {
+      setLoadingInitial(false);
+      return;
+    }
+    void loadOwnStatus();
+  }, [hasProviderProfile, initialStatus, loadOwnStatus]);
 
   const effectiveStatus: IdentityVerificationStatus =
     identityState?.status ?? "not_submitted";
-  const effectiveHasProfile =
-    identityState?.hasProviderProfile ?? hasProviderProfile;
+  const effectiveHasProfile = Boolean(
+    identityState?.hasProviderProfile || hasProviderProfile,
+  );
   const canSubmit =
     effectiveHasProfile &&
     (effectiveStatus === "not_submitted" ||

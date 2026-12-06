@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 
 import { ADMIN_PERMISSIONS } from "@/features/admin/constants";
-import { requireAdminPermission } from "@/features/admin/lib/admin-permissions";
+import {
+  hasAdminPermission,
+  requireAdminPermission,
+} from "@/features/admin/lib/admin-permissions";
 import {
   DEFAULT_TRUST_ENFORCEMENT_POLICY,
   TRUST_POLICY_SETTING_KEY,
@@ -479,4 +482,252 @@ export async function updateAdminTrustPolicyAction(
       thresholds: parsed.data.thresholds,
     },
   };
+}
+
+export interface AdminTrustQueueSummary {
+  pendingApprovals: number;
+  pendingAppeals: number;
+}
+
+export interface TrustTargetUserOption {
+  id: string;
+  fullName: string;
+  email: string | null;
+  accountStatus: string;
+  isActive: boolean;
+}
+
+export interface TrustResolvedDisputeOption {
+  id: string;
+  caseNumber: string;
+  customerName: string | null;
+  providerName: string | null;
+  serviceTitleAr: string | null;
+  serviceTitleEn: string | null;
+}
+
+const TRUST_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function getAdminTrustQueueSummaryAction(
+  localeInput?: Locale,
+): Promise<ActionResult<AdminTrustQueueSummary>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminTrust" });
+
+  if (!isSupabaseConfigured()) {
+    return {
+      success: true,
+      data: { pendingApprovals: 0, pendingAppeals: 0 },
+    };
+  }
+
+  const perm = await requireAdminPermission(
+    ADMIN_PERMISSIONS.TRUST_READ,
+    locale,
+  );
+  if (!perm.ok) {
+    return {
+      success: false,
+      error: { code: perm.code, message: t("errors.forbidden") },
+    };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const [approvalsRes, appealsRes] = await Promise.all([
+      supabase.rpc("admin_list_trust_ledger", {
+        p_filter: "pending_approval",
+        p_search: null,
+        p_page: 1,
+        p_page_size: 1,
+      }),
+      supabase.rpc("admin_list_trust_ledger", {
+        p_filter: "pending_appeals",
+        p_search: null,
+        p_page: 1,
+        p_page_size: 1,
+      }),
+    ]);
+
+    const parseTotal = (res: { data: unknown; error: unknown }): number => {
+      if (res.error || !res.data || typeof res.data !== "object") return 0;
+      const val = Number((res.data as Record<string, unknown>).total ?? 0);
+      return Number.isFinite(val) && val >= 0 ? val : 0;
+    };
+
+    return {
+      success: true,
+      data: {
+        pendingApprovals: parseTotal(approvalsRes),
+        pendingAppeals: parseTotal(appealsRes),
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: { code: "LOAD_FAILED", message: t("errors.loadFailed") },
+    };
+  }
+}
+
+export async function searchAdminTrustUsersAction(
+  searchInput: string,
+  localeInput?: Locale,
+): Promise<ActionResult<TrustTargetUserOption[]>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminTrust" });
+
+  if (!isSupabaseConfigured()) {
+    return { success: true, data: [] };
+  }
+
+  const perm = await requireAdminPermission(
+    ADMIN_PERMISSIONS.TRUST_MANAGE,
+    locale,
+  );
+  if (!perm.ok) {
+    return {
+      success: false,
+      error: { code: perm.code, message: t("errors.manageForbidden") },
+    };
+  }
+
+  const trimmed = String(searchInput ?? "").trim();
+  const sanitized = trimmed.replace(/[%_\\,()]/g, "").slice(0, 80);
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    let query = supabase
+      .from("profiles")
+      .select("id, full_name, email, account_status, is_active")
+      .neq("id", perm.admin.userId);
+
+    if (TRUST_UUID_REGEX.test(trimmed)) {
+      query = query.eq("id", trimmed);
+    } else if (sanitized.length > 0) {
+      query = query.or(
+        `full_name.ilike.%${sanitized}%,email.ilike.%${sanitized}%`,
+      );
+    }
+
+    const { data, error } = await query
+      .order("created_at", { ascending: false })
+      .limit(15)
+      .returns<
+        Array<{
+          id: string;
+          full_name: string | null;
+          email: string | null;
+          account_status: string | null;
+          is_active: boolean | null;
+        }>
+      >();
+
+    if (error) {
+      return {
+        success: false,
+        error: { code: "LOAD_FAILED", message: t("errors.loadFailed") },
+      };
+    }
+
+    return {
+      success: true,
+      data: (data ?? []).map((row) => ({
+        id: row.id,
+        fullName: row.full_name || row.email || row.id.slice(0, 8),
+        email: row.email,
+        accountStatus: row.account_status ?? "active",
+        isActive: row.is_active !== false,
+      })),
+    };
+  } catch {
+    return {
+      success: false,
+      error: { code: "LOAD_FAILED", message: t("errors.loadFailed") },
+    };
+  }
+}
+
+export async function searchAdminResolvedDisputesAction(
+  searchInput: string,
+  localeInput?: Locale,
+): Promise<ActionResult<TrustResolvedDisputeOption[]>> {
+  const locale = resolveSafeLocale(localeInput);
+  const t = await getTranslations({ locale, namespace: "AdminTrust" });
+
+  if (!isSupabaseConfigured()) {
+    return { success: true, data: [] };
+  }
+
+  const perm = await requireAdminPermission(
+    ADMIN_PERMISSIONS.TRUST_MANAGE,
+    locale,
+  );
+  if (!perm.ok) {
+    return {
+      success: false,
+      error: { code: perm.code, message: t("errors.manageForbidden") },
+    };
+  }
+
+  if (!hasAdminPermission(perm.admin, ADMIN_PERMISSIONS.DISPUTES_READ)) {
+    return { success: true, data: [] };
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("admin_list_dispute_cases", {
+      p_status: "resolved",
+      p_priority: null,
+      p_search: searchInput.trim() || null,
+      p_assigned_to_me: false,
+      p_page: 1,
+      p_page_size: 20,
+    });
+
+    if (error || !data || typeof data !== "object" || Array.isArray(data)) {
+      return { success: true, data: [] };
+    }
+
+    const rawItems = Array.isArray((data as Record<string, unknown>).items)
+      ? ((data as Record<string, unknown>).items as Array<
+          Record<string, unknown>
+        >)
+      : [];
+
+    return {
+      success: true,
+      data: rawItems.map((item) => ({
+        id: String(item.id ?? ""),
+        caseNumber: String(item.caseNumber ?? item.case_number ?? ""),
+        customerName:
+          typeof item.customerName === "string"
+            ? item.customerName
+            : typeof item.customer_name === "string"
+              ? item.customer_name
+              : null,
+        providerName:
+          typeof item.providerName === "string"
+            ? item.providerName
+            : typeof item.provider_name === "string"
+              ? item.provider_name
+              : null,
+        serviceTitleAr:
+          typeof item.serviceTitleAr === "string"
+            ? item.serviceTitleAr
+            : typeof item.service_title_ar === "string"
+              ? item.service_title_ar
+              : null,
+        serviceTitleEn:
+          typeof item.serviceTitleEn === "string"
+            ? item.serviceTitleEn
+            : typeof item.service_title_en === "string"
+              ? item.service_title_en
+              : null,
+      })),
+    };
+  } catch {
+    return { success: true, data: [] };
+  }
 }

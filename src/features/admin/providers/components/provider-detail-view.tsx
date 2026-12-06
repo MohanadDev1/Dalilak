@@ -521,7 +521,7 @@ export function ProviderDetailView({
               {detail.owner.phone && (
                 <div className="space-y-0.5">
                   <span className="text-xs text-muted-foreground">
-                    {t("details.ownerAccountLabel")}
+                    {t("details.phoneLabel")}
                   </span>
                   <p
                     className="inline-flex items-center gap-1.5 font-medium text-foreground"

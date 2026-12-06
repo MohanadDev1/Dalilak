@@ -11,18 +11,59 @@ export type ProviderOnboardingStageId =
   | "basic"
   | "expertise"
   | "identity"
-  | "experience"
-  | "service"
-  | "portfolio";
+  | "terms"
+  | "payment"
+  | "optional"
+  | "readiness"
+  | "service";
 
 export const PROVIDER_ONBOARDING_STAGES: readonly ProviderOnboardingStageId[] = [
   "basic",
   "expertise",
   "identity",
-  "experience",
+  "terms",
+  "payment",
+  "optional",
+  "readiness",
   "service",
-  "portfolio",
 ] as const;
+
+/**
+ * Maps current and legacy `?step=` query values cleanly to canonical onboarding stages.
+ */
+export function resolveOnboardingStageParam(
+  rawStep?: string | null,
+): ProviderOnboardingStageId | undefined {
+  if (!rawStep) return undefined;
+  const trimmed = rawStep.trim();
+  if ((PROVIDER_ONBOARDING_STAGES as readonly string[]).includes(trimmed)) {
+    return trimmed as ProviderOnboardingStageId;
+  }
+  if (trimmed === "experience" || trimmed === "portfolio") {
+    return "optional";
+  }
+  return undefined;
+}
+
+/**
+ * Sequential previous-stage helper. Uses canonical index order so no stage
+ * (such as `identity`) is ever skipped when clicking Previous.
+ */
+export function getPreviousOnboardingStage(
+  currentStage: ProviderOnboardingStageId,
+): ProviderOnboardingStageId | null {
+  const index = PROVIDER_ONBOARDING_STAGES.indexOf(currentStage);
+  if (index <= 0) return null;
+  return PROVIDER_ONBOARDING_STAGES[index - 1] ?? null;
+}
+
+export function getNextOnboardingStage(
+  currentStage: ProviderOnboardingStageId,
+): ProviderOnboardingStageId | null {
+  const index = PROVIDER_ONBOARDING_STAGES.indexOf(currentStage);
+  if (index < 0 || index >= PROVIDER_ONBOARDING_STAGES.length - 1) return null;
+  return PROVIDER_ONBOARDING_STAGES[index + 1] ?? null;
+}
 
 export type ProviderRequiredFieldKey =
   | "displayName"
@@ -33,7 +74,8 @@ export type ProviderRequiredFieldKey =
   | "bio"
   | "skills"
   | "identityDocument"
-  | "firstService";
+  | "providerTerms"
+  | "paymentMethod";
 
 const SUBMITTED_OR_APPROVED_IDENTITY_STATUSES = new Set<string>([
   "submitted",
@@ -59,14 +101,18 @@ export interface ProviderOnboardingStageSummary {
 }
 
 export interface ProviderOnboardingReadiness {
-  /** Strictly computed from required fields: `Math.round((completedRequiredCount / totalRequiredCount) * 100)` */
+  /** Strictly computed from mandatory profile onboarding fields: `Math.round((completedRequiredCount / totalRequiredCount) * 100)` */
   percentage: number;
   completedRequiredCount: number;
   totalRequiredCount: number;
-  /** True when all 7 required provider profile fields are complete (required before publishing a service) */
+  /** True when core basic + expertise profile fields are complete */
   isCoreProfileReady: boolean;
-  /** True when all 8 required fields (7 profile fields + at least 1 valid service) are complete */
+  /** True when all provider-controlled onboarding prerequisites (basic, expertise, identity submission, terms, payment) are complete — NEVER circularly blocked by `firstService` */
   isReadyToPublish: boolean;
+  /** True when at least one publication-ready service exists (Stage 8, after readiness) */
+  hasFirstService: boolean;
+  /** True when authoritative WP02 service creation eligibility passes (approved identity + terms + payment + no restriction) */
+  canCreateFirstService: boolean;
   fieldChecks: readonly ProviderOnboardingFieldCheck[];
   missingRequiredFields: readonly ProviderOnboardingFieldCheck[];
   stages: readonly ProviderOnboardingStageSummary[];
@@ -105,6 +151,16 @@ export interface ProviderOnboardingReadinessInput {
   portfolioCount?: number;
   /** Provider identity verification status (`not_submitted` -> requires upload during onboarding). */
   identityVerificationStatus?: IdentityVerificationStatus | string | null;
+  /** Whether current provider terms version has been accepted (optional for backward compatibility). */
+  providerTermsAccepted?: boolean;
+  /** Whether platform policy requires an active payment-receiving method. */
+  requirePaymentMethod?: boolean;
+  /** Count of active valid payment-receiving methods (optional for backward compatibility). */
+  activePaymentMethodsCount?: number;
+  /** Whether the provider profile has already been published. */
+  isPublished?: boolean;
+  /** Authoritative WP02 `canCreateService` flag when available. */
+  canCreateService?: boolean;
 }
 
 /**
@@ -135,16 +191,16 @@ export function isServiceCandidateReady(
 
 /**
  * Deterministically evaluates provider onboarding completion strictly from
- * actual required fields (never from arbitrary step counts or fabricated values).
+ * actual dependency order without circular requirements:
  *
- * Required fields (8 total):
- * - Stage 1 (`basic`): `displayName`, `location` (city + area)
- * - Stage 2 (`expertise`): `primaryCategory`, `primarySpecialization`, `headline`, `bio`, `skills`
- * - Stage 4 (`service`): `firstService` (at least 1 valid draft or published service)
- *
- * Optional / Recommended enhancements (per current Dalilak platform rules):
- * - Stage 3 (`experience`): `yearsOfExperience` / `experienceSummary` and `qualifications`
- * - Stage 5 (`portfolio`): `portfolio_items` showcase projects
+ * 1. `basic`: `displayName`, `location` (city + area)
+ * 2. `expertise`: `primaryCategory`, `primarySpecialization`, `headline`, `bio`, `skills`
+ * 3. `identity`: `identityDocument` (submitted or approved)
+ * 4. `terms`: `providerTerms` (mandatory server-side acceptance)
+ * 5. `payment`: `paymentMethod` (active payment-receiving method when required by policy)
+ * 6. `optional`: optional qualifications, experience, and portfolio (never blocks readiness)
+ * 7. `readiness`: profile readiness review & publication (does NOT require a service first!)
+ * 8. `service`: first service creation (unlocked once WP02 `canCreateService` is true)
  */
 export function evaluateProviderOnboardingReadiness(
   input: ProviderOnboardingReadinessInput,
@@ -188,6 +244,17 @@ export function evaluateProviderOnboardingReadiness(
           String(input.identityVerificationStatus ?? "not_submitted"),
         );
 
+  const hasProviderTerms =
+    input.providerTermsAccepted === undefined
+      ? true
+      : Boolean(input.providerTermsAccepted);
+
+  const requirePayment = input.requirePaymentMethod !== false;
+  const hasPaymentMethod =
+    input.activePaymentMethodsCount === undefined
+      ? true
+      : !requirePayment || input.activePaymentMethodsCount > 0;
+
   const hasFirstService = computedValidServicesCount >= 1;
 
   const fieldChecks: readonly ProviderOnboardingFieldCheck[] = [
@@ -211,7 +278,16 @@ export function evaluateProviderOnboardingReadiness(
       stage: "identity",
       isComplete: hasIdentityDocument,
     },
-    { key: "firstService", stage: "service", isComplete: hasFirstService },
+    {
+      key: "providerTerms",
+      stage: "terms",
+      isComplete: hasProviderTerms,
+    },
+    {
+      key: "paymentMethod",
+      stage: "payment",
+      isComplete: hasPaymentMethod,
+    },
   ];
 
   const totalRequiredCount = fieldChecks.length;
@@ -222,9 +298,16 @@ export function evaluateProviderOnboardingReadiness(
 
   const missingRequiredFields = fieldChecks.filter((f) => !f.isComplete);
   const isCoreProfileReady = fieldChecks
-    .filter((f) => f.key !== "firstService" && f.key !== "identityDocument")
+    .filter((f) => f.stage === "basic" || f.stage === "expertise")
     .every((f) => f.isComplete);
   const isReadyToPublish = missingRequiredFields.length === 0;
+
+  const canCreateFirstService =
+    typeof input.canCreateService === "boolean"
+      ? input.canCreateService
+      : isReadyToPublish &&
+        (input.identityVerificationStatus === undefined ||
+          input.identityVerificationStatus === "approved");
 
   const qualificationsCount = input.qualificationsCount ?? 0;
   const portfolioCount = input.portfolioCount ?? 0;
@@ -232,36 +315,66 @@ export function evaluateProviderOnboardingReadiness(
     (Number(input.yearsOfExperience) || 0) > 0 ||
     (input.experienceSummary?.trim().length ?? 0) >= 10 ||
     qualificationsCount > 0;
+  const hasOptionalProgress = hasExperienceDetails || portfolioCount > 0;
 
   const stages: readonly ProviderOnboardingStageSummary[] =
     PROVIDER_ONBOARDING_STAGES.map((stageId) => {
+      if (stageId === "optional") {
+        return {
+          id: stageId,
+          isOptional: true,
+          requiredTotal: 0,
+          requiredCompleted: 0,
+          isComplete: hasOptionalProgress,
+          hasOptionalProgress,
+        };
+      }
+
+      if (stageId === "readiness") {
+        const readinessDone = isReadyToPublish && Boolean(input.isPublished);
+        return {
+          id: stageId,
+          isOptional: false,
+          requiredTotal: 1,
+          requiredCompleted: readinessDone ? 1 : 0,
+          isComplete: readinessDone,
+          hasOptionalProgress: isReadyToPublish,
+        };
+      }
+
+      if (stageId === "service") {
+        return {
+          id: stageId,
+          isOptional: false,
+          requiredTotal: 1,
+          requiredCompleted: hasFirstService ? 1 : 0,
+          isComplete: hasFirstService,
+          hasOptionalProgress: false,
+        };
+      }
+
       const stageRequired = fieldChecks.filter((f) => f.stage === stageId);
       const requiredTotal = stageRequired.length;
       const requiredCompleted = stageRequired.filter((f) => f.isComplete).length;
-      const isOptional = requiredTotal === 0;
-
-      const hasOptionalProgress =
-        stageId === "experience"
-          ? hasExperienceDetails
-          : stageId === "portfolio"
-            ? portfolioCount > 0
-            : false;
 
       return {
         id: stageId,
-        isOptional,
+        isOptional: false,
         requiredTotal,
         requiredCompleted,
-        isComplete: isOptional
-          ? hasOptionalProgress
-          : requiredCompleted === requiredTotal,
-        hasOptionalProgress,
+        isComplete: requiredCompleted === requiredTotal,
+        hasOptionalProgress: false,
       };
     });
 
   const firstIncompleteRequired = missingRequiredFields[0]?.stage;
   const recommendedNextStage: ProviderOnboardingStageId =
-    firstIncompleteRequired ?? "portfolio";
+    firstIncompleteRequired ??
+    (!input.isPublished
+      ? "readiness"
+      : !hasFirstService
+        ? "service"
+        : "readiness");
 
   return {
     percentage,
@@ -269,6 +382,8 @@ export function evaluateProviderOnboardingReadiness(
     totalRequiredCount,
     isCoreProfileReady,
     isReadyToPublish,
+    hasFirstService,
+    canCreateFirstService,
     fieldChecks,
     missingRequiredFields,
     stages,

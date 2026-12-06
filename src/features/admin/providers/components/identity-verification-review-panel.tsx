@@ -5,11 +5,15 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Eye,
   History,
   IdCard,
   Loader2,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   RotateCcw,
   Search,
@@ -69,6 +73,8 @@ import type { Locale } from "@/types";
 
 export interface IdentityVerificationReviewPanelProps {
   initialData: AdminIdentityQueueResult | null;
+  initialError?: string | null;
+  canReadProviders?: boolean;
   currentAdminId: string;
   initialSubmissionId?: string | null;
   locale: Locale;
@@ -180,6 +186,8 @@ function getPriorityBadgeVariant(
 
 export function IdentityVerificationReviewPanel({
   initialData,
+  initialError = null,
+  canReadProviders = true,
   currentAdminId,
   initialSubmissionId = null,
   locale,
@@ -226,7 +234,9 @@ export function IdentityVerificationReviewPanel({
   const [banner, setBanner] = React.useState<{
     type: "success" | "error";
     message: string;
-  } | null>(null);
+  } | null>(() =>
+    initialError ? { type: "error", message: initialError } : null,
+  );
 
   // Streamlined single-submission review dialog state
   const [selectedId, setSelectedId] = React.useState<string | null>(
@@ -247,6 +257,9 @@ export function IdentityVerificationReviewPanel({
   const [internalNotes, setInternalNotes] = React.useState("");
   const [isSubmittingDecision, setIsSubmittingDecision] = React.useState(false);
   const [previewCacheBuster, setPreviewCacheBuster] = React.useState<number>(0);
+  const [activeDocSide, setActiveDocSide] = React.useState<string>("all");
+  const [isExpandedDocView, setIsExpandedDocView] = React.useState(false);
+  const [advanceToNextOnSave, setAdvanceToNextOnSave] = React.useState(false);
 
   const fetchQueue = React.useCallback(
     async (overrides?: {
@@ -283,10 +296,12 @@ export function IdentityVerificationReviewPanel({
           },
           locale,
         );
-        if (res.success) {
+      if (res.success) {
           setQueueData(res.data);
+          return res.data;
         } else {
           setBanner({ type: "error", message: res.error.message });
+          return null;
         }
       } finally {
         setIsLoadingList(false);
@@ -315,6 +330,7 @@ export function IdentityVerificationReviewPanel({
       setRejectionReason("");
       setResubmissionInstructions("");
       setInternalNotes("");
+      setActiveDocSide("all");
       setPreviewCacheBuster(Date.now());
 
       try {
@@ -410,14 +426,37 @@ export function IdentityVerificationReviewPanel({
         return;
       }
 
+      const decidedId = detail.id;
+      const currentIdx = queueData.items.findIndex((i) => i.id === decidedId);
+      const fallbackNextCandidateId =
+        currentIdx >= 0
+          ? (queueData.items[currentIdx + 1]?.id ??
+            queueData.items.find((i) => i.id !== decidedId)?.id ??
+            null)
+          : null;
+
       setBanner({
         type: "success",
         message: t(`feedback.decisionSuccess.${decision}`),
       });
+
+      const refreshedQueue = await fetchQueue();
+      router.refresh();
+
+      if (advanceToNextOnSave) {
+        const nextPendingId =
+          refreshedQueue?.items.find((i) => i.id === fallbackNextCandidateId)
+            ?.id ??
+          refreshedQueue?.items.find((i) => i.id !== decidedId)?.id ??
+          null;
+        if (nextPendingId) {
+          await openReviewModal(nextPendingId);
+          return;
+        }
+      }
+
       setSelectedId(null);
       setDetail(null);
-      await fetchQueue();
-      router.refresh();
     } finally {
       setIsSubmittingDecision(false);
     }
@@ -472,6 +511,22 @@ export function IdentityVerificationReviewPanel({
     detail?.status === "approved" ||
     detail?.status === "rejected" ||
     detail?.status === "resubmission_required";
+
+  const currentQueueIndex = selectedId
+    ? queueData.items.findIndex((item) => item.id === selectedId)
+    : -1;
+  const prevQueueItem: AdminIdentityQueueItem | null =
+    currentQueueIndex > 0 ? (queueData.items[currentQueueIndex - 1] ?? null) : null;
+  const nextQueueItem: AdminIdentityQueueItem | null =
+    currentQueueIndex >= 0 && currentQueueIndex < queueData.items.length - 1
+      ? (queueData.items[currentQueueIndex + 1] ?? null)
+      : null;
+
+  const visibleDocuments = React.useMemo(() => {
+    if (!detail) return [];
+    if (activeDocSide === "all") return detail.documents;
+    return detail.documents.filter((doc) => doc.documentSide === activeDocSide);
+  }, [activeDocSide, detail]);
 
   return (
     <div className="space-y-6" data-admin-identity-panel="true">
@@ -894,7 +949,7 @@ export function IdentityVerificationReviewPanel({
         </CardContent>
       </Card>
 
-      {/* Streamlined Single-Submission Human Review Dialog */}
+      {/* Streamlined Side-by-Side Single-Submission Human Review Dialog */}
       <Dialog
         open={Boolean(selectedId)}
         onOpenChange={(open) => {
@@ -905,17 +960,67 @@ export function IdentityVerificationReviewPanel({
           }
         }}
       >
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-6xl">
           <DialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
-              <IdCard className="size-5 text-primary" />
-              <span>{t("reviewModal.title")}</span>
-              {detail && (
-                <Badge variant="outline" className="font-mono text-xs">
-                  v{detail.submissionVersion}
-                </Badge>
+            <div className="flex flex-wrap items-center justify-between gap-2 pe-6">
+              <DialogTitle className="flex flex-wrap items-center gap-2 text-base">
+                <IdCard className="size-5 text-primary" />
+                <span>{t("reviewModal.title")}</span>
+                {detail && (
+                  <Badge variant="outline" className="font-mono text-xs">
+                    v{detail.submissionVersion}
+                  </Badge>
+                )}
+              </DialogTitle>
+
+              {/* Controlled Queue Navigation (Previous / Next Submission) */}
+              {queueData.items.length > 1 && currentQueueIndex >= 0 && (
+                <div
+                  data-identity-queue-nav="true"
+                  className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-surface/70 px-2 py-1 text-xs"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={
+                      !prevQueueItem || loadingDetail || isSubmittingDecision
+                    }
+                    onClick={() =>
+                      prevQueueItem && void openReviewModal(prevQueueItem.id)
+                    }
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    <ChevronLeft
+                      className="size-3.5 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                    <span>{t("reviewModal.prevSubmission")}</span>
+                  </Button>
+                  <span className="font-numeric px-1.5 text-[11px] font-semibold text-muted-foreground">
+                    {currentQueueIndex + 1} / {queueData.items.length}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={
+                      !nextQueueItem || loadingDetail || isSubmittingDecision
+                    }
+                    onClick={() =>
+                      nextQueueItem && void openReviewModal(nextQueueItem.id)
+                    }
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    <span>{t("reviewModal.nextSubmission")}</span>
+                    <ChevronRight
+                      className="size-3.5 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </Button>
+                </div>
               )}
-            </DialogTitle>
+            </div>
             <DialogDescription className="text-xs">
               {t("reviewModal.subtitle")}
             </DialogDescription>
@@ -947,12 +1052,14 @@ export function IdentityVerificationReviewPanel({
                     {detail.provider.ownerEmail ?? "—"} ·{" "}
                     {detail.provider.city ?? "—"}
                   </p>
-                  <Link
-                    href={`/admin/providers/${detail.provider.id}`}
-                    className="inline-block text-primary underline"
-                  >
-                    {t("reviewModal.viewProviderProfile")}
-                  </Link>
+                  {canReadProviders && (
+                    <Link
+                      href={`/admin/providers/${detail.provider.id}`}
+                      className="inline-block text-primary underline"
+                    >
+                      {t("reviewModal.viewProviderProfile")}
+                    </Link>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 sm:text-end">
@@ -999,328 +1106,471 @@ export function IdentityVerificationReviewPanel({
                 </div>
               </div>
 
-              {/* Secure Server-Streamed Document Previews (Cache-Control: no-store) */}
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {t("reviewModal.documentsTitle")}
-                  </h3>
-                  <span className="text-[11px] text-muted-foreground">
-                    {t("reviewModal.noCacheSecurityHint")}
-                  </span>
+              {/* Side-by-Side Document Viewer + Advisory AI Findings & Human Decision */}
+              <div
+                data-identity-side-by-side="true"
+                className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start"
+              >
+                {/* START COLUMN: Secure Server-Streamed Document Previews (Cache-Control: no-store) */}
+                <div className="space-y-3 lg:col-span-7 lg:sticky lg:top-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {t("reviewModal.documentsTitle")}
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        {t("reviewModal.noCacheSecurityHint")}
+                      </p>
+                    </div>
+
+                    {!detail.documentsPurged && detail.documents.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setIsExpandedDocView((prev) => !prev)
+                          }
+                          className="h-7 gap-1 px-2 text-[11px]"
+                        >
+                          {isExpandedDocView ? (
+                            <Minimize2 className="size-3" aria-hidden="true" />
+                          ) : (
+                            <Maximize2 className="size-3" aria-hidden="true" />
+                          )}
+                          <span>
+                            {isExpandedDocView
+                              ? t("reviewModal.fitDocumentView")
+                              : t("reviewModal.expandDocumentView")}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPreviewCacheBuster(Date.now())}
+                          className="h-7 gap-1 px-2 text-[11px]"
+                          title={t("reviewModal.refreshPreview")}
+                        >
+                          <RefreshCw className="size-3" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  {!detail.documentsPurged && detail.documents.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        variant={activeDocSide === "all" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setActiveDocSide("all")}
+                        className="h-7 px-2.5 text-[11px]"
+                      >
+                        {t("reviewModal.allDocumentSides")}
+                      </Button>
+                      {detail.documents.map((doc) => (
+                        <Button
+                          key={doc.id}
+                          type="button"
+                          variant={
+                            activeDocSide === doc.documentSide
+                              ? "default"
+                              : "outline"
+                          }
+                          size="sm"
+                          onClick={() => setActiveDocSide(doc.documentSide)}
+                          className="h-7 px-2.5 text-[11px]"
+                        >
+                          {t(`sides.${doc.documentSide}`)}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+
+                  {detail.documentsPurged ? (
+                    <Alert>
+                      <AlertCircle className="size-4" />
+                      <AlertDescription className="text-xs">
+                        {t("reviewModal.documentsPurgedNotice")}
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <div
+                      className={cn(
+                        "grid gap-3",
+                        visibleDocuments.length > 1 && !isExpandedDocView
+                          ? "sm:grid-cols-2"
+                          : "grid-cols-1",
+                      )}
+                    >
+                      {visibleDocuments.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="overflow-hidden rounded-lg border border-border bg-background"
+                        >
+                          <div className="flex items-center justify-between border-b border-border/70 bg-muted/30 px-3 py-2 text-xs">
+                            <span className="font-semibold">
+                              {t(`sides.${doc.documentSide}`)}
+                            </span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              {doc.imageWidth && doc.imageHeight
+                                ? `${doc.imageWidth}×${doc.imageHeight}`
+                                : doc.mimeType}
+                            </span>
+                          </div>
+                          <div
+                            className={cn(
+                              "flex items-center justify-center bg-muted/15 p-2",
+                              isExpandedDocView ? "max-h-[34rem]" : "max-h-80",
+                            )}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/admin/identity/documents/${detail.id}/${doc.id}?t=${previewCacheBuster}`}
+                              alt={t(`sides.${doc.documentSide}`)}
+                              className={cn(
+                                "w-auto rounded object-contain",
+                                isExpandedDocView
+                                  ? "max-h-[32rem]"
+                                  : "max-h-72",
+                              )}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {detail.documentsPurged ? (
-                  <Alert>
-                    <AlertCircle className="size-4" />
-                    <AlertDescription className="text-xs">
-                      {t("reviewModal.documentsPurgedNotice")}
-                    </AlertDescription>
-                  </Alert>
-                ) : (
-                  <div
-                    className={cn(
-                      "grid gap-3",
-                      detail.documents.length > 1
-                        ? "sm:grid-cols-2"
-                        : "grid-cols-1",
-                    )}
-                  >
-                    {detail.documents.map((doc) => (
-                      <div
-                        key={doc.id}
-                        className="overflow-hidden rounded-lg border border-border bg-background"
-                      >
-                        <div className="flex items-center justify-between border-b border-border/70 bg-muted/30 px-3 py-2 text-xs">
-                          <span className="font-semibold">
-                            {t(`sides.${doc.documentSide}`)}
-                          </span>
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            {doc.imageWidth && doc.imageHeight
-                              ? `${doc.imageWidth}×${doc.imageHeight}`
-                              : doc.mimeType}
-                          </span>
+                {/* END COLUMN: Advisory AI Findings + Human Decision + Audit History */}
+                <div className="space-y-4 lg:col-span-5">
+                  {/* AI / Local Screening Summary (Strictly Advisory) */}
+                  <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/20 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        <Sparkles className="size-4 text-primary" />
+                        <span>{t("reviewModal.screeningSummaryTitle")}</span>
+                      </h3>
+                      {detail.screeningReport && (
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {detail.screeningReport.modelIdentifier} ·{" "}
+                          {detail.screeningReport.screeningVersion}
+                        </Badge>
+                      )}
+                    </div>
+
+                    {detail.screeningReport ? (
+                      <div className="space-y-3 text-xs">
+                        <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-muted-foreground">
+                          {t("reviewModal.advisoryDisclaimer")}
+                        </p>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="rounded-md border border-border/60 bg-background p-2.5">
+                            <span className="block text-[11px] text-muted-foreground">
+                              {t("reviewModal.qualityLabel")}
+                            </span>
+                            <span className="font-semibold">
+                              {t(
+                                `quality.${detail.screeningReport.documentQuality.overall}`,
+                              )}
+                            </span>
+                          </div>
+                          <div className="rounded-md border border-border/60 bg-background p-2.5">
+                            <span className="block text-[11px] text-muted-foreground">
+                              {t("reviewModal.nameConsistencyLabel")}
+                            </span>
+                            <span className="font-semibold">
+                              {t(
+                                `consistency.${detail.screeningReport.fieldConsistency.nameConsistency}`,
+                              )}
+                            </span>
+                          </div>
+                          <div className="rounded-md border border-border/60 bg-background p-2.5">
+                            <span className="block text-[11px] text-muted-foreground">
+                              {t("reviewModal.requiredSidesLabel")}
+                            </span>
+                            <span className="font-semibold">
+                              {detail.screeningReport.documentQuality
+                                .requiredSidesComplete
+                                ? t("reviewModal.sidesCompleteYes")
+                                : t("reviewModal.sidesCompleteNo")}
+                            </span>
+                          </div>
+                          <div className="rounded-md border border-border/60 bg-background p-2.5">
+                            <span className="block text-[11px] text-muted-foreground">
+                              {t("reviewModal.suggestedActionLabel")}
+                            </span>
+                            <span className="font-semibold">
+                              {t(
+                                `suggestedActions.${detail.screeningReport.suggestedNextAction}`,
+                              )}
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex max-h-72 items-center justify-center bg-muted/15 p-2">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={`/api/admin/identity/documents/${detail.id}/${doc.id}?t=${previewCacheBuster}`}
-                            alt={t(`sides.${doc.documentSide}`)}
-                            className="max-h-64 w-auto rounded object-contain"
+
+                        {detail.screeningReport.fieldConsistency
+                          .documentExpired === "expired" && (
+                          <Alert variant="destructive" className="py-2">
+                            <AlertTriangle className="size-3.5" />
+                            <AlertDescription className="text-[11px]">
+                              {t("reviewModal.documentExpiredWarning")}
+                            </AlertDescription>
+                          </Alert>
+                        )}
+
+                        {detail.screeningReport.screeningFindings.length > 0 && (
+                          <ul className="space-y-1.5">
+                            {detail.screeningReport.screeningFindings.map(
+                              (finding, idx) => (
+                                <li
+                                  key={`${finding.code}-${idx}`}
+                                  className="flex items-start gap-2 rounded-md border border-border/60 bg-background px-2.5 py-2"
+                                >
+                                  {finding.severity === "attention" ? (
+                                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+                                  ) : finding.severity === "warning" ? (
+                                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+                                  ) : (
+                                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                                  )}
+                                  <div className="min-w-0 flex-1 space-y-0.5">
+                                    {finding.side && (
+                                      <Badge
+                                        variant="outline"
+                                        className="px-1.5 py-0 text-[9px]"
+                                      >
+                                        {t(`sides.${finding.side}`)}
+                                      </Badge>
+                                    )}
+                                    <p>
+                                      {locale === "ar"
+                                        ? finding.summaryAr
+                                        : finding.summaryEn}
+                                    </p>
+                                  </div>
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {t("reviewModal.screeningPendingNotice")}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Human Reviewer Decision Controls */}
+                  {!isDetailFinalized && (
+                    <div className="space-y-4 rounded-lg border border-border bg-card p-4">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {t("reviewModal.decisionTitle")}
+                      </h3>
+
+                      <div className="space-y-1.5">
+                        <Label
+                          htmlFor="identity-internal-notes"
+                          className="text-xs"
+                        >
+                          {t("reviewModal.internalNotesLabel")}
+                        </Label>
+                        <Textarea
+                          id="identity-internal-notes"
+                          rows={2}
+                          value={internalNotes}
+                          onChange={(ev) => setInternalNotes(ev.target.value)}
+                          placeholder={t("reviewModal.internalNotesPlaceholder")}
+                          className="text-xs"
+                        />
+                      </div>
+
+                      {decisionMode === "resubmission_required" && (
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="identity-resubmission-instructions"
+                            className="text-xs font-semibold text-amber-700 dark:text-amber-400"
+                          >
+                            {t("reviewModal.resubmissionInstructionsLabel")} *
+                          </Label>
+                          <Textarea
+                            id="identity-resubmission-instructions"
+                            rows={3}
+                            value={resubmissionInstructions}
+                            onChange={(ev) =>
+                              setResubmissionInstructions(ev.target.value)
+                            }
+                            placeholder={t(
+                              "reviewModal.resubmissionInstructionsPlaceholder",
+                            )}
+                            className="text-xs"
                           />
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* AI / Local Screening Summary (Strictly Advisory) */}
-              <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/20 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                    <Sparkles className="size-4 text-primary" />
-                    <span>{t("reviewModal.screeningSummaryTitle")}</span>
-                  </h3>
-                  {detail.screeningReport && (
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {detail.screeningReport.modelIdentifier} ·{" "}
-                      {detail.screeningReport.screeningVersion}
-                    </Badge>
-                  )}
-                </div>
-
-                {detail.screeningReport ? (
-                  <div className="space-y-3 text-xs">
-                    <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-muted-foreground">
-                      {t("reviewModal.advisoryDisclaimer")}
-                    </p>
-
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <div className="rounded-md border border-border/60 bg-background p-2.5">
-                        <span className="block text-[11px] text-muted-foreground">
-                          {t("reviewModal.qualityLabel")}
-                        </span>
-                        <span className="font-semibold">
-                          {t(
-                            `quality.${detail.screeningReport.documentQuality.overall}`,
-                          )}
-                        </span>
-                      </div>
-                      <div className="rounded-md border border-border/60 bg-background p-2.5">
-                        <span className="block text-[11px] text-muted-foreground">
-                          {t("reviewModal.nameConsistencyLabel")}
-                        </span>
-                        <span className="font-semibold">
-                          {t(
-                            `consistency.${detail.screeningReport.fieldConsistency.nameConsistency}`,
-                          )}
-                        </span>
-                      </div>
-                      <div className="rounded-md border border-border/60 bg-background p-2.5">
-                        <span className="block text-[11px] text-muted-foreground">
-                          {t("reviewModal.suggestedActionLabel")}
-                        </span>
-                        <span className="font-semibold">
-                          {t(
-                            `suggestedActions.${detail.screeningReport.suggestedNextAction}`,
-                          )}
-                        </span>
-                      </div>
-                    </div>
-
-                    {detail.screeningReport.screeningFindings.length > 0 && (
-                      <ul className="space-y-1.5">
-                        {detail.screeningReport.screeningFindings.map(
-                          (finding, idx) => (
-                            <li
-                              key={`${finding.code}-${idx}`}
-                              className="flex items-start gap-2 rounded-md border border-border/60 bg-background px-2.5 py-2"
-                            >
-                              {finding.severity === "attention" ? (
-                                <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-                              ) : finding.severity === "warning" ? (
-                                <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
-                              ) : (
-                                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                              )}
-                              <span>
-                                {locale === "ar"
-                                  ? finding.summaryAr
-                                  : finding.summaryEn}
-                              </span>
-                            </li>
-                          ),
-                        )}
-                      </ul>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    {t("reviewModal.screeningPendingNotice")}
-                  </p>
-                )}
-              </div>
-
-              {/* Human Reviewer Decision Controls */}
-              {!isDetailFinalized && (
-                <div className="space-y-4 rounded-lg border border-border p-4">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {t("reviewModal.decisionTitle")}
-                  </h3>
-
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="identity-internal-notes"
-                      className="text-xs"
-                    >
-                      {t("reviewModal.internalNotesLabel")}
-                    </Label>
-                    <Textarea
-                      id="identity-internal-notes"
-                      rows={2}
-                      value={internalNotes}
-                      onChange={(ev) => setInternalNotes(ev.target.value)}
-                      placeholder={t("reviewModal.internalNotesPlaceholder")}
-                      className="text-xs"
-                    />
-                  </div>
-
-                  {decisionMode === "resubmission_required" && (
-                    <div className="space-y-1.5">
-                      <Label
-                        htmlFor="identity-resubmission-instructions"
-                        className="text-xs font-semibold text-amber-700 dark:text-amber-400"
-                      >
-                        {t("reviewModal.resubmissionInstructionsLabel")} *
-                      </Label>
-                      <Textarea
-                        id="identity-resubmission-instructions"
-                        rows={3}
-                        value={resubmissionInstructions}
-                        onChange={(ev) =>
-                          setResubmissionInstructions(ev.target.value)
-                        }
-                        placeholder={t(
-                          "reviewModal.resubmissionInstructionsPlaceholder",
-                        )}
-                        className="text-xs"
-                      />
-                    </div>
-                  )}
-
-                  {decisionMode === "rejected" && (
-                    <div className="space-y-1.5">
-                      <Label
-                        htmlFor="identity-rejection-reason"
-                        className="text-xs font-semibold text-destructive"
-                      >
-                        {t("reviewModal.rejectionReasonLabel")} *
-                      </Label>
-                      <Textarea
-                        id="identity-rejection-reason"
-                        rows={3}
-                        value={rejectionReason}
-                        onChange={(ev) => setRejectionReason(ev.target.value)}
-                        placeholder={t("reviewModal.rejectionReasonPlaceholder")}
-                        className="text-xs"
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Button
-                      type="button"
-                      variant="default"
-                      size="sm"
-                      disabled={isSubmittingDecision}
-                      onClick={() => void handleSubmitDecision("approved")}
-                      className="gap-1.5"
-                    >
-                      {isSubmittingDecision ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="size-3.5" />
                       )}
-                      <span>{t("actions.approve")}</span>
-                    </Button>
 
-                    {decisionMode === "resubmission_required" ? (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={isSubmittingDecision}
-                        onClick={() =>
-                          void handleSubmitDecision("resubmission_required")
-                        }
-                        className="gap-1.5"
-                      >
-                        <RefreshCw className="size-3.5" />
-                        <span>{t("actions.confirmResubmission")}</span>
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isSubmittingDecision}
-                        onClick={() => setDecisionMode("resubmission_required")}
-                        className="gap-1.5"
-                      >
-                        <RefreshCw className="size-3.5" />
-                        <span>{t("actions.requestResubmission")}</span>
-                      </Button>
-                    )}
+                      {decisionMode === "rejected" && (
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="identity-rejection-reason"
+                            className="text-xs font-semibold text-destructive"
+                          >
+                            {t("reviewModal.rejectionReasonLabel")} *
+                          </Label>
+                          <Textarea
+                            id="identity-rejection-reason"
+                            rows={3}
+                            value={rejectionReason}
+                            onChange={(ev) =>
+                              setRejectionReason(ev.target.value)
+                            }
+                            placeholder={t(
+                              "reviewModal.rejectionReasonPlaceholder",
+                            )}
+                            className="text-xs"
+                          />
+                        </div>
+                      )}
 
-                    {decisionMode === "rejected" ? (
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        disabled={isSubmittingDecision}
-                        onClick={() => void handleSubmitDecision("rejected")}
-                        className="gap-1.5"
-                      >
-                        <XCircle className="size-3.5" />
-                        <span>{t("actions.confirmReject")}</span>
-                      </Button>
+                      {/* Controlled Post-Decision Queue Advancement Option */}
+                      {queueData.items.length > 1 && (
+                        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border/70 bg-muted/25 px-3 py-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={advanceToNextOnSave}
+                            disabled={isSubmittingDecision}
+                            onChange={(ev) =>
+                              setAdvanceToNextOnSave(ev.target.checked)
+                            }
+                            className="size-3.5 rounded border-border accent-primary"
+                          />
+                          <span className="text-foreground">
+                            {t("reviewModal.advanceToNextLabel")}
+                          </span>
+                        </label>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          disabled={isSubmittingDecision}
+                          onClick={() => void handleSubmitDecision("approved")}
+                          className="gap-1.5"
+                        >
+                          {isSubmittingDecision ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="size-3.5" />
+                          )}
+                          <span>{t("actions.approve")}</span>
+                        </Button>
+
+                        {decisionMode === "resubmission_required" ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={isSubmittingDecision}
+                            onClick={() =>
+                              void handleSubmitDecision("resubmission_required")
+                            }
+                            className="gap-1.5"
+                          >
+                            <RefreshCw className="size-3.5" />
+                            <span>{t("actions.confirmResubmission")}</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isSubmittingDecision}
+                            onClick={() =>
+                              setDecisionMode("resubmission_required")
+                            }
+                            className="gap-1.5"
+                          >
+                            <RefreshCw className="size-3.5" />
+                            <span>{t("actions.requestResubmission")}</span>
+                          </Button>
+                        )}
+
+                        {decisionMode === "rejected" ? (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={isSubmittingDecision}
+                            onClick={() => void handleSubmitDecision("rejected")}
+                            className="gap-1.5"
+                          >
+                            <XCircle className="size-3.5" />
+                            <span>{t("actions.confirmReject")}</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={isSubmittingDecision}
+                            onClick={() => setDecisionMode("rejected")}
+                            className="gap-1.5"
+                          >
+                            <XCircle className="size-3.5" />
+                            <span>{t("actions.reject")}</span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Audit & Review History */}
+                  <div className="space-y-2 rounded-lg border border-border/80 bg-surface/50 p-3.5">
+                    <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                      <History className="size-4 text-muted-foreground" />
+                      <span>{t("reviewModal.historyTitle")}</span>
+                    </h3>
+                    {detail.auditLogs.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("reviewModal.noHistory")}
+                      </p>
                     ) : (
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        disabled={isSubmittingDecision}
-                        onClick={() => setDecisionMode("rejected")}
-                        className="gap-1.5"
-                      >
-                        <XCircle className="size-3.5" />
-                        <span>{t("actions.reject")}</span>
-                      </Button>
+                      <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-border/70 bg-background p-2.5 text-xs">
+                        {detail.auditLogs.map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-1.5 last:border-b-0 last:pb-0"
+                          >
+                            <div className="space-y-0.5">
+                              <span className="font-semibold">
+                                {t(
+                                  `auditActions.${resolveAuditActionKey(entry.action)}`,
+                                )}
+                              </span>
+                              {entry.actorName && (
+                                <span className="ms-2 text-muted-foreground">
+                                  ({entry.actorName})
+                                </span>
+                              )}
+                              {entry.reason && (
+                                <p className="text-[11px] text-muted-foreground">
+                                  {entry.reason}
+                                </p>
+                              )}
+                            </div>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              {formatDateTime(entry.createdAt, locale)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
-              )}
-
-              {/* Audit & Review History */}
-              <div className="space-y-2">
-                <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                  <History className="size-4 text-muted-foreground" />
-                  <span>{t("reviewModal.historyTitle")}</span>
-                </h3>
-                {detail.auditLogs.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("reviewModal.noHistory")}
-                  </p>
-                ) : (
-                  <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-border/70 p-2.5 text-xs">
-                    {detail.auditLogs.map((entry) => (
-                      <div
-                        key={entry.id}
-                        className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-1.5 last:border-b-0 last:pb-0"
-                      >
-                        <div className="space-y-0.5">
-                          <span className="font-semibold">
-                            {t(`auditActions.${resolveAuditActionKey(entry.action)}`)}
-                          </span>
-                          {entry.actorName && (
-                            <span className="ms-2 text-muted-foreground">
-                              ({entry.actorName})
-                            </span>
-                          )}
-                          {entry.reason && (
-                            <p className="text-[11px] text-muted-foreground">
-                              {entry.reason}
-                            </p>
-                          )}
-                        </div>
-                        <span className="font-mono text-[10px] text-muted-foreground">
-                          {formatDateTime(entry.createdAt, locale)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           )}

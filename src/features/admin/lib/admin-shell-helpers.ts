@@ -1,5 +1,6 @@
 import type {
   AdminNavItem,
+  AdminOperationalQueueCounts,
   AdminOverviewStats,
   AdminRoleTranslationKey,
   AdminShellTaskCounters,
@@ -56,6 +57,7 @@ export type AdminBreadcrumbLabelKey =
   | "breadcrumbs.userDetail"
   | "breadcrumbs.providerDetail"
   | "breadcrumbs.requestDetail"
+  | "breadcrumbs.disputeDetail"
   | "breadcrumbs.paymentDetail"
   | "notFound.title";
 
@@ -78,6 +80,7 @@ export type AdminPageTitleKey =
   | "breadcrumbs.userDetail"
   | "breadcrumbs.providerDetail"
   | "breadcrumbs.requestDetail"
+  | "breadcrumbs.disputeDetail"
   | "breadcrumbs.paymentDetail"
   | "notFound.title";
 
@@ -252,13 +255,25 @@ export function resolveAdminRouteMeta(pathname: string): AdminRouteMeta {
     };
   }
 
-  if (normalized === "/admin/disputes" || normalized.startsWith("/admin/disputes/")) {
+  if (normalized === "/admin/disputes") {
     return {
       titleKey: "nav.disputes",
       subtitleKey: "modules.disputesDesc",
       breadcrumbs: [
         rootCrumb,
         { labelKey: "nav.disputes", href: null },
+      ],
+    };
+  }
+
+  if (normalized.startsWith("/admin/disputes/")) {
+    return {
+      titleKey: "nav.disputes",
+      subtitleKey: "modules.disputesDesc",
+      breadcrumbs: [
+        rootCrumb,
+        { labelKey: "nav.disputes", href: "/admin/disputes" },
+        { labelKey: "breadcrumbs.disputeDetail", href: null },
       ],
     };
   }
@@ -360,9 +375,120 @@ export function filterAdminNavForPermissions(
   admin: AdminPermissionSubject,
 ): AdminNavItem[] {
   return sections.filter((item) => {
+    if (item.anyOfPermissions && item.anyOfPermissions.length > 0) {
+      return item.anyOfPermissions.some((perm) =>
+        hasAdminPermission(admin, perm),
+      );
+    }
     if (!item.requiredPermission) return true;
     return hasAdminPermission(admin, item.requiredPermission);
   });
+}
+
+/**
+ * Resolves the concrete landing URL for a permitted navigation item so
+ * specialized reviewers (`identity:review`-only or `reports:read`-only) land
+ * directly on their authorized tab.
+ */
+export function resolveAdminNavItemHref(
+  item: Pick<AdminNavItem, "id" | "href">,
+  admin: AdminPermissionSubject,
+): string {
+  if (
+    item.id === "providers" &&
+    !hasAdminPermission(admin, ADMIN_PERMISSIONS.PROVIDERS_READ) &&
+    hasAdminPermission(admin, ADMIN_PERMISSIONS.IDENTITY_REVIEW)
+  ) {
+    return "/admin/providers?tab=identity";
+  }
+  if (
+    item.id === "disputes" &&
+    !hasAdminPermission(admin, ADMIN_PERMISSIONS.DISPUTES_READ) &&
+    hasAdminPermission(admin, ADMIN_PERMISSIONS.REPORTS_READ)
+  ) {
+    return "/admin/disputes?tab=reports";
+  }
+  return item.href;
+}
+
+/**
+ * Verifies whether the current administrator is permitted to open a given
+ * internal `/admin/*` target URL (used to filter audit, breadcrumb, and fallback links).
+ */
+export function canAccessAdminHref(
+  href: string | null | undefined,
+  admin: AdminPermissionSubject,
+): boolean {
+  if (!href) return false;
+  const pathPart = href.split("?")[0] ?? "";
+  const queryPart = href.split("?")[1] ?? "";
+  const normalized = normalizeAdminPathname(pathPart);
+
+  if (normalized === "/admin" || normalized === "/admin/dashboard") return true;
+  if (normalized === "/admin/users" || normalized.startsWith("/admin/users/")) {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.USERS_READ);
+  }
+  if (normalized === "/admin/roles") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.ROLES_MANAGE);
+  }
+  if (normalized === "/admin/providers") {
+    if (queryPart.includes("tab=identity")) {
+      return hasAdminPermission(admin, ADMIN_PERMISSIONS.IDENTITY_REVIEW);
+    }
+    return (
+      hasAdminPermission(admin, ADMIN_PERMISSIONS.PROVIDERS_READ) ||
+      hasAdminPermission(admin, ADMIN_PERMISSIONS.IDENTITY_REVIEW)
+    );
+  }
+  if (normalized.startsWith("/admin/providers/")) {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.PROVIDERS_READ);
+  }
+  if (normalized === "/admin/categories") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.CATEGORIES_READ);
+  }
+  if (normalized === "/admin/locations") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.LOCATIONS_MANAGE);
+  }
+  if (normalized === "/admin/services") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.SERVICES_READ);
+  }
+  if (
+    normalized === "/admin/requests" ||
+    normalized.startsWith("/admin/requests/")
+  ) {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.REQUESTS_READ);
+  }
+  if (normalized === "/admin/disputes") {
+    return (
+      hasAdminPermission(admin, ADMIN_PERMISSIONS.DISPUTES_READ) ||
+      hasAdminPermission(admin, ADMIN_PERMISSIONS.REPORTS_READ)
+    );
+  }
+  if (normalized.startsWith("/admin/disputes/")) {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.DISPUTES_READ);
+  }
+  if (normalized === "/admin/trust-safety") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.TRUST_READ);
+  }
+  if (
+    normalized === "/admin/payments" ||
+    normalized.startsWith("/admin/payments/")
+  ) {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_READ);
+  }
+  if (normalized === "/admin/reviews") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.REVIEWS_READ);
+  }
+  if (
+    normalized === "/admin/announcements" ||
+    normalized === "/admin/settings"
+  ) {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.SETTINGS_READ);
+  }
+  if (normalized === "/admin/audit-logs") {
+    return hasAdminPermission(admin, ADMIN_PERMISSIONS.AUDIT_READ);
+  }
+  return false;
 }
 
 /**
@@ -373,17 +499,38 @@ export function filterAdminNavForPermissions(
 export function buildPermissionScopedTaskCounters(
   stats: AdminOverviewStats,
   admin: AdminPermissionSubject,
+  operational?: Partial<AdminOperationalQueueCounts>,
 ): AdminShellTaskCounters {
   const canReadProviders = hasAdminPermission(
     admin,
     ADMIN_PERMISSIONS.PROVIDERS_READ,
   );
+  const canReviewIdentity = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+  );
   const canReadRequestsOrSettings =
     hasAdminPermission(admin, ADMIN_PERMISSIONS.REQUESTS_READ) ||
     hasAdminPermission(admin, ADMIN_PERMISSIONS.SETTINGS_READ);
+  const canReadRequests = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.REQUESTS_READ,
+  );
   const canReadPayments = hasAdminPermission(
     admin,
     ADMIN_PERMISSIONS.PAYMENTS_READ,
+  );
+  const canReadDisputes = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.DISPUTES_READ,
+  );
+  const canReadReports = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.REPORTS_READ,
+  );
+  const canReadTrust = hasAdminPermission(
+    admin,
+    ADMIN_PERMISSIONS.TRUST_READ,
   );
 
   const pendingProviders = canReadProviders ? stats.pendingProviders : null;
@@ -397,17 +544,64 @@ export function buildPermissionScopedTaskCounters(
     ? stats.pendingPaymentReceipts
     : null;
 
+  if (!operational) {
+    const totalPendingTasks =
+      (pendingProviders ?? 0) +
+      (pendingQualifications ?? 0) +
+      (expiredPendingRequests ?? 0) +
+      (pendingPaymentReceipts ?? 0);
+
+    return {
+      pendingProviders,
+      pendingQualifications,
+      expiredPendingRequests,
+      pendingPaymentReceipts,
+      totalPendingTasks,
+    };
+  }
+
+  const pendingIdentityReviews = canReviewIdentity
+    ? (operational.pendingIdentityReviews ?? null)
+    : null;
+  const activeDisputes = canReadDisputes
+    ? (operational.activeDisputes ?? null)
+    : null;
+  const activeSafetyReports = canReadReports
+    ? (operational.activeSafetyReports ?? null)
+    : null;
+  const stageOverdueRequests = canReadRequests
+    ? (operational.stageOverdueRequests ?? null)
+    : null;
+  const pendingTrustAppeals = canReadTrust
+    ? (operational.pendingTrustAppeals ?? null)
+    : null;
+  const pendingTrustApprovals = canReadTrust
+    ? (operational.pendingTrustApprovals ?? null)
+    : null;
+
   const totalPendingTasks =
     (pendingProviders ?? 0) +
     (pendingQualifications ?? 0) +
     (expiredPendingRequests ?? 0) +
-    (pendingPaymentReceipts ?? 0);
+    (stageOverdueRequests ?? 0) +
+    (pendingPaymentReceipts ?? 0) +
+    (pendingIdentityReviews ?? 0) +
+    (activeDisputes ?? 0) +
+    (activeSafetyReports ?? 0) +
+    (pendingTrustAppeals ?? 0) +
+    (pendingTrustApprovals ?? 0);
 
   return {
     pendingProviders,
     pendingQualifications,
     expiredPendingRequests,
     pendingPaymentReceipts,
+    pendingIdentityReviews,
+    activeDisputes,
+    activeSafetyReports,
+    stageOverdueRequests,
+    pendingTrustAppeals,
+    pendingTrustApprovals,
     totalPendingTasks,
   };
 }
@@ -415,7 +609,11 @@ export function buildPermissionScopedTaskCounters(
 export type AttentionQueueItemId =
   | "pending_providers"
   | "pending_qualifications"
+  | "pending_identity_reviews"
+  | "active_disputes"
+  | "active_safety_reports"
   | "expired_requests"
+  | "pending_trust_appeals"
   | "pending_receipts";
 
 export interface AttentionQueueItem {
@@ -435,6 +633,18 @@ export function buildAttentionQueueItems(
 ): AttentionQueueItem[] {
   const items: AttentionQueueItem[] = [];
 
+  if (
+    counters.pendingIdentityReviews !== undefined &&
+    counters.pendingIdentityReviews !== null
+  ) {
+    items.push({
+      id: "pending_identity_reviews",
+      count: counters.pendingIdentityReviews,
+      href: "/admin/providers?tab=identity",
+      severity: counters.pendingIdentityReviews > 0 ? "warning" : "info",
+    });
+  }
+
   if (counters.pendingProviders !== null) {
     items.push({
       id: "pending_providers",
@@ -453,12 +663,56 @@ export function buildAttentionQueueItems(
     });
   }
 
+  if (
+    counters.activeDisputes !== undefined &&
+    counters.activeDisputes !== null
+  ) {
+    items.push({
+      id: "active_disputes",
+      count: counters.activeDisputes,
+      href: "/admin/disputes",
+      severity: counters.activeDisputes > 0 ? "destructive" : "info",
+    });
+  }
+
+  if (
+    counters.activeSafetyReports !== undefined &&
+    counters.activeSafetyReports !== null
+  ) {
+    items.push({
+      id: "active_safety_reports",
+      count: counters.activeSafetyReports,
+      href: "/admin/disputes?tab=reports",
+      severity: counters.activeSafetyReports > 0 ? "warning" : "info",
+    });
+  }
+
   if (counters.expiredPendingRequests !== null) {
+    const combinedOverdue =
+      counters.expiredPendingRequests + (counters.stageOverdueRequests ?? 0);
     items.push({
       id: "expired_requests",
-      count: counters.expiredPendingRequests,
-      href: "/admin/requests?expiry=overdue&status=pending",
-      severity: counters.expiredPendingRequests > 0 ? "destructive" : "info",
+      count: combinedOverdue,
+      href:
+        (counters.stageOverdueRequests ?? 0) > 0 &&
+        counters.expiredPendingRequests === 0
+          ? "/admin/requests?expiry=overdue"
+          : "/admin/requests?expiry=overdue&status=pending",
+      severity: combinedOverdue > 0 ? "destructive" : "info",
+    });
+  }
+
+  if (
+    counters.pendingTrustAppeals !== undefined &&
+    counters.pendingTrustAppeals !== null
+  ) {
+    const trustActionCount =
+      counters.pendingTrustAppeals + (counters.pendingTrustApprovals ?? 0);
+    items.push({
+      id: "pending_trust_appeals",
+      count: trustActionCount,
+      href: "/admin/trust-safety?filter=pending_appeals",
+      severity: trustActionCount > 0 ? "warning" : "info",
     });
   }
 
@@ -531,6 +785,7 @@ export interface AdminQuickPageDefinition {
   subtitleKey: AdminPageSubtitleKey;
   keywords: readonly string[];
   requiredPermission?: string;
+  anyOfPermissions?: readonly string[];
 }
 
 const ADMIN_QUICK_PAGES: readonly AdminQuickPageDefinition[] = [
@@ -575,13 +830,19 @@ const ADMIN_QUICK_PAGES: readonly AdminQuickPageDefinition[] = [
     keywords: [
       "providers",
       "verification",
+      "identity",
       "qualifications",
       "queue",
       "مقدمي",
       "توثيق",
+      "هوية",
       "مؤهلات",
     ],
     requiredPermission: ADMIN_PERMISSIONS.PROVIDERS_READ,
+    anyOfPermissions: [
+      ADMIN_PERMISSIONS.PROVIDERS_READ,
+      ADMIN_PERMISSIONS.IDENTITY_REVIEW,
+    ],
   },
   {
     id: "page-categories",
@@ -631,6 +892,10 @@ const ADMIN_QUICK_PAGES: readonly AdminQuickPageDefinition[] = [
     subtitleKey: "modules.disputesDesc",
     keywords: ["disputes", "reports", "abuse", "cases", "نزاعات", "بلاغات", "شكاوى"],
     requiredPermission: ADMIN_PERMISSIONS.DISPUTES_READ,
+    anyOfPermissions: [
+      ADMIN_PERMISSIONS.DISPUTES_READ,
+      ADMIN_PERMISSIONS.REPORTS_READ,
+    ],
   },
   {
     id: "page-trust-safety",
@@ -741,11 +1006,31 @@ export function filterAdminQuickPages(
   query: string,
   admin: AdminPermissionSubject,
 ): AdminQuickPageDefinition[] {
-  const permitted = ADMIN_QUICK_PAGES.filter((page) =>
-    page.requiredPermission
+  const permitted = ADMIN_QUICK_PAGES.filter((page) => {
+    if (page.anyOfPermissions && page.anyOfPermissions.length > 0) {
+      return page.anyOfPermissions.some((perm) =>
+        hasAdminPermission(admin, perm),
+      );
+    }
+    return page.requiredPermission
       ? hasAdminPermission(admin, page.requiredPermission)
-      : true,
-  );
+      : true;
+  }).map((page) => {
+    if (page.id === "page-providers") {
+      return {
+        ...page,
+        href: resolveAdminNavItemHref({ id: "providers", href: page.href }, admin),
+      };
+    }
+    if (page.id === "page-disputes") {
+      return {
+        ...page,
+        href: resolveAdminNavItemHref({ id: "disputes", href: page.href }, admin),
+      };
+    }
+    return page;
+  });
+
   const normalized = query.trim().toLowerCase();
   if (!normalized) return permitted;
 

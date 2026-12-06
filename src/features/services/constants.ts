@@ -63,6 +63,15 @@ export const MIN_SERVICE_DESC_LENGTH = 15;
 export const MAX_SERVICE_DESC_LENGTH = 3000;
 export const MAX_PRICING_UNIT_LENGTH = 60;
 
+export type ServiceFormStepId = "content" | "pricing" | "cover" | "review";
+
+export const SERVICE_FORM_STEPS: readonly ServiceFormStepId[] = [
+  "content",
+  "pricing",
+  "cover",
+  "review",
+] as const;
+
 export const SERVICE_ERROR_CODES = {
   VALIDATION_ERROR: "VALIDATION_ERROR",
   UNAUTHORIZED: "UNAUTHORIZED",

@@ -463,8 +463,8 @@ export function AdminRequestsDirectory({
         </button>
       </div>
 
-      {/* Real-time Status Breakdown Cards (all 6 statuses) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Real-time Status Breakdown Cards (all 8 statuses) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
         {statusCards.map((card) => {
           const isSelected = initialStatus === card.key;
           return (
@@ -1071,50 +1071,53 @@ export function AdminRequestsDirectory({
                 total: data.totalCount,
               })}
             </p>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={data.page <= 1 || isNavigating}
-                onClick={() =>
-                  updateQueryParams({
-                    page: data.page - 1 <= 1 ? undefined : String(data.page - 1),
-                  })
-                }
-                className="gap-1"
-              >
-                {locale === "ar" ? (
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                ) : (
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                )}
-                {t("pagination.previous")}
-              </Button>
-              <span className="px-2 font-medium text-foreground">
-                {t("pagination.pageOf", {
-                  page: data.page,
-                  totalPages: data.totalPages,
-                })}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={data.page >= data.totalPages || isNavigating}
-                onClick={() =>
-                  updateQueryParams({ page: String(data.page + 1) })
-                }
-                className="gap-1"
-              >
-                {t("pagination.next")}
-                {locale === "ar" ? (
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                ) : (
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                )}
-              </Button>
-            </div>
+            {data.totalPages > 1 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={data.page <= 1 || isNavigating}
+                  onClick={() =>
+                    updateQueryParams({
+                      page:
+                        data.page - 1 <= 1 ? undefined : String(data.page - 1),
+                    })
+                  }
+                  className="gap-1"
+                >
+                  {locale === "ar" ? (
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronLeft className="size-4" aria-hidden="true" />
+                  )}
+                  {t("pagination.previous")}
+                </Button>
+                <span className="px-2 font-medium text-foreground">
+                  {t("pagination.pageOf", {
+                    page: data.page,
+                    totalPages: data.totalPages,
+                  })}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={data.page >= data.totalPages || isNavigating}
+                  onClick={() =>
+                    updateQueryParams({ page: String(data.page + 1) })
+                  }
+                  className="gap-1"
+                >
+                  {t("pagination.next")}
+                  {locale === "ar" ? (
+                    <ChevronLeft className="size-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
+            ) : null}
           </div>
         </>
       )}

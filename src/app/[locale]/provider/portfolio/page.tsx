@@ -4,7 +4,6 @@ import {
   Briefcase,
   ExternalLink,
   LayoutDashboard,
-  Wrench,
 } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
@@ -109,27 +108,23 @@ export default async function ProviderPortfolioPage({
       {/* Sub-navigation / Breadcrumb bar */}
       <div className="border-b border-border/60 bg-surface/40">
         <Container className="flex h-12 items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2 text-muted-foreground">
+          <nav
+            aria-label={tPortfolio("title")}
+            data-portfolio-breadcrumb="true"
+            className="flex items-center gap-2 text-muted-foreground"
+          >
             <Link
-              href={ROUTES.provider.root}
+              href={ROUTES.provider.dashboard}
               className="flex items-center gap-1.5 hover:text-foreground transition-colors"
             >
               <LayoutDashboard className="size-3.5" />
-              <span>{tProvider("workspaceTitle")}</span>
+              <span>{tNav("providerDashboard")}</span>
             </Link>
-            <span>/</span>
-            <Link
-              href={ROUTES.provider.services}
-              className="flex items-center gap-1 hover:text-foreground transition-colors"
-            >
-              <Wrench className="size-3.5" />
-              <span>{tNav("services")}</span>
-            </Link>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <span className="font-medium text-foreground">
               {tPortfolio("title")}
             </span>
-          </div>
+          </nav>
 
           {provider.slug && (
             <Button

@@ -9,7 +9,6 @@ import {
   Clock,
   Eye,
   FilterX,
-  Lock,
   Receipt,
   Search,
   ShieldAlert,
@@ -183,24 +182,14 @@ export function AdminPaymentsManager({
 
   return (
     <div className="space-y-6">
-      {/* Page Header & Read-Only Scope Indicator */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            {t("pageTitle")}
-          </h2>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            {t("pageSubtitle")}
-          </p>
-        </div>
-
-        <Badge
-          variant="outline"
-          className="w-fit gap-1.5 border-brand/35 bg-brand-subtle/60 px-3 py-1 text-xs text-brand-text"
-        >
-          <Lock className="size-3.5" aria-hidden="true" />
-          <span>{t("readOnlyOversightBadge")}</span>
-        </Badge>
+      {/* Page Header */}
+      <div className="space-y-1">
+        <h2 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {t("pageTitle")}
+        </h2>
+        <p className="text-xs text-muted-foreground sm:text-sm">
+          {t("pageSubtitle")}
+        </p>
       </div>
 
       {/* Explicit Read-Only Role Boundary Banner */}

@@ -113,6 +113,59 @@ function formatDateTime(value: string, locale: Locale): string {
   }
 }
 
+const KNOWN_AUDIT_ACTIONS = new Set([
+  "suspend_user",
+  "reactivate_user",
+  "create_category",
+  "update_category",
+  "activate_category",
+  "deactivate_category",
+  "reorder_category",
+  "reassign_category_services",
+  "delete_category",
+  "create_subcategory",
+  "update_subcategory",
+  "activate_subcategory",
+  "deactivate_subcategory",
+  "delete_subcategory",
+  "approve_provider_verification",
+  "reject_provider_verification",
+  "revoke_provider_verification",
+  "approve_qualification",
+  "reject_qualification",
+  "unpublish_provider_profile",
+  "publish_provider_profile",
+  "hide_review",
+  "unhide_review",
+  "delete_review",
+  "assign_admin_role",
+  "update_admin_role",
+  "deactivate_admin_role",
+  "reactivate_admin_role",
+  "update_platform_setting",
+  "create_location",
+  "update_location",
+  "activate_location",
+  "deactivate_location",
+  "reorder_location",
+  "delete_location",
+  "send_system_announcement",
+  "run_auto_cancel_requests",
+]);
+
+const EXTRA_AUDIT_ENTITIES = new Set([
+  "provider_identity",
+  "request_dispute",
+  "safety_report",
+  "trust_violation_ledger",
+]);
+
+function humanizeCode(code: string): string {
+  return code
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export function AuditLogsConsole({
   data,
   initialAdminId,
@@ -124,6 +177,7 @@ export function AuditLogsConsole({
   locale,
 }: AuditLogsConsoleProps) {
   const t = useTranslations("AdminAuditLogs");
+  const tAdmin = useTranslations("Admin");
   const router = useRouter();
   const pathname = usePathname();
   const [isNavigating, startTransition] = React.useTransition();
@@ -267,7 +321,22 @@ export function AuditLogsConsole({
 
   const getEntityLabel = (entityType: string): string => {
     const key = resolveEntityMessageKey(entityType);
-    return key ? t(key) : entityType;
+    if (key) return t(key);
+    if (EXTRA_AUDIT_ENTITIES.has(entityType)) {
+      return tAdmin(
+        `recentAudit.entities.${entityType as "provider_identity" | "request_dispute" | "safety_report" | "trust_violation_ledger"}`,
+      );
+    }
+    return humanizeCode(entityType);
+  };
+
+  const getActionLabel = (actionType: string): string => {
+    if (KNOWN_AUDIT_ACTIONS.has(actionType)) {
+      return tAdmin(
+        `recentAudit.actions.${actionType as "suspend_user"}`,
+      );
+    }
+    return humanizeCode(actionType);
   };
 
   return (
@@ -424,7 +493,7 @@ export function AuditLogsConsole({
                   <SelectItem value="all">{t("filters.actionAll")}</SelectItem>
                   {data.actionTypes.map((actionType) => (
                     <SelectItem key={actionType} value={actionType}>
-                      {actionType}
+                      {getActionLabel(actionType)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -529,8 +598,8 @@ export function AuditLogsConsole({
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <Badge variant="outline" className="font-mono text-[11px]">
-                            {item.actionType}
+                          <Badge variant="outline" className="text-[11px]">
+                            {getActionLabel(item.actionType)}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-xs">
@@ -600,8 +669,8 @@ export function AuditLogsConsole({
                 >
                   <CardContent className="space-y-2.5 p-4 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {item.actionType}
+                      <Badge variant="outline" className="text-[10px]">
+                        {getActionLabel(item.actionType)}
                       </Badge>
                       <span className="font-numeric text-[11px] text-muted-foreground">
                         {formatDateTime(item.createdAt, locale)}
@@ -712,7 +781,7 @@ export function AuditLogsConsole({
               <DialogHeader>
                 <DialogTitle>{t("diffModal.title")}</DialogTitle>
                 <DialogDescription>
-                  {inspectRecord.actionType} ·{" "}
+                  {getActionLabel(inspectRecord.actionType)} ·{" "}
                   {getEntityLabel(inspectRecord.entityType)} (
                   {inspectRecord.entityId})
                 </DialogDescription>

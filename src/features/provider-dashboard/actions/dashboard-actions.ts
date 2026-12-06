@@ -5,8 +5,11 @@ import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
+import { fetchPublicProviderTrustMetricsByIds } from "@/features/providers/queries";
 import { evaluateProviderReadiness } from "@/features/providers/readiness";
-import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
+import {
+  getAuthoritativeProviderReadinessWithIdentityForUser,
+} from "@/features/providers/server/readiness-server";
 import { getPaginatedProviderRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -18,16 +21,20 @@ import type {
   Locale,
   ProfileRow,
   ProviderProfileRow,
+  ReviewRow,
   ServiceRow,
 } from "@/types";
 import {
   calculateProviderDashboardStats,
   calculateProviderProfileCompletion,
+  deriveProviderActionableTasks,
+  PROVIDER_ACTIONABLE_SCAN_LIMIT,
   PROVIDER_RECENT_NOTIFICATIONS_LIMIT,
   PROVIDER_RECENT_REQUESTS_LIMIT,
   PROVIDER_SERVICES_OVERVIEW_LIMIT,
   type ProviderDashboardData,
   type ProviderDashboardStatistics,
+  type ProviderPerformanceMetrics,
   type ProviderProfileSummary,
   type ProviderServiceSummary,
 } from "../lib/dashboard-data";
@@ -40,10 +47,17 @@ function resolveSafeLocale(locale?: string): Locale {
   return locale && isValidLocale(locale) ? (locale as Locale) : DEFAULT_LOCALE;
 }
 
+const EMPTY_PERFORMANCE: ProviderPerformanceMetrics = {
+  rating: null,
+  reviewCount: 0,
+  trustMetrics: null,
+};
+
 /**
  * Server Action: Fetches the authenticated provider's complete dashboard dataset,
  * strictly scoped to their own provider profile, services, portfolio items,
- * incoming service requests, and notifications.
+ * incoming service requests, payment receipt reviews, real performance metrics,
+ * and notifications.
  */
 export async function getProviderDashboardDataAction(
   localeInput?: Locale,
@@ -76,7 +90,10 @@ export async function getProviderDashboardDataAction(
           hasProviderProfile: false,
           isAccountActive: false,
         }),
+        ownIdentityStatus: null,
         stats: calculateProviderDashboardStats([], [], 0),
+        performance: EMPTY_PERFORMANCE,
+        actionableTasks: [],
         services: [],
         recentRequests: [],
         recentNotifications: [],
@@ -88,8 +105,8 @@ export async function getProviderDashboardDataAction(
   try {
     const supabase = await createSupabaseServerClient();
 
-    // 1. Fetch provider profile, user profile, centralized readiness, and notifications concurrently
-    const [providerRes, userProfileRes, notificationsRes, readiness] =
+    // 1. Fetch provider profile, user profile, centralized readiness + identity status, and notifications concurrently
+    const [providerRes, userProfileRes, notificationsRes, readinessBundle] =
       await Promise.all([
         supabase
           .from("provider_profiles")
@@ -121,9 +138,10 @@ export async function getProviderDashboardDataAction(
           .eq("id", user.id)
           .maybeSingle<Pick<ProfileRow, "id" | "full_name" | "avatar_url">>(),
         getUserNotificationsAction(PROVIDER_RECENT_NOTIFICATIONS_LIMIT, locale),
-        getAuthoritativeProviderReadinessForUser(user.id, supabase),
+        getAuthoritativeProviderReadinessWithIdentityForUser(user.id, supabase),
       ]);
 
+    const { readiness, ownIdentityStatus } = readinessBundle;
     const providerRow = providerRes.data;
     const recentNotifications = notificationsRes.success
       ? notificationsRes.data.notifications
@@ -140,7 +158,10 @@ export async function getProviderDashboardDataAction(
           provider: null,
           profileCompletion: calculateProviderProfileCompletion(null, 0, 0),
           readiness,
+          ownIdentityStatus,
           stats: calculateProviderDashboardStats([], [], 0),
+          performance: EMPTY_PERFORMANCE,
+          actionableTasks: [],
           services: [],
           recentRequests: [],
           recentNotifications,
@@ -149,26 +170,48 @@ export async function getProviderDashboardDataAction(
       };
     }
 
-    // 2. Fetch provider's services, published portfolio count, and exact request counts + recent slice
-    const [servicesRes, portfolioCountRes, paginatedRequests] =
-      await Promise.all([
-        supabase
-          .from("services")
-          .select(
-            "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, is_active, created_at",
-          )
-          .eq("provider_id", providerRow.id)
-          .order("created_at", { ascending: false }),
-        getPortfolioItemsTable(supabase)
-          .select("id", { count: "exact", head: true })
-          .eq("provider_id", providerRow.id)
-          .eq("is_published", true),
-        getPaginatedProviderRequests({
-          status: "all",
-          page: 1,
-          pageSize: PROVIDER_RECENT_REQUESTS_LIMIT,
-        }),
-      ]);
+    // 2. Fetch services, published portfolio count, requests slice + counts, pending payment reviews, reviews, and trust metrics concurrently
+    const [
+      servicesRes,
+      portfolioCountRes,
+      paginatedRequests,
+      pendingReceiptsCountRes,
+      reviewsRes,
+      trustMetricsMap,
+    ] = await Promise.all([
+      supabase
+        .from("services")
+        .select(
+          "id, slug, title_ar, title_en, pricing_model, price_amount, currency_code, pricing_unit, is_active, created_at",
+        )
+        .eq("provider_id", providerRow.id)
+        .order("created_at", { ascending: false }),
+      getPortfolioItemsTable(supabase)
+        .select("id", { count: "exact", head: true })
+        .eq("provider_id", providerRow.id)
+        .eq("is_published", true),
+      getPaginatedProviderRequests({
+        status: "all",
+        page: 1,
+        pageSize: PROVIDER_ACTIONABLE_SCAN_LIMIT,
+      }),
+      supabase
+        .from("payment_receipts")
+        .select("id", { count: "exact", head: true })
+        .eq("provider_id", providerRow.id)
+        .eq("status", "pending_review")
+        .then(
+          (res) => res,
+          () => ({ count: 0, error: null }),
+        ),
+      supabase
+        .from("reviews")
+        .select("rating")
+        .eq("provider_id", providerRow.id)
+        .eq("is_visible", true)
+        .returns<Array<Pick<ReviewRow, "rating">>>(),
+      fetchPublicProviderTrustMetricsByIds(supabase, [providerRow.id]),
+    ]);
 
     const allServices = ((servicesRes.data ?? []) as Array<
       Pick<
@@ -204,6 +247,68 @@ export async function getProviderDashboardDataAction(
         ? portfolioCountRes.count
         : 0;
 
+    const scannedRequests = paginatedRequests.requests;
+    const activeRequestIds = scannedRequests
+      .filter(
+        (r) =>
+          r.status === "accepted" ||
+          r.status === "in_progress" ||
+          r.status === "delivered" ||
+          r.status === "revision_requested",
+      )
+      .map((r) => r.id);
+
+    const pendingCustomerExtensionIds = new Set<string>();
+    if (activeRequestIds.length > 0) {
+      try {
+        const { data: extRows } = await supabase
+          .from("request_deadline_extensions")
+          .select("request_id")
+          .in("request_id", activeRequestIds)
+          .eq("status", "pending")
+          .eq("requested_by_role", "customer")
+          .returns<Array<{ request_id: string }>>();
+
+        for (const row of extRows ?? []) {
+          if (row?.request_id) {
+            pendingCustomerExtensionIds.add(row.request_id);
+          }
+        }
+      } catch {
+        // Safe fallback when extension table is unavailable
+      }
+    }
+
+    const actionableTasks = deriveProviderActionableTasks(
+      scannedRequests,
+      pendingCustomerExtensionIds,
+      locale,
+    );
+
+    const pendingPaymentReviewsCount =
+      typeof pendingReceiptsCountRes.count === "number"
+        ? pendingReceiptsCountRes.count
+        : scannedRequests.filter((r) => r.payment_status === "pending_review")
+            .length;
+
+    // Actual verified rating & trust metrics (zero fabricated numbers)
+    const visibleReviews = reviewsRes.data ?? [];
+    const reviewCount = visibleReviews.length;
+    let rating: number | null = null;
+    if (reviewCount > 0) {
+      const sum = visibleReviews.reduce(
+        (acc, r) => acc + (Number(r.rating) || 0),
+        0,
+      );
+      rating = Math.round((sum / reviewCount) * 10) / 10;
+    }
+
+    const performance: ProviderPerformanceMetrics = {
+      rating,
+      reviewCount,
+      trustMetrics: trustMetricsMap.get(providerRow.id) ?? null,
+    };
+
     const { statusCounts } = paginatedRequests;
 
     const provider: ProviderProfileSummary = {
@@ -228,6 +333,12 @@ export async function getProviderDashboardDataAction(
     };
 
     const publishedServicesCount = allServices.filter((s) => s.is_active).length;
+    const activeWorkCount =
+      statusCounts.accepted +
+      statusCounts.in_progress +
+      statusCounts.delivered +
+      statusCounts.revision_requested;
+
     const stats: ProviderDashboardStatistics = {
       publishedServicesCount,
       totalServicesCount: allServices.length,
@@ -237,6 +348,9 @@ export async function getProviderDashboardDataAction(
         statusCounts.in_progress +
         statusCounts.delivered +
         statusCounts.revision_requested,
+      activeWorkCount,
+      pendingPaymentReviewsCount,
+      actionRequiredCount: actionableTasks.length,
       deliveredRequestsCount: statusCounts.delivered,
       revisionRequestedRequestsCount: statusCounts.revision_requested,
       completedRequestsCount: statusCounts.completed,
@@ -257,9 +371,12 @@ export async function getProviderDashboardDataAction(
         provider,
         profileCompletion,
         readiness,
+        ownIdentityStatus,
         stats,
+        performance,
+        actionableTasks,
         services: allServices.slice(0, PROVIDER_SERVICES_OVERVIEW_LIMIT),
-        recentRequests: paginatedRequests.requests,
+        recentRequests: scannedRequests.slice(0, PROVIDER_RECENT_REQUESTS_LIMIT),
         recentNotifications,
         unreadNotificationsCount,
       },

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,9 +10,13 @@ import {
   Briefcase,
   Check,
   CheckCircle2,
+  ChevronDown,
+  Clock,
+  ExternalLink,
   Eye,
+  FileCheck2,
   FolderKanban,
-  Globe,
+  Landmark,
   LogOut,
   MapPin,
   Pencil,
@@ -62,11 +65,15 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Heading, Text } from "@/components/ui/typography";
+import { ProfileImproveAssistant } from "@/features/ai/provider/components/profile-improve-assistant";
 import type { CategoryWithSubcategories } from "@/features/categories/types";
 import {
   ProviderIdentityVerificationCard,
   type IdentityVerificationStatus,
 } from "@/features/identity-verification";
+import { countValidActivePaymentMethods } from "@/features/payments/lib/payment-method-validation";
+import { ProviderPaymentMethodsManager } from "@/features/payments/components/provider-payment-methods-manager";
+import type { ProviderPaymentMethodItem } from "@/features/payments/types";
 import { PortfolioForm } from "@/features/portfolio/components/portfolio-form";
 import {
   createServiceAction,
@@ -87,6 +94,7 @@ import {
   REDUCED_MOTION_TRANSITION,
 } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { shouldBypassImageOptimization } from "@/lib/utils/image";
 import type {
   Locale,
   ProviderDeliveryPreference,
@@ -94,6 +102,7 @@ import type {
 } from "@/types";
 import type { PortfolioItem } from "@/types/portfolio";
 import {
+  acceptProviderTermsAction,
   publishProviderOnboardingAction,
   saveProviderOnboardingDraftAction,
 } from "../actions";
@@ -107,9 +116,12 @@ import {
 } from "../constants";
 import {
   evaluateProviderOnboardingReadiness,
+  getPreviousOnboardingStage,
+  PROVIDER_ONBOARDING_STAGES,
   type ProviderOnboardingStageId,
   type ProviderRequiredFieldKey,
 } from "../onboarding";
+import { evaluateProviderReadiness } from "../readiness";
 import type {
   ProviderQualificationItem,
   ProviderServiceSummaryItem,
@@ -125,17 +137,7 @@ export interface ProviderOnboardingJourneyProps {
   locale: Locale;
   initialStage?: ProviderOnboardingStageId;
   onSwitchToFullEditor?: () => void;
-  onLeaveJourney?: () => void;
 }
-
-const STAGE_INDEX_MAP: Record<ProviderOnboardingStageId, number> = {
-  basic: 0,
-  expertise: 1,
-  identity: 2,
-  experience: 3,
-  service: 4,
-  portfolio: 5,
-};
 
 export function ProviderOnboardingJourney({
   workspace,
@@ -144,13 +146,14 @@ export function ProviderOnboardingJourney({
   locale,
   initialStage,
   onSwitchToFullEditor,
-  onLeaveJourney,
 }: ProviderOnboardingJourneyProps) {
   const tProvider = useTranslations("ProviderProfile");
   const tOnb = useTranslations("ProviderProfile.onboarding");
+  const tReadiness = useTranslations("ProviderProfile.readiness");
   const tServices = useTranslations("Services");
   const tPortfolio = useTranslations("Portfolio");
   const tVal = useTranslations("Validation");
+  const tFooter = useTranslations("Navigation.footer");
   const router = useRouter();
   const prefersReducedMotion = Boolean(useReducedMotion());
   const isRtl = locale === "ar";
@@ -173,6 +176,21 @@ export function ProviderOnboardingJourney({
     React.useState<IdentityVerificationStatus>(
       workspace.identityVerificationStatus ?? "not_submitted",
     );
+  const [termsAccepted, setTermsAccepted] = React.useState<boolean>(
+    workspace.readiness.terms.isCurrentVersionAccepted,
+  );
+  const [termsAcceptedAt, setTermsAcceptedAt] = React.useState<string | null>(
+    workspace.readiness.terms.acceptedAt,
+  );
+  const [termsConsentChecked, setTermsConsentChecked] = React.useState<boolean>(
+    workspace.readiness.terms.isCurrentVersionAccepted,
+  );
+  const [isAcceptingTerms, setIsAcceptingTerms] = React.useState(false);
+
+  const [paymentMethods, setPaymentMethods] = React.useState<
+    readonly ProviderPaymentMethodItem[]
+  >(workspace.paymentMethods);
+
   const [slug, setSlug] = React.useState(workspace.slug);
   const [isPublished, setIsPublished] = React.useState(workspace.isPublished);
   const [displayName, setDisplayName] = React.useState(workspace.displayName);
@@ -191,11 +209,20 @@ export function ProviderOnboardingJourney({
     workspace.primarySpecialization,
   );
   const [headlineAr, setHeadlineAr] = React.useState(workspace.headlineAr);
-  const [headlineEn] = React.useState(workspace.headlineEn);
+  const [headlineEn, setHeadlineEn] = React.useState(workspace.headlineEn);
   const [bioAr, setBioAr] = React.useState(workspace.bioAr);
-  const [bioEn] = React.useState(workspace.bioEn);
+  const [bioEn, setBioEn] = React.useState(workspace.bioEn);
   const [skills, setSkills] = React.useState<string[]>([...workspace.skills]);
   const [skillInput, setSkillInput] = React.useState("");
+  const [showAiExpertiseHelper, setShowAiExpertiseHelper] =
+    React.useState(false);
+  const [aiUndoSnapshot, setAiUndoSnapshot] = React.useState<{
+    headlineAr: string;
+    headlineEn: string;
+    bioAr: string;
+    bioEn: string;
+    skills: string[];
+  } | null>(null);
 
   const [yearsOfExperience, setYearsOfExperience] = React.useState<number>(
     workspace.yearsOfExperience,
@@ -280,21 +307,123 @@ export function ProviderOnboardingJourney({
     null,
   );
 
-  // Keep service category defaulted from Step 2 when user hasn't picked one yet
   React.useEffect(() => {
     if (primaryCategoryId && !serviceCategoryId) {
       setServiceCategoryId(primaryCategoryId);
     }
   }, [primaryCategoryId, serviceCategoryId]);
 
-  // Auto-dismiss short step completion toast
   React.useEffect(() => {
     if (!stepSuccessToast) return;
     const timer = window.setTimeout(() => setStepSuccessToast(null), 3200);
     return () => window.clearTimeout(timer);
   }, [stepSuccessToast]);
 
-  // Live, strictly field-driven completion percentage (never inflated by step count)
+  const activePaymentMethodsCount = React.useMemo(
+    () => countValidActivePaymentMethods(paymentMethods),
+    [paymentMethods],
+  );
+
+  // Live authoritative WP02 readiness recomputed from current client/server state
+  const liveAuthoritativeReadiness = React.useMemo(() => {
+    const selectedCategoryExists = categories.some(
+      (c) => c.id === primaryCategoryId,
+    );
+    return evaluateProviderReadiness({
+      hasProviderProfile: Boolean(providerId),
+      providerId,
+      isAccountActive:
+        workspace.readiness.mandatoryRequirements.find(
+          (r) => r.key === "active_account",
+        )?.status === "completed",
+      accountStatus:
+        workspace.readiness.mandatoryRequirements.find(
+          (r) => r.key === "active_account",
+        )?.status === "completed"
+          ? "active"
+          : "suspended",
+      fullName: workspace.accountFullName,
+      displayName,
+      city,
+      area,
+      primaryCategoryId,
+      isPrimaryCategoryActive: selectedCategoryExists,
+      primarySpecialization,
+      headlineAr,
+      headlineEn,
+      bioAr,
+      bioEn,
+      skills,
+      identityVerificationStatus: identityStatus,
+      identityRejectionReason:
+        providerReadiness.mandatoryRequirements.find(
+          (r) => r.key === "identity_verification",
+        )?.detailCode === "identity_rejected"
+          ? providerReadiness.mandatoryRequirements.find(
+              (r) => r.key === "identity_verification",
+            )?.reasonText ?? null
+          : null,
+      identityResubmissionInstructions:
+        providerReadiness.mandatoryRequirements.find(
+          (r) => r.key === "identity_verification",
+        )?.detailCode === "identity_resubmission_required"
+          ? providerReadiness.mandatoryRequirements.find(
+              (r) => r.key === "identity_verification",
+            )?.reasonText ?? null
+          : null,
+      providerTermsAcceptedAt: termsAccepted
+        ? termsAcceptedAt ?? new Date().toISOString()
+        : null,
+      providerTermsVersion: termsAccepted
+        ? providerReadiness.policy.currentTermsVersion
+        : null,
+      currentTermsVersion: providerReadiness.policy.currentTermsVersion,
+      requirePaymentMethod: providerReadiness.policy.requirePaymentMethod,
+      activePaymentMethodsCount,
+      serviceCreationRestricted:
+        providerReadiness.restrictions.serviceCreationRestricted,
+      servicePublicationRestricted:
+        providerReadiness.restrictions.servicePublicationRestricted,
+      serviceRestrictionReason: providerReadiness.restrictions.reason,
+      serviceRestrictedAt: providerReadiness.restrictions.restrictedAt,
+      qualificationsCount: qualifications.length,
+      portfolioCount: portfolioItems.length,
+      yearsOfExperience,
+      experienceSummary,
+      publishedServicesCount: services.filter((s) => s.status === "published")
+        .length,
+      draftServicesCount: services.filter((s) => s.status === "draft").length,
+      inactiveServicesCount: services.filter((s) => s.status === "inactive")
+        .length,
+    });
+  }, [
+    activePaymentMethodsCount,
+    area,
+    bioAr,
+    bioEn,
+    categories,
+    city,
+    displayName,
+    experienceSummary,
+    headlineAr,
+    headlineEn,
+    identityStatus,
+    portfolioItems.length,
+    primaryCategoryId,
+    primarySpecialization,
+    providerId,
+    providerReadiness,
+    qualifications.length,
+    services,
+    skills,
+    termsAccepted,
+    termsAcceptedAt,
+    workspace.accountFullName,
+    workspace.readiness.mandatoryRequirements,
+    yearsOfExperience,
+  ]);
+
+  // Live, strictly field-driven onboarding progress (never circularly blocked by `firstService`)
   const liveReadiness = React.useMemo(
     () =>
       evaluateProviderOnboardingReadiness({
@@ -314,24 +443,34 @@ export function ProviderOnboardingJourney({
         services,
         portfolioCount: portfolioItems.length,
         identityVerificationStatus: identityStatus,
+        providerTermsAccepted: termsAccepted,
+        requirePaymentMethod: providerReadiness.policy.requirePaymentMethod,
+        activePaymentMethodsCount,
+        isPublished,
+        canCreateService: liveAuthoritativeReadiness.canCreateService,
       }),
     [
-      displayName,
-      city,
+      activePaymentMethodsCount,
       area,
-      primaryCategoryId,
-      primarySpecialization,
-      headlineAr,
-      headlineEn,
       bioAr,
       bioEn,
-      skills,
-      yearsOfExperience,
+      city,
+      displayName,
       experienceSummary,
+      headlineAr,
+      headlineEn,
+      identityStatus,
+      isPublished,
+      liveAuthoritativeReadiness.canCreateService,
+      portfolioItems.length,
+      primaryCategoryId,
+      primarySpecialization,
+      providerReadiness.policy.requirePaymentMethod,
       qualifications.length,
       services,
-      portfolioItems.length,
-      identityStatus,
+      skills,
+      termsAccepted,
+      yearsOfExperience,
     ],
   );
 
@@ -354,13 +493,25 @@ export function ProviderOnboardingJourney({
     [categories, serviceCategoryId],
   );
 
+  const activePrimaryCategoryObj = React.useMemo(
+    () => categories.find((c) => c.id === primaryCategoryId) ?? null,
+    [categories, primaryCategoryId],
+  );
+
   const navigateToStage = (target: ProviderOnboardingStageId) => {
-    const currentIdx = STAGE_INDEX_MAP[activeStage];
-    const targetIdx = STAGE_INDEX_MAP[target];
+    const currentIdx = PROVIDER_ONBOARDING_STAGES.indexOf(activeStage);
+    const targetIdx = PROVIDER_ONBOARDING_STAGES.indexOf(target);
     setDirection(targetIdx >= currentIdx ? 1 : -1);
     setStepErrors({});
     setServerError(null);
     setActiveStage(target);
+  };
+
+  const goToPreviousStage = () => {
+    const prev = getPreviousOnboardingStage(activeStage);
+    if (prev) {
+      navigateToStage(prev);
+    }
   };
 
   const buildDraftPayload = () => ({
@@ -427,7 +578,7 @@ export function ProviderOnboardingJourney({
     setSkills((prev) => prev.filter((s) => s !== skillToRemove));
   };
 
-  // Step 1 submit -> validate basic fields + save draft + move to Step 2
+  // Stage 1 (`basic`) -> validate basic fields + save draft + move to `expertise`
   const handleCompleteBasicStage = async () => {
     setServerError(null);
     const errors: Record<string, string> = {};
@@ -464,7 +615,7 @@ export function ProviderOnboardingJourney({
     }
   };
 
-  // Step 2 submit -> validate expertise required fields + save draft + move to Step 3
+  // Stage 2 (`expertise`) -> validate expertise fields + save draft + move to `identity`
   const handleCompleteExpertiseStage = async () => {
     setServerError(null);
     const errors: Record<string, string> = {};
@@ -519,23 +670,64 @@ export function ProviderOnboardingJourney({
     }
   };
 
-  // Step 3 submit -> save experience details + advance to Step 4
-  const handleCompleteExperienceStage = async () => {
+  // Stage 4 (`terms`) -> accept mandatory provider terms server-side + move to `payment`
+  const handleAcceptTermsAndContinue = async () => {
+    setServerError(null);
+    if (termsAccepted) {
+      navigateToStage("payment");
+      return;
+    }
+
+    if (!termsConsentChecked) {
+      setStepErrors({ termsConsent: tReadiness("termsCheckboxLabel") });
+      return;
+    }
+
+    setIsAcceptingTerms(true);
+    try {
+      if (!providerId) {
+        const draftOk = await persistProfileDraft();
+        if (!draftOk) return;
+      }
+
+      const res = await acceptProviderTermsAction(
+        providerReadiness.policy.currentTermsVersion,
+        locale,
+      );
+      if (!res.success) {
+        setServerError(res.error.message);
+        return;
+      }
+
+      setTermsAccepted(true);
+      setTermsAcceptedAt(res.data.acceptedAt);
+      setProviderReadiness(res.data.readiness);
+      setStepSuccessToast(tReadiness("termsAcceptedSuccess"));
+      navigateToStage("payment");
+    } finally {
+      setIsAcceptingTerms(false);
+    }
+  };
+
+  // Stage 6 (`optional`) -> save optional experience details + advance to `readiness`
+  const handleCompleteOptionalStage = async () => {
     setServerError(null);
     setStepErrors({});
     setIsSaving(true);
     try {
-      const ok = await persistProfileDraft();
-      if (!ok) return;
+      if (providerId) {
+        const ok = await persistProfileDraft();
+        if (!ok) return;
+      }
       setStepSuccessToast(tOnb("toastStepSavedExperience"));
-      navigateToStage("service");
+      navigateToStage("readiness");
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Step 4 -> Save first service as draft (or update existing service draft)
-  const handleSaveServiceStep = async (advanceAfterSave: boolean) => {
+  // Stage 8 (`service`) -> Save first service (unlocked once WP02 `canCreateService` is true)
+  const handleSaveServiceStep = async (goToDashboardAfterSave: boolean) => {
     setServerError(null);
     const errors: Record<string, string> = {};
 
@@ -579,7 +771,6 @@ export function ProviderOnboardingJourney({
 
     setIsSaving(true);
     try {
-      // Ensure provider draft row exists before creating a service
       if (!providerId) {
         const draftOk = await persistProfileDraft();
         if (!draftOk) return;
@@ -602,14 +793,17 @@ export function ProviderOnboardingJourney({
       formData.set("deliveryType", serviceDeliveryType);
       formData.set("city", city.trim());
       formData.set("area", area.trim());
-      // Always save safely as `draft` inside the onboarding flow unless user already published this service
+
       const existingSvc = editingServiceId
         ? services.find((s) => s.id === editingServiceId)
         : null;
       const targetStatus =
-        existingSvc?.status === "published" && liveReadiness.isCoreProfileReady
+        isPublished && liveAuthoritativeReadiness.canPublishService
           ? "published"
-          : "draft";
+          : existingSvc?.status === "published" &&
+              liveAuthoritativeReadiness.canPublishService
+            ? "published"
+            : "draft";
       formData.set("status", targetStatus);
 
       const res = editingServiceId
@@ -675,40 +869,45 @@ export function ProviderOnboardingJourney({
           : tOnb("toastServiceUpdated"),
       );
 
-      if (advanceAfterSave) {
-        navigateToStage("portfolio");
+      if (goToDashboardAfterSave) {
+        router.push(ROUTES.provider.dashboard);
+        router.refresh();
       }
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Save draft & leave the journey cleanly to resume later
+  // Save draft & leave directly to `/provider/dashboard` (if profile exists) or `/customer/dashboard` — NEVER to legacy `/workspace`!
   const handleSaveDraftAndLeave = async () => {
     setServerError(null);
     setIsLeaving(true);
     try {
-      const savedProviderId = await persistProfileDraft();
+      const canPersistBasic =
+        displayName.trim().length >= MIN_DISPLAY_NAME_LENGTH;
+      const savedProviderId = canPersistBasic
+        ? await persistProfileDraft()
+        : null;
       const targetProviderId = savedProviderId ?? providerId;
-      onLeaveJourney?.();
-      router.push(targetProviderId ? ROUTES.provider.root : "/customer/dashboard");
+      router.push(
+        targetProviderId ? ROUTES.provider.dashboard : ROUTES.customer.dashboard,
+      );
       router.refresh();
     } finally {
       setIsLeaving(false);
     }
   };
 
-  // Final publish action (strictly guarded client + server!)
+  // Stage 7 (`readiness`) -> Publish provider profile (never circularly blocked by `firstService`!)
   const handlePublishNow = async () => {
-    if (!liveReadiness.isReadyToPublish) {
-      setServerError(tOnb("publishBlockedError"));
+    if (!liveAuthoritativeReadiness.canPublishService) {
+      setServerError(tReadiness("publishServiceBlockedMessage"));
       return;
     }
 
     setServerError(null);
     setIsPublishing(true);
     try {
-      // Save any pending profile edits first
       const draftOk = await persistProfileDraft();
       if (!draftOk) return;
 
@@ -746,12 +945,16 @@ export function ProviderOnboardingJourney({
         return tOnb("stages.expertise");
       case "identity":
         return tOnb("stages.identity");
-      case "experience":
-        return tOnb("stages.experience");
+      case "terms":
+        return tOnb("stages.terms");
+      case "payment":
+        return tOnb("stages.payment");
+      case "optional":
+        return tOnb("stages.optional");
+      case "readiness":
+        return tOnb("stages.readiness");
       case "service":
         return tOnb("stages.service");
-      case "portfolio":
-        return tOnb("stages.portfolio");
     }
   };
 
@@ -773,8 +976,10 @@ export function ProviderOnboardingJourney({
         return tOnb("fields.skills");
       case "identityDocument":
         return tOnb("fields.identityDocument");
-      case "firstService":
-        return tOnb("fields.firstService");
+      case "providerTerms":
+        return tOnb("fields.providerTerms");
+      case "paymentMethod":
+        return tOnb("fields.paymentMethod");
     }
   };
 
@@ -784,6 +989,12 @@ export function ProviderOnboardingJourney({
     return tProvider("deliveryTypes.both");
   };
 
+  const getDeliveryDesc = (pref: ProviderDeliveryPreference) => {
+    if (pref === "in_person") return tProvider("deliveryTypes.in_personDesc");
+    if (pref === "remote") return tProvider("deliveryTypes.remoteDesc");
+    return tProvider("deliveryTypes.bothDesc");
+  };
+
   const NextIcon = isRtl ? ArrowLeft : ArrowRight;
   const PrevIcon = isRtl ? ArrowRight : ArrowLeft;
   const slideDistance = prefersReducedMotion ? 0 : 12;
@@ -791,17 +1002,27 @@ export function ProviderOnboardingJourney({
   const exitX = -enterX;
 
   const hasDraftServices = services.some((s) => s.status === "draft");
+  const isIdentityPendingAdmin =
+    liveAuthoritativeReadiness.pendingAdminRequirements.includes(
+      "identity_verification",
+    );
 
   return (
     <div data-provider-onboarding="true" className="mx-auto max-w-4xl space-y-6">
-      {/* Top Header & Leave/Resume Action */}
+      {/* Top Header & Save/Resume Action */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-brand/35 bg-brand-subtle text-brand-text text-xs">
+            <Badge
+              variant="outline"
+              className="border-brand/35 bg-brand-subtle text-brand-text text-xs"
+            >
               {tOnb("journeyBadge")}
             </Badge>
-            <Badge variant={isPublished ? "success" : "secondary"} className="text-xs">
+            <Badge
+              variant={isPublished ? "success" : "secondary"}
+              className="text-xs"
+            >
               {isPublished
                 ? tProvider("status.published")
                 : tProvider("status.draft")}
@@ -844,7 +1065,7 @@ export function ProviderOnboardingJourney({
         </div>
       </div>
 
-      {/* Field-Based Progress Bar & 5-Stage Visual Stepper */}
+      {/* Field-Based Progress Bar & 8-Stage Dependency-Ordered Stepper */}
       <Card className="border-border/90 bg-emerald-card-gradient shadow-xs">
         <CardContent className="space-y-5 p-5 sm:p-6">
           <div className="space-y-2.5">
@@ -871,7 +1092,7 @@ export function ProviderOnboardingJourney({
                 >
                   <AnimatedNumber value={liveReadiness.percentage} />%
                 </span>
-                {liveReadiness.isReadyToPublish && (
+                {liveAuthoritativeReadiness.canPublishService && (
                   <Badge variant="success" className="gap-1 text-xs">
                     <CheckCircle2 className="size-3.5" aria-hidden="true" />
                     <span>{tOnb("readyBadge")}</span>
@@ -901,15 +1122,17 @@ export function ProviderOnboardingJourney({
                 }
                 className={cn(
                   "h-full rounded-full",
-                  liveReadiness.isReadyToPublish ? "bg-success" : "bg-brand",
+                  liveAuthoritativeReadiness.canPublishService
+                    ? "bg-success"
+                    : "bg-brand",
                 )}
               />
             </div>
           </div>
 
-          {/* 6 Interactive Stages */}
+          {/* 8 Interactive Dependency-Ordered Stages */}
           <nav aria-label={tOnb("stepperAriaLabel")}>
-            <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {liveReadiness.stages.map((stage, index) => {
                 const isActive = activeStage === stage.id;
                 return (
@@ -969,15 +1192,23 @@ export function ProviderOnboardingJourney({
         </CardContent>
       </Card>
 
-      {/* Short Step Completion Feedback Toast (Subtle Motion, Honors Reduced Motion) */}
+      {/* Step Completion Feedback Toast */}
       <AnimatePresence>
         {stepSuccessToast && (
           <motion.div
             key="onboarding-step-toast"
             data-onboarding-toast="true"
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.99 }}
+            initial={
+              prefersReducedMotion
+                ? { opacity: 1 }
+                : { opacity: 0, y: -6, scale: 0.99 }
+            }
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: -4, scale: 0.99 }
+            }
             transition={
               prefersReducedMotion
                 ? REDUCED_MOTION_TRANSITION
@@ -1022,7 +1253,7 @@ export function ProviderOnboardingJourney({
           }
         >
           {/* ================================================================= */}
-          {/* STAGE 1: Basic Personal Profile & Delivery (Zero Re-Entry!)       */}
+          {/* STAGE 1 (`basic`): Basic Information                              */}
           {/* ================================================================= */}
           {activeStage === "basic" && (
             <Card data-onboarding-panel="basic" className="border-border/90 shadow-xs">
@@ -1039,67 +1270,63 @@ export function ProviderOnboardingJourney({
               </CardHeader>
 
               <CardContent className="space-y-6">
-                {/* Existing Personal Account Data Summary — Never Re-Asked! */}
                 <div className="rounded-lg border border-primary/25 bg-primary/[0.04] p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+                      <ShieldCheck
+                        className="size-4 text-primary"
+                        aria-hidden="true"
+                      />
                       <span className="text-xs font-semibold text-foreground">
                         {tOnb("stage1.reusedFromProfileTitle")}
                       </span>
                     </div>
-                    <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    >
                       <Link href={ROUTES.profile.edit}>
-                        <Pencil className="size-3" aria-hidden="true" />
-                        <span>{tOnb("stage1.editPersonalProfileLink")}</span>
+                        {tOnb("stage1.editAccountLink")}
                       </Link>
                     </Button>
                   </div>
 
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    <Badge variant="secondary" className="gap-1.5 py-1 px-2.5">
-                      <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
-                      <span>
-                        {tOnb("fields.displayName")}:{" "}
-                        <strong>{workspace.accountFullName}</strong>
+                  <div className="grid gap-2 text-xs sm:grid-cols-2">
+                    <div className="flex items-center justify-between rounded-md border border-border/70 bg-card/80 px-3 py-2">
+                      <span className="text-muted-foreground">
+                        {tOnb("stage1.accountNameLabel")}
                       </span>
-                    </Badge>
-
-                    {workspace.accountCity && workspace.accountArea && (
-                      <Badge variant="secondary" className="gap-1.5 py-1 px-2.5">
-                        <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
-                        <span>
-                          {tOnb("fields.location")}:{" "}
-                          <strong>
-                            {workspace.accountCity} — {workspace.accountArea}
-                          </strong>
+                      <span className="font-semibold text-foreground">
+                        {workspace.accountFullName || "—"}
+                      </span>
+                    </div>
+                    {workspace.accountPhone ? (
+                      <div className="flex items-center justify-between rounded-md border border-border/70 bg-card/80 px-3 py-2">
+                        <span className="text-muted-foreground">
+                          {tOnb("stage1.accountPhoneLabel")}
                         </span>
-                      </Badge>
-                    )}
-
-                    {workspace.accountPhone && (
-                      <Badge variant="secondary" className="gap-1.5 py-1 px-2.5">
-                        <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
-                        <span dir="ltr">{workspace.accountPhone}</span>
-                      </Badge>
-                    )}
+                        <span
+                          dir="ltr"
+                          className="font-mono font-semibold text-foreground"
+                        >
+                          {workspace.accountPhone}
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 
-                {/* Professional Display Name (Pre-filled from Personal Profile) */}
                 <RequiredFieldsLegend />
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="onb-display-name" required>
-                      {tProvider("form.displayNameLabel")}
-                    </Label>
-                    <span className="text-[11px] text-muted-foreground">
-                      {tOnb("stage1.displayNamePrefilledHint")}
-                    </span>
-                  </div>
+                  <Label htmlFor="onb-display-name" required>
+                    {tProvider("form.displayNameLabel")}
+                  </Label>
                   <Input
                     id="onb-display-name"
+                    type="text"
                     value={displayName}
                     onChange={(e) => {
                       setDisplayName(e.target.value);
@@ -1118,27 +1345,38 @@ export function ProviderOnboardingJourney({
                     aria-describedby={
                       stepErrors.displayName
                         ? "onb-display-name-error"
-                        : undefined
+                        : "onb-display-name-hint"
                     }
                   />
-                  <FormFieldError
-                    id="onb-display-name-error"
-                    message={stepErrors.displayName}
-                  />
+                  {stepErrors.displayName ? (
+                    <FormFieldError
+                      id="onb-display-name-error"
+                      message={stepErrors.displayName}
+                    />
+                  ) : (
+                    <p
+                      id="onb-display-name-hint"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {tOnb("stage1.displayNameHint")}
+                    </p>
+                  )}
                 </div>
 
-                {/* Location: Only Shown Automatically If Missing from Personal Profile! */}
-                {!showLocationEditor && city && area ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/60 p-4">
+                {!showLocationEditor && city.trim() && area.trim() ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/60 p-3.5">
                     <div className="flex items-center gap-2.5 text-sm">
-                      <MapPin className="size-4 text-primary" aria-hidden="true" />
+                      <MapPin
+                        className="size-4 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
                       <div>
-                        <span className="font-medium text-foreground block">
+                        <span className="font-semibold text-foreground">
                           {city} — {area}
                         </span>
-                        <span className="text-xs text-muted-foreground">
-                          {tOnb("stage1.locationAlreadyCompleteHint")}
-                        </span>
+                        <p className="text-xs text-muted-foreground">
+                          {tOnb("stage1.locationReusedNote")}
+                        </p>
                       </div>
                     </div>
                     <Button
@@ -1146,18 +1384,21 @@ export function ProviderOnboardingJourney({
                       variant="outline"
                       size="sm"
                       onClick={() => setShowLocationEditor(true)}
+                      className="gap-1.5 text-xs"
                     >
-                      {tOnb("stage1.changeLocationButton")}
+                      <Pencil className="size-3.5" aria-hidden="true" />
+                      <span>{tOnb("stage1.changeLocationButton")}</span>
                     </Button>
                   </div>
                 ) : (
-                  <div className="grid gap-5 sm:grid-cols-2 rounded-lg border border-border/80 bg-surface/40 p-4">
-                    <div className="space-y-2">
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="space-y-2.5">
                       <Label htmlFor="onb-city" required>
                         {tProvider("form.cityLabel")}
                       </Label>
                       <Input
                         id="onb-city"
+                        type="text"
                         value={city}
                         onChange={(e) => {
                           setCity(e.target.value);
@@ -1177,16 +1418,10 @@ export function ProviderOnboardingJourney({
                           stepErrors.city ? "onb-city-error" : undefined
                         }
                       />
-                      {stepErrors.city ? (
-                        <FormFieldError
-                          id="onb-city-error"
-                          message={stepErrors.city}
-                        />
-                      ) : city.trim().length < 2 ? (
-                        <p className="text-xs text-warning-subtle-foreground">
-                          {tOnb("stage1.missingCityHint")}
-                        </p>
-                      ) : null}
+                      <FormFieldError
+                        id="onb-city-error"
+                        message={stepErrors.city}
+                      />
 
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {citiesCatalog.map((c) => {
@@ -1196,21 +1431,20 @@ export function ProviderOnboardingJourney({
                             <button
                               key={c.slug}
                               type="button"
+                              disabled={isSaving}
                               onClick={() => {
                                 setCity(label);
-                                if (stepErrors.city) {
-                                  setStepErrors((p) => {
-                                    const copy = { ...p };
-                                    delete copy.city;
-                                    return copy;
-                                  });
-                                }
+                                setStepErrors((p) => {
+                                  const next = { ...p };
+                                  delete next.city;
+                                  return next;
+                                });
                               }}
                               className={cn(
-                                "rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer",
+                                "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                                 isSelected
                                   ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+                                  : "border-border bg-surface text-muted-foreground hover:text-foreground",
                               )}
                             >
                               {label}
@@ -1220,12 +1454,13 @@ export function ProviderOnboardingJourney({
                       </div>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       <Label htmlFor="onb-area" required>
                         {tProvider("form.areaLabel")}
                       </Label>
                       <Input
                         id="onb-area"
+                        type="text"
                         value={area}
                         onChange={(e) => {
                           setArea(e.target.value);
@@ -1245,45 +1480,39 @@ export function ProviderOnboardingJourney({
                           stepErrors.area ? "onb-area-error" : undefined
                         }
                       />
-                      {stepErrors.area ? (
-                        <FormFieldError
-                          id="onb-area-error"
-                          message={stepErrors.area}
-                        />
-                      ) : area.trim().length < 2 ? (
-                        <p className="text-xs text-warning-subtle-foreground">
-                          {tOnb("stage1.missingAreaHint")}
-                        </p>
-                      ) : null}
+                      <FormFieldError
+                        id="onb-area-error"
+                        message={stepErrors.area}
+                      />
 
                       {selectedCityCatalog &&
                         selectedCityCatalog.areas.length > 0 && (
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {selectedCityCatalog.areas.map((a) => {
-                              const label = locale === "ar" ? a.nameAr : a.nameEn;
-                              const isSelected = area.trim() === label;
+                              const areaLabel =
+                                locale === "ar" ? a.nameAr : a.nameEn;
+                              const isSelected = area.trim() === areaLabel;
                               return (
                                 <button
                                   key={a.slug}
                                   type="button"
+                                  disabled={isSaving}
                                   onClick={() => {
-                                    setArea(label);
-                                    if (stepErrors.area) {
-                                      setStepErrors((p) => {
-                                        const copy = { ...p };
-                                        delete copy.area;
-                                        return copy;
-                                      });
-                                    }
+                                    setArea(areaLabel);
+                                    setStepErrors((p) => {
+                                      const next = { ...p };
+                                      delete next.area;
+                                      return next;
+                                    });
                                   }}
                                   className={cn(
-                                    "rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer",
+                                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                                     isSelected
                                       ? "border-primary bg-primary text-primary-foreground"
-                                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                                      : "border-border bg-surface text-muted-foreground hover:text-foreground",
                                   )}
                                 >
-                                  {label}
+                                  {areaLabel}
                                 </button>
                               );
                             })}
@@ -1293,34 +1522,38 @@ export function ProviderOnboardingJourney({
                   </div>
                 )}
 
-                {/* Preferred Service Delivery Mode */}
                 <div className="space-y-2.5">
                   <Label>{tProvider("deliveryTypes.label")}</Label>
-                  <div className="grid gap-2.5 sm:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     {PROVIDER_DELIVERY_TYPES.map((pref) => {
-                      const active = deliveryPreference === pref;
+                      const isSelected = deliveryPreference === pref;
                       return (
                         <button
                           key={pref}
                           type="button"
+                          disabled={isSaving}
                           onClick={() => setDeliveryPreference(pref)}
+                          aria-pressed={isSelected}
                           className={cn(
-                            "flex items-center gap-2 rounded-lg border p-3 text-xs font-semibold transition-colors cursor-pointer text-start",
-                            active
-                              ? "border-primary bg-primary/10 text-foreground"
-                              : "border-border bg-surface/50 text-muted-foreground hover:text-foreground",
+                            "flex flex-col items-start gap-1 rounded-lg border p-3.5 text-start transition-colors cursor-pointer",
+                            isSelected
+                              ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                              : "border-border bg-surface/50 hover:bg-surface",
                           )}
                         >
-                          <Globe className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                          <span>{getDeliveryLabel(pref)}</span>
+                          <span className="text-xs font-semibold text-foreground">
+                            {getDeliveryLabel(pref)}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground leading-relaxed">
+                            {getDeliveryDesc(pref)}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Footer Navigation */}
-                <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+                <div className="flex items-center justify-end border-t border-border pt-4">
                   <Button
                     type="button"
                     isLoading={isSaving}
@@ -1338,23 +1571,113 @@ export function ProviderOnboardingJourney({
           )}
 
           {/* ================================================================= */}
-          {/* STAGE 2: Bio, Specialization & Skills                             */}
+          {/* STAGE 2 (`expertise`): Expertise & Skills                         */}
           {/* ================================================================= */}
           {activeStage === "expertise" && (
-            <Card data-onboarding-panel="expertise" className="border-border/90 shadow-xs">
+            <Card
+              data-onboarding-panel="expertise"
+              className="border-border/90 shadow-xs"
+            >
               <CardHeader>
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                    <Sparkles className="size-5" aria-hidden="true" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <Sparkles className="size-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <CardTitle>{tOnb("stage2.title")}</CardTitle>
+                      <CardDescription>{tOnb("stage2.subtitle")}</CardDescription>
+                    </div>
                   </div>
-                  <div>
-                    <CardTitle>{tOnb("stage2.title")}</CardTitle>
-                    <CardDescription>{tOnb("stage2.subtitle")}</CardDescription>
-                  </div>
+
+                  {providerId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowAiExpertiseHelper((v) => !v)}
+                      aria-expanded={showAiExpertiseHelper}
+                      className="gap-1.5 text-xs"
+                    >
+                      <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                      <span>{tProvider("aiToolsToggleLabel")}</span>
+                      <ChevronDown
+                        className={cn(
+                          "size-3.5 transition-transform",
+                          showAiExpertiseHelper && "rotate-180",
+                        )}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
 
-              <CardContent className="space-y-5">
+              <CardContent className="space-y-6">
+                {showAiExpertiseHelper && providerId && (
+                  <ProfileImproveAssistant
+                    locale={locale}
+                    profileSnapshot={{
+                      displayName,
+                      primaryCategoryName: activePrimaryCategoryObj
+                        ? locale === "ar"
+                          ? activePrimaryCategoryObj.nameAr
+                          : activePrimaryCategoryObj.nameEn
+                        : "",
+                      primarySpecialization,
+                      headlineAr,
+                      headlineEn,
+                      bioAr,
+                      bioEn,
+                      experienceSummary,
+                      yearsOfExperience,
+                      skills: [...skills],
+                      city,
+                      area,
+                      qualificationsCount: qualifications.length,
+                    }}
+                    onApplyProfileSuggestion={(suggestion) => {
+                      setAiUndoSnapshot({
+                        headlineAr,
+                        headlineEn,
+                        bioAr,
+                        bioEn,
+                        skills: [...skills],
+                      });
+                      if (suggestion.headlineAr) {
+                        setHeadlineAr(suggestion.headlineAr);
+                      }
+                      if (suggestion.headlineEn) {
+                        setHeadlineEn(suggestion.headlineEn);
+                      }
+                      if (suggestion.bioAr) {
+                        setBioAr(suggestion.bioAr);
+                      }
+                      if (suggestion.bioEn) {
+                        setBioEn(suggestion.bioEn);
+                      }
+                      if (
+                        suggestion.organizedSkills &&
+                        suggestion.organizedSkills.length > 0
+                      ) {
+                        setSkills(
+                          suggestion.organizedSkills.slice(0, MAX_SKILLS_COUNT),
+                        );
+                      }
+                    }}
+                    onUndo={() => {
+                      if (!aiUndoSnapshot) return;
+                      setHeadlineAr(aiUndoSnapshot.headlineAr);
+                      setHeadlineEn(aiUndoSnapshot.headlineEn);
+                      setBioAr(aiUndoSnapshot.bioAr);
+                      setBioEn(aiUndoSnapshot.bioEn);
+                      setSkills(aiUndoSnapshot.skills);
+                      setAiUndoSnapshot(null);
+                    }}
+                    canUndo={Boolean(aiUndoSnapshot)}
+                  />
+                )}
+
                 <RequiredFieldsLegend />
 
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -1363,9 +1686,10 @@ export function ProviderOnboardingJourney({
                       {tProvider("form.primaryCategoryLabel")}
                     </Label>
                     <Select
-                      value={primaryCategoryId || ""}
+                      value={primaryCategoryId ? primaryCategoryId : "__none__"}
                       onValueChange={(value) => {
-                        setPrimaryCategoryId(value);
+                        const val = value === "__none__" ? "" : value;
+                        setPrimaryCategoryId(val);
                         if (stepErrors.primaryCategoryId) {
                           setStepErrors((p) => {
                             const c = { ...p };
@@ -1394,6 +1718,9 @@ export function ProviderOnboardingJourney({
                         />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="__none__">
+                          {tProvider("form.primaryCategoryPlaceholder")}
+                        </SelectItem>
                         {categories.map((cat) => (
                           <SelectItem key={cat.slug} value={cat.id}>
                             {locale === "ar" ? cat.nameAr : cat.nameEn}
@@ -1413,6 +1740,7 @@ export function ProviderOnboardingJourney({
                     </Label>
                     <Input
                       id="onb-specialization"
+                      type="text"
                       value={primarySpecialization}
                       onChange={(e) => {
                         setPrimarySpecialization(e.target.value);
@@ -1448,12 +1776,13 @@ export function ProviderOnboardingJourney({
                     <Label htmlFor="onb-headline" required>
                       {tProvider("form.headlineArLabel")}
                     </Label>
-                    <span className="text-[11px] text-muted-foreground font-mono">
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       {headlineAr.trim().length}/{MIN_HEADLINE_LENGTH}+
                     </span>
                   </div>
                   <Input
                     id="onb-headline"
+                    type="text"
                     value={headlineAr}
                     onChange={(e) => {
                       setHeadlineAr(e.target.value);
@@ -1473,17 +1802,10 @@ export function ProviderOnboardingJourney({
                       stepErrors.headlineAr ? "onb-headline-error" : undefined
                     }
                   />
-                  {stepErrors.headlineAr ? (
-                    <FormFieldError
-                      id="onb-headline-error"
-                      message={stepErrors.headlineAr}
-                    />
-                  ) : headlineAr.trim().length > 0 &&
-                    headlineAr.trim().length < MIN_HEADLINE_LENGTH ? (
-                    <p className="text-xs text-muted-foreground">
-                      {tVal("headlineMinLength")}
-                    </p>
-                  ) : null}
+                  <FormFieldError
+                    id="onb-headline-error"
+                    message={stepErrors.headlineAr}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -1491,7 +1813,7 @@ export function ProviderOnboardingJourney({
                     <Label htmlFor="onb-bio" required>
                       {tProvider("form.bioArLabel")}
                     </Label>
-                    <span className="text-[11px] text-muted-foreground font-mono">
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       {bioAr.trim().length}/{MIN_PROVIDER_BIO_LENGTH}+
                     </span>
                   </div>
@@ -1517,26 +1839,20 @@ export function ProviderOnboardingJourney({
                       stepErrors.bioAr ? "onb-bio-error" : undefined
                     }
                   />
-                  {stepErrors.bioAr ? (
-                    <FormFieldError
-                      id="onb-bio-error"
-                      message={stepErrors.bioAr}
-                    />
-                  ) : bioAr.trim().length < MIN_PROVIDER_BIO_LENGTH ? (
-                    <p className="text-xs text-muted-foreground">
-                      {tVal("providerBioMinLength")}
-                    </p>
-                  ) : null}
+                  <FormFieldError
+                    id="onb-bio-error"
+                    message={stepErrors.bioAr}
+                  />
                 </div>
 
-                {/* Skills Manager */}
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <Label htmlFor="onb-skill-input" required>
                     {tProvider("form.skillsLabel")}
                   </Label>
                   <div className="flex gap-2">
                     <Input
                       id="onb-skill-input"
+                      type="text"
                       value={skillInput}
                       onChange={(e) => setSkillInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -1594,13 +1910,13 @@ export function ProviderOnboardingJourney({
                   />
                 </div>
 
-                {/* Footer Navigation */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => navigateToStage("basic")}
+                    onClick={goToPreviousStage}
                     disabled={isSaving}
+                    data-onboarding-prev="expertise"
                     className="gap-1.5"
                   >
                     <PrevIcon className="size-4" aria-hidden="true" />
@@ -1624,12 +1940,30 @@ export function ProviderOnboardingJourney({
           )}
 
           {/* ================================================================= */}
-          {/* STAGE: Provider Identity Verification (Required for Onboarding)   */}
+          {/* STAGE 3 (`identity`): Identity Verification                       */}
           {/* ================================================================= */}
           {activeStage === "identity" && (
             <div data-onboarding-panel="identity" className="space-y-5">
+              {!providerId ? (
+                <Alert variant="info">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    <span>{tOnb("saveBasicBeforeStepNotice")}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigateToStage("basic")}
+                    >
+                      {tOnb("stages.basic")}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
               <ProviderIdentityVerificationCard
                 locale={locale}
+                initialStatus={workspace.ownIdentityStatus ?? null}
                 hasProviderProfile={Boolean(providerId)}
                 onStatusChanged={(nextStatus) => setIdentityStatus(nextStatus)}
               />
@@ -1638,7 +1972,8 @@ export function ProviderOnboardingJourney({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => navigateToStage("expertise")}
+                  onClick={goToPreviousStage}
+                  data-onboarding-prev="identity"
                   className="gap-1.5"
                 >
                   <PrevIcon className="size-4" aria-hidden="true" />
@@ -1647,7 +1982,7 @@ export function ProviderOnboardingJourney({
 
                 <Button
                   type="button"
-                  onClick={() => navigateToStage("experience")}
+                  onClick={() => navigateToStage("terms")}
                   data-onboarding-next="identity"
                   className="gap-2"
                 >
@@ -1659,10 +1994,230 @@ export function ProviderOnboardingJourney({
           )}
 
           {/* ================================================================= */}
-          {/* STAGE 3: Experience & Qualifications (Recommended / Optional)     */}
+          {/* STAGE 4 (`terms`): Provider Terms Acceptance                      */}
           {/* ================================================================= */}
-          {activeStage === "experience" && (
-            <div data-onboarding-panel="experience" className="space-y-5">
+          {activeStage === "terms" && (
+            <Card data-onboarding-panel="terms" className="border-border/90 shadow-xs">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <FileCheck2 className="size-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <CardTitle>{tOnb("termsStage.title")}</CardTitle>
+                      <CardDescription>
+                        {tOnb("termsStage.subtitle")}
+                      </CardDescription>
+                    </div>
+                  </div>
+                  {termsAccepted ? (
+                    <Badge variant="success" className="gap-1 text-xs">
+                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      <span>{tReadiness("status.completed")}</span>
+                    </Badge>
+                  ) : null}
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-5">
+                <div className="rounded-lg border border-border/80 bg-surface/60 p-4 space-y-3">
+                  <p className="text-xs leading-relaxed text-foreground">
+                    {tReadiness("termsBoxBody")}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {[
+                      { href: ROUTES.terms, label: tFooter("termsLink") },
+                      {
+                        href: ROUTES.servicePolicy,
+                        label: tFooter("servicePolicyLink"),
+                      },
+                      {
+                        href: ROUTES.paymentCancellationPolicy,
+                        label: tFooter("paymentCancellationLink"),
+                      },
+                      { href: ROUTES.privacy, label: tFooter("privacyLink") },
+                    ].map((policy) => (
+                      <Link
+                        key={policy.href}
+                        href={policy.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-primary hover:border-primary/40"
+                      >
+                        <span>{policy.label}</span>
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                {termsAccepted ? (
+                  <Alert variant="success">
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                    <AlertDescription className="text-xs font-medium">
+                      {tReadiness("termsAcceptedSuccess")} (
+                      {providerReadiness.policy.currentTermsVersion})
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <div className="space-y-3 rounded-lg border border-primary/25 bg-primary/[0.04] p-4">
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        id="onb-provider-terms-consent"
+                        type="checkbox"
+                        checked={termsConsentChecked}
+                        onChange={(e) => {
+                          setTermsConsentChecked(e.target.checked);
+                          if (stepErrors.termsConsent) {
+                            setStepErrors((p) => {
+                              const next = { ...p };
+                              delete next.termsConsent;
+                              return next;
+                            });
+                          }
+                        }}
+                        disabled={isAcceptingTerms}
+                        className="mt-0.5 size-4 rounded border-border accent-primary cursor-pointer"
+                      />
+                      <Label
+                        htmlFor="onb-provider-terms-consent"
+                        className="cursor-pointer text-xs leading-relaxed font-medium text-foreground"
+                      >
+                        {tReadiness("termsCheckboxLabel")}
+                      </Label>
+                    </div>
+                    <FormFieldError
+                      id="onb-provider-terms-error"
+                      message={stepErrors.termsConsent}
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={goToPreviousStage}
+                    disabled={isAcceptingTerms}
+                    data-onboarding-prev="terms"
+                    className="gap-1.5"
+                  >
+                    <PrevIcon className="size-4" aria-hidden="true" />
+                    <span>{tOnb("previousStep")}</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    isLoading={isAcceptingTerms}
+                    disabled={isAcceptingTerms}
+                    onClick={handleAcceptTermsAndContinue}
+                    data-onboarding-next="terms"
+                    className="gap-2"
+                  >
+                    <span>
+                      {termsAccepted
+                        ? tOnb("saveAndContinue")
+                        : tReadiness("acceptTermsButton")}
+                    </span>
+                    <NextIcon className="size-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* ================================================================= */}
+          {/* STAGE 5 (`payment`): Required Payment-Receiving Methods           */}
+          {/* ================================================================= */}
+          {activeStage === "payment" && (
+            <div data-onboarding-panel="payment" className="space-y-5">
+              {!providerId ? (
+                <Alert variant="info">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    <span>{tOnb("saveBasicBeforeStepNotice")}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigateToStage("basic")}
+                    >
+                      {tOnb("stages.basic")}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <>
+                  <Card className="border-border/90 shadow-xs">
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                            <Landmark className="size-5" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <CardTitle>{tOnb("paymentStage.title")}</CardTitle>
+                            <CardDescription>
+                              {tOnb("paymentStage.subtitle")}
+                            </CardDescription>
+                          </div>
+                        </div>
+                        {activePaymentMethodsCount > 0 ? (
+                          <Badge variant="success" className="gap-1 text-xs">
+                            <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                            <span>
+                              {tOnb("paymentStage.activeCountBadge", {
+                                count: activePaymentMethodsCount,
+                              })}
+                            </span>
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </CardHeader>
+                  </Card>
+
+                  <ProviderPaymentMethodsManager
+                    locale={locale}
+                    initialMethods={paymentMethods}
+                    onMethodsChange={(nextMethods) =>
+                      setPaymentMethods(nextMethods)
+                    }
+                  />
+                </>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={goToPreviousStage}
+                  data-onboarding-prev="payment"
+                  className="gap-1.5"
+                >
+                  <PrevIcon className="size-4" aria-hidden="true" />
+                  <span>{tOnb("previousStep")}</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={() => navigateToStage("optional")}
+                  data-onboarding-next="payment"
+                  className="gap-2"
+                >
+                  <span>{tOnb("saveAndContinue")}</span>
+                  <NextIcon className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* STAGE 6 (`optional`): Optional Qualifications & Portfolio         */}
+          {/* ================================================================= */}
+          {activeStage === "optional" && (
+            <div data-onboarding-panel="optional" className="space-y-5">
               <Card className="border-border/90 shadow-xs">
                 <CardHeader>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1719,13 +2274,93 @@ export function ProviderOnboardingJourney({
               </Card>
 
               {providerId ? (
-                <ProviderQualificationsManager
-                  locale={locale}
-                  initialQualifications={qualifications}
-                  onQualificationsChange={(nextItems) => {
-                    setQualifications(nextItems);
-                  }}
-                />
+                <>
+                  <ProviderQualificationsManager
+                    locale={locale}
+                    initialQualifications={qualifications}
+                    onQualificationsChange={(nextItems) => {
+                      setQualifications(nextItems);
+                    }}
+                  />
+
+                  <Card className="border-border/90 shadow-xs">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
+                            <FolderKanban className="size-5" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <CardTitle>{tOnb("stage5.portfolioTitle")}</CardTitle>
+                            <CardDescription>
+                              {tOnb("stage5.portfolioSubtitle")}
+                            </CardDescription>
+                          </div>
+                        </div>
+                        <Badge variant="outline" className="text-xs">
+                          {tOnb("optionalRecommendedBadge")}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="space-y-4">
+                      {portfolioItems.length > 0 ? (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {portfolioItems.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center gap-3 rounded-lg border border-border bg-surface/60 p-3"
+                            >
+                              {item.image_url && (
+                                <Image
+                                  src={item.image_url}
+                                  alt={item.title}
+                                  width={48}
+                                  height={48}
+                                  sizes="48px"
+                                  unoptimized={shouldBypassImageOptimization(
+                                    item.image_url,
+                                  )}
+                                  className="size-12 shrink-0 rounded-md object-cover border border-border"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-foreground">
+                                  {item.title}
+                                </p>
+                                <Badge
+                                  variant={
+                                    item.is_published ? "secondary" : "outline"
+                                  }
+                                  className="mt-1 text-[10px]"
+                                >
+                                  {item.is_published
+                                    ? tProvider("status.published")
+                                    : tProvider("status.draft")}
+                                </Badge>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                          {tOnb("stage5.portfolioEmptyNote")}
+                        </p>
+                      )}
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsPortfolioDialogOpen(true)}
+                        className="gap-1.5"
+                      >
+                        <Plus className="size-4" aria-hidden="true" />
+                        <span>{tPortfolio("addItemButton")}</span>
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </>
               ) : (
                 <Alert variant="info">
                   <AlertCircle className="size-4" aria-hidden="true" />
@@ -1735,12 +2370,13 @@ export function ProviderOnboardingJourney({
                 </Alert>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => navigateToStage("expertise")}
+                  onClick={goToPreviousStage}
                   disabled={isSaving}
+                  data-onboarding-prev="optional"
                   className="gap-1.5"
                 >
                   <PrevIcon className="size-4" aria-hidden="true" />
@@ -1751,8 +2387,8 @@ export function ProviderOnboardingJourney({
                   type="button"
                   isLoading={isSaving}
                   disabled={isSaving}
-                  onClick={handleCompleteExperienceStage}
-                  data-onboarding-next="experience"
+                  onClick={handleCompleteOptionalStage}
+                  data-onboarding-next="optional"
                   className="gap-2"
                 >
                   <span>{tOnb("saveAndContinue")}</span>
@@ -1763,7 +2399,246 @@ export function ProviderOnboardingJourney({
           )}
 
           {/* ================================================================= */}
-          {/* STAGE 4: First Service Setup (Draft & Ready Support)              */}
+          {/* STAGE 7 (`readiness`): Profile Readiness & Publication            */}
+          {/* ================================================================= */}
+          {activeStage === "readiness" && (
+            <div data-onboarding-panel="readiness" className="space-y-6">
+              <Card
+                data-onboarding-publish-card="true"
+                className={cn(
+                  "border shadow-xs",
+                  liveAuthoritativeReadiness.canPublishService
+                    ? "border-success/45 bg-success-subtle/20"
+                    : "border-border/90",
+                )}
+              >
+                <CardHeader>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={cn(
+                          "flex size-9 items-center justify-center rounded-md",
+                          liveAuthoritativeReadiness.canPublishService
+                            ? "bg-success/15 text-success"
+                            : "bg-primary/10 text-primary",
+                        )}
+                      >
+                        <Rocket className="size-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <CardTitle>{tOnb("stage5.readinessTitle")}</CardTitle>
+                        <CardDescription>
+                          {liveAuthoritativeReadiness.canPublishService
+                            ? tOnb("stage5.readyConfirmDesc")
+                            : isIdentityPendingAdmin &&
+                                liveReadiness.isReadyToPublish
+                              ? tReadiness("pendingAdminNotice")
+                              : tOnb("stage5.missingItemsDesc")}
+                        </CardDescription>
+                      </div>
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="space-y-5">
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {liveReadiness.fieldChecks.map((check) => (
+                      <li
+                        key={check.key}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs",
+                          check.isComplete
+                            ? "border-success/35 bg-success-subtle/40 text-foreground"
+                            : "border-warning/40 bg-warning-subtle/30 text-foreground",
+                        )}
+                      >
+                        <span className="inline-flex items-center gap-2 font-medium">
+                          {check.isComplete ? (
+                            <CheckCircle2
+                              className="size-4 shrink-0 text-success"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <AlertCircle
+                              className="size-4 shrink-0 text-warning-subtle-foreground"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{getRequiredFieldLabel(check.key)}</span>
+                        </span>
+
+                        {!check.isComplete && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => navigateToStage(check.stage)}
+                            className="h-6 px-2 text-[11px] text-primary hover:text-primary"
+                          >
+                            {tOnb("stage5.completeFieldAction")}
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {justPublishedResult || isPublished ? (
+                    <Alert
+                      variant="success"
+                      data-onboarding-published-confirm="true"
+                    >
+                      <CheckCircle2 className="size-4" aria-hidden="true" />
+                      <AlertTitle>
+                        {tOnb("stage5.publishedSuccessTitle")}
+                      </AlertTitle>
+                      <AlertDescription className="space-y-3">
+                        <p>{tOnb("stage5.publishedSuccessDesc")}</p>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => navigateToStage("service")}
+                            className="gap-1.5"
+                          >
+                            <Briefcase className="size-3.5" aria-hidden="true" />
+                            <span>{tOnb("stages.service")}</span>
+                          </Button>
+                          <Button asChild variant="outline" size="sm" className="gap-1.5">
+                            <Link
+                              href={`${ROUTES.providers}/${justPublishedResult?.slug || slug}`}
+                            >
+                              <Eye className="size-3.5" aria-hidden="true" />
+                              <span>{tProvider("viewPublicProfileButton")}</span>
+                            </Link>
+                          </Button>
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={ROUTES.provider.dashboard}>
+                              {tOnb("stage5.goToDashboardButton")}
+                            </Link>
+                          </Button>
+                        </div>
+                      </AlertDescription>
+                    </Alert>
+                  ) : liveAuthoritativeReadiness.canPublishService ? (
+                    <div className="space-y-4">
+                      <Alert
+                        variant="success"
+                        data-onboarding-ready-confirm="true"
+                      >
+                        <CheckCircle2 className="size-4" aria-hidden="true" />
+                        <AlertTitle>{tOnb("stage5.readyConfirmTitle")}</AlertTitle>
+                        <AlertDescription>
+                          {tOnb("stage5.readyConfirmBody")}
+                        </AlertDescription>
+                      </Alert>
+
+                      {hasDraftServices && (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface/60 p-3.5">
+                          <div className="space-y-0.5">
+                            <Label
+                              htmlFor="onb-publish-draft-services"
+                              className="text-xs font-semibold cursor-pointer"
+                            >
+                              {tOnb("stage5.publishDraftServicesLabel")}
+                            </Label>
+                            <p className="text-[11px] text-muted-foreground">
+                              {tOnb("stage5.publishDraftServicesHint")}
+                            </p>
+                          </div>
+                          <Switch
+                            id="onb-publish-draft-services"
+                            checked={publishDraftServicesToo}
+                            onCheckedChange={setPublishDraftServicesToo}
+                            disabled={isPublishing}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : isIdentityPendingAdmin && liveReadiness.isReadyToPublish ? (
+                    <Alert
+                      variant="info"
+                      data-onboarding-pending-admin="true"
+                    >
+                      <Clock className="size-4" aria-hidden="true" />
+                      <AlertTitle>
+                        {tReadiness("status.pending_admin")}
+                      </AlertTitle>
+                      <AlertDescription>
+                        {tReadiness("pendingAdminNotice")}
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <Alert
+                      variant="info"
+                      data-onboarding-publish-blocked="true"
+                    >
+                      <AlertCircle className="size-4" aria-hidden="true" />
+                      <AlertTitle>{tOnb("stage5.notReadyTitle")}</AlertTitle>
+                      <AlertDescription>
+                        {tOnb("stage5.notReadyDesc")}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={goToPreviousStage}
+                      disabled={isPublishing}
+                      data-onboarding-prev="readiness"
+                      className="gap-1.5"
+                    >
+                      <PrevIcon className="size-4" aria-hidden="true" />
+                      <span>{tOnb("previousStep")}</span>
+                    </Button>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isPublished && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isPublishing || isLeaving}
+                            onClick={handleSaveDraftAndLeave}
+                          >
+                            {tOnb("stage5.keepAsDraftButton")}
+                          </Button>
+                          {liveAuthoritativeReadiness.canPublishService ? (
+                            <Button
+                              type="button"
+                              isLoading={isPublishing}
+                              disabled={isPublishing}
+                              onClick={handlePublishNow}
+                              data-onboarding-publish-submit="true"
+                              className="gap-2"
+                            >
+                              <Rocket className="size-4" aria-hidden="true" />
+                              <span>{tOnb("stage5.publishNowButton")}</span>
+                            </Button>
+                          ) : null}
+                        </>
+                      )}
+
+                      <Button
+                        type="button"
+                        variant={isPublished ? "default" : "secondary"}
+                        onClick={() => navigateToStage("service")}
+                        data-onboarding-next="readiness"
+                        className="gap-2"
+                      >
+                        <span>{tOnb("stages.service")}</span>
+                        <NextIcon className="size-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* STAGE 8 (`service`): First Service Creation                       */}
           {/* ================================================================= */}
           {activeStage === "service" && (
             <Card data-onboarding-panel="service" className="border-border/90 shadow-xs">
@@ -1778,14 +2653,18 @@ export function ProviderOnboardingJourney({
                       <CardDescription>{tOnb("stage4.subtitle")}</CardDescription>
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-xs">
-                    {tOnb("stage4.draftSupportedBadge")}
-                  </Badge>
+                  {liveAuthoritativeReadiness.canCreateService ? (
+                    <Button asChild variant="outline" size="sm" className="gap-1.5 text-xs">
+                      <Link href={ROUTES.provider.serviceNew}>
+                        <Plus className="size-3.5" aria-hidden="true" />
+                        <span>{tServices("addNewServiceButton")}</span>
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </CardHeader>
 
               <CardContent className="space-y-6">
-                {/* Existing Saved Service(s) List */}
                 {services.length > 0 && (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1794,25 +2673,26 @@ export function ProviderOnboardingJourney({
                           count: services.length,
                         })}
                       </span>
-                      {!showServiceForm && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEditingServiceId(null);
-                            setServiceTitleAr("");
-                            setServiceDescriptionAr("");
-                            setServicePricingModel("fixed");
-                            setServicePriceAmount("");
-                            setShowServiceForm(true);
-                          }}
-                          className="h-7 gap-1 text-xs"
-                        >
-                          <Plus className="size-3.5" aria-hidden="true" />
-                          <span>{tOnb("stage4.addAnotherServiceButton")}</span>
-                        </Button>
-                      )}
+                      {!showServiceForm &&
+                        liveAuthoritativeReadiness.canCreateService && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditingServiceId(null);
+                              setServiceTitleAr("");
+                              setServiceDescriptionAr("");
+                              setServicePricingModel("fixed");
+                              setServicePriceAmount("");
+                              setShowServiceForm(true);
+                            }}
+                            className="h-7 gap-1 text-xs"
+                          >
+                            <Plus className="size-3.5" aria-hidden="true" />
+                            <span>{tOnb("stage4.addAnotherServiceButton")}</span>
+                          </Button>
+                        )}
                     </div>
 
                     <div className="space-y-2.5">
@@ -1895,675 +2775,415 @@ export function ProviderOnboardingJourney({
                   </div>
                 )}
 
-                {/* WP02 Eligibility Gate: Block new service creation until mandatory requirements are satisfied */}
-                {!providerReadiness.canCreateService && (
+                {!liveAuthoritativeReadiness.canCreateService && (
                   <ProviderReadinessChecklist
-                    readiness={providerReadiness}
+                    readiness={liveAuthoritativeReadiness}
                     locale={locale}
                     variant="blocker"
                     context="create_service"
                     showOptionalEnhancements={false}
-                    onReadinessUpdated={(next) => setProviderReadiness(next)}
+                    onReadinessUpdated={(next) => {
+                      setProviderReadiness(next);
+                      setTermsAccepted(next.terms.isCurrentVersionAccepted);
+                    }}
                   />
                 )}
 
-                {/* Focused First Service Form (unlocked only when eligible to create services or editing an existing draft) */}
                 {showServiceForm &&
-                  (providerReadiness.canCreateService ||
+                  (liveAuthoritativeReadiness.canCreateService ||
                     Boolean(editingServiceId)) && (
-                  <div className="space-y-4 rounded-lg border border-border/80 bg-surface/35 p-4 sm:p-5">
-                    <RequiredFieldsLegend />
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2 sm:col-span-2">
-                        <Label htmlFor="onb-svc-title" required>
-                          {tServices("form.titleArLabel")}
-                        </Label>
-                        <Input
-                          id="onb-svc-title"
-                          value={serviceTitleAr}
-                          onChange={(e) => {
-                            setServiceTitleAr(e.target.value);
-                            if (stepErrors.serviceTitleAr) {
-                              setStepErrors((p) => {
-                                const c = { ...p };
-                                delete c.serviceTitleAr;
-                                return c;
-                              });
-                            }
-                          }}
-                          placeholder={tServices("form.titleArPlaceholder")}
-                          disabled={isSaving}
-                          aria-required="true"
-                          aria-invalid={Boolean(stepErrors.serviceTitleAr)}
-                          aria-describedby={
-                            stepErrors.serviceTitleAr
-                              ? "onb-svc-title-error"
-                              : undefined
-                          }
-                        />
-                        <FormFieldError
-                          id="onb-svc-title-error"
-                          message={stepErrors.serviceTitleAr}
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="onb-svc-category" required>
-                          {tServices("form.categoryLabel")}
-                        </Label>
-                        <Select
-                          value={serviceCategoryId || ""}
-                          onValueChange={(value) => {
-                            setServiceCategoryId(value);
-                            setServiceSubcategoryId("none");
-                            if (stepErrors.serviceCategoryId) {
-                              setStepErrors((p) => {
-                                const c = { ...p };
-                                delete c.serviceCategoryId;
-                                return c;
-                              });
-                            }
-                          }}
-                          disabled={isSaving}
-                        >
-                          <SelectTrigger
-                            id="onb-svc-category"
-                            aria-required="true"
-                            aria-invalid={Boolean(stepErrors.serviceCategoryId)}
-                            aria-describedby={
-                              stepErrors.serviceCategoryId
-                                ? "onb-svc-category-error"
-                                : undefined
-                            }
-                            className="min-h-11 sm:min-h-10"
-                          >
-                            <SelectValue
-                              placeholder={tServices("form.categoryPlaceholder")}
-                            />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {categories.map((cat) => (
-                              <SelectItem key={cat.slug} value={cat.id}>
-                                {locale === "ar" ? cat.nameAr : cat.nameEn}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormFieldError
-                          id="onb-svc-category-error"
-                          message={stepErrors.serviceCategoryId}
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="onb-svc-subcategory">
-                          {tServices("form.subcategoryLabel")}
-                        </Label>
-                        <Select
-                          value={serviceSubcategoryId || "none"}
-                          onValueChange={setServiceSubcategoryId}
-                          disabled={
-                            isSaving ||
-                            !activeServiceCategory ||
-                            activeServiceCategory.subcategories.length === 0
-                          }
-                        >
-                          <SelectTrigger
-                            id="onb-svc-subcategory"
-                            className="min-h-11 sm:min-h-10"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">
-                              {tServices("form.subcategoryNoneOption")}
-                            </SelectItem>
-                            {(activeServiceCategory?.subcategories ?? []).map(
-                              (sub) => (
-                                <SelectItem key={sub.id} value={sub.id}>
-                                  {locale === "ar" ? sub.nameAr : sub.nameEn}
-                                </SelectItem>
-                              ),
-                            )}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="space-y-2 sm:col-span-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <Label htmlFor="onb-svc-desc" required>
-                            {tServices("form.descriptionArLabel")}
+                    <div className="space-y-4 rounded-lg border border-border/80 bg-surface/35 p-4 sm:p-5">
+                      <RequiredFieldsLegend />
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label htmlFor="onb-svc-title" required>
+                            {tServices("form.titleArLabel")}
                           </Label>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {serviceDescriptionAr.trim().length}/15+
-                          </span>
-                        </div>
-                        <Textarea
-                          id="onb-svc-desc"
-                          rows={3}
-                          value={serviceDescriptionAr}
-                          onChange={(e) => {
-                            setServiceDescriptionAr(e.target.value);
-                            if (stepErrors.serviceDescriptionAr) {
-                              setStepErrors((p) => {
-                                const c = { ...p };
-                                delete c.serviceDescriptionAr;
-                                return c;
-                              });
-                            }
-                          }}
-                          placeholder={tServices("form.descriptionArPlaceholder")}
-                          disabled={isSaving}
-                          aria-required="true"
-                          aria-invalid={Boolean(stepErrors.serviceDescriptionAr)}
-                          aria-describedby={
-                            stepErrors.serviceDescriptionAr
-                              ? "onb-svc-desc-error"
-                              : undefined
-                          }
-                        />
-                        <FormFieldError
-                          id="onb-svc-desc-error"
-                          message={stepErrors.serviceDescriptionAr}
-                        />
-                      </div>
-
-                      <div className="space-y-2 sm:col-span-2">
-                        <Label required>{tServices("pricingModels.label")}</Label>
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                          {SERVICE_PRICING_MODELS.map((pm) => {
-                            const active = servicePricingModel === pm;
-                            return (
-                              <button
-                                key={pm}
-                                type="button"
-                                onClick={() => {
-                                  setServicePricingModel(pm);
-                                  if (
-                                    pm === "custom_quote" &&
-                                    stepErrors.servicePriceAmount
-                                  ) {
-                                    setStepErrors((p) => {
-                                      const c = { ...p };
-                                      delete c.servicePriceAmount;
-                                      return c;
-                                    });
-                                  }
-                                }}
-                                disabled={isSaving}
-                                className={cn(
-                                  "rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-start",
-                                  active
-                                    ? "border-primary bg-primary/10 text-foreground"
-                                    : "border-border bg-card text-muted-foreground hover:text-foreground",
-                                )}
-                              >
-                                {tServices(`pricingModels.${pm}`)}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label
-                          htmlFor="onb-svc-price"
-                          required={servicePricingModel !== "custom_quote"}
-                        >
-                          {servicePricingModel === "custom_quote"
-                            ? tServices("pricingModels.optionalPriceLabel")
-                            : tServices("form.priceAmountLabel")}
-                        </Label>
-                        <div className="flex gap-2">
                           <Input
-                            id="onb-svc-price"
-                            type="number"
-                            min={0}
-                            dir="ltr"
-                            value={servicePriceAmount}
+                            id="onb-svc-title"
+                            value={serviceTitleAr}
                             onChange={(e) => {
-                              setServicePriceAmount(e.target.value);
-                              if (stepErrors.servicePriceAmount) {
+                              setServiceTitleAr(e.target.value);
+                              if (stepErrors.serviceTitleAr) {
                                 setStepErrors((p) => {
                                   const c = { ...p };
-                                  delete c.servicePriceAmount;
+                                  delete c.serviceTitleAr;
                                   return c;
                                 });
                               }
                             }}
-                            placeholder={
-                              servicePricingModel === "custom_quote"
-                                ? ""
-                                : "15000"
-                            }
+                            placeholder={tServices("form.titleArPlaceholder")}
                             disabled={isSaving}
-                            aria-required={
-                              servicePricingModel !== "custom_quote" || undefined
-                            }
-                            aria-invalid={Boolean(stepErrors.servicePriceAmount)}
+                            aria-required="true"
+                            aria-invalid={Boolean(stepErrors.serviceTitleAr)}
                             aria-describedby={
-                              stepErrors.servicePriceAmount
-                                ? "onb-svc-price-error"
+                              stepErrors.serviceTitleAr
+                                ? "onb-svc-title-error"
                                 : undefined
                             }
                           />
+                          <FormFieldError
+                            id="onb-svc-title-error"
+                            message={stepErrors.serviceTitleAr}
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="onb-svc-category" required>
+                            {tServices("form.categoryLabel")}
+                          </Label>
                           <Select
-                            value={serviceCurrencyCode}
-                            onValueChange={setServiceCurrencyCode}
+                            value={serviceCategoryId || ""}
+                            onValueChange={(value) => {
+                              setServiceCategoryId(value);
+                              setServiceSubcategoryId("none");
+                              if (stepErrors.serviceCategoryId) {
+                                setStepErrors((p) => {
+                                  const c = { ...p };
+                                  delete c.serviceCategoryId;
+                                  return c;
+                                });
+                              }
+                            }}
                             disabled={isSaving}
                           >
                             <SelectTrigger
-                              aria-label={tServices("form.currencyLabel")}
-                              className="min-h-11 w-24 shrink-0 font-mono sm:min-h-10"
+                              id="onb-svc-category"
+                              aria-required="true"
+                              aria-invalid={Boolean(
+                                stepErrors.serviceCategoryId,
+                              )}
+                              aria-describedby={
+                                stepErrors.serviceCategoryId
+                                  ? "onb-svc-category-error"
+                                  : undefined
+                              }
+                              className="min-h-11 sm:min-h-10"
                             >
-                              <SelectValue />
+                              <SelectValue
+                                placeholder={tServices(
+                                  "form.categoryPlaceholder",
+                                )}
+                              />
                             </SelectTrigger>
                             <SelectContent>
-                              {SUPPORTED_SERVICE_CURRENCIES.map((cur) => (
-                                <SelectItem
-                                  key={cur}
-                                  value={cur}
-                                  className="font-mono"
-                                >
-                                  {cur}
+                              {categories.map((cat) => (
+                                <SelectItem key={cat.slug} value={cat.id}>
+                                  {locale === "ar" ? cat.nameAr : cat.nameEn}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
+                          <FormFieldError
+                            id="onb-svc-category-error"
+                            message={stepErrors.serviceCategoryId}
+                          />
                         </div>
-                        {servicePricingModel === "custom_quote" &&
-                          !stepErrors.servicePriceAmount && (
-                            <p className="text-xs text-muted-foreground">
-                              {tServices("pricingModels.customQuotePriceHint")}
-                            </p>
-                          )}
-                        <FormFieldError
-                          id="onb-svc-price-error"
-                          message={stepErrors.servicePriceAmount}
-                        />
-                      </div>
 
-                      <div className="space-y-2">
-                        <Label htmlFor="onb-svc-unit">
-                          {tServices("form.pricingUnitLabel")}
-                        </Label>
-                        <Input
-                          id="onb-svc-unit"
-                          value={servicePricingUnit}
-                          onChange={(e) => setServicePricingUnit(e.target.value)}
-                          placeholder={tServices("form.pricingUnitPlaceholder")}
-                          disabled={isSaving}
-                        />
-                      </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="onb-svc-subcategory">
+                            {tServices("form.subcategoryLabel")}
+                          </Label>
+                          <Select
+                            value={serviceSubcategoryId || "none"}
+                            onValueChange={setServiceSubcategoryId}
+                            disabled={
+                              isSaving ||
+                              !activeServiceCategory ||
+                              activeServiceCategory.subcategories.length === 0
+                            }
+                          >
+                            <SelectTrigger
+                              id="onb-svc-subcategory"
+                              className="min-h-11 sm:min-h-10"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">
+                                {tServices("form.subcategoryNoneOption")}
+                              </SelectItem>
+                              {(activeServiceCategory?.subcategories ?? []).map(
+                                (sub) => (
+                                  <SelectItem key={sub.id} value={sub.id}>
+                                    {locale === "ar" ? sub.nameAr : sub.nameEn}
+                                  </SelectItem>
+                                ),
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
 
-                      <div className="space-y-2 sm:col-span-2">
-                        <Label>{tServices("deliveryTypes.label")}</Label>
-                        <div className="grid gap-2 sm:grid-cols-3">
-                          {PROVIDER_DELIVERY_TYPES.map((dt) => {
-                            const active = serviceDeliveryType === dt;
-                            return (
-                              <button
-                                key={dt}
-                                type="button"
-                                onClick={() => setServiceDeliveryType(dt)}
-                                className={cn(
-                                  "rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
-                                  active
-                                    ? "border-primary bg-primary/10 text-foreground"
-                                    : "border-border bg-card text-muted-foreground hover:text-foreground",
-                                )}
+                        <div className="space-y-2 sm:col-span-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label htmlFor="onb-svc-desc" required>
+                              {tServices("form.descriptionArLabel")}
+                            </Label>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {serviceDescriptionAr.trim().length}/15+
+                            </span>
+                          </div>
+                          <Textarea
+                            id="onb-svc-desc"
+                            rows={3}
+                            value={serviceDescriptionAr}
+                            onChange={(e) => {
+                              setServiceDescriptionAr(e.target.value);
+                              if (stepErrors.serviceDescriptionAr) {
+                                setStepErrors((p) => {
+                                  const c = { ...p };
+                                  delete c.serviceDescriptionAr;
+                                  return c;
+                                });
+                              }
+                            }}
+                            placeholder={tServices(
+                              "form.descriptionArPlaceholder",
+                            )}
+                            disabled={isSaving}
+                            aria-required="true"
+                            aria-invalid={Boolean(
+                              stepErrors.serviceDescriptionAr,
+                            )}
+                            aria-describedby={
+                              stepErrors.serviceDescriptionAr
+                                ? "onb-svc-desc-error"
+                                : undefined
+                            }
+                          />
+                          <FormFieldError
+                            id="onb-svc-desc-error"
+                            message={stepErrors.serviceDescriptionAr}
+                          />
+                        </div>
+
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label required>
+                            {tServices("pricingModels.label")}
+                          </Label>
+                          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            {SERVICE_PRICING_MODELS.map((pm) => {
+                              const active = servicePricingModel === pm;
+                              return (
+                                <button
+                                  key={pm}
+                                  type="button"
+                                  onClick={() => {
+                                    setServicePricingModel(pm);
+                                    if (
+                                      pm === "custom_quote" &&
+                                      stepErrors.servicePriceAmount
+                                    ) {
+                                      setStepErrors((p) => {
+                                        const c = { ...p };
+                                        delete c.servicePriceAmount;
+                                        return c;
+                                      });
+                                    }
+                                  }}
+                                  disabled={isSaving}
+                                  className={cn(
+                                    "rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-start",
+                                    active
+                                      ? "border-primary bg-primary/10 text-foreground"
+                                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                                  )}
+                                >
+                                  {tServices(`pricingModels.${pm}`)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label
+                            htmlFor="onb-svc-price"
+                            required={servicePricingModel !== "custom_quote"}
+                          >
+                            {servicePricingModel === "custom_quote"
+                              ? tServices("pricingModels.optionalPriceLabel")
+                              : tServices("form.priceAmountLabel")}
+                          </Label>
+                          <div className="flex gap-2">
+                            <Input
+                              id="onb-svc-price"
+                              type="number"
+                              min={0}
+                              dir="ltr"
+                              value={servicePriceAmount}
+                              onChange={(e) => {
+                                setServicePriceAmount(e.target.value);
+                                if (stepErrors.servicePriceAmount) {
+                                  setStepErrors((p) => {
+                                    const c = { ...p };
+                                    delete c.servicePriceAmount;
+                                    return c;
+                                  });
+                                }
+                              }}
+                              placeholder={
+                                servicePricingModel === "custom_quote"
+                                  ? ""
+                                  : "15000"
+                              }
+                              disabled={isSaving}
+                              aria-required={
+                                servicePricingModel !== "custom_quote" ||
+                                undefined
+                              }
+                              aria-invalid={Boolean(
+                                stepErrors.servicePriceAmount,
+                              )}
+                              aria-describedby={
+                                stepErrors.servicePriceAmount
+                                  ? "onb-svc-price-error"
+                                  : undefined
+                              }
+                            />
+                            <Select
+                              value={serviceCurrencyCode}
+                              onValueChange={setServiceCurrencyCode}
+                              disabled={isSaving}
+                            >
+                              <SelectTrigger
+                                aria-label={tServices("form.currencyLabel")}
+                                className="min-h-11 w-24 shrink-0 font-mono sm:min-h-10"
                               >
-                                {getDeliveryLabel(dt)}
-                              </button>
-                            );
-                          })}
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {SUPPORTED_SERVICE_CURRENCIES.map((cur) => (
+                                  <SelectItem
+                                    key={cur}
+                                    value={cur}
+                                    className="font-mono"
+                                  >
+                                    {cur}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {servicePricingModel === "custom_quote" &&
+                            !stepErrors.servicePriceAmount && (
+                              <p className="text-xs text-muted-foreground">
+                                {tServices("pricingModels.customQuotePriceHint")}
+                              </p>
+                            )}
+                          <FormFieldError
+                            id="onb-svc-price-error"
+                            message={stepErrors.servicePriceAmount}
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="onb-svc-unit">
+                            {tServices("form.pricingUnitLabel")}
+                          </Label>
+                          <Input
+                            id="onb-svc-unit"
+                            value={servicePricingUnit}
+                            onChange={(e) =>
+                              setServicePricingUnit(e.target.value)
+                            }
+                            placeholder={tServices(
+                              "form.pricingUnitPlaceholder",
+                            )}
+                            disabled={isSaving}
+                          />
+                        </div>
+
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label>{tServices("deliveryTypes.label")}</Label>
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            {PROVIDER_DELIVERY_TYPES.map((dt) => {
+                              const active = serviceDeliveryType === dt;
+                              return (
+                                <button
+                                  key={dt}
+                                  type="button"
+                                  onClick={() => setServiceDeliveryType(dt)}
+                                  className={cn(
+                                    "rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                                    active
+                                      ? "border-primary bg-primary/10 text-foreground"
+                                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                                  )}
+                                >
+                                  {getDeliveryLabel(dt)}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-                      {services.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                        {services.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setShowServiceForm(false)}
+                            disabled={isSaving}
+                          >
+                            {tOnb("cancelButton")}
+                          </Button>
+                        )}
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
-                          onClick={() => setShowServiceForm(false)}
+                          isLoading={isSaving}
                           disabled={isSaving}
+                          onClick={() => void handleSaveServiceStep(false)}
+                          data-onboarding-save-service-draft="true"
+                          className="gap-1.5"
                         >
-                          {tOnb("cancelButton")}
+                          <Save className="size-3.5" aria-hidden="true" />
+                          <span>{tOnb("stage4.saveServiceDraftButton")}</span>
                         </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        isLoading={isSaving}
-                        disabled={isSaving}
-                        onClick={() => void handleSaveServiceStep(false)}
-                        data-onboarding-save-service-draft="true"
-                        className="gap-1.5"
-                      >
-                        <Save className="size-3.5" aria-hidden="true" />
-                        <span>{tOnb("stage4.saveServiceDraftButton")}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        isLoading={isSaving}
-                        disabled={isSaving}
-                        onClick={() => void handleSaveServiceStep(true)}
-                        data-onboarding-save-service-continue="true"
-                        className="gap-1.5"
-                      >
-                        <span>{tOnb("stage4.saveServiceAndContinue")}</span>
-                        <NextIcon className="size-3.5" aria-hidden="true" />
-                      </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          isLoading={isSaving}
+                          disabled={isSaving}
+                          onClick={() => void handleSaveServiceStep(true)}
+                          data-onboarding-save-service-continue="true"
+                          className="gap-1.5"
+                        >
+                          <span>{tOnb("stage5.goToDashboardButton")}</span>
+                          <NextIcon className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {/* Footer Navigation */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => navigateToStage("experience")}
+                    onClick={goToPreviousStage}
                     disabled={isSaving}
+                    data-onboarding-prev="service"
                     className="gap-1.5"
                   >
                     <PrevIcon className="size-4" aria-hidden="true" />
                     <span>{tOnb("previousStep")}</span>
                   </Button>
 
-                  <Button
-                    type="button"
-                    variant={services.length > 0 ? "default" : "outline"}
-                    onClick={() => navigateToStage("portfolio")}
-                    disabled={isSaving}
-                    data-onboarding-next="service"
-                    className="gap-2"
-                  >
-                    <span>{tOnb("stage4.continueToReview")}</span>
-                    <NextIcon className="size-4" aria-hidden="true" />
-                  </Button>
+                  {providerId ? (
+                    <Button asChild variant="default" className="gap-2">
+                      <Link href={ROUTES.provider.dashboard}>
+                        <span>{tOnb("stage5.goToDashboardButton")}</span>
+                        <NextIcon className="size-4" aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </CardContent>
             </Card>
-          )}
-
-          {/* ================================================================= */}
-          {/* STAGE 5: Portfolio (Optional) & Publish Readiness Confirmation    */}
-          {/* ================================================================= */}
-          {activeStage === "portfolio" && (
-            <div data-onboarding-panel="portfolio" className="space-y-6">
-              {/* Optional Portfolio Section per Current Platform Rules */}
-              <Card className="border-border/90 shadow-xs">
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary">
-                        <FolderKanban className="size-5" aria-hidden="true" />
-                      </div>
-                      <div>
-                        <CardTitle>{tOnb("stage5.portfolioTitle")}</CardTitle>
-                        <CardDescription>
-                          {tOnb("stage5.portfolioSubtitle")}
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="text-xs">
-                      {tOnb("optionalRecommendedBadge")}
-                    </Badge>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4">
-                  {portfolioItems.length > 0 ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {portfolioItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center gap-3 rounded-lg border border-border bg-surface/60 p-3"
-                        >
-                          {item.image_url && (
-                            <Image
-                              src={item.image_url}
-                              alt={item.title}
-                              width={48}
-                              height={48}
-                              sizes="48px"
-                              unoptimized={shouldBypassImageOptimization(item.image_url)}
-                              className="size-12 shrink-0 rounded-md object-cover border border-border"
-                            />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {item.title}
-                            </p>
-                            <Badge
-                              variant={item.is_published ? "secondary" : "outline"}
-                              className="mt-1 text-[10px]"
-                            >
-                              {item.is_published
-                                ? tProvider("status.published")
-                                : tProvider("status.draft")}
-                            </Badge>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {tOnb("stage5.portfolioEmptyNote")}
-                    </p>
-                  )}
-
-                  {providerId && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsPortfolioDialogOpen(true)}
-                      className="gap-1.5"
-                    >
-                      <Plus className="size-4" aria-hidden="true" />
-                      <span>{tPortfolio("addItemButton")}</span>
-                    </Button>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Publish Readiness Verification Card */}
-              <Card
-                data-onboarding-publish-card="true"
-                className={cn(
-                  "border shadow-xs",
-                  liveReadiness.isReadyToPublish
-                    ? "border-success/45 bg-success-subtle/20"
-                    : "border-border/90",
-                )}
-              >
-                <CardHeader>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={cn(
-                          "flex size-9 items-center justify-center rounded-md",
-                          liveReadiness.isReadyToPublish
-                            ? "bg-success/15 text-success"
-                            : "bg-primary/10 text-primary",
-                        )}
-                      >
-                        <Rocket className="size-5" aria-hidden="true" />
-                      </div>
-                      <div>
-                        <CardTitle>{tOnb("stage5.readinessTitle")}</CardTitle>
-                        <CardDescription>
-                          {liveReadiness.isReadyToPublish
-                            ? tOnb("stage5.readyConfirmDesc")
-                            : tOnb("stage5.missingItemsDesc")}
-                        </CardDescription>
-                      </div>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-5">
-                  {/* Required Fields Checklist */}
-                  <ul className="grid gap-2 sm:grid-cols-2">
-                    {liveReadiness.fieldChecks.map((check) => (
-                      <li
-                        key={check.key}
-                        className={cn(
-                          "flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs",
-                          check.isComplete
-                            ? "border-success/35 bg-success-subtle/40 text-foreground"
-                            : "border-warning/40 bg-warning-subtle/30 text-foreground",
-                        )}
-                      >
-                        <span className="inline-flex items-center gap-2 font-medium">
-                          {check.isComplete ? (
-                            <CheckCircle2
-                              className="size-4 shrink-0 text-success"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <AlertCircle
-                              className="size-4 shrink-0 text-warning-subtle-foreground"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>{getRequiredFieldLabel(check.key)}</span>
-                        </span>
-
-                        {!check.isComplete && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigateToStage(check.stage)}
-                            className="h-6 px-2 text-[11px] text-primary hover:text-primary"
-                          >
-                            {tOnb("stage5.completeFieldAction")}
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-
-                  {/* Ready Confirmation or Published Success Banner */}
-                  {justPublishedResult || isPublished ? (
-                    <Alert
-                      variant="success"
-                      data-onboarding-published-confirm="true"
-                    >
-                      <CheckCircle2 className="size-4" aria-hidden="true" />
-                      <AlertTitle>{tOnb("stage5.publishedSuccessTitle")}</AlertTitle>
-                      <AlertDescription className="space-y-3">
-                        <p>{tOnb("stage5.publishedSuccessDesc")}</p>
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <Button asChild size="sm" className="gap-1.5">
-                            <Link href={`${ROUTES.providers}/${justPublishedResult?.slug || slug}`}>
-                              <Eye className="size-3.5" aria-hidden="true" />
-                              <span>{tProvider("viewPublicProfileButton")}</span>
-                            </Link>
-                          </Button>
-                          <Button asChild variant="outline" size="sm">
-                            <Link href="/provider/dashboard">
-                              {tOnb("stage5.goToDashboardButton")}
-                            </Link>
-                          </Button>
-                        </div>
-                      </AlertDescription>
-                    </Alert>
-                  ) : liveReadiness.isReadyToPublish ? (
-                    <div className="space-y-4">
-                      <Alert
-                        variant="success"
-                        data-onboarding-ready-confirm="true"
-                      >
-                        <CheckCircle2 className="size-4" aria-hidden="true" />
-                        <AlertTitle>{tOnb("stage5.readyConfirmTitle")}</AlertTitle>
-                        <AlertDescription>
-                          {tOnb("stage5.readyConfirmBody")}
-                        </AlertDescription>
-                      </Alert>
-
-                      {hasDraftServices && (
-                        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface/60 p-3.5">
-                          <div className="space-y-0.5">
-                            <Label
-                              htmlFor="onb-publish-draft-services"
-                              className="text-xs font-semibold cursor-pointer"
-                            >
-                              {tOnb("stage5.publishDraftServicesLabel")}
-                            </Label>
-                            <p className="text-[11px] text-muted-foreground">
-                              {tOnb("stage5.publishDraftServicesHint")}
-                            </p>
-                          </div>
-                          <Switch
-                            id="onb-publish-draft-services"
-                            checked={publishDraftServicesToo}
-                            onCheckedChange={setPublishDraftServicesToo}
-                            disabled={isPublishing}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <Alert
-                      variant="info"
-                      data-onboarding-publish-blocked="true"
-                    >
-                      <AlertCircle className="size-4" aria-hidden="true" />
-                      <AlertTitle>{tOnb("stage5.notReadyTitle")}</AlertTitle>
-                      <AlertDescription>
-                        {tOnb("stage5.notReadyDesc")}
-                      </AlertDescription>
-                    </Alert>
-                  )}
-
-                  {/* Footer Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => navigateToStage("service")}
-                      disabled={isPublishing}
-                      className="gap-1.5"
-                    >
-                      <PrevIcon className="size-4" aria-hidden="true" />
-                      <span>{tOnb("previousStep")}</span>
-                    </Button>
-
-                    {!isPublished && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={isPublishing || isLeaving}
-                          onClick={handleSaveDraftAndLeave}
-                        >
-                          {tOnb("stage5.keepAsDraftButton")}
-                        </Button>
-                        <Button
-                          type="button"
-                          isLoading={isPublishing}
-                          disabled={!liveReadiness.isReadyToPublish || isPublishing}
-                          onClick={handlePublishNow}
-                          data-onboarding-publish-submit="true"
-                          className="gap-2"
-                        >
-                          <Rocket className="size-4" aria-hidden="true" />
-                          <span>{tOnb("stage5.publishNowButton")}</span>
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
           )}
         </motion.div>
       </AnimatePresence>

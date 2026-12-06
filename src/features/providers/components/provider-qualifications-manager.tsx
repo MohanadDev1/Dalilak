@@ -33,6 +33,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -73,6 +81,7 @@ export function ProviderQualificationsManager({
 }: ProviderQualificationsManagerProps) {
   const tProvider = useTranslations("ProviderProfile");
   const tValidation = useTranslations("Validation");
+  const tCommon = useTranslations("Common");
 
   const [items, setItems] = React.useState<readonly ProviderQualificationItem[]>(
     initialQualifications,
@@ -93,6 +102,8 @@ export function ProviderQualificationsManager({
   );
   const [isAdding, setIsAdding] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [qualificationToDelete, setQualificationToDelete] =
+    React.useState<ProviderQualificationItem | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = React.useState<string | null>(
     null,
   );
@@ -509,7 +520,7 @@ export function ProviderQualificationsManager({
                         size="sm"
                         isLoading={deletingId === item.id}
                         disabled={Boolean(deletingId) || isAdding}
-                        onClick={() => handleDeleteQualification(item.id)}
+                        onClick={() => setQualificationToDelete(item)}
                         className="text-destructive hover:text-destructive"
                       >
                         {deletingId !== item.id && (
@@ -743,6 +754,59 @@ export function ProviderQualificationsManager({
             </Button>
           </div>
         </form>
+
+        {/* Qualification Deletion Confirmation Dialog */}
+        <Dialog
+          open={Boolean(qualificationToDelete)}
+          onOpenChange={(open) => {
+            if (!open && !deletingId) {
+              setQualificationToDelete(null);
+            }
+          }}
+        >
+          <DialogContent
+            data-qualification-delete-dialog="true"
+            className="max-w-md"
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {tProvider("qualifications.deleteConfirmTitle")}
+              </DialogTitle>
+              <DialogDescription>
+                {tProvider("qualifications.deleteConfirmDesc", {
+                  title: qualificationToDelete?.title ?? "",
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={Boolean(deletingId)}
+                onClick={() => setQualificationToDelete(null)}
+              >
+                {tCommon("cancel")}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                isLoading={Boolean(
+                  qualificationToDelete &&
+                    deletingId === qualificationToDelete.id,
+                )}
+                disabled={Boolean(deletingId)}
+                onClick={async () => {
+                  if (!qualificationToDelete) return;
+                  const targetId = qualificationToDelete.id;
+                  await handleDeleteQualification(targetId);
+                  setQualificationToDelete(null);
+                }}
+              >
+                {tProvider("qualifications.confirmDeleteButton")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   );

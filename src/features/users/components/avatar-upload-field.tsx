@@ -7,6 +7,14 @@ import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Text } from "@/components/ui/typography";
 import type { Locale } from "@/types";
 import { ALLOWED_AVATAR_MIME_TYPES } from "../constants";
@@ -31,7 +39,9 @@ export function AvatarUploadField({
   const tProfile = useTranslations("UserProfile");
   const tValidation = useTranslations("Validation");
   const tUpload = useTranslations("Common.fileUpload");
+  const tCommon = useTranslations("Common");
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = React.useState(false);
 
   const {
     avatarUrl,
@@ -102,7 +112,7 @@ export function AvatarUploadField({
                 size="sm"
                 isLoading={isRemoving}
                 disabled={isBusy}
-                onClick={handleRemoveAvatar}
+                onClick={() => setIsRemoveConfirmOpen(true)}
               >
                 {!isRemoving && (
                   <Trash2
@@ -138,6 +148,50 @@ export function AvatarUploadField({
           <AlertDescription>{successMessage}</AlertDescription>
         </Alert>
       )}
+
+      {/* Profile Image Removal Confirmation Dialog */}
+      <Dialog
+        open={isRemoveConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !isRemoving) {
+            setIsRemoveConfirmOpen(false);
+          }
+        }}
+      >
+        <DialogContent
+          data-avatar-remove-dialog="true"
+          className="max-w-md"
+        >
+          <DialogHeader>
+            <DialogTitle>{tProfile("avatar.removeConfirmTitle")}</DialogTitle>
+            <DialogDescription>
+              {tProfile("avatar.removeConfirmDesc")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isRemoving}
+              onClick={() => setIsRemoveConfirmOpen(false)}
+            >
+              {tCommon("cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              isLoading={isRemoving}
+              disabled={isRemoving}
+              onClick={async () => {
+                await handleRemoveAvatar();
+                setIsRemoveConfirmOpen(false);
+              }}
+            >
+              {tProfile("avatar.confirmRemoveButton")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
