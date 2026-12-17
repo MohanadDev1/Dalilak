@@ -1,0 +1,240 @@
+{
+ "stage": "R07",
+ "features": [
+  {
+   "feature_id": "F-044",
+   "feature_name": "Order Dispute Opening, Participant Responses, Evidence Vault & Appeals",
+   "source_paths": "src/features/requests/disputes/actions.ts; src/features/requests/disputes/constants.ts; src/app/[locale]/customer/requests/[id]/disputes/page.tsx; src/app/[locale]/provider/requests/[id]/disputes/page.tsx",
+   "business_rules": "Opening dispute freezes request timers automatically; anti-polyglot & strict UTF-8 evidence checks; evidence preservation hold; zero auto-penalty without admin adjudication; structured post-resolution appeal window",
+   "acceptance_tests": "T-DSP-01 open->respond->evidence->appeal lifecycle; T-SEC-22 polyglot evidence rejected; T-DSP-02 timer freeze verified"
+  },
+  {
+   "feature_id": "F-045",
+   "feature_name": "General Safety Report Submission (Independent from Order Disputes)",
+   "source_paths": "src/features/safety-reports/actions.ts",
+   "business_rules": "Separate from financial order disputes; prevents self-reporting abuse; rate-limited; admin access requires explicit reports:read/manage permission",
+   "acceptance_tests": "T-SAF-01 safety report creation & sequence code generation"
+  },
+  {
+   "feature_id": "F-046",
+   "feature_name": "User Trust Center, Violation Appeals, Public Success Metrics & Capability Guards",
+   "source_paths": "src/features/trust/actions.ts; src/features/trust/server/enforcement-guard.ts; src/app/[locale]/customer/trust-center/page.tsx",
+   "business_rules": "Success rate returns null below min sample 10 & deduplicates same-day same-customer+service completions; append-only violation points with reversal rows (no double-deduction, no permanent negative credit); 6 progressive tiers (9/19/39/59/79/80+); user-scoped capability enforcement across customer/provider modes",
+   "acceptance_tests": "T-TRS-01 success-rate min-sample & dedup; T-TRS-02 point calculation & reversal edge cases; T-TRS-03 progressive capability enforcement"
+  },
+  {
+   "feature_id": "F-047",
+   "feature_name": "Scheduled Job: Auto-Cancel Expired Pending Requests (03:00 UTC)",
+   "source_paths": "src/app/api/cron/cancel-expired-requests/route.ts; src/features/requests/server/auto-cancel-expired-requests.ts; vercel.json",
+   "business_rules": "Concurrency-safe FOR UPDATE SKIP LOCKED batching using platform_settings.request_auto_cancel_days (default 30); idempotent; writes system actor status history & localized notifications",
+   "acceptance_tests": "T-JOB-01 auto-cancel idempotency & concurrent overlap safety; T-SEC-23 invalid CRON_SECRET returns 401"
+  },
+  {
+   "feature_id": "F-048",
+   "feature_name": "Scheduled Job: Transaction Deadlines, Reminders & Overdue Escalation (06:00 UTC)",
+   "source_paths": "src/app/api/cron/process-transaction-deadlines/route.ts; src/features/requests/server/process-transaction-deadlines.ts; vercel.json",
+   "business_rules": "Deduplicates reminders via request_deadline_reminders; skips disputed/frozen requests; marks overdue stages & dispute SLA breaches; bounded batch size",
+   "acceptance_tests": "T-JOB-02 deadline reminders deduped; disputed requests skipped"
+  },
+  {
+   "feature_id": "F-049",
+   "feature_name": "Scheduled Job: Trust Enforcement Expiration Reconciliation (07:00 UTC)",
+   "source_paths": "src/app/api/cron/reconcile-trust-enforcement/route.ts; src/features/trust/server/reconcile-trust-enforcement.ts; vercel.json",
+   "business_rules": "Expires elapsed temporary restrictions & recomputes active points while strictly preserving manual admin account suspensions",
+   "acceptance_tests": "T-JOB-03 expired restriction lifted; manual suspension preserved"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R07",
+   "method": "GET",
+   "path": "/requests/{id}/disputes",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List request disputes, entries & evidence metadata"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/requests/{id}/disputes",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Open request dispute (`DSP-YYYY-NNNNNN`) & freeze stage timers automatically"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/disputes/{id}/responses",
+   "role": "dispute_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Submit participant response entry to active dispute"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/disputes/{id}/evidence",
+   "role": "dispute_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Upload private dispute evidence (10MB, anti-polyglot/UTF-8 verified, SHA-256)"
+  },
+  {
+   "stage": "R07",
+   "method": "GET",
+   "path": "/disputes/{id}/evidence/{evidenceId}/download-url",
+   "role": "dispute_participant_or_admin",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Short-lived signed/streamed access URL for dispute evidence (participants or disputes:read admin)"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/disputes/{id}/appeal",
+   "role": "dispute_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Submit post-resolution dispute appeal within policy window"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/safety-reports",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Submit general safety report (`RPT-YYYY-NNNNNN`, independent from order disputes)"
+  },
+  {
+   "stage": "R07",
+   "method": "GET",
+   "path": "/trust/me",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get user's Trust Center (active points, restrictions, ledger history & appeal eligibility)"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/trust/violations/{id}/appeal",
+   "role": "authenticated_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Submit appeal for a trust violation ledger entry"
+  },
+  {
+   "stage": "R07",
+   "method": "POST",
+   "path": "/internal/scheduler/{job}",
+   "role": "system_cron",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Optional internal cron trigger protected by constant-time CRON_SECRET Bearer (mirrors Laravel Scheduler commands)"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/requests/disputes/actions.ts",
+   "functions_count": 6,
+   "functions": [
+    "getRequestDisputesData",
+    "openRequestDisputeAction",
+    "submitDisputeResponseAction",
+    "uploadDisputeEvidenceAction",
+    "getDisputeEvidenceSignedUrlAction",
+    "requestDisputeAppealAction"
+   ]
+  },
+  {
+   "path": "src/features/safety-reports/actions.ts",
+   "functions_count": 1,
+   "functions": [
+    "submitSafetyReportAction"
+   ]
+  },
+  {
+   "path": "src/features/trust/actions.ts",
+   "functions_count": 2,
+   "functions": [
+    "getMyTrustCenterAction",
+    "requestTrustViolationAppealAction"
+   ]
+  }
+ ],
+ "rpc": [
+  "attach_dispute_evidence",
+  "cancel_expired_pending_service_requests",
+  "evaluate_user_trust_capability",
+  "get_my_trust_center",
+  "get_public_provider_trust_metrics",
+  "open_request_dispute",
+  "process_transaction_deadlines_and_reminders",
+  "reconcile_expired_trust_enforcements",
+  "request_dispute_appeal",
+  "request_trust_violation_appeal",
+  "submit_dispute_participant_response",
+  "submit_safety_report"
+ ],
+ "web_routes": [
+  {
+   "path": "src/app/api/cron/cancel-expired-requests/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/cron/process-transaction-deadlines/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/cron/reconcile-trust-enforcement/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ]
+  }
+ ],
+ "web_pages": [
+  "src/app/[locale]/customer/requests/[id]/disputes/page.tsx",
+  "src/app/[locale]/customer/trust-center/page.tsx",
+  "src/app/[locale]/provider/requests/[id]/disputes/page.tsx"
+ ],
+ "supabase_files": [
+  "src/app/api/cron/cancel-expired-requests/route.ts",
+  "src/app/api/cron/process-transaction-deadlines/route.ts",
+  "src/app/api/cron/reconcile-trust-enforcement/route.ts",
+  "src/features/requests/disputes/actions.ts",
+  "src/features/requests/disputes/constants.ts",
+  "src/features/requests/server/auto-cancel-expired-requests.ts",
+  "src/features/requests/server/process-transaction-deadlines.ts",
+  "src/features/safety-reports/actions.ts",
+  "src/features/trust/actions.ts",
+  "src/features/trust/server/enforcement-guard.ts",
+  "src/features/trust/server/reconcile-trust-enforcement.ts"
+ ],
+ "storage": [
+  {
+   "bucket": "dispute-evidence",
+   "public": false,
+   "defined_in": "20261204000057_wp05_dispute_resolution_safety_reports_case_management.sql"
+  }
+ ],
+ "tables": [
+  "public.dispute_case_entries",
+  "public.dispute_case_evidence",
+  "public.request_deadline_reminders",
+  "public.request_disputes",
+  "public.safety_report_events",
+  "public.safety_reports",
+  "public.trust_violation_ledger",
+  "public.user_trust_restrictions"
+ ]
+}

@@ -1,0 +1,12 @@
+-- Run once in a NEW isolated local cluster using psql as its admin.
+-- Prompts for passwords interactively. Never put these in the repository.
+\set ON_ERROR_STOP on
+CREATE ROLE dalilak_guest NOLOGIN;
+CREATE ROLE dalilak_member NOLOGIN;
+CREATE ROLE dalilak_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE dalilak_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE dalilak_guest;
+\password dalilak_owner
+\password dalilak_reader
+CREATE DATABASE dalilak_local WITH OWNER dalilak_owner ENCODING 'UTF8' TEMPLATE template0;
+REVOKE ALL ON DATABASE dalilak_local FROM PUBLIC;
+GRANT CONNECT ON DATABASE dalilak_local TO dalilak_reader;

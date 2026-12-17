@@ -1,0 +1,368 @@
+{
+ "stage": "R06",
+ "features": [
+  {
+   "feature_id": "F-037",
+   "feature_name": "Order Delivery Submission (Files, HTTPS Links, In-Person Proof), Revisions & Customer Completion",
+   "source_paths": "src/features/requests/delivery/actions.ts; src/features/requests/delivery/file-security.ts; src/features/requests/delivery/constants.ts",
+   "business_rules": "Files: max 10 MB/file, max 5 files, max 25 MB cumulative; strict magic bytes + OOXML [Content_Types].xml + anti-executable/polyglot + SHA-256; external links: max 5, public HTTPS only (block private/localhost/IPs/credentials); completion exclusive to customer after delivery & payment gate",
+   "acceptance_tests": "T-DEL-01 file/link/attendance delivery + revision + completion; T-SEC-20 polyglot/double-ext/SSRF-URL blocked"
+  },
+  {
+   "feature_id": "F-038",
+   "feature_name": "Transaction Stage Deadlines & Bilateral Extension Workflow",
+   "source_paths": "src/features/requests/deadlines/actions.ts; src/features/requests/deadlines/schemas.ts",
+   "business_rules": "Compute stage deadlines from transaction_deadline_policy; allow counterpart to approve/reject bounded extension; freeze all timers automatically while an active dispute exists",
+   "acceptance_tests": "T-DDL-01 extension request->approve updates deadline; T-DDL-02 active dispute freezes countdowns"
+  },
+  {
+   "feature_id": "F-039",
+   "feature_name": "Ephemeral Order Chat Messaging, Pagination, Read Receipts & Terminal Purge",
+   "source_paths": "src/features/requests/chat/actions.ts; src/features/requests/chat/schemas.ts; src/app/[locale]/customer/requests/[id]/chat/page.tsx; src/app/[locale]/provider/requests/[id]/chat/page.tsx",
+   "business_rules": "Open orders only; max 2000 chars/msg; max 500 msgs/order; idempotent client_message_id; safe URL link segmentation; automatic DB purge of messages & read states upon terminal status (completed/rejected/cancelled) unless legal hold exception explicitly applies A delivery is not closure. Also apply the post-closure retention, dispute and appeal rules from 055, 057 and 060.",
+   "acceptance_tests": "T-CHT-01 send/paginate/read/unread idempotency; T-CHT-02 terminal status purges DB rows; T-SEC-21 admin & non-participant receive 403"
+  },
+  {
+   "feature_id": "F-040",
+   "feature_name": "Realtime Order Chat Subscription via Laravel Reverb & Echo (Replacing Supabase Realtime)",
+   "source_paths": "src/features/requests/chat/components/order-chat-panel.tsx; (new) src/app/api/realtime/auth/route.ts",
+   "business_rules": "Private channel private-order-chat.{requestId}; auth verified server-side against active user + participant + open order; broadcast OrderMessageSent, OrderChatReadUpdated, OrderChatClosed (wipes browser RAM); preserve reconnect/online/visibility resync",
+   "acceptance_tests": "T-RT-01 live message & read receipt delivery over Reverb; T-RT-02 unauthorized/admin/closed-order channel auth returns 403; T-RT-03 reconnect resyncs missed messages"
+  },
+  {
+   "feature_id": "F-041",
+   "feature_name": "Verified Post-Completion Reviews & Provider Rating Summaries",
+   "source_paths": "src/features/reviews/actions/review-actions.ts; src/features/reviews/lib/review-validation.ts",
+   "business_rules": "Strictly 1 review per completed service_request by its customer; rating 1..5; hidden reviews excluded from public aggregates; invalidates public-reviews cache",
+   "acceptance_tests": "T-REV-01 completed request allows 1 review; incomplete/non-customer/duplicate rejected"
+  },
+  {
+   "feature_id": "F-042",
+   "feature_name": "Recipient-Scoped Bilingual Notifications & Header Bell Slot",
+   "source_paths": "src/features/notifications/actions/notification-actions.ts; src/features/notifications/server/create-notification.ts; src/features/notifications/components/notification-bell-slot.tsx",
+   "business_rules": "Localized ar/en templates respecting recipient preferred_locale; deep-link routing per notification type (orders, payments, KYC, disputes, trust, announcements); recipient-only read/mark-read",
+   "acceptance_tests": "T-NTF-01 notification creation, unread count, mark-read & cross-user isolation"
+  },
+  {
+   "feature_id": "F-043",
+   "feature_name": "Customer & Provider Dashboards Aggregation",
+   "source_paths": "src/features/customer-dashboard/actions/dashboard-actions.ts; src/features/provider-dashboard/actions/dashboard-actions.ts; src/app/[locale]/customer/dashboard/page.tsx; src/app/[locale]/provider/dashboard/page.tsx",
+   "business_rules": "Aggregate live request counts, recent orders, readiness status, trust metrics, and unread chat counts in minimal round-trips without leaking cross-user data",
+   "acceptance_tests": "T-DSH-01 customer & provider dashboards return accurate counts & states"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/customer/dashboard",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Customer dashboard summary (recent requests, unread chat counts, favorites & notifications summary)"
+  },
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/provider/dashboard",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider dashboard summary (incoming/active requests, readiness, trust metrics, unread chat)"
+  },
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/requests/{id}/deliveries",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List delivery submissions & files for request"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/deliveries",
+   "role": "request_provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider submits delivery (max 5 files, 10MB/file, 25MB total, magic bytes + OOXML, or max 5 HTTPS links)"
+  },
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/requests/{id}/deliveries/files/{fileId}/download-url",
+   "role": "request_participant_or_admin",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Issue short-lived signed/streamed access URL for delivery file (participants or permitted admin)"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/deliveries/request-revision",
+   "role": "request_customer",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Customer requests revision on delivered work"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/deliveries/confirm-complete",
+   "role": "request_customer",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Customer exclusively confirms delivery & completes request (enforces payment gate & triggers chat purge)"
+  },
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/requests/{id}/deadlines",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get request stage deadlines, policy, active extensions & dispute freeze status"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/deadlines/extensions",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Request stage deadline extension"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/deadlines/extensions/{extensionId}/respond",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Counterparty approves or rejects pending deadline extension"
+  },
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/requests/{id}/chat/messages",
+   "role": "request_participant_strict",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Keyset-paginated ephemeral order chat messages + read states (participants ONLY; zero admin access)"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/chat/messages",
+   "role": "request_participant_strict",
+   "body_in_draft": "yes",
+   "status": "proposed",
+   "purpose": "Send ephemeral chat message (max 2000 chars, max 500/order, broadcasts OrderMessageSent on Reverb)"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/requests/{id}/chat/read",
+   "role": "request_participant_strict",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Mark latest counterparty message as read & broadcast OrderChatReadUpdated on Reverb"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/chat/unread-counts",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Batch unread chat counts map for caller's open requests"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/broadcasting/auth",
+   "role": "request_participant_strict",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Laravel Reverb private channel authorization (`private-order-chat.{requestId}`), called exclusively via Next.js BFF `/api/realtime/auth`"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/reviews",
+   "role": "request_customer",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create verified review for own completed request (1 per request)"
+  },
+  {
+   "stage": "R06",
+   "method": "PATCH",
+   "path": "/reviews/{id}",
+   "role": "review_author",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update own review"
+  },
+  {
+   "stage": "R06",
+   "method": "DELETE",
+   "path": "/reviews/{id}",
+   "role": "review_author",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete own review"
+  },
+  {
+   "stage": "R06",
+   "method": "GET",
+   "path": "/notifications",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List recipient's own notifications & unread count"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/notifications/{id}/read",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Mark single own notification read"
+  },
+  {
+   "stage": "R06",
+   "method": "POST",
+   "path": "/notifications/read-all",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Mark all own unread notifications read"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/customer-dashboard/actions/dashboard-actions.ts",
+   "functions_count": 1,
+   "functions": [
+    "getCustomerDashboardDataAction"
+   ]
+  },
+  {
+   "path": "src/features/notifications/actions/notification-actions.ts",
+   "functions_count": 4,
+   "functions": [
+    "getUserNotificationsAction",
+    "getUnreadNotificationCountAction",
+    "markNotificationAsReadAction",
+    "markAllNotificationsAsReadAction"
+   ]
+  },
+  {
+   "path": "src/features/provider-dashboard/actions/dashboard-actions.ts",
+   "functions_count": 1,
+   "functions": [
+    "getProviderDashboardDataAction"
+   ]
+  },
+  {
+   "path": "src/features/requests/chat/actions.ts",
+   "functions_count": 5,
+   "functions": [
+    "getOrderChatInitialData",
+    "getOrderChatUnreadCountsMap",
+    "getOrderChatMessagesPageAction",
+    "sendOrderChatMessageAction",
+    "markOrderChatReadAction"
+   ]
+  },
+  {
+   "path": "src/features/requests/deadlines/actions.ts",
+   "functions_count": 3,
+   "functions": [
+    "getRequestDeadlineData",
+    "requestStageDeadlineExtensionAction",
+    "respondStageDeadlineExtensionAction"
+   ]
+  },
+  {
+   "path": "src/features/requests/delivery/actions.ts",
+   "functions_count": 5,
+   "functions": [
+    "getRequestDeliveriesData",
+    "submitRequestDeliveryAction",
+    "requestDeliveryRevisionAction",
+    "confirmDeliveryAndCompleteAction",
+    "getDeliveryFileSignedUrlAction"
+   ]
+  },
+  {
+   "path": "src/features/reviews/actions/review-actions.ts",
+   "functions_count": 5,
+   "functions": [
+    "createReviewAction",
+    "updateReviewAction",
+    "deleteReviewAction",
+    "getProviderReviews",
+    "getProviderReviewSummary"
+   ]
+  }
+ ],
+ "rpc": [
+  "confirm_request_delivery_and_complete",
+  "get_order_chat_unread_counts",
+  "get_transaction_deadline_policy",
+  "mark_order_chat_read",
+  "request_delivery_revision",
+  "request_stage_deadline_extension",
+  "respond_stage_deadline_extension",
+  "send_order_chat_message",
+  "submit_request_delivery"
+ ],
+ "web_routes": [],
+ "web_pages": [
+  "src/app/[locale]/customer/dashboard/page.tsx",
+  "src/app/[locale]/customer/requests/[id]/chat/page.tsx",
+  "src/app/[locale]/customer/requests/[id]/page.tsx",
+  "src/app/[locale]/customer/requests/new/page.tsx",
+  "src/app/[locale]/customer/requests/page.tsx",
+  "src/app/[locale]/provider/dashboard/page.tsx",
+  "src/app/[locale]/provider/requests/[id]/chat/page.tsx",
+  "src/app/[locale]/provider/requests/[id]/page.tsx",
+  "src/app/[locale]/provider/requests/page.tsx"
+ ],
+ "supabase_files": [
+  "src/features/customer-dashboard/actions/dashboard-actions.ts",
+  "src/features/notifications/actions/notification-actions.ts",
+  "src/features/notifications/server/create-notification.ts",
+  "src/features/provider-dashboard/actions/dashboard-actions.ts",
+  "src/features/requests/chat/actions.ts",
+  "src/features/requests/chat/components/order-chat-panel.tsx",
+  "src/features/requests/chat/schemas.ts",
+  "src/features/requests/deadlines/actions.ts",
+  "src/features/requests/deadlines/schemas.ts",
+  "src/features/requests/delivery/actions.ts",
+  "src/features/requests/delivery/constants.ts",
+  "src/features/requests/delivery/file-security.ts",
+  "src/features/reviews/actions/review-actions.ts",
+  "src/features/reviews/lib/review-validation.ts"
+ ],
+ "storage": [
+  {
+   "bucket": "request-deliveries",
+   "public": false,
+   "defined_in": "20261203000049_wp01_order_lifecycle_payment_gates_delivery.sql"
+  }
+ ],
+ "tables": [
+  "public.notifications",
+  "public.request_chat_read_states",
+  "public.request_deadline_extensions",
+  "public.request_deliveries",
+  "public.request_delivery_files",
+  "public.request_messages",
+  "public.reviews"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "stage": "R12",
+ "features": [
+  {
+   "feature_id": "F-074",
+   "feature_name": "Production Writer Freeze, Final Delta Sync, Traffic Cutover & Rollback Readiness",
+   "source_paths": "recovery/archive/CUTOVER_RUNBOOK.md",
+   "business_rules": "Enable maintenanceMode writer freeze -> final delta sync -> verify checksums -> switch Next.js upstream to Laravel -> smoke test -> monitor; documented <15 min rollback to Supabase standby if P0 incident occurs",
+   "acceptance_tests": "T-CUT-01 full staging dry-run cutover & rollback rehearsal passed before production authorization"
+  }
+ ],
+ "api": [],
+ "server_actions": [],
+ "rpc": [],
+ "web_routes": [],
+ "web_pages": [],
+ "supabase_files": [],
+ "storage": [],
+ "tables": []
+}

@@ -154,7 +154,7 @@ export function PublicServicesDirectory({
           size="sm"
           className="self-start sm:self-auto h-8 sm:h-9 text-xs sm:text-sm"
         >
-          <Link href={ROUTES.provider.serviceNew}>
+          <Link href={ROUTES.provider.serviceNew} prefetch={false}>
             <Plus className="size-3.5 sm:size-4" aria-hidden="true" />
             <span>{tServices("createServiceButton")}</span>
           </Link>

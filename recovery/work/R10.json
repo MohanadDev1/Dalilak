@@ -1,0 +1,32 @@
+{
+ "stage": "R10",
+ "features": [
+  {
+   "feature_id": "F-070",
+   "feature_name": "UI/UX, Branding, RTL/LTR, 5,759 i18n Keys, Themes, Fonts & Animations Preservation",
+   "source_paths": "src/styles/globals.css; src/components/**; messages/ar.json; messages/en.json; public/fonts/**; public/brand/**; src/lib/i18n/**",
+   "business_rules": "Zero visual regressions, zero missing i18n keys (ar === en === 5,759+), zero horizontal overflow on 360px/393px/1280px, accessible focus traps & SkipToContent",
+   "acceptance_tests": "T-UI-01 Playwright desktop+mobile AR/EN visual, overflow, accessibility & i18n parity gate"
+  },
+  {
+   "feature_id": "F-071",
+   "feature_name": "Complete Removal of Supabase Runtime SDKs, CSP/Image Origins & Demo Scripts Migration",
+   "source_paths": "package.json; next.config.ts; src/middleware.ts; src/lib/supabase/*; scripts/*.mjs; scripts/verify-*.sql; .github/workflows/ci.yml; .env.example",
+   "business_rules": "Verify grep for @supabase/ in src/ & package.json returns 0 matches; CI executes both Next.js verify+unit and Laravel PHPUnit/Pest suites; all 477 legacy security invariants preserved via equivalent tests",
+   "acceptance_tests": "T-REG-01 zero @supabase imports; T-REG-02 full PHPUnit+Next unit+Playwright E2E+perf regression pass"
+  }
+ ],
+ "api": [],
+ "server_actions": [],
+ "rpc": [],
+ "web_routes": [],
+ "web_pages": [],
+ "supabase_files": [
+  "src/lib/supabase/admin.ts",
+  "src/lib/supabase/browser.ts",
+  "src/lib/supabase/index.ts",
+  "src/lib/supabase/server.ts"
+ ],
+ "storage": [],
+ "tables": []
+}

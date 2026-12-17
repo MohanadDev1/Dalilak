@@ -1,0 +1,27 @@
+{
+ "stage": "R11",
+ "features": [
+  {
+   "feature_id": "F-072",
+   "feature_name": "Encrypted Backup, Lossless PostgreSQL Data Migration & Sequence Advancement",
+   "source_paths": "recovery/archive/DATA_MAPPING.md; recovery/archive/CUTOVER_RUNBOOK.md",
+   "business_rules": "Preserve 100% UUIDs, bcrypt password hashes, foreign keys, audit logs, and advance DSP/RPT/TVL sequences; verify row counts & SHA-256 table checksums; isolated restore verified before cutover",
+   "acceptance_tests": "T-MIG-01 restore verification; T-MIG-02 100% row-count & checksum match; T-MIG-03 migrated user bcrypt login succeeds"
+  },
+  {
+   "feature_id": "F-073",
+   "feature_name": "8-Bucket Storage Migration, Checksum Verification & Public URL Rewriting",
+   "source_paths": "recovery/archive/DATA_MAPPING.md; recovery/archive/CUTOVER_RUNBOOK.md",
+   "business_rules": "Verify byte size & SHA-256 of every object; rewrite public URLs in profiles.avatar_url, services.image_urls, portfolio_items.image_url; confirm zero private bucket public HTTP reachability",
+   "acceptance_tests": "T-MIG-04 100% object count & SHA-256 match; T-MIG-05 all 5 private buckets return 401/403 unauthenticated"
+  }
+ ],
+ "api": [],
+ "server_actions": [],
+ "rpc": [],
+ "web_routes": [],
+ "web_pages": [],
+ "supabase_files": [],
+ "storage": [],
+ "tables": []
+}

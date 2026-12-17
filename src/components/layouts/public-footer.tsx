@@ -160,6 +160,7 @@ export async function PublicFooter({
               <li>
                 <Link
                   href={providerCta.href}
+                  prefetch={false}
                   className="hover:text-foreground transition-colors font-medium text-foreground/90"
                 >
                   {providerCtaLabel}
@@ -169,6 +170,7 @@ export async function PublicFooter({
                 <li>
                   <Link
                     href={ROUTES.provider.dashboard}
+                    prefetch={false}
                     className="hover:text-foreground transition-colors"
                   >
                     {tNav("footer.providerDashboardLink")}
@@ -178,6 +180,7 @@ export async function PublicFooter({
               <li>
                 <Link
                   href={ROUTES.provider.portfolio}
+                  prefetch={false}
                   className="hover:text-foreground transition-colors"
                 >
                   {tNav("footer.portfolioLink")}

@@ -1,0 +1,999 @@
+{
+ "stage": "R08",
+ "features": [
+  {
+   "feature_id": "F-050",
+   "feature_name": "Granular Hierarchical Admin RBAC Engine (super_admin > admin > support_admin)",
+   "source_paths": "src/features/admin/constants.ts; src/features/admin/lib/admin-rbac.ts; src/features/admin/lib/admin-permissions.ts; src/features/admin/lib/admin-shell-queries.ts",
+   "business_rules": "Rank hierarchy 3>2>1; deactivated explicit admin_roles row NEVER falls back to profiles.role='admin'; roles:manage = super_admin only; sensitive domains (identity:review, disputes:*, reports:*, trust:*) strictly opt-in (never implied by admin/all/*); write implies read within non-sensitive domains; last-super-admin & self-suspension blocked",
+   "acceptance_tests": "T-ADM-01 full RBAC permission matrix (port all admin-permissions.test.ts cases)"
+  },
+  {
+   "feature_id": "F-051",
+   "feature_name": "Admin Overview Dashboard & Global Quick Search",
+   "source_paths": "src/features/admin/actions/admin-actions.ts; src/features/admin/actions/admin-quick-search-action.ts; src/app/[locale]/admin/page.tsx; src/app/[locale]/admin/dashboard/page.tsx; src/app/[locale]/admin/[...rest]/page.tsx",
+   "business_rules": "Return authoritative counts (never zero-fill malformed errors); quick search strictly respects caller's granular permissions and never searches private chat/favorites",
+   "acceptance_tests": "T-ADM-02 overview stats & permission-scoped quick search"
+  },
+  {
+   "feature_id": "F-052",
+   "feature_name": "Admin Users Management, Suspension + Immediate Session Revocation & CSV Export",
+   "source_paths": "src/features/admin/users/actions/user-management-actions.ts; src/app/[locale]/admin/users/page.tsx; src/app/[locale]/admin/users/[id]/page.tsx",
+   "business_rules": "Paginated list + CSV export (formula-injection safe); suspending user sets account_status=suspended, is_active=false, writes immutable admin_audit_logs, revokes all active Sanctum tokens immediately, and invalidates public caches; blocks self-suspension and non-super-admin targeting an admin",
+   "acceptance_tests": "T-ADM-03 user suspension revokes sessions immediately & logs audit; T-SEC-24 support_admin cannot suspend admin"
+  },
+  {
+   "feature_id": "F-053",
+   "feature_name": "Admin Roles Management (Super Admin Exclusive)",
+   "source_paths": "src/features/admin/roles/actions/role-admin-actions.ts; src/app/[locale]/admin/roles/page.tsx",
+   "business_rules": "Enforce last-super-admin protection (cannot deactivate/demote last active super_admin); normalize permissions array; log every role mutation in immutable admin_activity_logs",
+   "acceptance_tests": "T-ADM-04 role CRUD & last-super-admin block; T-SEC-25 standard admin gets 403"
+  },
+  {
+   "feature_id": "F-054",
+   "feature_name": "Admin Categories & Subcategories Atomic Management",
+   "source_paths": "src/features/admin/categories/actions/category-actions.ts; src/app/[locale]/admin/categories/page.tsx",
+   "business_rules": "Block direct category delete if services, providers, or subcategories > 0; atomic reassignment & display-order swap; audit every mutation; invalidate public-categories & public-catalog caches",
+   "acceptance_tests": "T-ADM-05 category delete guard, atomic reassign, order swap & cache invalidation"
+  },
+  {
+   "feature_id": "F-055",
+   "feature_name": "Admin Locations Management (Cities & Districts)",
+   "source_paths": "src/features/admin/locations/actions/location-actions.ts; src/app/[locale]/admin/locations/page.tsx",
+   "business_rules": "Enforce parent_id city->district hierarchy; block unsafe deletion if referenced; atomic order swap; immutable activity log",
+   "acceptance_tests": "T-ADM-06 location CRUD, order swap & hierarchy validation"
+  },
+  {
+   "feature_id": "F-056",
+   "feature_name": "Admin Providers, Qualifications, Publication & Service Restrictions",
+   "source_paths": "src/features/admin/providers/actions/provider-review-actions.ts; src/app/[locale]/admin/providers/page.tsx; src/app/[locale]/admin/providers/[id]/page.tsx",
+   "business_rules": "Audit every verification, publication toggle, and service creation/publication restriction; update provider readiness immediately; invalidate public-providers cache",
+   "acceptance_tests": "T-ADM-07 provider verify/restrict & qualification doc preview"
+  },
+  {
+   "feature_id": "F-057",
+   "feature_name": "Admin Services Moderation",
+   "source_paths": "src/features/admin/services/actions/service-admin-actions.ts; src/app/[locale]/admin/services/page.tsx",
+   "business_rules": "Recategorization enforces composite (subcategory_id, category_id); audit every action; invalidate public-services cache",
+   "acceptance_tests": "T-ADM-08 service moderation & composite recategorization validation"
+  },
+  {
+   "feature_id": "F-058",
+   "feature_name": "Admin Service Requests Oversight, Force Cancel & Evidence Hold",
+   "source_paths": "src/features/admin/requests/actions/request-admin-actions.ts; src/app/[locale]/admin/requests/page.tsx; src/app/[locale]/admin/requests/[id]/page.tsx",
+   "business_rules": "Admin NEVER accesses private ephemeral chat messages; force-cancel & evidence-hold require explicit reason and immutable audit entry",
+   "acceptance_tests": "T-ADM-09 request oversight, force-cancel audit & zero chat leakage"
+  },
+  {
+   "feature_id": "F-059",
+   "feature_name": "Admin Disputes Adjudication & Safety Reports Case Management",
+   "source_paths": "src/features/admin/disputes/actions/admin-disputes-actions.ts; src/app/[locale]/admin/disputes/page.tsx; src/app/[locale]/admin/disputes/[id]/page.tsx",
+   "business_rules": "Strict opt-in RBAC separation; resolution unfreezes/transitions request deterministically; appeal decision requires distinct or audited adjudication; evidence preview audited",
+   "acceptance_tests": "T-ADM-10 dispute resolution & appeal fairness; T-SEC-26 generic admin denied disputes:resolve"
+  },
+  {
+   "feature_id": "F-060",
+   "feature_name": "Admin Trust & Safety Ledger, Approvals, Reversals & Policy Management",
+   "source_paths": "src/features/admin/trust/actions/admin-trust-actions.ts; src/app/[locale]/admin/trust-safety/page.tsx",
+   "business_rules": "Append-only ledger + reversal entries (never mutate/delete existing ledger rows); high-severity actions require trust:approve; policy thresholds must be strictly increasing; zero access to private chat/favorites",
+   "acceptance_tests": "T-ADM-11 record->approve->reverse->appeal flow & strictly increasing policy validation"
+  },
+  {
+   "feature_id": "F-061",
+   "feature_name": "Admin Payments Oversight (Strictly Read-Only)",
+   "source_paths": "src/features/admin/payments/actions/payment-admin-actions.ts; src/features/admin/payments/queries/admin-payment-queries.ts; src/app/[locale]/admin/payments/page.tsx; src/app/[locale]/admin/payments/[id]/page.tsx",
+   "business_rules": "Strictly read-only oversight (admin cannot approve/reject transfer receipts); improve in-memory pagination to true SQL pagination in Laravel while preserving response contract",
+   "acceptance_tests": "T-ADM-12 SQL-paginated payment oversight & zero admin write endpoints"
+  },
+  {
+   "feature_id": "F-062",
+   "feature_name": "Admin Reviews Moderation (Hide / Unhide / Delete)",
+   "source_paths": "src/features/admin/reviews/actions/review-admin-actions.ts; src/features/admin/reviews/queries/admin-review-queries.ts; src/app/[locale]/admin/reviews/page.tsx",
+   "business_rules": "Hide/unhide NEVER alters rating, comment, or customer_id (DB invariant preserved); delete writes audit log; invalidates public-reviews cache",
+   "acceptance_tests": "T-ADM-13 hide/unhide preserves rating/comment; delete logs audit & refreshes aggregates"
+  },
+  {
+   "feature_id": "F-063",
+   "feature_name": "Admin System Announcements (Broadcast & Targeted)",
+   "source_paths": "src/features/admin/announcements/actions/announcement-actions.ts; src/app/[locale]/admin/announcements/page.tsx",
+   "business_rules": "Deliver localized notifications to targeted users or all active users via chunked queued fan-out (avoiding HTTP timeouts on large user bases); log immutable audit record",
+   "acceptance_tests": "T-ADM-14 targeted & broadcast announcement delivery + audit log"
+  },
+  {
+   "feature_id": "F-064",
+   "feature_name": "Admin Audit Logs Viewer & CSV Export",
+   "source_paths": "src/features/admin/audit-logs/actions/audit-log-actions.ts; src/app/[locale]/admin/audit-logs/page.tsx",
+   "business_rules": "Strictly read-only immutable logs; filtered pagination & CSV formula-injection protection",
+   "acceptance_tests": "T-ADM-15 audit log filtering, CSV escaping & immutability tests"
+  },
+  {
+   "feature_id": "F-065",
+   "feature_name": "Admin Platform Settings Workspace & Manual Auto-Cancel Preview/Execute",
+   "source_paths": "src/features/admin/settings/actions/settings-actions.ts; src/app/[locale]/admin/settings/page.tsx",
+   "business_rules": "Validate policy schemas; write immutable platform_setting_audit_logs on every change; invalidate public operations policy cache immediately; preview/execute auto-cancel uses identical concurrency-safe batch logic as scheduler",
+   "acceptance_tests": "T-ADM-16 settings update audit & cache invalidation; T-ADM-17 preview/execute auto-cancel parity"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/stats",
+   "role": "admin",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Platform overview statistics"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/quick-search",
+   "role": "admin",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Permission-scoped admin global search (excludes private chat & favorites)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/users",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Paginated user directory & CSV export (`format=csv`)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/users/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Detailed user profile, provider summary, admin roles, paginated audit logs"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/users/{id}/status",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Suspend or reactivate user account (immediate Sanctum revocation + audit log; blocks self-suspension & enforces super_admin hierarchy)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/roles",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List explicit admin role assignments & search promotable users"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/roles",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Assign admin role (super_admin exclusive)"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/roles/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update admin role/permissions or active status (enforces last-super-admin protection)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/categories",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List categories & subcategories overview with counts"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/categories",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create category (audited)"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/categories/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update category or toggle active status"
+  },
+  {
+   "stage": "R08",
+   "method": "DELETE",
+   "path": "/admin/categories/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete category (atomically blocked if services, providers, or subcategories exist)"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/categories/swap-order",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Atomically swap display_order of two categories"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/categories/{id}/reassign-services",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Atomically reassign services/providers to another category"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/subcategories",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create subcategory"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/subcategories/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update or toggle subcategory"
+  },
+  {
+   "stage": "R08",
+   "method": "DELETE",
+   "path": "/admin/subcategories/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete unreferenced subcategory"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/locations",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List all cities and districts"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/locations",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create city or district"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/locations/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update or toggle location"
+  },
+  {
+   "stage": "R08",
+   "method": "DELETE",
+   "path": "/admin/locations/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete unreferenced location"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/locations/swap-order",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Atomically swap location display order"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/providers",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List providers & pending qualifications queue"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/providers/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider detail including readiness snapshot & qualifications"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/providers/{id}/verification",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Review provider verification status"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/providers/{id}/publication",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Set provider publication status"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/providers/{id}/restrictions",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Set service creation/publication restrictions with reason & audit log"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/qualifications/{id}/review",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Verify or reject provider qualification"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/services",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List all services for moderation"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/services/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Service detail for moderation"
+  },
+  {
+   "stage": "R08",
+   "method": "DELETE",
+   "path": "/admin/services/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Admin delete service (audited)"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/services/{id}/moderation",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Deactivate, reactivate, or recategorize service"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/requests",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List requests & stats for admin oversight (excludes ephemeral chat)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/requests/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Detailed request oversight view (no private chat)"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/requests/{id}/force-cancel",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Force cancel service request with reason & audit trail"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/requests/{id}/evidence-hold",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Toggle evidence preservation hold on request"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/disputes",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List dispute cases"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/disputes/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Dispute case detail, entries & evidence"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/disputes/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Assign/update dispute case status & notes"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/disputes/{id}/resolve",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Adjudicate & resolve dispute case"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/disputes/{id}/appeal-decision",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Decide post-resolution dispute appeal"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/safety-reports",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List safety reports"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/safety-reports/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Triage/update/close safety report"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/trust/ledger",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Paginated trust violation ledger, queue summary & policy"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/trust/ledger",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Record append-only trust violation entry"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/trust/ledger/{id}/approve",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Approve pending high-severity trust violation"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/trust/ledger/{id}/reverse",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Append reversal entry for violation (never deletes original row; anti-double-deduction)"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/trust/ledger/{id}/appeal-decision",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Decide trust violation appeal"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/trust/policy",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Read progressive trust enforcement thresholds"
+  },
+  {
+   "stage": "R08",
+   "method": "PUT",
+   "path": "/admin/trust/policy",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update progressive trust enforcement policy (strictly increasing thresholds)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/payments",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "SQL-paginated read-only oversight of payment receipts"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/payments/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Read-only payment receipt detail & audit logs"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/reviews",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List reviews for moderation"
+  },
+  {
+   "stage": "R08",
+   "method": "PATCH",
+   "path": "/admin/reviews/{id}/visibility",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Hide or unhide review (immutable rating/comment/customer_id invariant)"
+  },
+  {
+   "stage": "R08",
+   "method": "DELETE",
+   "path": "/admin/reviews/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete review with audit log"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/announcements",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List sent system announcements"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/announcements",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Dispatch broadcast or targeted announcement (chunked Redis queue fan-out)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/audit-logs",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Paginated immutable admin activity/audit/settings logs (`format=csv` supported)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/settings",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Load complete platform settings workspace"
+  },
+  {
+   "stage": "R08",
+   "method": "PUT",
+   "path": "/admin/settings",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update specific platform policy key (`request_auto_cancel_days`, `request_policy`, `transaction_deadline_policy`, `local_payment_policy`, `operations_policy`)"
+  },
+  {
+   "stage": "R08",
+   "method": "GET",
+   "path": "/admin/settings/auto-cancel/preview",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Dry-run preview of expired pending requests eligible for auto-cancellation"
+  },
+  {
+   "stage": "R08",
+   "method": "POST",
+   "path": "/admin/settings/auto-cancel/execute",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Manually execute bounded concurrency-safe auto-cancellation batch"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/admin/actions/admin-actions.ts",
+   "functions_count": 2,
+   "functions": [
+    "getAdminOverviewStatsAction",
+    "verifyAdminAccessAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/actions/admin-quick-search-action.ts",
+   "functions_count": 1,
+   "functions": [
+    "adminQuickSearchAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/announcements/actions/announcement-actions.ts",
+   "functions_count": 3,
+   "functions": [
+    "listSystemAnnouncementsAction",
+    "searchAnnouncementTargetUsersAction",
+    "sendSystemAnnouncementAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/audit-logs/actions/audit-log-actions.ts",
+   "functions_count": 2,
+   "functions": [
+    "listAdminAuditLogsAction",
+    "exportAdminAuditLogsCsvAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/categories/actions/category-actions.ts",
+   "functions_count": 11,
+   "functions": [
+    "getAdminCategoriesOverviewAction",
+    "createAdminCategoryAction",
+    "updateAdminCategoryAction",
+    "toggleCategoryActiveStatusAction",
+    "reassignCategoryServicesAction",
+    "deleteAdminCategoryAction",
+    "swapAdminCategoryOrderAction",
+    "createAdminSubcategoryAction",
+    "updateAdminSubcategoryAction",
+    "toggleSubcategoryActiveStatusAction",
+    "deleteAdminSubcategoryAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/disputes/actions/admin-disputes-actions.ts",
+   "functions_count": 7,
+   "functions": [
+    "listAdminDisputeCasesAction",
+    "getAdminDisputeCaseDetailAction",
+    "manageAdminDisputeCaseAction",
+    "resolveAdminDisputeCaseAction",
+    "decideAdminDisputeAppealAction",
+    "listAdminSafetyReportsAction",
+    "manageAdminSafetyReportAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/locations/actions/location-actions.ts",
+   "functions_count": 6,
+   "functions": [
+    "listAdminLocationsAction",
+    "createAdminLocationAction",
+    "updateAdminLocationAction",
+    "toggleAdminLocationStatusAction",
+    "swapAdminLocationOrderAction",
+    "deleteAdminLocationAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/payments/actions/payment-admin-actions.ts",
+   "functions_count": 4,
+   "functions": [
+    "listAdminPaymentReceiptsAction",
+    "getAdminPaymentReceiptDetailAction",
+    "getAdminPaymentReceiptSignedUrlAction",
+    "getAdminPaymentDeliveryFileSignedUrlAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/providers/actions/provider-review-actions.ts",
+   "functions_count": 8,
+   "functions": [
+    "listAdminProvidersAction",
+    "listPendingQualificationsAction",
+    "getAdminProviderDetailAction",
+    "reviewProviderVerificationAction",
+    "reviewQualificationAction",
+    "setAdminProviderPublicationStatusAction",
+    "previewAdminQualificationDocumentAction",
+    "setAdminProviderServiceRestrictionAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/requests/actions/request-admin-actions.ts",
+   "functions_count": 8,
+   "functions": [
+    "listAdminServiceRequestsAction",
+    "getAdminRequestStatsAction",
+    "getAdminRequestDetailAction",
+    "getAdminPaymentReceiptSignedUrlAction",
+    "getAdminDeliveryFileSignedUrlAction",
+    "forceCancelAdminServiceRequestAction",
+    "adminResolveRequestDisputeAction",
+    "adminSetRequestEvidenceHoldAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/reviews/actions/review-admin-actions.ts",
+   "functions_count": 4,
+   "functions": [
+    "listAdminReviewsAction",
+    "hideAdminReviewAction",
+    "unhideAdminReviewAction",
+    "deleteAdminReviewAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/roles/actions/role-admin-actions.ts",
+   "functions_count": 5,
+   "functions": [
+    "listAdminRolesAction",
+    "searchPromotableUsersAction",
+    "assignAdminRoleAction",
+    "updateAdminRoleAction",
+    "setAdminRoleStatusAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/services/actions/service-admin-actions.ts",
+   "functions_count": 6,
+   "functions": [
+    "listAdminServicesAction",
+    "getAdminServiceDetailAction",
+    "deactivateAdminServiceAction",
+    "reactivateAdminServiceAction",
+    "recategorizeAdminServiceAction",
+    "deleteAdminServiceAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/settings/actions/settings-actions.ts",
+   "functions_count": 9,
+   "functions": [
+    "getPlatformSettingsWorkspaceAction",
+    "getRequestAutoCancelSettingsAction",
+    "updateRequestAutoCancelDaysAction",
+    "updateRequestPolicyAction",
+    "updateTransactionDeadlinePolicyAction",
+    "updateLocalPaymentPolicyAction",
+    "updateOperationsPolicyAction",
+    "previewAutoCancelExpiredRequestsAction",
+    "executeAutoCancelExpiredRequestsAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/trust/actions/admin-trust-actions.ts",
+   "functions_count": 10,
+   "functions": [
+    "listAdminTrustLedgerAction",
+    "getAdminTrustPolicyAction",
+    "recordAdminTrustViolationAction",
+    "approveAdminTrustViolationAction",
+    "reverseAdminTrustViolationAction",
+    "decideAdminTrustAppealAction",
+    "updateAdminTrustPolicyAction",
+    "getAdminTrustQueueSummaryAction",
+    "searchAdminTrustUsersAction",
+    "searchAdminResolvedDisputesAction"
+   ]
+  },
+  {
+   "path": "src/features/admin/users/actions/user-management-actions.ts",
+   "functions_count": 5,
+   "functions": [
+    "listAdminUsersAction",
+    "exportAdminUsersCsvAction",
+    "getAdminUserDetailAction",
+    "loadMoreUserAuditLogsAction",
+    "updateUserAccountStatusAction"
+   ]
+  }
+ ],
+ "rpc": [
+  "admin_approve_trust_violation",
+  "admin_assign_admin_role",
+  "admin_deactivate_service",
+  "admin_decide_dispute_appeal",
+  "admin_decide_trust_appeal",
+  "admin_delete_category",
+  "admin_delete_location",
+  "admin_delete_review",
+  "admin_delete_service",
+  "admin_delete_subcategory",
+  "admin_execute_auto_cancel_expired_requests",
+  "admin_force_cancel_service_request",
+  "admin_get_dispute_case_detail",
+  "admin_get_provider_detail",
+  "admin_get_request_detail",
+  "admin_get_schema_health",
+  "admin_get_service_detail",
+  "admin_get_user_detail",
+  "admin_hide_review",
+  "admin_list_activity_logs",
+  "admin_list_admin_roles",
+  "admin_list_dispute_cases",
+  "admin_list_locations",
+  "admin_list_pending_qualifications",
+  "admin_list_providers",
+  "admin_list_reviews",
+  "admin_list_safety_reports",
+  "admin_list_service_requests",
+  "admin_list_services",
+  "admin_list_system_announcements",
+  "admin_list_trust_ledger",
+  "admin_list_users",
+  "admin_manage_dispute_case",
+  "admin_manage_safety_report",
+  "admin_preview_expired_pending_requests",
+  "admin_reactivate_service",
+  "admin_reassign_category_services",
+  "admin_recategorize_service",
+  "admin_record_trust_violation",
+  "admin_resolve_request_dispute",
+  "admin_reverse_trust_violation",
+  "admin_review_provider_verification",
+  "admin_review_qualification",
+  "admin_search_promotable_users",
+  "admin_send_system_announcement",
+  "admin_set_admin_role_status",
+  "admin_set_provider_publication_status",
+  "admin_set_provider_service_restriction",
+  "admin_set_request_evidence_hold",
+  "admin_set_user_account_status",
+  "admin_swap_category_order",
+  "admin_swap_location_order",
+  "admin_unhide_review",
+  "admin_update_admin_role",
+  "admin_update_trust_enforcement_policy",
+  "get_admin_platform_stats",
+  "get_daily_ai_spend_usd",
+  "get_recommendation_signals"
+ ],
+ "web_routes": [],
+ "web_pages": [
+  "src/app/[locale]/(public)/assistant/page.tsx",
+  "src/app/[locale]/admin/[...rest]/page.tsx",
+  "src/app/[locale]/admin/announcements/page.tsx",
+  "src/app/[locale]/admin/audit-logs/page.tsx",
+  "src/app/[locale]/admin/categories/page.tsx",
+  "src/app/[locale]/admin/dashboard/page.tsx",
+  "src/app/[locale]/admin/disputes/[id]/page.tsx",
+  "src/app/[locale]/admin/disputes/page.tsx",
+  "src/app/[locale]/admin/locations/page.tsx",
+  "src/app/[locale]/admin/page.tsx",
+  "src/app/[locale]/admin/payments/[id]/page.tsx",
+  "src/app/[locale]/admin/payments/page.tsx",
+  "src/app/[locale]/admin/providers/[id]/page.tsx",
+  "src/app/[locale]/admin/providers/page.tsx",
+  "src/app/[locale]/admin/requests/[id]/page.tsx",
+  "src/app/[locale]/admin/requests/page.tsx",
+  "src/app/[locale]/admin/reviews/page.tsx",
+  "src/app/[locale]/admin/roles/page.tsx",
+  "src/app/[locale]/admin/services/page.tsx",
+  "src/app/[locale]/admin/settings/page.tsx",
+  "src/app/[locale]/admin/trust-safety/page.tsx",
+  "src/app/[locale]/admin/users/[id]/page.tsx",
+  "src/app/[locale]/admin/users/page.tsx"
+ ],
+ "supabase_files": [
+  "src/features/admin/actions/admin-actions.ts",
+  "src/features/admin/actions/admin-quick-search-action.ts",
+  "src/features/admin/announcements/actions/announcement-actions.ts",
+  "src/features/admin/announcements/lib/announcement-schemas.ts",
+  "src/features/admin/audit-logs/actions/audit-log-actions.ts",
+  "src/features/admin/audit-logs/lib/audit-log-schemas.ts",
+  "src/features/admin/categories/actions/category-actions.ts",
+  "src/features/admin/categories/lib/category-validation.ts",
+  "src/features/admin/disputes/actions/admin-disputes-actions.ts",
+  "src/features/admin/lib/admin-permissions.ts",
+  "src/features/admin/lib/admin-shell-queries.ts",
+  "src/features/admin/locations/actions/location-actions.ts",
+  "src/features/admin/locations/lib/location-schemas.ts",
+  "src/features/admin/payments/actions/payment-admin-actions.ts",
+  "src/features/admin/payments/lib/payment-admin-schemas.ts",
+  "src/features/admin/payments/queries/admin-payment-queries.ts",
+  "src/features/admin/providers/actions/provider-review-actions.ts",
+  "src/features/admin/providers/lib/provider-review-schemas.ts",
+  "src/features/admin/providers/types.ts",
+  "src/features/admin/requests/actions/request-admin-actions.ts",
+  "src/features/admin/requests/lib/request-admin-schemas.ts",
+  "src/features/admin/requests/queries/admin-request-queries.ts",
+  "src/features/admin/reviews/actions/review-admin-actions.ts",
+  "src/features/admin/reviews/lib/review-admin-schemas.ts",
+  "src/features/admin/reviews/queries/admin-review-queries.ts",
+  "src/features/admin/roles/actions/role-admin-actions.ts",
+  "src/features/admin/roles/lib/role-admin-schemas.ts",
+  "src/features/admin/services/actions/service-admin-actions.ts",
+  "src/features/admin/services/lib/service-admin-schemas.ts",
+  "src/features/admin/services/queries/admin-service-queries.ts",
+  "src/features/admin/settings/actions/settings-actions.ts",
+  "src/features/admin/settings/lib/public-operations-policy.ts",
+  "src/features/admin/settings/lib/request-expiration-policy.ts",
+  "src/features/admin/trust/actions/admin-trust-actions.ts",
+  "src/features/admin/users/actions/user-management-actions.ts",
+  "src/features/admin/users/lib/user-management-validation.ts"
+ ],
+ "storage": [],
+ "tables": [
+  "public.admin_activity_logs",
+  "public.admin_audit_logs",
+  "public.admin_roles",
+  "public.platform_setting_audit_logs",
+  "public.platform_settings",
+  "public.system_announcements"
+ ]
+}

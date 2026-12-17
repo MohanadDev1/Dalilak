@@ -1,0 +1,3605 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-12",
+  "baseline_commit": "b023525",
+  "migration_branch": "migration/laravel-backend",
+  "classification_audit": {
+    "total_src_files": 659,
+    "total_supabase_src_files": 141,
+    "total_api_routes": 18,
+    "total_server_action_files": 39,
+    "total_server_action_functions": 188,
+    "total_pages": 67,
+    "total_layouts": 9,
+    "total_sql_migrations": 54,
+    "total_public_tables": 41,
+    "total_views": 2,
+    "total_rpcs_in_src": 99,
+    "total_storage_buckets": 8,
+    "total_cron_jobs": 4,
+    "total_realtime_files": 1,
+    "unclassified_counts": {
+      "supabase_src_files": 0,
+      "api_routes": 0,
+      "server_action_files": 0,
+      "tables": 0,
+      "rpcs": 0,
+      "buckets": 0,
+      "crons": 0
+    },
+    "unclassified_items": {
+      "supabase_src_files": [],
+      "api_routes": [],
+      "server_action_files": [],
+      "tables": [],
+      "rpcs": []
+    }
+  },
+  "work_packages": {
+    "WP02": {
+      "title": "Laravel 13 Modular Monolith Foundation, PostgreSQL 17 Schema & Infrastructure Baseline",
+      "depends_on": [
+        "WP01"
+      ],
+      "laravel_modules": [
+        "System",
+        "Shared"
+      ],
+      "infrastructure_files": [
+        "backend/ (new Laravel 13 modular monolith)",
+        "docker-compose.yml (PG 17 + Redis 7.4 + PHP 8.4 + Reverb + MinIO/Mailpit)",
+        "supabase/migrations/*.sql (54 migrations ported to Laravel PG 17 schema baseline)",
+        "src/lib/backend/ (new Next.js BFF internal HTTP client)",
+        "src/lib/security/rate-limit.ts",
+        "src/lib/security/same-origin.ts",
+        "sentry.server.config.ts",
+        "sentry.edge.config.ts",
+        "src/instrumentation.ts"
+      ],
+      "external_dependencies": [
+        "PostgreSQL 17 (pgcrypto, pg_trgm)",
+        "Redis 7.4",
+        "Sentry PHP/Next.js"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/lib/env.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/errors/classify-error.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/errors/error-logger.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/errors/sentry-config.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/types/category.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/types/database.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [
+        {
+          "path": "src/app/api/time/route.ts",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "server_action_files": [],
+      "pages": [],
+      "database_tables": [],
+      "database_views": [],
+      "rpc_functions": [],
+      "storage_buckets": [],
+      "cron_jobs": [],
+      "realtime_channels": []
+    },
+    "WP03": {
+      "title": "Authentication, 4-Digit Email OTP, Unified Profiles, Session Revocation & Next.js BFF Auth",
+      "depends_on": [
+        "WP02"
+      ],
+      "laravel_modules": [
+        "Auth",
+        "Users"
+      ],
+      "infrastructure_files": [
+        "src/lib/email/otp-mailer.ts",
+        "supabase/templates/confirm_signup.html",
+        "supabase/templates/magic_link.html"
+      ],
+      "external_dependencies": [
+        "Laravel Sanctum ^4.3",
+        "SMTP / Resend Mailer",
+        "avatars public disk"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/app/[locale]/(auth)/auth/callback/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "exchangeCodeForSession",
+            "getUser",
+            "signOut",
+            "verifyOtp"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/app/[locale]/(auth)/forgot-password/page.tsx",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/app/[locale]/(auth)/login/page.tsx",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/app/[locale]/(auth)/register/page.tsx",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/app/[locale]/(auth)/reset-password/page.tsx",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/components/layouts/dashboard-sidebar.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/components/navigation/mobile-navigation-drawer.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/components/navigation/user-menu.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/components/admin-sidebar.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/authentication/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "createUser",
+            "deleteUser",
+            "getUser",
+            "signInWithPassword",
+            "signOut",
+            "updateUser",
+            "verifyOtp"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/authentication/components/login-form.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/authentication/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/authentication/otp-service.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "email_otp_challenges",
+            "profiles"
+          ],
+          "rpcs": [
+            "get_auth_user_for_otp",
+            "verify_or_increment_otp_attempt"
+          ],
+          "auth_calls": [
+            "generateLink",
+            "updateUserById",
+            "verifyOtp"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/authentication/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "admin_roles",
+            "profiles",
+            "provider_profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "getUser",
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/authentication/utils.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/users/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "getUser"
+          ],
+          "buckets": [
+            "AVATARS_STORAGE_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/users/hooks/use-avatar-upload.ts",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/users/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "locations",
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/supabase/middleware.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "admin_roles",
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "getUser",
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/middleware.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/proxy.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "admin_roles",
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "getUser",
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [
+        {
+          "path": "src/app/[locale]/(auth)/auth/callback/route.ts",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "server_action_files": [
+        {
+          "path": "src/features/authentication/actions.ts",
+          "functions_count": 8,
+          "functions": [
+            "loginAction",
+            "registerAction",
+            "forgotPasswordAction",
+            "updatePasswordAction",
+            "changePasswordAction",
+            "logoutAction",
+            "resendEmailOtpAction",
+            "verifyEmailOtpAction"
+          ]
+        },
+        {
+          "path": "src/features/users/actions.ts",
+          "functions_count": 3,
+          "functions": [
+            "updateUserProfileAction",
+            "uploadProfileAvatarAction",
+            "removeProfileAvatarAction"
+          ]
+        }
+      ],
+      "pages": [
+        "src/app/[locale]/(auth)/forgot-password/page.tsx",
+        "src/app/[locale]/(auth)/login/page.tsx",
+        "src/app/[locale]/(auth)/register/page.tsx",
+        "src/app/[locale]/(auth)/reset-password/page.tsx",
+        "src/app/[locale]/(customer)/account/page.tsx",
+        "src/app/[locale]/(customer)/profile/edit/page.tsx",
+        "src/app/[locale]/(customer)/profile/page.tsx"
+      ],
+      "database_tables": [
+        "auth.users -> public.users",
+        "public.email_otp_challenges",
+        "public.profiles"
+      ],
+      "database_views": [
+        "public.public_profiles"
+      ],
+      "rpc_functions": [
+        {
+          "name": "get_auth_user_for_otp",
+          "callers": [
+            "src/features/authentication/otp-service.ts"
+          ]
+        },
+        {
+          "name": "revoke_user_auth_sessions",
+          "callers": [
+            "src/features/admin/users/actions/user-management-actions.ts"
+          ]
+        },
+        {
+          "name": "verify_or_increment_otp_attempt",
+          "callers": [
+            "src/features/authentication/otp-service.ts"
+          ]
+        }
+      ],
+      "storage_buckets": [
+        {
+          "bucket": "avatars",
+          "public": true,
+          "defined_in": "20261110000006_user_profile_management_and_storage.sql"
+        }
+      ],
+      "cron_jobs": [],
+      "realtime_channels": []
+    },
+    "WP04": {
+      "title": "Public Catalog, Locations, Providers, 8-Req Readiness Engine, Services, Portfolio, Favorites & Search",
+      "depends_on": [
+        "WP03"
+      ],
+      "laravel_modules": [
+        "Catalog",
+        "Providers",
+        "Services",
+        "Portfolio",
+        "Favorites",
+        "Search"
+      ],
+      "infrastructure_files": [],
+      "external_dependencies": [
+        "PostgreSQL pg_trgm indexes",
+        "Redis public catalog cache",
+        "service-images / portfolio / provider-documents disks"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/app/api/provider/readiness/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/categories/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/categories/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "categories",
+            "profiles",
+            "provider_profiles",
+            "public_profiles",
+            "services",
+            "subcategories"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/favorites/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_favorites",
+            "provider_profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/favorites/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "provider_favorites",
+            "provider_profiles",
+            "public_profiles",
+            "reviews"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/favorites/schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/home/actions/home-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "portfolio_items",
+            "provider_profiles",
+            "public_profiles",
+            "reviews",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/home/components/floating-showcase-carousel.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/portfolio/actions/portfolio-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "portfolio_items",
+            "provider_profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [
+            "PORTFOLIO_STORAGE_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/portfolio/lib/portfolio-validation.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/portfolio/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "portfolio_items"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/providers/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "categories",
+            "profiles",
+            "provider_profiles",
+            "qualifications",
+            "services"
+          ],
+          "rpcs": [
+            "accept_provider_terms"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "PROVIDER_DOCUMENTS_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/providers/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/providers/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "portfolio_items",
+            "profiles",
+            "provider_profiles",
+            "public_profiles",
+            "public_qualifications",
+            "qualifications",
+            "reviews",
+            "services"
+          ],
+          "rpcs": [
+            "get_public_provider_contact",
+            "get_public_provider_trust_metrics",
+            "search_marketplace"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/providers/server/readiness-server.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "categories",
+            "platform_settings",
+            "portfolio_items",
+            "profiles",
+            "provider_payment_methods",
+            "provider_profiles",
+            "qualifications",
+            "services"
+          ],
+          "rpcs": [
+            "get_provider_own_identity_status"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/search/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "provider_profiles",
+            "public_profiles",
+            "services"
+          ],
+          "rpcs": [
+            "search_marketplace"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/services/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_profiles",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "getUser"
+          ],
+          "buckets": [
+            "SERVICE_IMAGES_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/services/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/services/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "profiles",
+            "provider_profiles",
+            "public_profiles",
+            "reviews",
+            "services"
+          ],
+          "rpcs": [
+            "get_public_provider_contact"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/services/utils.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/cache/public-cache.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/supabase/resolve-city-location.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "locations"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/supabase/storage-utils.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [
+            "bucket"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/utils/image.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [
+        {
+          "path": "src/app/api/provider/readiness/route.ts",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "src/app/api/search/route.ts",
+          "methods": [
+            "GET"
+          ]
+        }
+      ],
+      "server_action_files": [
+        {
+          "path": "src/features/favorites/actions.ts",
+          "functions_count": 3,
+          "functions": [
+            "addProviderFavoriteAction",
+            "removeProviderFavoriteAction",
+            "getUserProviderFavoritesAction"
+          ]
+        },
+        {
+          "path": "src/features/home/actions/home-actions.ts",
+          "functions_count": 2,
+          "functions": [
+            "getFeaturedProvidersAction",
+            "getHomeLandingDataAction"
+          ]
+        },
+        {
+          "path": "src/features/portfolio/actions/portfolio-actions.ts",
+          "functions_count": 4,
+          "functions": [
+            "createPortfolioItemAction",
+            "updatePortfolioItemAction",
+            "deletePortfolioItemAction",
+            "togglePortfolioItemPublishAction"
+          ]
+        },
+        {
+          "path": "src/features/providers/actions.ts",
+          "functions_count": 8,
+          "functions": [
+            "upsertProviderProfileAction",
+            "toggleProviderStatusAction",
+            "addQualificationAction",
+            "deleteQualificationAction",
+            "getQualificationDocumentSignedUrlAction",
+            "saveProviderOnboardingDraftAction",
+            "publishProviderOnboardingAction",
+            "acceptProviderTermsAction"
+          ]
+        },
+        {
+          "path": "src/features/services/actions.ts",
+          "functions_count": 4,
+          "functions": [
+            "createServiceAction",
+            "updateServiceAction",
+            "updateServiceStatusAction",
+            "deleteServiceAction"
+          ]
+        }
+      ],
+      "pages": [
+        "src/app/[locale]/(provider)/provider/services/[id]/edit/page.tsx",
+        "src/app/[locale]/(provider)/provider/services/new/page.tsx",
+        "src/app/[locale]/(provider)/provider/services/page.tsx",
+        "src/app/[locale]/(provider)/workspace/page.tsx",
+        "src/app/[locale]/(provider)/workspace/profile/page.tsx",
+        "src/app/[locale]/(public)/about/page.tsx",
+        "src/app/[locale]/(public)/categories/[slug]/page.tsx",
+        "src/app/[locale]/(public)/categories/page.tsx",
+        "src/app/[locale]/(public)/contact/page.tsx",
+        "src/app/[locale]/(public)/design-system/page.tsx",
+        "src/app/[locale]/(public)/faq/page.tsx",
+        "src/app/[locale]/(public)/payment-cancellation-policy/page.tsx",
+        "src/app/[locale]/(public)/privacy/page.tsx",
+        "src/app/[locale]/(public)/providers/[slug]/page.tsx",
+        "src/app/[locale]/(public)/providers/page.tsx",
+        "src/app/[locale]/(public)/search/page.tsx",
+        "src/app/[locale]/(public)/service-policy/page.tsx",
+        "src/app/[locale]/(public)/services/[id]/page.tsx",
+        "src/app/[locale]/(public)/services/page.tsx",
+        "src/app/[locale]/(public)/terms/page.tsx",
+        "src/app/[locale]/[...rest]/page.tsx",
+        "src/app/[locale]/customer/favorites/page.tsx",
+        "src/app/[locale]/page.tsx",
+        "src/app/[locale]/provider/portfolio/page.tsx"
+      ],
+      "database_tables": [
+        "public.categories",
+        "public.locations",
+        "public.portfolio_items",
+        "public.provider_favorites",
+        "public.provider_profiles",
+        "public.qualifications",
+        "public.services",
+        "public.subcategories"
+      ],
+      "database_views": [
+        "public.public_qualifications"
+      ],
+      "rpc_functions": [
+        {
+          "name": "accept_provider_terms",
+          "callers": [
+            "src/features/providers/actions.ts"
+          ]
+        },
+        {
+          "name": "get_public_provider_contact",
+          "callers": [
+            "src/features/providers/queries.ts",
+            "src/features/services/queries.ts"
+          ]
+        },
+        {
+          "name": "search_marketplace",
+          "callers": [
+            "src/features/providers/queries.ts",
+            "src/features/search/queries.ts"
+          ]
+        }
+      ],
+      "storage_buckets": [
+        {
+          "bucket": "portfolio",
+          "public": true,
+          "defined_in": "20261110000016_create_portfolio_items.sql"
+        },
+        {
+          "bucket": "provider-documents",
+          "public": false,
+          "defined_in": "20261110000007_provider_profile_management.sql"
+        },
+        {
+          "bucket": "service-images",
+          "public": true,
+          "defined_in": "20261110000009_services_management.sql"
+        }
+      ],
+      "cron_jobs": [],
+      "realtime_channels": []
+    },
+    "WP05": {
+      "title": "Provider Identity Verification (KYC), Audited Private Document Streaming & Local Payments",
+      "depends_on": [
+        "WP04"
+      ],
+      "laravel_modules": [
+        "IdentityVerification",
+        "Payments"
+      ],
+      "infrastructure_files": [],
+      "external_dependencies": [
+        "private_vault disk (provider-identity-documents, payment-receipts)",
+        "intervention/image EXIF strip",
+        "Optional ZDR Vision AI (disabled by default)",
+        "Laravel Queue (screening)"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/app/api/admin/identity/documents/[submissionId]/[documentId]/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [
+            "admin_record_identity_document_preview"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "IDENTITY_DOCUMENTS_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/app/api/cron/process-identity-screening/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/identity-verification/actions/admin-identity-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "admin_assign_identity_submission",
+            "admin_decide_identity_submission",
+            "admin_get_identity_submission_detail",
+            "admin_list_identity_submissions"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/identity-verification/actions/provider-identity-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_profiles"
+          ],
+          "rpcs": [
+            "get_provider_own_identity_status",
+            "submit_provider_identity_verification"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "IDENTITY_DOCUMENTS_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/identity-verification/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/identity-verification/server/screening-worker.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "ai_usage_logs",
+            "platform_settings",
+            "profiles",
+            "provider_identity_audit_logs",
+            "provider_identity_documents",
+            "provider_identity_screening_jobs",
+            "provider_identity_submissions",
+            "provider_profiles"
+          ],
+          "rpcs": [
+            "claim_identity_screening_jobs",
+            "complete_identity_screening_job"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "IDENTITY_DOCUMENTS_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/payments/actions/payment-method-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_payment_methods",
+            "provider_profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/payments/actions/payment-receipt-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "payment_receipt_audit_logs",
+            "payment_receipts",
+            "profiles",
+            "provider_payment_methods",
+            "provider_profiles",
+            "public_profiles",
+            "service_requests"
+          ],
+          "rpcs": [
+            "approve_request_financial_agreement",
+            "propose_request_financial_agreement",
+            "review_payment_receipt_atomic"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "PAYMENT_RECEIPTS_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/payments/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [
+        {
+          "path": "src/app/api/admin/identity/documents/[submissionId]/[documentId]/route.ts",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "src/app/api/cron/process-identity-screening/route.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        }
+      ],
+      "server_action_files": [
+        {
+          "path": "src/features/identity-verification/actions/admin-identity-actions.ts",
+          "functions_count": 5,
+          "functions": [
+            "listAdminIdentitySubmissionsAction",
+            "getAdminIdentitySubmissionDetailAction",
+            "assignAdminIdentitySubmissionAction",
+            "decideAdminIdentitySubmissionAction",
+            "runPendingIdentityScreeningFromAdminAction"
+          ]
+        },
+        {
+          "path": "src/features/identity-verification/actions/provider-identity-actions.ts",
+          "functions_count": 2,
+          "functions": [
+            "getProviderOwnIdentityStatusAction",
+            "submitProviderIdentityVerificationAction"
+          ]
+        },
+        {
+          "path": "src/features/payments/actions/payment-method-actions.ts",
+          "functions_count": 4,
+          "functions": [
+            "getProviderOwnPaymentMethods",
+            "upsertProviderPaymentMethodAction",
+            "toggleProviderPaymentMethodActiveAction",
+            "deleteProviderPaymentMethodAction"
+          ]
+        },
+        {
+          "path": "src/features/payments/actions/payment-receipt-actions.ts",
+          "functions_count": 7,
+          "functions": [
+            "getRequestPaymentCoordinationData",
+            "proposeRequestFinancialAgreementAction",
+            "approveRequestFinancialAgreementAction",
+            "updateRequestPaymentTermsAction",
+            "uploadPaymentReceiptAction",
+            "reviewPaymentReceiptAction",
+            "getPaymentReceiptSignedUrlAction"
+          ]
+        }
+      ],
+      "pages": [
+        "src/app/[locale]/provider/payment-methods/page.tsx"
+      ],
+      "database_tables": [
+        "public.payment_receipt_audit_logs",
+        "public.payment_receipts",
+        "public.provider_identity_audit_logs",
+        "public.provider_identity_documents",
+        "public.provider_identity_screening_jobs",
+        "public.provider_identity_submissions",
+        "public.provider_payment_methods"
+      ],
+      "database_views": [],
+      "rpc_functions": [
+        {
+          "name": "admin_assign_identity_submission",
+          "callers": [
+            "src/features/identity-verification/actions/admin-identity-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_decide_identity_submission",
+          "callers": [
+            "src/features/identity-verification/actions/admin-identity-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_get_identity_submission_detail",
+          "callers": [
+            "src/features/identity-verification/actions/admin-identity-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_identity_submissions",
+          "callers": [
+            "src/features/admin/lib/admin-shell-queries.ts",
+            "src/features/identity-verification/actions/admin-identity-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_record_identity_document_preview",
+          "callers": [
+            "src/app/api/admin/identity/documents/[submissionId]/[documentId]/route.ts"
+          ]
+        },
+        {
+          "name": "approve_request_financial_agreement",
+          "callers": [
+            "src/features/payments/actions/payment-receipt-actions.ts"
+          ]
+        },
+        {
+          "name": "claim_identity_screening_jobs",
+          "callers": [
+            "src/features/identity-verification/server/screening-worker.ts"
+          ]
+        },
+        {
+          "name": "complete_identity_screening_job",
+          "callers": [
+            "src/features/identity-verification/server/screening-worker.ts"
+          ]
+        },
+        {
+          "name": "get_provider_own_identity_status",
+          "callers": [
+            "src/features/identity-verification/actions/provider-identity-actions.ts",
+            "src/features/providers/server/readiness-server.ts"
+          ]
+        },
+        {
+          "name": "propose_request_financial_agreement",
+          "callers": [
+            "src/features/payments/actions/payment-receipt-actions.ts"
+          ]
+        },
+        {
+          "name": "review_payment_receipt_atomic",
+          "callers": [
+            "src/features/payments/actions/payment-receipt-actions.ts"
+          ]
+        },
+        {
+          "name": "submit_provider_identity_verification",
+          "callers": [
+            "src/features/identity-verification/actions/provider-identity-actions.ts"
+          ]
+        }
+      ],
+      "storage_buckets": [
+        {
+          "bucket": "payment-receipts",
+          "public": false,
+          "defined_in": "20261126000026_local_transfer_payments_and_receipts.sql"
+        },
+        {
+          "bucket": "provider-identity-documents",
+          "public": false,
+          "defined_in": "20261204000053_wp01_provider_identity_verification.sql"
+        }
+      ],
+      "cron_jobs": [
+        {
+          "vercel_path": "/api/cron/process-identity-screening",
+          "schedule_utc": "0 4 * * *",
+          "laravel_command": "identity:process-screening"
+        }
+      ],
+      "realtime_channels": []
+    },
+    "WP06": {
+      "title": "Service Requests Lifecycle, Deliveries, Deadlines, Ephemeral Order Chat (Reverb/Echo), Reviews & Notifications",
+      "depends_on": [
+        "WP05"
+      ],
+      "laravel_modules": [
+        "Requests",
+        "Delivery",
+        "Deadlines",
+        "Chat",
+        "Reviews",
+        "Notifications"
+      ],
+      "infrastructure_files": [],
+      "external_dependencies": [
+        "Laravel Reverb ^1.6",
+        "laravel-echo + pusher-js",
+        "request-deliveries private disk",
+        "PostgreSQL advisory locks (062)"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/features/customer-dashboard/actions/dashboard-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "profiles",
+            "provider_favorites",
+            "request_deadline_extensions"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/notifications/actions/notification-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "notifications"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/notifications/server/create-notification.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "notifications"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/provider-dashboard/actions/dashboard-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "payment_receipts",
+            "portfolio_items",
+            "profiles",
+            "provider_payment_methods",
+            "provider_profiles",
+            "qualifications",
+            "request_deadline_extensions",
+            "reviews",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/actions/request-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "payment_receipts",
+            "profiles",
+            "provider_profiles",
+            "public_profiles",
+            "request_status_history",
+            "reviews",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [
+            "get_request_counterpart_profile"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/actions/request-status-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_payment_methods",
+            "provider_profiles",
+            "public_profiles",
+            "request_status_history",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [
+            "start_service_request_execution"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/chat/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "profiles",
+            "provider_profiles",
+            "request_chat_read_states",
+            "request_messages",
+            "service_requests"
+          ],
+          "rpcs": [
+            "get_order_chat_unread_counts",
+            "mark_order_chat_read",
+            "send_order_chat_message"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/chat/components/order-chat-panel.tsx",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": true
+        },
+        {
+          "path": "src/features/requests/chat/schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/deadlines/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "public_profiles",
+            "request_deadline_extensions",
+            "service_requests"
+          ],
+          "rpcs": [
+            "get_transaction_deadline_policy",
+            "request_stage_deadline_extension",
+            "respond_stage_deadline_extension"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/deadlines/schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/delivery/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_profiles",
+            "public_profiles",
+            "request_deliveries",
+            "request_delivery_files",
+            "service_requests"
+          ],
+          "rpcs": [
+            "confirm_request_delivery_and_complete",
+            "request_delivery_revision",
+            "submit_request_delivery"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "REQUEST_DELIVERIES_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/delivery/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/delivery/file-security.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/lib/request-validation.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "profiles",
+            "provider_profiles",
+            "public_profiles",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/reviews/actions/review-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "provider_profiles",
+            "public_profiles",
+            "reviews",
+            "service_requests"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/reviews/lib/review-validation.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [],
+      "server_action_files": [
+        {
+          "path": "src/features/customer-dashboard/actions/dashboard-actions.ts",
+          "functions_count": 1,
+          "functions": [
+            "getCustomerDashboardDataAction"
+          ]
+        },
+        {
+          "path": "src/features/notifications/actions/notification-actions.ts",
+          "functions_count": 4,
+          "functions": [
+            "getUserNotificationsAction",
+            "getUnreadNotificationCountAction",
+            "markNotificationAsReadAction",
+            "markAllNotificationsAsReadAction"
+          ]
+        },
+        {
+          "path": "src/features/provider-dashboard/actions/dashboard-actions.ts",
+          "functions_count": 1,
+          "functions": [
+            "getProviderDashboardDataAction"
+          ]
+        },
+        {
+          "path": "src/features/requests/actions/request-actions.ts",
+          "functions_count": 7,
+          "functions": [
+            "createServiceRequestAction",
+            "getPaginatedCustomerRequests",
+            "getCustomerRequests",
+            "getPaginatedProviderRequests",
+            "getProviderRequests",
+            "getCustomerRequestById",
+            "getProviderRequestById"
+          ]
+        },
+        {
+          "path": "src/features/requests/actions/request-status-actions.ts",
+          "functions_count": 7,
+          "functions": [
+            "updateRequestStatusAction",
+            "cancelCustomerRequestAction",
+            "acceptProviderRequestAction",
+            "rejectProviderRequestAction",
+            "startProviderRequestProgressAction",
+            "completeProviderRequestAction",
+            "getRequestStatusHistoryAction"
+          ]
+        },
+        {
+          "path": "src/features/requests/chat/actions.ts",
+          "functions_count": 5,
+          "functions": [
+            "getOrderChatInitialData",
+            "getOrderChatUnreadCountsMap",
+            "getOrderChatMessagesPageAction",
+            "sendOrderChatMessageAction",
+            "markOrderChatReadAction"
+          ]
+        },
+        {
+          "path": "src/features/requests/deadlines/actions.ts",
+          "functions_count": 3,
+          "functions": [
+            "getRequestDeadlineData",
+            "requestStageDeadlineExtensionAction",
+            "respondStageDeadlineExtensionAction"
+          ]
+        },
+        {
+          "path": "src/features/requests/delivery/actions.ts",
+          "functions_count": 5,
+          "functions": [
+            "getRequestDeliveriesData",
+            "submitRequestDeliveryAction",
+            "requestDeliveryRevisionAction",
+            "confirmDeliveryAndCompleteAction",
+            "getDeliveryFileSignedUrlAction"
+          ]
+        },
+        {
+          "path": "src/features/reviews/actions/review-actions.ts",
+          "functions_count": 5,
+          "functions": [
+            "createReviewAction",
+            "updateReviewAction",
+            "deleteReviewAction",
+            "getProviderReviews",
+            "getProviderReviewSummary"
+          ]
+        }
+      ],
+      "pages": [
+        "src/app/[locale]/customer/dashboard/page.tsx",
+        "src/app/[locale]/customer/requests/[id]/chat/page.tsx",
+        "src/app/[locale]/customer/requests/[id]/page.tsx",
+        "src/app/[locale]/customer/requests/new/page.tsx",
+        "src/app/[locale]/customer/requests/page.tsx",
+        "src/app/[locale]/provider/dashboard/page.tsx",
+        "src/app/[locale]/provider/requests/[id]/chat/page.tsx",
+        "src/app/[locale]/provider/requests/[id]/page.tsx",
+        "src/app/[locale]/provider/requests/page.tsx"
+      ],
+      "database_tables": [
+        "public.notifications",
+        "public.request_chat_read_states",
+        "public.request_deadline_extensions",
+        "public.request_deliveries",
+        "public.request_delivery_files",
+        "public.request_messages",
+        "public.request_status_history",
+        "public.reviews",
+        "public.service_requests"
+      ],
+      "database_views": [],
+      "rpc_functions": [
+        {
+          "name": "confirm_request_delivery_and_complete",
+          "callers": [
+            "src/features/requests/delivery/actions.ts"
+          ]
+        },
+        {
+          "name": "get_order_chat_unread_counts",
+          "callers": [
+            "src/features/requests/chat/actions.ts"
+          ]
+        },
+        {
+          "name": "get_request_counterpart_profile",
+          "callers": [
+            "src/features/requests/actions/request-actions.ts"
+          ]
+        },
+        {
+          "name": "get_transaction_deadline_policy",
+          "callers": [
+            "src/features/requests/deadlines/actions.ts"
+          ]
+        },
+        {
+          "name": "mark_order_chat_read",
+          "callers": [
+            "src/features/requests/chat/actions.ts"
+          ]
+        },
+        {
+          "name": "request_delivery_revision",
+          "callers": [
+            "src/features/requests/delivery/actions.ts"
+          ]
+        },
+        {
+          "name": "request_stage_deadline_extension",
+          "callers": [
+            "src/features/requests/deadlines/actions.ts"
+          ]
+        },
+        {
+          "name": "respond_stage_deadline_extension",
+          "callers": [
+            "src/features/requests/deadlines/actions.ts"
+          ]
+        },
+        {
+          "name": "send_order_chat_message",
+          "callers": [
+            "src/features/requests/chat/actions.ts"
+          ]
+        },
+        {
+          "name": "start_service_request_execution",
+          "callers": [
+            "src/features/requests/actions/request-status-actions.ts"
+          ]
+        },
+        {
+          "name": "submit_request_delivery",
+          "callers": [
+            "src/features/requests/delivery/actions.ts"
+          ]
+        }
+      ],
+      "storage_buckets": [
+        {
+          "bucket": "request-deliveries",
+          "public": false,
+          "defined_in": "20261203000049_wp01_order_lifecycle_payment_gates_delivery.sql"
+        }
+      ],
+      "cron_jobs": [],
+      "realtime_channels": [
+        {
+          "supabase_channel": "order-chat:{requestId}",
+          "supabase_tables": [
+            "public.request_messages",
+            "public.request_chat_read_states"
+          ],
+          "client_file": "src/features/requests/chat/components/order-chat-panel.tsx",
+          "target_reverb_channel": "private-order-chat.{requestId}",
+          "target_events": [
+            "OrderMessageSent",
+            "OrderChatReadUpdated",
+            "OrderChatClosed"
+          ]
+        }
+      ]
+    },
+    "WP07": {
+      "title": "Disputes, Safety Reports, Trust Engine, Progressive Enforcement & Laravel Scheduler",
+      "depends_on": [
+        "WP06"
+      ],
+      "laravel_modules": [
+        "Disputes",
+        "SafetyReports",
+        "Trust",
+        "Scheduler"
+      ],
+      "infrastructure_files": [
+        "vercel.json (4 cron schedules retired to Laravel Scheduler)"
+      ],
+      "external_dependencies": [
+        "dispute-evidence private disk",
+        "PG sequences (DSP/RPT/TVL)",
+        "Laravel Scheduler & Redis Queue"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/app/api/cron/cancel-expired-requests/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/app/api/cron/process-transaction-deadlines/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/app/api/cron/reconcile-trust-enforcement/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/disputes/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "dispute_case_entries",
+            "dispute_case_evidence",
+            "public_profiles",
+            "request_disputes",
+            "service_requests"
+          ],
+          "rpcs": [
+            "attach_dispute_evidence",
+            "open_request_dispute",
+            "request_dispute_appeal",
+            "submit_dispute_participant_response"
+          ],
+          "auth_calls": [],
+          "buckets": [
+            "DISPUTE_EVIDENCE_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/disputes/constants.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/server/auto-cancel-expired-requests.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [
+            "cancel_expired_pending_service_requests"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/requests/server/process-transaction-deadlines.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [
+            "process_transaction_deadlines_and_reminders"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/safety-reports/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "submit_safety_report"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/trust/actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "get_my_trust_center",
+            "request_trust_violation_appeal"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/trust/server/enforcement-guard.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [
+            "evaluate_user_trust_capability"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/trust/server/reconcile-trust-enforcement.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [
+            "reconcile_expired_trust_enforcements"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [
+        {
+          "path": "src/app/api/cron/cancel-expired-requests/route.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/cron/process-transaction-deadlines/route.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/cron/reconcile-trust-enforcement/route.ts",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        }
+      ],
+      "server_action_files": [
+        {
+          "path": "src/features/requests/disputes/actions.ts",
+          "functions_count": 6,
+          "functions": [
+            "getRequestDisputesData",
+            "openRequestDisputeAction",
+            "submitDisputeResponseAction",
+            "uploadDisputeEvidenceAction",
+            "getDisputeEvidenceSignedUrlAction",
+            "requestDisputeAppealAction"
+          ]
+        },
+        {
+          "path": "src/features/safety-reports/actions.ts",
+          "functions_count": 1,
+          "functions": [
+            "submitSafetyReportAction"
+          ]
+        },
+        {
+          "path": "src/features/trust/actions.ts",
+          "functions_count": 2,
+          "functions": [
+            "getMyTrustCenterAction",
+            "requestTrustViolationAppealAction"
+          ]
+        }
+      ],
+      "pages": [
+        "src/app/[locale]/customer/requests/[id]/disputes/page.tsx",
+        "src/app/[locale]/customer/trust-center/page.tsx",
+        "src/app/[locale]/provider/requests/[id]/disputes/page.tsx"
+      ],
+      "database_tables": [
+        "public.dispute_case_entries",
+        "public.dispute_case_evidence",
+        "public.request_deadline_reminders",
+        "public.request_disputes",
+        "public.safety_report_events",
+        "public.safety_reports",
+        "public.trust_violation_ledger",
+        "public.user_trust_restrictions"
+      ],
+      "database_views": [],
+      "rpc_functions": [
+        {
+          "name": "attach_dispute_evidence",
+          "callers": [
+            "src/features/requests/disputes/actions.ts"
+          ]
+        },
+        {
+          "name": "cancel_expired_pending_service_requests",
+          "callers": [
+            "src/features/requests/server/auto-cancel-expired-requests.ts"
+          ]
+        },
+        {
+          "name": "evaluate_user_trust_capability",
+          "callers": [
+            "src/features/trust/server/enforcement-guard.ts"
+          ]
+        },
+        {
+          "name": "get_my_trust_center",
+          "callers": [
+            "src/features/trust/actions.ts"
+          ]
+        },
+        {
+          "name": "get_public_provider_trust_metrics",
+          "callers": [
+            "src/features/providers/queries.ts"
+          ]
+        },
+        {
+          "name": "open_request_dispute",
+          "callers": [
+            "src/features/requests/disputes/actions.ts"
+          ]
+        },
+        {
+          "name": "process_transaction_deadlines_and_reminders",
+          "callers": [
+            "src/features/requests/server/process-transaction-deadlines.ts"
+          ]
+        },
+        {
+          "name": "reconcile_expired_trust_enforcements",
+          "callers": [
+            "src/features/trust/server/reconcile-trust-enforcement.ts"
+          ]
+        },
+        {
+          "name": "request_dispute_appeal",
+          "callers": [
+            "src/features/requests/disputes/actions.ts"
+          ]
+        },
+        {
+          "name": "request_trust_violation_appeal",
+          "callers": [
+            "src/features/trust/actions.ts"
+          ]
+        },
+        {
+          "name": "submit_dispute_participant_response",
+          "callers": [
+            "src/features/requests/disputes/actions.ts"
+          ]
+        },
+        {
+          "name": "submit_safety_report",
+          "callers": [
+            "src/features/safety-reports/actions.ts"
+          ]
+        }
+      ],
+      "storage_buckets": [
+        {
+          "bucket": "dispute-evidence",
+          "public": false,
+          "defined_in": "20261204000057_wp05_dispute_resolution_safety_reports_case_management.sql"
+        }
+      ],
+      "cron_jobs": [
+        {
+          "vercel_path": "/api/cron/cancel-expired-requests",
+          "schedule_utc": "0 3 * * *",
+          "laravel_command": "requests:cancel-expired"
+        },
+        {
+          "vercel_path": "/api/cron/process-transaction-deadlines",
+          "schedule_utc": "0 6 * * *",
+          "laravel_command": "requests:process-deadlines"
+        },
+        {
+          "vercel_path": "/api/cron/reconcile-trust-enforcement",
+          "schedule_utc": "0 7 * * *",
+          "laravel_command": "trust:reconcile-enforcement"
+        }
+      ],
+      "realtime_channels": []
+    },
+    "WP08": {
+      "title": "Admin Console (15 Modules), Granular RBAC, Audit Trails, Platform Settings & OpenRouter AI Ecosystem",
+      "depends_on": [
+        "WP07"
+      ],
+      "laravel_modules": [
+        "Admin",
+        "AI"
+      ],
+      "infrastructure_files": [],
+      "external_dependencies": [
+        "OpenRouter API (nvidia/nemotron-3.5-lightning:free default)",
+        "Redis AI rate limits",
+        "NDJSON streaming BFF passthrough"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/app/api/ai/provider/service-draft/route.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/actions/admin-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/actions/admin-quick-search-action.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "categories",
+            "profiles",
+            "provider_profiles",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/announcements/actions/announcement-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "profiles"
+          ],
+          "rpcs": [
+            "admin_list_system_announcements",
+            "admin_send_system_announcement"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/announcements/lib/announcement-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/audit-logs/actions/audit-log-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "admin_activity_logs",
+            "profiles"
+          ],
+          "rpcs": [
+            "admin_list_activity_logs"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/audit-logs/lib/audit-log-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/categories/actions/category-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "categories",
+            "provider_profiles",
+            "services",
+            "subcategories"
+          ],
+          "rpcs": [
+            "admin_delete_category",
+            "admin_delete_subcategory",
+            "admin_reassign_category_services",
+            "admin_swap_category_order"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/categories/lib/category-validation.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/disputes/actions/admin-disputes-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "admin_decide_dispute_appeal",
+            "admin_get_dispute_case_detail",
+            "admin_list_dispute_cases",
+            "admin_list_safety_reports",
+            "admin_manage_dispute_case",
+            "admin_manage_safety_report",
+            "admin_resolve_request_dispute"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/lib/admin-permissions.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "admin_roles",
+            "profiles"
+          ],
+          "rpcs": [],
+          "auth_calls": [
+            "signOut"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/lib/admin-shell-queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "admin_activity_logs",
+            "admin_audit_logs",
+            "categories",
+            "payment_receipts",
+            "platform_settings",
+            "profiles",
+            "provider_profiles",
+            "qualifications",
+            "request_disputes",
+            "reviews",
+            "safety_reports",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [
+            "admin_list_identity_submissions",
+            "admin_list_trust_ledger",
+            "get_admin_platform_stats"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/locations/actions/location-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "locations"
+          ],
+          "rpcs": [
+            "admin_delete_location",
+            "admin_list_locations",
+            "admin_swap_location_order"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/locations/lib/location-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/payments/actions/payment-admin-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "payment_receipts"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [
+            "PAYMENT_RECEIPTS_BUCKET"
+          ],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/payments/lib/payment-admin-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/payments/queries/admin-payment-queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "payment_receipt_audit_logs",
+            "payment_receipts",
+            "profiles",
+            "provider_payment_methods",
+            "provider_profiles",
+            "request_deliveries",
+            "request_delivery_files",
+            "request_disputes",
+            "request_status_history",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/providers/actions/provider-review-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "categories",
+            "portfolio_items",
+            "profiles",
+            "provider_profiles",
+            "qualifications",
+            "reviews",
+            "services"
+          ],
+          "rpcs": [
+            "admin_get_provider_detail",
+            "admin_list_pending_qualifications",
+            "admin_list_providers",
+            "admin_review_provider_verification",
+            "admin_review_qualification",
+            "admin_set_provider_publication_status",
+            "admin_set_provider_service_restriction"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/providers/lib/provider-review-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/providers/types.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/requests/actions/request-admin-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "admin_force_cancel_service_request",
+            "admin_resolve_request_dispute",
+            "admin_set_request_evidence_hold"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/requests/lib/request-admin-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/requests/queries/admin-request-queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "categories",
+            "payment_receipts",
+            "platform_settings",
+            "profiles",
+            "provider_profiles",
+            "request_status_history",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [
+            "admin_get_request_detail",
+            "admin_list_service_requests"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/reviews/actions/review-admin-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "admin_delete_review",
+            "admin_hide_review",
+            "admin_unhide_review"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/reviews/lib/review-admin-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/reviews/queries/admin-review-queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "profiles",
+            "provider_profiles",
+            "reviews",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [
+            "admin_list_reviews"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/roles/actions/role-admin-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "admin_roles",
+            "profiles"
+          ],
+          "rpcs": [
+            "admin_assign_admin_role",
+            "admin_list_admin_roles",
+            "admin_search_promotable_users",
+            "admin_set_admin_role_status",
+            "admin_update_admin_role"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/roles/lib/role-admin-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/services/actions/service-admin-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [],
+          "rpcs": [
+            "admin_deactivate_service",
+            "admin_delete_service",
+            "admin_reactivate_service",
+            "admin_recategorize_service"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/services/lib/service-admin-schemas.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/services/queries/admin-service-queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "categories",
+            "profiles",
+            "provider_profiles",
+            "reviews",
+            "service_requests",
+            "services",
+            "subcategories"
+          ],
+          "rpcs": [
+            "admin_get_service_detail",
+            "admin_list_services"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/settings/actions/settings-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "platform_setting_audit_logs",
+            "platform_settings",
+            "public_profiles",
+            "service_requests"
+          ],
+          "rpcs": [
+            "admin_execute_auto_cancel_expired_requests",
+            "admin_get_schema_health",
+            "admin_preview_expired_pending_requests"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/settings/lib/public-operations-policy.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "platform_settings"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/settings/lib/request-expiration-policy.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/trust/actions/admin-trust-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "platform_settings",
+            "profiles"
+          ],
+          "rpcs": [
+            "admin_approve_trust_violation",
+            "admin_decide_trust_appeal",
+            "admin_list_dispute_cases",
+            "admin_list_trust_ledger",
+            "admin_record_trust_violation",
+            "admin_reverse_trust_violation",
+            "admin_update_trust_enforcement_policy"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/users/actions/user-management-actions.ts",
+          "use_client": false,
+          "use_server": true,
+          "tables": [
+            "admin_audit_logs",
+            "admin_roles",
+            "portfolio_items",
+            "profiles",
+            "provider_profiles",
+            "qualifications",
+            "reviews",
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [
+            "admin_get_user_detail",
+            "admin_list_users",
+            "admin_set_user_account_status",
+            "revoke_user_auth_sessions"
+          ],
+          "auth_calls": [
+            "updateUserById"
+          ],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/admin/users/lib/user-management-validation.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/customer/components/use-customer-ai-chat.ts",
+          "use_client": true,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/customer/dialog-engine.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/customer/intent-detector.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/customer/service.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/customer/tools.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/provider/service.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "service_requests",
+            "services"
+          ],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/provider/taxonomy-matcher.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/recommendations/queries.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "provider_profiles",
+            "public_profiles",
+            "reviews",
+            "services"
+          ],
+          "rpcs": [
+            "get_recommendation_signals"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/recommendations/scoring.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/features/ai/server/usage-logger.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [
+            "ai_usage_logs"
+          ],
+          "rpcs": [
+            "get_daily_ai_spend_usd"
+          ],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/ai/security.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [
+        {
+          "path": "src/app/api/ai/customer/chat/route.ts",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/customer/conversations/[id]/route.ts",
+          "methods": [
+            "DELETE",
+            "GET"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/customer/conversations/route.ts",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/provider/category-check/route.ts",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/provider/profile-improve/route.ts",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/provider/refine-description/route.ts",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/provider/service-draft/route.ts",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/provider/suggest-reply/route.ts",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "src/app/api/ai/recommendations/route.ts",
+          "methods": [
+            "POST"
+          ]
+        }
+      ],
+      "server_action_files": [
+        {
+          "path": "src/features/admin/actions/admin-actions.ts",
+          "functions_count": 2,
+          "functions": [
+            "getAdminOverviewStatsAction",
+            "verifyAdminAccessAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/actions/admin-quick-search-action.ts",
+          "functions_count": 1,
+          "functions": [
+            "adminQuickSearchAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/announcements/actions/announcement-actions.ts",
+          "functions_count": 3,
+          "functions": [
+            "listSystemAnnouncementsAction",
+            "searchAnnouncementTargetUsersAction",
+            "sendSystemAnnouncementAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/audit-logs/actions/audit-log-actions.ts",
+          "functions_count": 2,
+          "functions": [
+            "listAdminAuditLogsAction",
+            "exportAdminAuditLogsCsvAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/categories/actions/category-actions.ts",
+          "functions_count": 11,
+          "functions": [
+            "getAdminCategoriesOverviewAction",
+            "createAdminCategoryAction",
+            "updateAdminCategoryAction",
+            "toggleCategoryActiveStatusAction",
+            "reassignCategoryServicesAction",
+            "deleteAdminCategoryAction",
+            "swapAdminCategoryOrderAction",
+            "createAdminSubcategoryAction",
+            "updateAdminSubcategoryAction",
+            "toggleSubcategoryActiveStatusAction",
+            "deleteAdminSubcategoryAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/disputes/actions/admin-disputes-actions.ts",
+          "functions_count": 7,
+          "functions": [
+            "listAdminDisputeCasesAction",
+            "getAdminDisputeCaseDetailAction",
+            "manageAdminDisputeCaseAction",
+            "resolveAdminDisputeCaseAction",
+            "decideAdminDisputeAppealAction",
+            "listAdminSafetyReportsAction",
+            "manageAdminSafetyReportAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/locations/actions/location-actions.ts",
+          "functions_count": 6,
+          "functions": [
+            "listAdminLocationsAction",
+            "createAdminLocationAction",
+            "updateAdminLocationAction",
+            "toggleAdminLocationStatusAction",
+            "swapAdminLocationOrderAction",
+            "deleteAdminLocationAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/payments/actions/payment-admin-actions.ts",
+          "functions_count": 4,
+          "functions": [
+            "listAdminPaymentReceiptsAction",
+            "getAdminPaymentReceiptDetailAction",
+            "getAdminPaymentReceiptSignedUrlAction",
+            "getAdminPaymentDeliveryFileSignedUrlAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/providers/actions/provider-review-actions.ts",
+          "functions_count": 8,
+          "functions": [
+            "listAdminProvidersAction",
+            "listPendingQualificationsAction",
+            "getAdminProviderDetailAction",
+            "reviewProviderVerificationAction",
+            "reviewQualificationAction",
+            "setAdminProviderPublicationStatusAction",
+            "previewAdminQualificationDocumentAction",
+            "setAdminProviderServiceRestrictionAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/requests/actions/request-admin-actions.ts",
+          "functions_count": 8,
+          "functions": [
+            "listAdminServiceRequestsAction",
+            "getAdminRequestStatsAction",
+            "getAdminRequestDetailAction",
+            "getAdminPaymentReceiptSignedUrlAction",
+            "getAdminDeliveryFileSignedUrlAction",
+            "forceCancelAdminServiceRequestAction",
+            "adminResolveRequestDisputeAction",
+            "adminSetRequestEvidenceHoldAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/reviews/actions/review-admin-actions.ts",
+          "functions_count": 4,
+          "functions": [
+            "listAdminReviewsAction",
+            "hideAdminReviewAction",
+            "unhideAdminReviewAction",
+            "deleteAdminReviewAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/roles/actions/role-admin-actions.ts",
+          "functions_count": 5,
+          "functions": [
+            "listAdminRolesAction",
+            "searchPromotableUsersAction",
+            "assignAdminRoleAction",
+            "updateAdminRoleAction",
+            "setAdminRoleStatusAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/services/actions/service-admin-actions.ts",
+          "functions_count": 6,
+          "functions": [
+            "listAdminServicesAction",
+            "getAdminServiceDetailAction",
+            "deactivateAdminServiceAction",
+            "reactivateAdminServiceAction",
+            "recategorizeAdminServiceAction",
+            "deleteAdminServiceAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/settings/actions/settings-actions.ts",
+          "functions_count": 9,
+          "functions": [
+            "getPlatformSettingsWorkspaceAction",
+            "getRequestAutoCancelSettingsAction",
+            "updateRequestAutoCancelDaysAction",
+            "updateRequestPolicyAction",
+            "updateTransactionDeadlinePolicyAction",
+            "updateLocalPaymentPolicyAction",
+            "updateOperationsPolicyAction",
+            "previewAutoCancelExpiredRequestsAction",
+            "executeAutoCancelExpiredRequestsAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/trust/actions/admin-trust-actions.ts",
+          "functions_count": 10,
+          "functions": [
+            "listAdminTrustLedgerAction",
+            "getAdminTrustPolicyAction",
+            "recordAdminTrustViolationAction",
+            "approveAdminTrustViolationAction",
+            "reverseAdminTrustViolationAction",
+            "decideAdminTrustAppealAction",
+            "updateAdminTrustPolicyAction",
+            "getAdminTrustQueueSummaryAction",
+            "searchAdminTrustUsersAction",
+            "searchAdminResolvedDisputesAction"
+          ]
+        },
+        {
+          "path": "src/features/admin/users/actions/user-management-actions.ts",
+          "functions_count": 5,
+          "functions": [
+            "listAdminUsersAction",
+            "exportAdminUsersCsvAction",
+            "getAdminUserDetailAction",
+            "loadMoreUserAuditLogsAction",
+            "updateUserAccountStatusAction"
+          ]
+        }
+      ],
+      "pages": [
+        "src/app/[locale]/(public)/assistant/page.tsx",
+        "src/app/[locale]/admin/[...rest]/page.tsx",
+        "src/app/[locale]/admin/announcements/page.tsx",
+        "src/app/[locale]/admin/audit-logs/page.tsx",
+        "src/app/[locale]/admin/categories/page.tsx",
+        "src/app/[locale]/admin/dashboard/page.tsx",
+        "src/app/[locale]/admin/disputes/[id]/page.tsx",
+        "src/app/[locale]/admin/disputes/page.tsx",
+        "src/app/[locale]/admin/locations/page.tsx",
+        "src/app/[locale]/admin/page.tsx",
+        "src/app/[locale]/admin/payments/[id]/page.tsx",
+        "src/app/[locale]/admin/payments/page.tsx",
+        "src/app/[locale]/admin/providers/[id]/page.tsx",
+        "src/app/[locale]/admin/providers/page.tsx",
+        "src/app/[locale]/admin/requests/[id]/page.tsx",
+        "src/app/[locale]/admin/requests/page.tsx",
+        "src/app/[locale]/admin/reviews/page.tsx",
+        "src/app/[locale]/admin/roles/page.tsx",
+        "src/app/[locale]/admin/services/page.tsx",
+        "src/app/[locale]/admin/settings/page.tsx",
+        "src/app/[locale]/admin/trust-safety/page.tsx",
+        "src/app/[locale]/admin/users/[id]/page.tsx",
+        "src/app/[locale]/admin/users/page.tsx"
+      ],
+      "database_tables": [
+        "public.admin_activity_logs",
+        "public.admin_audit_logs",
+        "public.admin_roles",
+        "public.ai_usage_logs",
+        "public.platform_setting_audit_logs",
+        "public.platform_settings",
+        "public.system_announcements"
+      ],
+      "database_views": [],
+      "rpc_functions": [
+        {
+          "name": "admin_approve_trust_violation",
+          "callers": [
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_assign_admin_role",
+          "callers": [
+            "src/features/admin/roles/actions/role-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_deactivate_service",
+          "callers": [
+            "src/features/admin/services/actions/service-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_decide_dispute_appeal",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_decide_trust_appeal",
+          "callers": [
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_delete_category",
+          "callers": [
+            "src/features/admin/categories/actions/category-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_delete_location",
+          "callers": [
+            "src/features/admin/locations/actions/location-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_delete_review",
+          "callers": [
+            "src/features/admin/reviews/actions/review-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_delete_service",
+          "callers": [
+            "src/features/admin/services/actions/service-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_delete_subcategory",
+          "callers": [
+            "src/features/admin/categories/actions/category-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_execute_auto_cancel_expired_requests",
+          "callers": [
+            "src/features/admin/settings/actions/settings-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_force_cancel_service_request",
+          "callers": [
+            "src/features/admin/requests/actions/request-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_get_dispute_case_detail",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_get_provider_detail",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_get_request_detail",
+          "callers": [
+            "src/features/admin/requests/queries/admin-request-queries.ts"
+          ]
+        },
+        {
+          "name": "admin_get_schema_health",
+          "callers": [
+            "src/features/admin/settings/actions/settings-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_get_service_detail",
+          "callers": [
+            "src/features/admin/services/queries/admin-service-queries.ts"
+          ]
+        },
+        {
+          "name": "admin_get_user_detail",
+          "callers": [
+            "src/features/admin/users/actions/user-management-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_hide_review",
+          "callers": [
+            "src/features/admin/reviews/actions/review-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_activity_logs",
+          "callers": [
+            "src/features/admin/audit-logs/actions/audit-log-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_admin_roles",
+          "callers": [
+            "src/features/admin/roles/actions/role-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_dispute_cases",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts",
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_locations",
+          "callers": [
+            "src/features/admin/locations/actions/location-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_pending_qualifications",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_providers",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_reviews",
+          "callers": [
+            "src/features/admin/reviews/queries/admin-review-queries.ts"
+          ]
+        },
+        {
+          "name": "admin_list_safety_reports",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_service_requests",
+          "callers": [
+            "src/features/admin/requests/queries/admin-request-queries.ts"
+          ]
+        },
+        {
+          "name": "admin_list_services",
+          "callers": [
+            "src/features/admin/services/queries/admin-service-queries.ts"
+          ]
+        },
+        {
+          "name": "admin_list_system_announcements",
+          "callers": [
+            "src/features/admin/announcements/actions/announcement-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_trust_ledger",
+          "callers": [
+            "src/features/admin/lib/admin-shell-queries.ts",
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_list_users",
+          "callers": [
+            "src/features/admin/users/actions/user-management-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_manage_dispute_case",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_manage_safety_report",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_preview_expired_pending_requests",
+          "callers": [
+            "src/features/admin/settings/actions/settings-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_reactivate_service",
+          "callers": [
+            "src/features/admin/services/actions/service-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_reassign_category_services",
+          "callers": [
+            "src/features/admin/categories/actions/category-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_recategorize_service",
+          "callers": [
+            "src/features/admin/services/actions/service-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_record_trust_violation",
+          "callers": [
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_resolve_request_dispute",
+          "callers": [
+            "src/features/admin/disputes/actions/admin-disputes-actions.ts",
+            "src/features/admin/requests/actions/request-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_reverse_trust_violation",
+          "callers": [
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_review_provider_verification",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_review_qualification",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_search_promotable_users",
+          "callers": [
+            "src/features/admin/roles/actions/role-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_send_system_announcement",
+          "callers": [
+            "src/features/admin/announcements/actions/announcement-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_set_admin_role_status",
+          "callers": [
+            "src/features/admin/roles/actions/role-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_set_provider_publication_status",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_set_provider_service_restriction",
+          "callers": [
+            "src/features/admin/providers/actions/provider-review-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_set_request_evidence_hold",
+          "callers": [
+            "src/features/admin/requests/actions/request-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_set_user_account_status",
+          "callers": [
+            "src/features/admin/users/actions/user-management-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_swap_category_order",
+          "callers": [
+            "src/features/admin/categories/actions/category-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_swap_location_order",
+          "callers": [
+            "src/features/admin/locations/actions/location-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_unhide_review",
+          "callers": [
+            "src/features/admin/reviews/actions/review-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_update_admin_role",
+          "callers": [
+            "src/features/admin/roles/actions/role-admin-actions.ts"
+          ]
+        },
+        {
+          "name": "admin_update_trust_enforcement_policy",
+          "callers": [
+            "src/features/admin/trust/actions/admin-trust-actions.ts"
+          ]
+        },
+        {
+          "name": "get_admin_platform_stats",
+          "callers": [
+            "src/features/admin/lib/admin-shell-queries.ts"
+          ]
+        },
+        {
+          "name": "get_daily_ai_spend_usd",
+          "callers": [
+            "src/features/ai/server/usage-logger.ts"
+          ]
+        },
+        {
+          "name": "get_recommendation_signals",
+          "callers": [
+            "src/features/ai/recommendations/queries.ts"
+          ]
+        }
+      ],
+      "storage_buckets": [],
+      "cron_jobs": [],
+      "realtime_channels": []
+    },
+    "WP09": {
+      "title": "Complete Supabase Removal, CSP/Image/Script Cutover & Full Regression Verification",
+      "depends_on": [
+        "WP08"
+      ],
+      "laravel_modules": [
+        "All (Regression)"
+      ],
+      "infrastructure_files": [
+        "package.json (remove @supabase/supabase-js & @supabase/ssr)",
+        "next.config.ts (replace *.supabase.co remotePatterns with public media origin)",
+        "scripts/seed-demo-data.mjs",
+        "scripts/cleanup-demo-data.mjs",
+        "scripts/demo-seed-data.mjs",
+        "scripts/demo-seed-env.mjs",
+        "scripts/verify-wp01-rls.sql",
+        "scripts/verify-wp02-chat-rls.sql",
+        "scripts/verify-wp03-favorites-rls.sql",
+        "scripts/verify-wp03-transaction-lifecycle.sql",
+        "scripts/verify-wp04-integrated-db-audit.sql",
+        "scripts/verify-wp04-transaction-deadlines.sql",
+        "scripts/verify-wp05-dispute-resolution.sql",
+        "scripts/verify-wp06-trust-engine.sql",
+        ".github/workflows/ci.yml (add Laravel PHPUnit/Pest & static check job)",
+        ".env.example"
+      ],
+      "external_dependencies": [
+        "Playwright desktop/mobile E2E",
+        "PHPUnit/Pest full suite",
+        "Node unit tests",
+        "k6/perf checks"
+      ],
+      "supabase_src_files": [
+        {
+          "path": "src/lib/supabase/admin.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/supabase/browser.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/supabase/index.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        },
+        {
+          "path": "src/lib/supabase/server.ts",
+          "use_client": false,
+          "use_server": false,
+          "tables": [],
+          "rpcs": [],
+          "auth_calls": [],
+          "buckets": [],
+          "realtime": false
+        }
+      ],
+      "api_routes": [],
+      "server_action_files": [],
+      "pages": [],
+      "database_tables": [],
+      "database_views": [],
+      "rpc_functions": [],
+      "storage_buckets": [],
+      "cron_jobs": [],
+      "realtime_channels": []
+    },
+    "WP10": {
+      "title": "Encrypted Backup/Restore, Production Data & 8-Bucket File Migration, Staging Rehearsal & Cutover",
+      "depends_on": [
+        "WP09"
+      ],
+      "laravel_modules": [
+        "MigrationTooling",
+        "Operations"
+      ],
+      "infrastructure_files": [
+        "docs/migration/CUTOVER_RUNBOOK.md",
+        "supabase/config.toml (standby until post-rollback decommission)"
+      ],
+      "external_dependencies": [
+        "Direct Supabase PostgreSQL read-only dump (pg_dump)",
+        "Supabase Storage export (8 buckets)",
+        "AES-256/age encrypted backup vault",
+        "DNS / Origin switch & rollback standby"
+      ],
+      "supabase_src_files": [],
+      "api_routes": [],
+      "server_action_files": [],
+      "pages": [],
+      "database_tables": [],
+      "database_views": [],
+      "rpc_functions": [],
+      "storage_buckets": [],
+      "cron_jobs": [],
+      "realtime_channels": []
+    }
+  }
+}

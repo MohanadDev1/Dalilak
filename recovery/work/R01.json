@@ -1,0 +1,104 @@
+{
+ "stage": "R01",
+ "features": [
+  {
+   "feature_id": "F-001",
+   "feature_name": "PostgreSQL 17 Schema & Integrity Baseline",
+   "source_paths": "supabase/migrations/*.sql; src/types/database.ts",
+   "business_rules": "Preserve all 41 tables, UUID PKs, 9 native enums, 3 sequences, composite FKs, immutability triggers, and advisory-lock guards; replace auth.users with public.users",
+   "acceptance_tests": "T-DB-01 schema parity migration test; T-DB-02 immutability & composite FK constraint tests"
+  },
+  {
+   "feature_id": "F-002",
+   "feature_name": "Authoritative Server UTC Clock (/api/time)",
+   "source_paths": "src/app/api/time/route.ts",
+   "business_rules": "Always Cache-Control: no-store, max-age=0; returns serverNow UTC ISO-8601 string",
+   "acceptance_tests": "T-SYS-01 GET /api/v1/time & /api/time return valid UTC timestamp with no-store header"
+  },
+  {
+   "feature_id": "F-003",
+   "feature_name": "Health & Readiness Probes",
+   "source_paths": "src/lib/env.ts",
+   "business_rules": "Expose /api/v1/health/live (process) and /api/v1/health/ready (DB, Redis, storage) without disclosing secrets or stack traces",
+   "acceptance_tests": "T-SYS-02 liveness returns 200; readiness returns 200 healthy and 503 when DB/Redis unavailable"
+  },
+  {
+   "feature_id": "F-004",
+   "feature_name": "Distributed Rate Limiting & Trusted Proxy IP Extraction",
+   "source_paths": "src/lib/security/rate-limit.ts; src/lib/ai/rate-limit.ts",
+   "business_rules": "Enforce exact per-IP and per-user rate limits across auth, OTP, search, identity preview, and AI endpoints; ignore spoofed leftmost X-Forwarded-For",
+   "acceptance_tests": "T-SEC-01 rate limit headers & 429 enforcement; T-SEC-02 IP spoofing rejection"
+  },
+  {
+   "feature_id": "F-005",
+   "feature_name": "Same-Origin CSRF Guard, Security Headers & Per-Request Nonce CSP",
+   "source_paths": "src/lib/security/same-origin.ts; src/middleware.ts; next.config.ts",
+   "business_rules": "Reject non-JSON & cross-site mutating API calls; bind per-request CSP nonce; preserve HSTS, X-Frame-Options SAMEORIGIN, nosniff, Permissions-Policy; replace supabase origins with Laravel/Reverb/media origins in WP09",
+   "acceptance_tests": "T-SEC-03 cross-origin/non-JSON POST blocked; T-SEC-04 CSP nonce & security headers verified"
+  },
+  {
+   "feature_id": "F-006",
+   "feature_name": "Privacy-Scrubbed Error Logging & Sentry Integration",
+   "source_paths": "src/lib/errors/sentry-config.ts; src/lib/errors/sentry-client.ts; src/lib/errors/classify-error.ts; src/lib/errors/error-logger.ts; sentry.server.config.ts; sentry.edge.config.ts; src/instrumentation.ts",
+   "business_rules": "Scrub Authorization headers, cookies, OTPs, signed URLs, AI keys, and identity document paths before telemetry emission; stay dormant when DSN unset",
+   "acceptance_tests": "T-SEC-05 Sentry beforeSend scrubbing unit tests in Next.js and Laravel"
+  },
+  {
+   "feature_id": "F-007",
+   "feature_name": "Next.js BFF Typed Backend Client & Error Envelope",
+   "source_paths": "src/lib/env.ts; src/lib/supabase/server.ts; src/lib/supabase/admin.ts",
+   "business_rules": "Central server-only HTTP client forwarding HttpOnly session token as Bearer + Accept-Language + X-Request-Id; never exposes privileged secrets to browser bundles",
+   "acceptance_tests": "T-SYS-03 BFF client rejects client-bundle import; maps error codes & localized fieldErrors"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R01",
+   "method": "GET",
+   "path": "/health/live",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "local-tested",
+   "purpose": "Process liveness probe"
+  },
+  {
+   "stage": "R01",
+   "method": "GET",
+   "path": "/health/ready",
+   "role": "internal",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Readiness probe checking PostgreSQL, Redis, and storage disks"
+  },
+  {
+   "stage": "R01",
+   "method": "GET",
+   "path": "/time",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "local-tested",
+   "purpose": "Authoritative UTC server clock (no-store, zero DB)"
+  }
+ ],
+ "server_actions": [],
+ "rpc": [],
+ "web_routes": [
+  {
+   "path": "src/app/api/time/route.ts",
+   "methods": [
+    "GET"
+   ]
+  }
+ ],
+ "web_pages": [],
+ "supabase_files": [
+  "src/lib/env.ts",
+  "src/lib/errors/classify-error.ts",
+  "src/lib/errors/error-logger.ts",
+  "src/lib/errors/sentry-config.ts",
+  "src/types/category.ts",
+  "src/types/database.ts"
+ ],
+ "storage": [],
+ "tables": []
+}

@@ -179,10 +179,18 @@ async function executeMarketplaceSearchCore(
   allowEmptyCriteria: boolean,
   useAuthenticatedClient = false,
 ): Promise<MarketplaceSearchViewModel> {
-  if ((!criteria.hasActiveSearch && !allowEmptyCriteria) || !isSupabaseConfigured()) {
+  const needsCatalog = criteria.hasActiveSearch || allowEmptyCriteria;
+  if (!needsCatalog || !isSupabaseConfigured()) {
     const categories = await getActiveCategoriesWithSubcategories();
     const suggestions = buildSearchSuggestionChips(categories);
-    return buildEmptyModel({ criteria, categories, suggestions });
+    return buildEmptyModel({
+      criteria,
+      categories,
+      suggestions,
+      error: needsCatalog
+        ? { code: SEARCH_ERROR_CODES.SEARCH_FAILED, messageKey: "searchFailedError" }
+        : null,
+    });
   }
 
   const supabase = useAuthenticatedClient

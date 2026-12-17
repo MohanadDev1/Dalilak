@@ -1,0 +1,285 @@
+{
+ "stage": "R02",
+ "features": [
+  {
+   "feature_id": "F-008",
+   "feature_name": "Email + Password Login with Fail-Closed Account Check",
+   "source_paths": "src/features/authentication/actions.ts; src/features/authentication/components/login-form.tsx; src/app/[locale]/(auth)/login/page.tsx",
+   "business_rules": "Verify bcrypt password (migrated Supabase hashes compatible); reject unconfirmed email (show OTP activation flow); reject inactive/suspended profile fail-closed; sanitize next redirect against open redirects",
+   "acceptance_tests": "T-AUTH-01 valid/invalid/unconfirmed/suspended login; T-AUTH-02 migrated bcrypt hash login; T-SEC-06 open-redirect rejection"
+  },
+  {
+   "feature_id": "F-009",
+   "feature_name": "Unified Single-Account Registration with Mandatory Terms Consent",
+   "source_paths": "src/features/authentication/actions.ts; src/features/authentication/components/register-form.tsx; src/app/[locale]/(auth)/register/page.tsx",
+   "business_rules": "Require fullName (2-120), valid email, password (>=8 chars, letter+digit), explicit Terms & Service Policy acceptance (versions 2026-12-v1); single unified identity; clean up unconfirmed account if OTP delivery fails",
+   "acceptance_tests": "T-AUTH-03 register persists consent versions & sends OTP; T-AUTH-04 duplicate email rejected; T-AUTH-05 mailer failure rolls back shell account"
+  },
+  {
+   "feature_id": "F-010",
+   "feature_name": "4-Digit Salted HMAC-SHA256 Email OTP Issuance, Resend & Atomic Verification",
+   "source_paths": "src/features/authentication/otp-service.ts; src/features/authentication/actions.ts; src/lib/email/otp-mailer.ts",
+   "business_rules": "4-digit code; 5-min TTL; max 5 attempts enforced atomically via row lock (anti-TOCTOU); 60s resend cooldown; max 5 sends/hour; anti-enumeration on recovery/resend; invalidates prior unconsumed challenges; confirms email & issues session (standard for signup, scoped recovery token for recovery)",
+   "acceptance_tests": "T-AUTH-06 OTP happy path signup & recovery; T-CONC-01 parallel OTP verify race enforces max 5 attempts; T-SEC-07 anti-enumeration parity"
+  },
+  {
+   "feature_id": "F-011",
+   "feature_name": "Password Recovery (Forgot Password) & Reset Password",
+   "source_paths": "src/features/authentication/actions.ts; src/app/[locale]/(auth)/forgot-password/page.tsx; src/app/[locale]/(auth)/reset-password/page.tsx",
+   "business_rules": "Neutral response for unknown/suspended email on forgot; recovery OTP issues scoped token (`auth:reset-password`, 15m TTL); resetting password revokes recovery token & prior sessions and checks active profile fail-closed",
+   "acceptance_tests": "T-AUTH-07 full forgot->OTP->reset flow; T-AUTH-08 recovery token cannot access normal routes"
+  },
+  {
+   "feature_id": "F-012",
+   "feature_name": "Authenticated Password Change with Current-Password Reauthentication",
+   "source_paths": "src/features/authentication/actions.ts",
+   "business_rules": "Require valid current password without terminating session on wrong attempt; new password must differ and satisfy complexity; revoke other active tokens on success",
+   "acceptance_tests": "T-AUTH-09 wrong current password preserves session; valid change updates bcrypt hash & rotates token"
+  },
+  {
+   "feature_id": "F-013",
+   "feature_name": "Logout & Browser Sign-Out Shell Cutover",
+   "source_paths": "src/features/authentication/actions.ts; src/components/layouts/dashboard-sidebar.tsx; src/components/navigation/mobile-navigation-drawer.tsx; src/components/navigation/user-menu.tsx; src/features/admin/components/admin-sidebar.tsx",
+   "business_rules": "Revoke current Sanctum token server-side and clear HttpOnly dalilak_session cookie across all 4 UI shells via Server Action (zero browser SDK)",
+   "acceptance_tests": "T-AUTH-10 logout invalidates token server-side & clears cookie across desktop/mobile/admin nav"
+  },
+  {
+   "feature_id": "F-014",
+   "feature_name": "Auth Callback Route Parity (/[locale]/auth/callback)",
+   "source_paths": "src/app/[locale]/(auth)/auth/callback/route.ts",
+   "business_rules": "Lock post-callback redirects to NEXT_PUBLIC_SITE_URL in production (SEC-08); verify active non-suspended profile fail-closed; preserve signed email/recovery callback compatibility without inventing unrequested OAuth UI",
+   "acceptance_tests": "T-AUTH-11 valid signed callback establishes session; forged Host header ignored; suspended user rejected"
+  },
+  {
+   "feature_id": "F-015",
+   "feature_name": "Middleware Session Enforcement, Route Guards & Admin Proxy",
+   "source_paths": "src/middleware.ts; src/proxy.ts; src/lib/supabase/middleware.ts; src/features/authentication/queries.ts",
+   "business_rules": "Zero backend call for cookie-less guest on public routes; fail-closed lockout on missing/suspended profile (?error=account_deactivated); redirect guests from protected prefixes with reason & sanitized next; redirect non-admin from /admin/* with admin_access_denied; deactivated admin_roles row never falls back to profiles.role",
+   "acceptance_tests": "T-SEC-08 middleware guest/customer/suspended/admin redirect matrix; T-SEC-09 suspended user kicked out on next request"
+  },
+  {
+   "feature_id": "F-016",
+   "feature_name": "User Profile View, Edit & Account Redirect",
+   "source_paths": "src/features/users/actions.ts; src/features/users/queries.ts; src/app/[locale]/(customer)/account/page.tsx; src/app/[locale]/(customer)/profile/page.tsx; src/app/[locale]/(customer)/profile/edit/page.tsx",
+   "business_rules": "Allow editing own personal fields (full_name, phone, bio, city, area, preferred_locale, contact visibility); strictly block mass-assignment of role, is_active, account_status, suspended_*",
+   "acceptance_tests": "T-USR-01 profile update persists & sanitizes; T-SEC-10 mass-assignment of role/account_status ignored/rejected"
+  },
+  {
+   "feature_id": "F-017",
+   "feature_name": "Profile Avatar Upload & Removal (avatars Public Bucket)",
+   "source_paths": "src/features/users/actions.ts; src/features/users/hooks/use-avatar-upload.ts; src/lib/supabase/storage-utils.ts",
+   "business_rules": "Max 2 MB; JPEG/PNG/WebP magic-bytes verified; server UUID path; best-effort cleanup of replaced avatar; suspended users denied",
+   "acceptance_tests": "T-USR-02 valid avatar upload/replace/remove; T-SEC-11 spoofed MIME/oversized/traversal rejected"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R02",
+   "method": "GET",
+   "path": "/auth/session",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Validate active session token, fail-closed profile status, and admin role summary"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/login",
+   "role": "guest",
+   "body_in_draft": "yes",
+   "status": "proposed",
+   "purpose": "Authenticate with email & bcrypt password; verify confirmed & active account"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/register",
+   "role": "guest",
+   "body_in_draft": "yes",
+   "status": "proposed",
+   "purpose": "Register unified user account with mandatory terms consent & issue 4-digit signup OTP"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/otp/resend",
+   "role": "guest",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Reissue 4-digit HMAC-SHA256 OTP (60s cooldown, 5/hr ceiling, anti-enumeration)"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/otp/verify",
+   "role": "guest",
+   "body_in_draft": "yes",
+   "status": "proposed",
+   "purpose": "Atomically verify 4-digit OTP (row-locked max 5 attempts) & issue standard or recovery token"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/forgot-password",
+   "role": "guest",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Issue 4-digit password recovery OTP with strict anti-enumeration response"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/reset-password",
+   "role": "authenticated_recovery",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update password using scoped recovery session token (`auth:reset-password`) & revoke prior sessions"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/change-password",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Change password after verifying current password without terminating session on invalid current attempt"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/logout",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Revoke current Sanctum token server-side"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/auth/callback/exchange",
+   "role": "guest",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Exchange signed email/recovery callback token for session after active-profile verification"
+  },
+  {
+   "stage": "R02",
+   "method": "GET",
+   "path": "/me/profile",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get current authenticated user's full profile"
+  },
+  {
+   "stage": "R02",
+   "method": "PATCH",
+   "path": "/me/profile",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update own editable profile fields (blocks role/is_active/account_status mass assignment)"
+  },
+  {
+   "stage": "R02",
+   "method": "POST",
+   "path": "/me/avatar",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Upload/replace user avatar (2MB JPEG/PNG/WebP, magic-bytes verified, UUID path)"
+  },
+  {
+   "stage": "R02",
+   "method": "DELETE",
+   "path": "/me/avatar",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Remove user avatar and clean up public storage object"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/authentication/actions.ts",
+   "functions_count": 8,
+   "functions": [
+    "loginAction",
+    "registerAction",
+    "forgotPasswordAction",
+    "updatePasswordAction",
+    "changePasswordAction",
+    "logoutAction",
+    "resendEmailOtpAction",
+    "verifyEmailOtpAction"
+   ]
+  },
+  {
+   "path": "src/features/users/actions.ts",
+   "functions_count": 3,
+   "functions": [
+    "updateUserProfileAction",
+    "uploadProfileAvatarAction",
+    "removeProfileAvatarAction"
+   ]
+  }
+ ],
+ "rpc": [
+  "get_auth_user_for_otp",
+  "revoke_user_auth_sessions",
+  "verify_or_increment_otp_attempt"
+ ],
+ "web_routes": [
+  {
+   "path": "src/app/[locale]/(auth)/auth/callback/route.ts",
+   "methods": [
+    "GET"
+   ]
+  }
+ ],
+ "web_pages": [
+  "src/app/[locale]/(auth)/forgot-password/page.tsx",
+  "src/app/[locale]/(auth)/login/page.tsx",
+  "src/app/[locale]/(auth)/register/page.tsx",
+  "src/app/[locale]/(auth)/reset-password/page.tsx",
+  "src/app/[locale]/(customer)/account/page.tsx",
+  "src/app/[locale]/(customer)/profile/edit/page.tsx",
+  "src/app/[locale]/(customer)/profile/page.tsx"
+ ],
+ "supabase_files": [
+  "src/app/[locale]/(auth)/auth/callback/route.ts",
+  "src/app/[locale]/(auth)/forgot-password/page.tsx",
+  "src/app/[locale]/(auth)/login/page.tsx",
+  "src/app/[locale]/(auth)/register/page.tsx",
+  "src/app/[locale]/(auth)/reset-password/page.tsx",
+  "src/components/layouts/dashboard-sidebar.tsx",
+  "src/components/navigation/mobile-navigation-drawer.tsx",
+  "src/components/navigation/user-menu.tsx",
+  "src/features/admin/components/admin-sidebar.tsx",
+  "src/features/authentication/actions.ts",
+  "src/features/authentication/components/login-form.tsx",
+  "src/features/authentication/constants.ts",
+  "src/features/authentication/otp-service.ts",
+  "src/features/authentication/queries.ts",
+  "src/features/authentication/utils.ts",
+  "src/features/users/actions.ts",
+  "src/features/users/hooks/use-avatar-upload.ts",
+  "src/features/users/queries.ts",
+  "src/lib/supabase/middleware.ts",
+  "src/middleware.ts",
+  "src/proxy.ts"
+ ],
+ "storage": [
+  {
+   "bucket": "avatars",
+   "public": true,
+   "defined_in": "20261110000006_user_profile_management_and_storage.sql"
+  }
+ ],
+ "tables": [
+  "auth.users -> public.users",
+  "public.email_otp_challenges",
+  "public.profiles"
+ ]
+}

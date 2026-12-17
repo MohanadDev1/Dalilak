@@ -155,7 +155,7 @@ export function PublicProvidersDirectory({
           size="sm"
           className="self-start sm:self-auto h-8 sm:h-9 text-xs sm:text-sm"
         >
-          <Link href={ROUTES.provider.root}>
+          <Link href={ROUTES.provider.root} prefetch={false}>
             <Sparkles className="size-3.5 sm:size-4 me-1.5" aria-hidden="true" />
             <span>{tProvider("becomeProviderCta")}</span>
           </Link>
@@ -320,7 +320,7 @@ export function PublicProvidersDirectory({
                   </div>
                   <div className="pt-2">
                     <Button asChild variant="outline" size="sm">
-                      <Link href={ROUTES.provider.root}>
+                      <Link href={ROUTES.provider.root} prefetch={false}>
                         <Sparkles className="size-4 me-1.5" aria-hidden="true" />
                         <span>{tProvider("becomeProviderCta")}</span>
                       </Link>

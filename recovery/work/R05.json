@@ -1,0 +1,188 @@
+{
+ "stage": "R05",
+ "features": [
+  {
+   "feature_id": "F-034",
+   "feature_name": "Request Financial Agreement, Local Transfer Receipts, Atomic Payment Gates & Audit Trail",
+   "source_paths": "src/features/payments/actions/payment-receipt-actions.ts; src/features/payments/constants.ts",
+   "business_rules": "Compute payment gates in integer minor units (canStartExecution, canCompleteOrder); prevent duplicate pending receipt via pg_advisory_xact_lock (063); block direct UPDATE on payment_receipts; write immutable payment_receipt_audit_logs; admin NEVER approves receipts",
+   "acceptance_tests": "T-PAY-02 agreement->upload->approve opens execution/completion gates; T-CONC-02 parallel receipt uploads deduplicated; T-SEC-18 admin cannot approve receipt"
+  },
+  {
+   "feature_id": "F-035",
+   "feature_name": "Service Request Creation, Duplicate Guard & 8-State / 6-Stage Lifecycle",
+   "source_paths": "src/features/requests/actions/request-actions.ts; src/features/requests/actions/request-status-actions.ts; src/features/requests/queries.ts; src/app/[locale]/customer/requests/**; src/app/[locale]/provider/requests/**",
+   "business_rules": "8 statuses (pending, accepted, in_progress, delivered, revision_requested, completed, rejected, cancelled); block self-booking; block duplicate active order for same customer+service via pg_advisory_xact_lock (062); enforce payment gate before start_execution; block provider self-completion; block direct DELETE; enforce trust capability guard",
+   "acceptance_tests": "T-REQ-01 full 8-state transitions & invalid transition rejections; T-CONC-03 parallel duplicate order creation blocked; T-REQ-02 self-booking blocked"
+  },
+  {
+   "feature_id": "F-036",
+   "feature_name": "Privacy-Safe Request Counterpart Profile Projection",
+   "source_paths": "src/features/requests/queries.ts; src/features/requests/actions/request-actions.ts",
+   "business_rules": "Reveal counterpart display/contact fields strictly to verified participants of that request; zero leakage to unrelated users",
+   "acceptance_tests": "T-SEC-19 non-participant denied counterpart profile"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R05",
+   "method": "GET",
+   "path": "/requests/{id}/payments",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get request payment coordination data, financial agreement, receipts & computed payment gate"
+  },
+  {
+   "stage": "R05",
+   "method": "POST",
+   "path": "/requests/{id}/payments/agreement/propose",
+   "role": "request_provider",
+   "body_in_draft": "yes",
+   "status": "proposed",
+   "purpose": "Provider proposes or updates request financial agreement"
+  },
+  {
+   "stage": "R05",
+   "method": "POST",
+   "path": "/requests/{id}/payments/agreement/approve",
+   "role": "request_customer",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Customer approves request financial agreement"
+  },
+  {
+   "stage": "R05",
+   "method": "POST",
+   "path": "/requests/{id}/payments/receipts",
+   "role": "request_customer",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Customer uploads local transfer receipt (5MB magic bytes, advisory-lock duplicate pending guard)"
+  },
+  {
+   "stage": "R05",
+   "method": "POST",
+   "path": "/requests/{id}/payments/receipts/{receiptId}/review",
+   "role": "request_provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider atomically approves or rejects payment receipt, recomputes payment gate & logs immutable audit"
+  },
+  {
+   "stage": "R05",
+   "method": "GET",
+   "path": "/requests/{id}/payments/receipts/{receiptId}/file-url",
+   "role": "request_participant_or_admin",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Issue short-lived signed/streamed access URL for private payment receipt (participants or payments:read admin)"
+  },
+  {
+   "stage": "R05",
+   "method": "GET",
+   "path": "/requests",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Paginated requests scoped by role query (`role=customer|provider`)"
+  },
+  {
+   "stage": "R05",
+   "method": "POST",
+   "path": "/requests",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create service request (blocks self-booking, enforces trust capability & advisory-lock duplicate active guard)"
+  },
+  {
+   "stage": "R05",
+   "method": "GET",
+   "path": "/requests/{id}",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get request detail, privacy-safe counterpart profile, status history & unread chat count"
+  },
+  {
+   "stage": "R05",
+   "method": "POST",
+   "path": "/requests/{id}/transition",
+   "role": "request_participant",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Execute validated state transition (`accept`, `reject`, `cancel`, `start_execution`) enforcing payment gates"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/payments/actions/payment-receipt-actions.ts",
+   "functions_count": 7,
+   "functions": [
+    "getRequestPaymentCoordinationData",
+    "proposeRequestFinancialAgreementAction",
+    "approveRequestFinancialAgreementAction",
+    "updateRequestPaymentTermsAction",
+    "uploadPaymentReceiptAction",
+    "reviewPaymentReceiptAction",
+    "getPaymentReceiptSignedUrlAction"
+   ]
+  },
+  {
+   "path": "src/features/requests/actions/request-actions.ts",
+   "functions_count": 7,
+   "functions": [
+    "createServiceRequestAction",
+    "getPaginatedCustomerRequests",
+    "getCustomerRequests",
+    "getPaginatedProviderRequests",
+    "getProviderRequests",
+    "getCustomerRequestById",
+    "getProviderRequestById"
+   ]
+  },
+  {
+   "path": "src/features/requests/actions/request-status-actions.ts",
+   "functions_count": 7,
+   "functions": [
+    "updateRequestStatusAction",
+    "cancelCustomerRequestAction",
+    "acceptProviderRequestAction",
+    "rejectProviderRequestAction",
+    "startProviderRequestProgressAction",
+    "completeProviderRequestAction",
+    "getRequestStatusHistoryAction"
+   ]
+  }
+ ],
+ "rpc": [
+  "approve_request_financial_agreement",
+  "propose_request_financial_agreement",
+  "review_payment_receipt_atomic",
+  "get_request_counterpart_profile",
+  "start_service_request_execution"
+ ],
+ "web_routes": [],
+ "web_pages": [],
+ "supabase_files": [
+  "src/features/payments/actions/payment-receipt-actions.ts",
+  "src/features/requests/actions/request-actions.ts",
+  "src/features/requests/actions/request-status-actions.ts",
+  "src/features/requests/lib/request-validation.ts",
+  "src/features/requests/queries.ts"
+ ],
+ "storage": [
+  {
+   "bucket": "payment-receipts",
+   "public": false,
+   "defined_in": "20261126000026_local_transfer_payments_and_receipts.sql"
+  }
+ ],
+ "tables": [
+  "public.payment_receipt_audit_logs",
+  "public.payment_receipts",
+  "public.request_status_history",
+  "public.service_requests"
+ ]
+}

@@ -1,0 +1,497 @@
+{
+ "stage": "R04",
+ "features": [
+  {
+   "feature_id": "F-023",
+   "feature_name": "Provider Onboarding (8 Stages), Profile Management & Provider Terms Acceptance",
+   "source_paths": "src/features/providers/actions.ts; src/app/[locale]/(provider)/workspace/page.tsx; src/app/[locale]/(provider)/workspace/profile/page.tsx",
+   "business_rules": "Single-account dual-role creation; enforce min displayName/headline/bio/specialization/skills rules; record provider_terms_accepted_at & version (2026-12-v1); prevent self-escalation of verification/restriction flags",
+   "acceptance_tests": "T-PRV-02 onboarding draft->publish->terms acceptance; T-SEC-13 provider cannot self-verify or clear restrictions"
+  },
+  {
+   "feature_id": "F-024",
+   "feature_name": "Authoritative 8-Requirement Provider Readiness Engine & /api/provider/readiness",
+   "source_paths": "src/features/providers/readiness.ts; src/features/providers/server/readiness-server.ts; src/app/api/provider/readiness/route.ts",
+   "business_rules": "8 mandatory checks determine completionPercentage/canCreateService/canPublishService; optional enhancements (qualifications/portfolio/experience) NEVER block or inflate %; pending_admin always sets actionHref=null; active providers always keep canAccessExistingOrders=true",
+   "acceptance_tests": "T-PRV-03 all 8 readiness permutations & legacy compliance transitions; T-PRV-04 /api/provider/readiness ignores client params"
+  },
+  {
+   "feature_id": "F-025",
+   "feature_name": "Provider Qualifications & Private Documents (provider-documents Bucket)",
+   "source_paths": "src/features/providers/actions.ts; src/lib/supabase/storage-utils.ts",
+   "business_rules": "Owner uploads under own folder; private document never publicly readable; signed/streamed URL restricted to owner or authorized staff; public view omits document_path",
+   "acceptance_tests": "T-PRV-05 qualification CRUD & private document preview; T-SEC-14 non-owner denied access"
+  },
+  {
+   "feature_id": "F-026",
+   "feature_name": "Public Services Discovery & Provider Services CRUD / Publication Gating",
+   "source_paths": "src/features/services/actions.ts; src/features/services/queries.ts; src/app/[locale]/(public)/services/page.tsx; src/app/[locale]/(public)/services/[id]/page.tsx; src/app/[locale]/(provider)/provider/services/page.tsx; src/app/[locale]/(provider)/provider/services/new/page.tsx; src/app/[locale]/(provider)/provider/services/[id]/edit/page.tsx",
+   "business_rules": "Enforce Provider Readiness Engine & trust/service restrictions on create/publish; enforce composite (subcategory_id, category_id) match; enforce pricing_model & delivery_mode constraints; guard deletion when active orders exist; preserve anon visibility for published services (059)",
+   "acceptance_tests": "T-SRV-01 CRUD + readiness block + active-order delete guard; T-SRV-02 anon sees published services only"
+  },
+  {
+   "feature_id": "F-027",
+   "feature_name": "Provider Portfolio Management (portfolio Public Bucket)",
+   "source_paths": "src/features/portfolio/actions/portfolio-actions.ts; src/features/portfolio/queries.ts; src/app/[locale]/provider/portfolio/page.tsx",
+   "business_rules": "Owner-scoped CRUD; magic-bytes verified uploads; published items appear on public provider profile; invalidates public-portfolio cache tag",
+   "acceptance_tests": "T-PRT-01 portfolio CRUD, publish toggle & image cleanup"
+  },
+  {
+   "feature_id": "F-030",
+   "feature_name": "Provider Identity (KYC) Submission, EXIF Stripping & Private Vault Storage",
+   "source_paths": "src/features/identity-verification/actions/provider-identity-actions.ts; src/features/identity-verification/constants.ts; src/features/identity-verification/schemas.ts",
+   "business_rules": "Strip EXIF metadata & verify magic bytes before private storage; compute SHA-256; enqueue idempotent screening job; prevent deletion of committed documents; sync status onto provider_profiles",
+   "acceptance_tests": "T-KYC-01 submission creates docs/job/audit & strips EXIF; T-SEC-16 committed doc delete blocked"
+  },
+  {
+   "feature_id": "F-031",
+   "feature_name": "KYC Automated Screening Worker, Privacy-Gated Vision AI & Retention Purge",
+   "source_paths": "src/features/identity-verification/server/screening-worker.ts; src/features/identity-verification/server/vision-screener.ts; src/app/api/cron/process-identity-screening/route.ts",
+   "business_rules": "External Vision AI strictly disabled unless IDENTITY_AI_EXTERNAL_ENABLED=true AND IDENTITY_AI_PRIVACY_APPROVED=true AND policy enabled AND ZDR enforced; daily limit/budget caps; retention purge deletes private files after approved/rejected retention days (90d/180d defaults)",
+   "acceptance_tests": "T-KYC-02 local screening completes with zero external transfer; T-KYC-03 external AI fails closed without all privacy gates; T-KYC-04 retention purge removes bytes & sets purged_at"
+  },
+  {
+   "feature_id": "F-032",
+   "feature_name": "Admin KYC Queue, Assignment, Decision & Audited Raw-Byte Document Preview",
+   "source_paths": "src/features/identity-verification/actions/admin-identity-actions.ts; src/app/api/admin/identity/documents/[submissionId]/[documentId]/route.ts",
+   "business_rules": "NEVER issue public/presigned browser URLs for KYC docs; atomically write immutable document_previewed audit log BEFORE streaming bytes; emit no-store/private + CSP default-src 'none'; sandbox + CORP same-origin; return 410 if purged; approve/reject/resubmission_required updates provider readiness",
+   "acceptance_tests": "T-KYC-05 preview writes audit log before streaming & enforces sandbox headers; T-SEC-17 generic admin without identity:review gets 403"
+  },
+  {
+   "feature_id": "F-033",
+   "feature_name": "Provider Local Payment Methods CRUD (Yemen Transfers: YER/SAR/USD)",
+   "source_paths": "src/features/payments/actions/payment-method-actions.ts; src/app/[locale]/provider/payment-methods/page.tsx",
+   "business_rules": "Support local transfer channels (Kuraimi, Yemen banks, exchange networks) in YER/SAR/USD; active count feeds Readiness Engine requirement #7",
+   "acceptance_tests": "T-PAY-01 payment method CRUD & toggle updates readiness engine"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/readiness",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Server-authoritative 8-requirement provider readiness evaluation (ignores client params)"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/profile",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get own provider profile, onboarding state, and qualifications"
+  },
+  {
+   "stage": "R04",
+   "method": "PUT",
+   "path": "/provider/profile",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Upsert provider profile / save onboarding draft"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/profile/publish",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Publish completed provider onboarding profile"
+  },
+  {
+   "stage": "R04",
+   "method": "PATCH",
+   "path": "/provider/profile/availability",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Toggle provider availability / active status"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/terms/accept",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Record provider acceptance of current provider terms version"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/qualifications",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Add qualification + optional private document upload (`provider-documents`, 5MB)"
+  },
+  {
+   "stage": "R04",
+   "method": "DELETE",
+   "path": "/provider/qualifications/{id}",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete own qualification and private document"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/qualifications/{id}/document-url",
+   "role": "provider_owner_or_admin",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Issue short-lived signed/streamed download URL for qualification document (owner or admin)"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/services",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List provider's own services (draft, published, inactive)"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/services",
+   "role": "ready_provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create service (enforces 8-requirement readiness & restriction gates + service-images upload)"
+  },
+  {
+   "stage": "R04",
+   "method": "PATCH",
+   "path": "/provider/services/{id}",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update own service (validates composite subcategory/category & images)"
+  },
+  {
+   "stage": "R04",
+   "method": "DELETE",
+   "path": "/provider/services/{id}",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete own service (blocked if active requests exist)"
+  },
+  {
+   "stage": "R04",
+   "method": "PATCH",
+   "path": "/provider/services/{id}/status",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Transition service publication status (enforces readiness & publication restriction on publish)"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/portfolio",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List provider's portfolio items"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/portfolio",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create portfolio item with public image upload (`portfolio`, 5MB)"
+  },
+  {
+   "stage": "R04",
+   "method": "PATCH",
+   "path": "/provider/portfolio/{id}",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Update or toggle publish status of own portfolio item"
+  },
+  {
+   "stage": "R04",
+   "method": "DELETE",
+   "path": "/provider/portfolio/{id}",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete own portfolio item and public image"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/identity",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get provider's own KYC submission status, instructions & history (never exposes raw private storage keys)"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/identity",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Submit KYC documents (EXIF-stripped, magic-bytes verified, private vault, enqueues screening job)"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/provider/payment-methods",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List provider's own local transfer payment methods"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/provider/payment-methods",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Create or update provider local payment method"
+  },
+  {
+   "stage": "R04",
+   "method": "PATCH",
+   "path": "/provider/payment-methods/{id}",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Toggle active status of own payment method"
+  },
+  {
+   "stage": "R04",
+   "method": "DELETE",
+   "path": "/provider/payment-methods/{id}",
+   "role": "provider_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Delete own payment method"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/admin/identity/submissions",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List KYC identity submissions"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/admin/identity/submissions/{id}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Get KYC submission detail, screening report & audit trail"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/admin/identity/submissions/{id}/assign",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Assign KYC submission to reviewer"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/admin/identity/submissions/{id}/decide",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Approve, reject, or request resubmission on KYC submission"
+  },
+  {
+   "stage": "R04",
+   "method": "POST",
+   "path": "/admin/identity/screening/run",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Trigger pending KYC screening batch manually from admin console"
+  },
+  {
+   "stage": "R04",
+   "method": "GET",
+   "path": "/admin/identity/submissions/{submissionId}/documents/{documentId}",
+   "role": "VERIFY",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Audited raw-byte private KYC image stream (writes immutable document_previewed log BEFORE reading bytes; CSP sandbox + no-store)"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/portfolio/actions/portfolio-actions.ts",
+   "functions_count": 4,
+   "functions": [
+    "createPortfolioItemAction",
+    "updatePortfolioItemAction",
+    "deletePortfolioItemAction",
+    "togglePortfolioItemPublishAction"
+   ]
+  },
+  {
+   "path": "src/features/providers/actions.ts",
+   "functions_count": 8,
+   "functions": [
+    "upsertProviderProfileAction",
+    "toggleProviderStatusAction",
+    "addQualificationAction",
+    "deleteQualificationAction",
+    "getQualificationDocumentSignedUrlAction",
+    "saveProviderOnboardingDraftAction",
+    "publishProviderOnboardingAction",
+    "acceptProviderTermsAction"
+   ]
+  },
+  {
+   "path": "src/features/services/actions.ts",
+   "functions_count": 4,
+   "functions": [
+    "createServiceAction",
+    "updateServiceAction",
+    "updateServiceStatusAction",
+    "deleteServiceAction"
+   ]
+  },
+  {
+   "path": "src/features/identity-verification/actions/admin-identity-actions.ts",
+   "functions_count": 5,
+   "functions": [
+    "listAdminIdentitySubmissionsAction",
+    "getAdminIdentitySubmissionDetailAction",
+    "assignAdminIdentitySubmissionAction",
+    "decideAdminIdentitySubmissionAction",
+    "runPendingIdentityScreeningFromAdminAction"
+   ]
+  },
+  {
+   "path": "src/features/identity-verification/actions/provider-identity-actions.ts",
+   "functions_count": 2,
+   "functions": [
+    "getProviderOwnIdentityStatusAction",
+    "submitProviderIdentityVerificationAction"
+   ]
+  },
+  {
+   "path": "src/features/payments/actions/payment-method-actions.ts",
+   "functions_count": 4,
+   "functions": [
+    "getProviderOwnPaymentMethods",
+    "upsertProviderPaymentMethodAction",
+    "toggleProviderPaymentMethodActiveAction",
+    "deleteProviderPaymentMethodAction"
+   ]
+  }
+ ],
+ "rpc": [
+  "accept_provider_terms",
+  "admin_assign_identity_submission",
+  "admin_decide_identity_submission",
+  "admin_get_identity_submission_detail",
+  "admin_list_identity_submissions",
+  "admin_record_identity_document_preview",
+  "claim_identity_screening_jobs",
+  "complete_identity_screening_job",
+  "get_provider_own_identity_status",
+  "submit_provider_identity_verification"
+ ],
+ "web_routes": [
+  {
+   "path": "src/app/api/provider/readiness/route.ts",
+   "methods": [
+    "GET"
+   ]
+  },
+  {
+   "path": "src/app/api/admin/identity/documents/[submissionId]/[documentId]/route.ts",
+   "methods": [
+    "GET"
+   ]
+  },
+  {
+   "path": "src/app/api/cron/process-identity-screening/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ]
+  }
+ ],
+ "web_pages": [
+  "src/app/[locale]/(provider)/provider/services/[id]/edit/page.tsx",
+  "src/app/[locale]/(provider)/provider/services/new/page.tsx",
+  "src/app/[locale]/(provider)/provider/services/page.tsx",
+  "src/app/[locale]/(provider)/workspace/page.tsx",
+  "src/app/[locale]/(provider)/workspace/profile/page.tsx",
+  "src/app/[locale]/provider/portfolio/page.tsx",
+  "src/app/[locale]/provider/payment-methods/page.tsx"
+ ],
+ "supabase_files": [
+  "src/app/api/provider/readiness/route.ts",
+  "src/features/portfolio/actions/portfolio-actions.ts",
+  "src/features/portfolio/lib/portfolio-validation.ts",
+  "src/features/portfolio/queries.ts",
+  "src/features/providers/actions.ts",
+  "src/features/providers/server/readiness-server.ts",
+  "src/features/services/actions.ts",
+  "src/app/api/admin/identity/documents/[submissionId]/[documentId]/route.ts",
+  "src/app/api/cron/process-identity-screening/route.ts",
+  "src/features/identity-verification/actions/admin-identity-actions.ts",
+  "src/features/identity-verification/actions/provider-identity-actions.ts",
+  "src/features/identity-verification/constants.ts",
+  "src/features/identity-verification/server/screening-worker.ts",
+  "src/features/payments/actions/payment-method-actions.ts",
+  "src/features/payments/constants.ts"
+ ],
+ "storage": [
+  {
+   "bucket": "portfolio",
+   "public": true,
+   "defined_in": "20261110000016_create_portfolio_items.sql"
+  },
+  {
+   "bucket": "provider-documents",
+   "public": false,
+   "defined_in": "20261110000007_provider_profile_management.sql"
+  },
+  {
+   "bucket": "service-images",
+   "public": true,
+   "defined_in": "20261110000009_services_management.sql"
+  },
+  {
+   "bucket": "provider-identity-documents",
+   "public": false,
+   "defined_in": "20261204000053_wp01_provider_identity_verification.sql"
+  }
+ ],
+ "tables": [
+  "public.portfolio_items",
+  "public.provider_profiles",
+  "public.qualifications",
+  "public.services",
+  "public.provider_identity_audit_logs",
+  "public.provider_identity_documents",
+  "public.provider_identity_screening_jobs",
+  "public.provider_identity_submissions",
+  "public.provider_payment_methods"
+ ]
+}

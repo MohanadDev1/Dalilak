@@ -14,6 +14,8 @@ const eslintConfig = [
   {
     ignores: [
       "node_modules/**",
+      "backend/vendor/**",
+      "backend/storage/**",
       ".next/**",
       "out/**",
       "build/**",

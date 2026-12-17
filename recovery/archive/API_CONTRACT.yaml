@@ -1,0 +1,1996 @@
+openapi: 3.1.0
+info:
+  title: Dalilak Laravel Backend API
+  version: 1.0.0
+  description: >
+    Versioned REST API contract (/api/v1) for the Dalilak Laravel 13 modular monolith.
+    All Next.js Server Components, Server Actions, and Route Handlers communicate via the
+    same-origin Next.js BFF pattern using server-forwarded Bearer Sanctum tokens stored
+    exclusively inside the HttpOnly `dalilak_session` cookie.
+servers:
+  - url: "{apiBaseUrl}/api/v1"
+    variables:
+      apiBaseUrl:
+        default: http://127.0.0.1:8000
+security: []
+
+components:
+  securitySchemes:
+    BffBearerSession:
+      type: http
+      scheme: bearer
+      description: >
+        Opaque Sanctum token stored server-side in `personal_access_tokens` (SHA-256 hashed)
+        and held by the browser solely inside an AES-256-GCM sealed HttpOnly SameSite=Lax cookie
+        managed by the Next.js BFF. Never exposed to client JavaScript.
+    CronBearerSecret:
+      type: http
+      scheme: bearer
+      description: Constant-time verified `CRON_SECRET` for optional internal scheduler triggers.
+
+  parameters:
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      schema:
+        type: string
+        enum: [ar, en]
+        default: ar
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client/action-generated UUIDv4 preventing duplicate financial, request, or message mutations.
+      schema:
+        type: string
+        format: uuid
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPageParam:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 12
+    CursorParam:
+      name: before
+      in: query
+      description: Opaque keyset cursor (`{createdAt, id}`) for chat & timeline pagination.
+      schema:
+        type: string
+    UuidId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  headers:
+    X-Request-Id:
+      schema:
+        type: string
+        format: uuid
+    X-RateLimit-Limit:
+      schema:
+        type: integer
+    X-RateLimit-Remaining:
+      schema:
+        type: integer
+    X-RateLimit-Reset:
+      schema:
+        type: integer
+
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples:
+                - VALIDATION_ERROR
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - ACCOUNT_DEACTIVATED
+                - RATE_LIMITED
+                - NOT_FOUND
+                - CONFLICT
+                - PAYMENT_GATE_LOCKED
+                - ORDER_CHAT_CLOSED
+                - PROVIDER_NOT_READY
+                - AI_BUDGET_EXCEEDED
+            message:
+              type: string
+            fieldErrors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+            retryAfterSeconds:
+              type: integer
+            requestId:
+              type: string
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        perPage:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: [string, "null"]
+    SessionPayload:
+      type: object
+      required: [user, profile, admin]
+      properties:
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            emailVerifiedAt: { type: [string, "null"], format: date-time }
+        profile:
+          type: object
+          properties:
+            fullName: { type: string }
+            avatarUrl: { type: [string, "null"] }
+            role: { type: string, enum: [user, moderator, admin] }
+            isActive: { type: boolean }
+            accountStatus: { type: string, enum: [active, suspended] }
+            preferredLocale: { type: string, enum: [ar, en] }
+        admin:
+          type: [object, "null"]
+          properties:
+            role: { type: string, enum: [super_admin, admin, support_admin] }
+            permissions: { type: array, items: { type: string } }
+            isSuperAdmin: { type: boolean }
+            isLegacyProfileAdmin: { type: boolean }
+    AuthTokenResponse:
+      type: object
+      required: [token, tokenScope, expiresAt, session]
+      properties:
+        token: { type: string }
+        tokenScope: { type: string, enum: [standard, recovery] }
+        expiresAt: { type: string, format: date-time }
+        session:
+          $ref: "#/components/schemas/SessionPayload"
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    RegisterRequest:
+      type: object
+      required: [fullName, email, password, acceptTerms, termsVersion, servicePolicyVersion]
+      properties:
+        fullName: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        preferredLocale: { type: string, enum: [ar, en], default: ar }
+        acceptTerms: { type: boolean, const: true }
+        termsVersion: { type: string, example: "2026-12-v1" }
+        servicePolicyVersion: { type: string, example: "2026-12-v1" }
+    OtpVerifyRequest:
+      type: object
+      required: [email, code, purpose]
+      properties:
+        email: { type: string, format: email }
+        code: { type: string, pattern: "^[0-9]{4}$" }
+        purpose: { type: string, enum: [signup, recovery] }
+    FinancialAgreementInput:
+      type: object
+      required: [agreedAmount, currencyCode, paymentTiming]
+      properties:
+        agreedAmount: { type: number, minimum: 0 }
+        currencyCode: { type: string, enum: [YER, SAR, USD] }
+        paymentTiming: { type: string, enum: [upfront, split, on_delivery] }
+        upfrontRequiredAmount: { type: number, minimum: 0 }
+        notes: { type: [string, "null"], maxLength: 1000 }
+    OrderChatSendRequest:
+      type: object
+      required: [body, clientMessageId]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }
+        clientMessageId: { type: string, format: uuid }
+
+  responses:
+    Ok:
+      description: Successful JSON response
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/X-Request-Id" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/SuccessEnvelope" }
+    Unauthorized:
+      description: Missing, expired, or revoked session token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Forbidden:
+      description: Insufficient role/permission, suspended account, or ownership violation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    ValidationError:
+      description: Validation failure with localized fieldErrors
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+        X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+        X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+paths:
+  # ==================== WP02: SYSTEM & HEALTH ====================
+  /health/live:
+    get:
+      summary: Process liveness probe
+      x-work-package: WP02
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /health/ready:
+    get:
+      summary: Readiness probe checking PostgreSQL, Redis, and storage disks
+      x-work-package: WP02
+      x-required-role: internal
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "503": { description: Dependency unavailable }
+
+  /time:
+    get:
+      summary: Authoritative UTC server clock (no-store, zero DB)
+      x-work-package: WP02
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ==================== WP03: AUTH, OTP & USERS ====================
+  /auth/session:
+    get:
+      summary: Validate active session token, fail-closed profile status, and admin role summary
+      x-work-package: WP03
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200":
+          description: Active session payload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionPayload" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /auth/login:
+    post:
+      summary: Authenticate with email & bcrypt password; verify confirmed & active account
+      x-work-package: WP03
+      x-required-role: guest
+      x-rate-limit: "10 req / 600s per IP"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Issued BFF session token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/register:
+    post:
+      summary: Register unified user account with mandatory terms consent & issue 4-digit signup OTP
+      x-work-package: WP03
+      x-required-role: guest
+      x-rate-limit: "10 req / 600s per IP"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "409": { description: Email already registered }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/otp/resend:
+    post:
+      summary: Reissue 4-digit HMAC-SHA256 OTP (60s cooldown, 5/hr ceiling, anti-enumeration)
+      x-work-package: WP03
+      x-required-role: guest
+      x-rate-limit: "10 req / 600s per IP + 60s email cooldown + 5/hr email ceiling"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/otp/verify:
+    post:
+      summary: Atomically verify 4-digit OTP (row-locked max 5 attempts) & issue standard or recovery token
+      x-work-package: WP03
+      x-required-role: guest
+      x-rate-limit: "20 req / 600s per IP"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OtpVerifyRequest" }
+      responses:
+        "200":
+          description: Verified session or recovery token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenResponse" }
+        "400": { description: Invalid or expired OTP }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/forgot-password:
+    post:
+      summary: Issue 4-digit password recovery OTP with strict anti-enumeration response
+      x-work-package: WP03
+      x-required-role: guest
+      x-rate-limit: "10 req / 600s per IP"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/reset-password:
+    post:
+      summary: Update password using scoped recovery session token (`auth:reset-password`) & revoke prior sessions
+      x-work-package: WP03
+      x-required-role: authenticated_recovery
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /auth/change-password:
+    post:
+      summary: Change password after verifying current password without terminating session on invalid current attempt
+      x-work-package: WP03
+      x-required-role: authenticated
+      x-rate-limit: "8 req / 600s per IP"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /auth/logout:
+    post:
+      summary: Revoke current Sanctum token server-side
+      x-work-package: WP03
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /auth/callback/exchange:
+    post:
+      summary: Exchange signed email/recovery callback token for session after active-profile verification
+      x-work-package: WP03
+      x-required-role: guest
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /me/profile:
+    get:
+      summary: Get current authenticated user's full profile
+      x-work-package: WP03
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    patch:
+      summary: Update own editable profile fields (blocks role/is_active/account_status mass assignment)
+      x-work-package: WP03
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /me/avatar:
+    post:
+      summary: Upload/replace user avatar (2MB JPEG/PNG/WebP, magic-bytes verified, UUID path)
+      x-work-package: WP03
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      summary: Remove user avatar and clean up public storage object
+      x-work-package: WP03
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ==================== WP04: CATALOG, SEARCH, PROVIDERS, SERVICES, PORTFOLIO, FAVORITES ====================
+  /public/home:
+    get:
+      summary: Public homepage aggregates (featured providers, active categories, verified stats)
+      x-work-package: WP04
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /public/operations-policy:
+    get:
+      summary: Cached public operations policy (maintenanceMode & bilingual announcementBanner)
+      x-work-package: WP04
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /public/categories:
+    get:
+      summary: Active categories & active subcategories tree
+      x-work-package: WP04
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /public/categories/{slug}:
+    get:
+      summary: Active category details with subcategories & published services
+      x-work-package: WP04
+      x-required-role: public
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: Category not found }
+
+  /public/locations:
+    get:
+      summary: Active cities and districts hierarchy (optional city resolution filter)
+      x-work-package: WP04
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /search:
+    get:
+      summary: Indexed pg_trgm marketplace search & quick-search endpoint (60 req/min/IP)
+      x-work-package: WP04
+      x-required-role: public
+      x-rate-limit: "60 req / 60s per IP"
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: scope, in: query, schema: { type: string, enum: [all, services, providers] } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: subcategory, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: area, in: query, schema: { type: string } }
+        - { name: deliveryType, in: query, schema: { type: string, enum: [in_person, remote, both] } }
+        - { name: minRating, in: query, schema: { type: number, minimum: 1, maximum: 5 } }
+        - { name: sort, in: query, schema: { type: string, enum: [relevance, newest, rating, price_asc, price_desc] } }
+        - { $ref: "#/components/parameters/PageParam" }
+        - { $ref: "#/components/parameters/PerPageParam" }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /public/providers:
+    get:
+      summary: Paginated directory of active published providers
+      x-work-package: WP04
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /public/providers/{slug}:
+    get:
+      summary: Public provider profile, sanitized qualifications, published services, portfolio, reviews & trust metrics
+      x-work-package: WP04
+      x-required-role: public
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: Provider not found }
+
+  /public/providers/{id}/contact:
+    get:
+      summary: Opt-in public contact details for a published provider (privacy-safe)
+      x-work-package: WP04
+      x-required-role: public
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /public/services:
+    get:
+      summary: Paginated public catalog of published services
+      x-work-package: WP04
+      x-required-role: public
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /public/services/{id}:
+    get:
+      summary: Published service detail (or owner/admin preview when authenticated)
+      x-work-package: WP04
+      x-required-role: public_or_owner
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { description: Service not found }
+
+  /provider/readiness:
+    get:
+      summary: Server-authoritative 8-requirement provider readiness evaluation (ignores client params)
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/profile:
+    get:
+      summary: Get own provider profile, onboarding state, and qualifications
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    put:
+      summary: Upsert provider profile / save onboarding draft
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/profile/publish:
+    post:
+      summary: Publish completed provider onboarding profile
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/profile/availability:
+    patch:
+      summary: Toggle provider availability / active status
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/terms/accept:
+    post:
+      summary: Record provider acceptance of current provider terms version
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/qualifications:
+    post:
+      summary: Add qualification + optional private document upload (`provider-documents`, 5MB)
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /provider/qualifications/{id}:
+    delete:
+      summary: Delete own qualification and private document
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/qualifications/{id}/document-url:
+    get:
+      summary: Issue short-lived signed/streamed download URL for qualification document (owner or admin)
+      x-work-package: WP04
+      x-required-role: provider_owner_or_admin
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/services:
+    get:
+      summary: List provider's own services (draft, published, inactive)
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Create service (enforces 8-requirement readiness & restriction gates + service-images upload)
+      x-work-package: WP04
+      x-required-role: ready_provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /provider/services/{id}:
+    patch:
+      summary: Update own service (validates composite subcategory/category & images)
+      x-work-package: WP04
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete own service (blocked if active requests exist)
+      x-work-package: WP04
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "409": { description: Active orders prevent deletion }
+
+  /provider/services/{id}/status:
+    patch:
+      summary: Transition service publication status (enforces readiness & publication restriction on publish)
+      x-work-package: WP04
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/portfolio:
+    get:
+      summary: List provider's portfolio items
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Create portfolio item with public image upload (`portfolio`, 5MB)
+      x-work-package: WP04
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /provider/portfolio/{id}:
+    patch:
+      summary: Update or toggle publish status of own portfolio item
+      x-work-package: WP04
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete own portfolio item and public image
+      x-work-package: WP04
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /favorites/providers:
+    get:
+      summary: List authenticated user's private favorite providers (zero admin access)
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /favorites/providers/{providerId}:
+    put:
+      summary: Idempotently add provider to own favorites
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Idempotently remove provider from own favorites
+      x-work-package: WP04
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ==================== WP05: IDENTITY VERIFICATION (KYC) & LOCAL PAYMENTS ====================
+  /provider/identity:
+    get:
+      summary: Get provider's own KYC submission status, instructions & history (never exposes raw private storage keys)
+      x-work-package: WP05
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Submit KYC documents (EXIF-stripped, magic-bytes verified, private vault, enqueues screening job)
+      x-work-package: WP05
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /provider/payment-methods:
+    get:
+      summary: List provider's own local transfer payment methods
+      x-work-package: WP05
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Create or update provider local payment method
+      x-work-package: WP05
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/payment-methods/{id}:
+    patch:
+      summary: Toggle active status of own payment method
+      x-work-package: WP05
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete own payment method
+      x-work-package: WP05
+      x-required-role: provider_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/payments:
+    get:
+      summary: Get request payment coordination data, financial agreement, receipts & computed payment gate
+      x-work-package: WP05
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/payments/agreement/propose:
+    post:
+      summary: Provider proposes or updates request financial agreement
+      x-work-package: WP05
+      x-required-role: request_provider
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FinancialAgreementInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/payments/agreement/approve:
+    post:
+      summary: Customer approves request financial agreement
+      x-work-package: WP05
+      x-required-role: request_customer
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/payments/receipts:
+    post:
+      summary: Customer uploads local transfer receipt (5MB magic bytes, advisory-lock duplicate pending guard)
+      x-work-package: WP05
+      x-required-role: request_customer
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "409": { description: Duplicate pending receipt blocked }
+
+  /requests/{id}/payments/receipts/{receiptId}/review:
+    post:
+      summary: Provider atomically approves or rejects payment receipt, recomputes payment gate & logs immutable audit
+      x-work-package: WP05
+      x-required-role: request_provider
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { name: receiptId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/payments/receipts/{receiptId}/file-url:
+    get:
+      summary: Issue short-lived signed/streamed access URL for private payment receipt (participants or payments:read admin)
+      x-work-package: WP05
+      x-required-role: request_participant_or_admin
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { name: receiptId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ==================== WP06: REQUESTS, DELIVERY, DEADLINES, EPHEMERAL CHAT (REVERB), REVIEWS, NOTIFICATIONS ====================
+  /customer/dashboard:
+    get:
+      summary: Customer dashboard summary (recent requests, unread chat counts, favorites & notifications summary)
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /provider/dashboard:
+    get:
+      summary: Provider dashboard summary (incoming/active requests, readiness, trust metrics, unread chat)
+      x-work-package: WP06
+      x-required-role: provider
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests:
+    get:
+      summary: Paginated requests scoped by role query (`role=customer|provider`)
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { name: role, in: query, required: true, schema: { type: string, enum: [customer, provider] } }
+        - { name: status, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/PageParam" }
+        - { $ref: "#/components/parameters/PerPageParam" }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Create service request (blocks self-booking, enforces trust capability & advisory-lock duplicate active guard)
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "409": { description: Duplicate active request for same service blocked }
+
+  /requests/{id}:
+    get:
+      summary: Get request detail, privacy-safe counterpart profile, status history & unread chat count
+      x-work-package: WP06
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/transition:
+    post:
+      summary: Execute validated state transition (`accept`, `reject`, `cancel`, `start_execution`) enforcing payment gates
+      x-work-package: WP06
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "409": { description: Invalid state transition or payment gate locked }
+
+  /requests/{id}/deliveries:
+    get:
+      summary: List delivery submissions & files for request
+      x-work-package: WP06
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Provider submits delivery (max 5 files, 10MB/file, 25MB total, magic bytes + OOXML, or max 5 HTTPS links)
+      x-work-package: WP06
+      x-required-role: request_provider
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/deliveries/files/{fileId}/download-url:
+    get:
+      summary: Issue short-lived signed/streamed access URL for delivery file (participants or permitted admin)
+      x-work-package: WP06
+      x-required-role: request_participant_or_admin
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/deliveries/request-revision:
+    post:
+      summary: Customer requests revision on delivered work
+      x-work-package: WP06
+      x-required-role: request_customer
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/deliveries/confirm-complete:
+    post:
+      summary: Customer exclusively confirms delivery & completes request (enforces payment gate & triggers chat purge)
+      x-work-package: WP06
+      x-required-role: request_customer
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/deadlines:
+    get:
+      summary: Get request stage deadlines, policy, active extensions & dispute freeze status
+      x-work-package: WP06
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/deadlines/extensions:
+    post:
+      summary: Request stage deadline extension
+      x-work-package: WP06
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/deadlines/extensions/{extensionId}/respond:
+    post:
+      summary: Counterparty approves or rejects pending deadline extension
+      x-work-package: WP06
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { name: extensionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /requests/{id}/chat/messages:
+    get:
+      summary: Keyset-paginated ephemeral order chat messages + read states (participants ONLY; zero admin access)
+      x-work-package: WP06
+      x-required-role: request_participant_strict
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { $ref: "#/components/parameters/CursorParam" }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Send ephemeral chat message (max 2000 chars, max 500/order, broadcasts OrderMessageSent on Reverb)
+      x-work-package: WP06
+      x-required-role: request_participant_strict
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderChatSendRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "409": { description: Order chat closed or 500-message cap reached }
+
+  /requests/{id}/chat/read:
+    post:
+      summary: Mark latest counterparty message as read & broadcast OrderChatReadUpdated on Reverb
+      x-work-package: WP06
+      x-required-role: request_participant_strict
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /chat/unread-counts:
+    post:
+      summary: Batch unread chat counts map for caller's open requests
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /broadcasting/auth:
+    post:
+      summary: Laravel Reverb private channel authorization (`private-order-chat.{requestId}`), called exclusively via Next.js BFF `/api/realtime/auth`
+      x-work-package: WP06
+      x-required-role: request_participant_strict
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { description: Pusher/Reverb HMAC channel signature }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /reviews:
+    post:
+      summary: Create verified review for own completed request (1 per request)
+      x-work-package: WP06
+      x-required-role: request_customer
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /reviews/{id}:
+    patch:
+      summary: Update own review
+      x-work-package: WP06
+      x-required-role: review_author
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete own review
+      x-work-package: WP06
+      x-required-role: review_author
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /notifications:
+    get:
+      summary: List recipient's own notifications & unread count
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /notifications/{id}/read:
+    post:
+      summary: Mark single own notification read
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /notifications/read-all:
+    post:
+      summary: Mark all own unread notifications read
+      x-work-package: WP06
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ==================== WP07: DISPUTES, SAFETY REPORTS, TRUST ENGINE & SCHEDULER ====================
+  /requests/{id}/disputes:
+    get:
+      summary: List request disputes, entries & evidence metadata
+      x-work-package: WP07
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Open request dispute (`DSP-YYYY-NNNNNN`) & freeze stage timers automatically
+      x-work-package: WP07
+      x-required-role: request_participant
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /disputes/{id}/responses:
+    post:
+      summary: Submit participant response entry to active dispute
+      x-work-package: WP07
+      x-required-role: dispute_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /disputes/{id}/evidence:
+    post:
+      summary: Upload private dispute evidence (10MB, anti-polyglot/UTF-8 verified, SHA-256)
+      x-work-package: WP07
+      x-required-role: dispute_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /disputes/{id}/evidence/{evidenceId}/download-url:
+    get:
+      summary: Short-lived signed/streamed access URL for dispute evidence (participants or disputes:read admin)
+      x-work-package: WP07
+      x-required-role: dispute_participant_or_admin
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /disputes/{id}/appeal:
+    post:
+      summary: Submit post-resolution dispute appeal within policy window
+      x-work-package: WP07
+      x-required-role: dispute_participant
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /safety-reports:
+    post:
+      summary: Submit general safety report (`RPT-YYYY-NNNNNN`, independent from order disputes)
+      x-work-package: WP07
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /trust/me:
+    get:
+      summary: Get user's Trust Center (active points, restrictions, ledger history & appeal eligibility)
+      x-work-package: WP07
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /trust/violations/{id}/appeal:
+    post:
+      summary: Submit appeal for a trust violation ledger entry
+      x-work-package: WP07
+      x-required-role: authenticated_owner
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /internal/scheduler/{job}:
+    post:
+      summary: Optional internal cron trigger protected by constant-time CRON_SECRET Bearer (mirrors Laravel Scheduler commands)
+      x-work-package: WP07
+      x-required-role: system_cron
+      security: [{ CronBearerSecret: [] }]
+      parameters:
+        - name: job
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [cancel-expired-requests, process-identity-screening, process-transaction-deadlines, reconcile-trust-enforcement]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ==================== WP08: ADMIN CONSOLE (15 MODULES) ====================
+  /admin/stats:
+    get:
+      summary: Platform overview statistics
+      x-work-package: WP08
+      x-required-role: admin
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/quick-search:
+    get:
+      summary: Permission-scoped admin global search (excludes private chat & favorites)
+      x-work-package: WP08
+      x-required-role: admin
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/users:
+    get:
+      summary: Paginated user directory & CSV export (`format=csv`)
+      x-work-package: WP08
+      x-required-permission: "users:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/users/{id}:
+    get:
+      summary: Detailed user profile, provider summary, admin roles, paginated audit logs
+      x-work-package: WP08
+      x-required-permission: "users:read"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/users/{id}/status:
+    patch:
+      summary: Suspend or reactivate user account (immediate Sanctum revocation + audit log; blocks self-suspension & enforces super_admin hierarchy)
+      x-work-package: WP08
+      x-required-permission: "users:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/roles:
+    get:
+      summary: List explicit admin role assignments & search promotable users
+      x-work-package: WP08
+      x-required-permission: "roles:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Assign admin role (super_admin exclusive)
+      x-work-package: WP08
+      x-required-permission: "roles:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /admin/roles/{id}:
+    patch:
+      summary: Update admin role/permissions or active status (enforces last-super-admin protection)
+      x-work-package: WP08
+      x-required-permission: "roles:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/categories:
+    get:
+      summary: List categories & subcategories overview with counts
+      x-work-package: WP08
+      x-required-permission: "categories:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Create category (audited)
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /admin/categories/{id}:
+    patch:
+      summary: Update category or toggle active status
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete category (atomically blocked if services, providers, or subcategories exist)
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "409": { description: Category still referenced }
+
+  /admin/categories/swap-order:
+    post:
+      summary: Atomically swap display_order of two categories
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/categories/{id}/reassign-services:
+    post:
+      summary: Atomically reassign services/providers to another category
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/subcategories:
+    post:
+      summary: Create subcategory
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /admin/subcategories/{id}:
+    patch:
+      summary: Update or toggle subcategory
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete unreferenced subcategory
+      x-work-package: WP08
+      x-required-permission: "categories:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/locations:
+    get:
+      summary: List all cities and districts
+      x-work-package: WP08
+      x-required-permission: "locations:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Create city or district
+      x-work-package: WP08
+      x-required-permission: "locations:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /admin/locations/{id}:
+    patch:
+      summary: Update or toggle location
+      x-work-package: WP08
+      x-required-permission: "locations:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Delete unreferenced location
+      x-work-package: WP08
+      x-required-permission: "locations:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/locations/swap-order:
+    post:
+      summary: Atomically swap location display order
+      x-work-package: WP08
+      x-required-permission: "locations:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/providers:
+    get:
+      summary: List providers & pending qualifications queue
+      x-work-package: WP08
+      x-required-permission: "providers:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/providers/{id}:
+    get:
+      summary: Provider detail including readiness snapshot & qualifications
+      x-work-package: WP08
+      x-required-permission: "providers:read"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/providers/{id}/verification:
+    post:
+      summary: Review provider verification status
+      x-work-package: WP08
+      x-required-permission: "providers:verify"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/providers/{id}/publication:
+    patch:
+      summary: Set provider publication status
+      x-work-package: WP08
+      x-required-permission: "providers:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/providers/{id}/restrictions:
+    patch:
+      summary: Set service creation/publication restrictions with reason & audit log
+      x-work-package: WP08
+      x-required-permission: "providers:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/qualifications/{id}/review:
+    post:
+      summary: Verify or reject provider qualification
+      x-work-package: WP08
+      x-required-permission: "providers:verify"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/identity/submissions:
+    get:
+      summary: List KYC identity submissions
+      x-work-package: WP05
+      x-required-permission: "identity:review"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/identity/submissions/{id}:
+    get:
+      summary: Get KYC submission detail, screening report & audit trail
+      x-work-package: WP05
+      x-required-permission: "identity:review"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/identity/submissions/{id}/assign:
+    post:
+      summary: Assign KYC submission to reviewer
+      x-work-package: WP05
+      x-required-permission: "identity:review"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/identity/submissions/{id}/decide:
+    post:
+      summary: Approve, reject, or request resubmission on KYC submission
+      x-work-package: WP05
+      x-required-permission: "identity:review"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/identity/screening/run:
+    post:
+      summary: Trigger pending KYC screening batch manually from admin console
+      x-work-package: WP05
+      x-required-permission: "identity:review"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/identity/submissions/{submissionId}/documents/{documentId}:
+    get:
+      summary: Audited raw-byte private KYC image stream (writes immutable document_previewed log BEFORE reading bytes; CSP sandbox + no-store)
+      x-work-package: WP05
+      x-required-permission: "identity:review"
+      security: [{ BffBearerSession: [] }]
+      parameters:
+        - { name: submissionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Sanitized raw image bytes
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "410": { description: Documents purged per retention policy }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /admin/services:
+    get:
+      summary: List all services for moderation
+      x-work-package: WP08
+      x-required-permission: "services:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/services/{id}:
+    get:
+      summary: Service detail for moderation
+      x-work-package: WP08
+      x-required-permission: "services:read"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    delete:
+      summary: Admin delete service (audited)
+      x-work-package: WP08
+      x-required-permission: "services:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/services/{id}/moderation:
+    post:
+      summary: Deactivate, reactivate, or recategorize service
+      x-work-package: WP08
+      x-required-permission: "services:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/requests:
+    get:
+      summary: List requests & stats for admin oversight (excludes ephemeral chat)
+      x-work-package: WP08
+      x-required-permission: "requests:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/requests/{id}:
+    get:
+      summary: Detailed request oversight view (no private chat)
+      x-work-package: WP08
+      x-required-permission: "requests:read"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/requests/{id}/force-cancel:
+    post:
+      summary: Force cancel service request with reason & audit trail
+      x-work-package: WP08
+      x-required-permission: "requests:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/requests/{id}/evidence-hold:
+    patch:
+      summary: Toggle evidence preservation hold on request
+      x-work-package: WP08
+      x-required-permission: "requests:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/disputes:
+    get:
+      summary: List dispute cases
+      x-work-package: WP08
+      x-required-permission: "disputes:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/disputes/{id}:
+    get:
+      summary: Dispute case detail, entries & evidence
+      x-work-package: WP08
+      x-required-permission: "disputes:read"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    patch:
+      summary: Assign/update dispute case status & notes
+      x-work-package: WP08
+      x-required-permission: "disputes:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/disputes/{id}/resolve:
+    post:
+      summary: Adjudicate & resolve dispute case
+      x-work-package: WP08
+      x-required-permission: "disputes:resolve"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/disputes/{id}/appeal-decision:
+    post:
+      summary: Decide post-resolution dispute appeal
+      x-work-package: WP08
+      x-required-permission: "disputes:resolve"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/safety-reports:
+    get:
+      summary: List safety reports
+      x-work-package: WP08
+      x-required-permission: "reports:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/safety-reports/{id}:
+    patch:
+      summary: Triage/update/close safety report
+      x-work-package: WP08
+      x-required-permission: "reports:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/trust/ledger:
+    get:
+      summary: Paginated trust violation ledger, queue summary & policy
+      x-work-package: WP08
+      x-required-permission: "trust:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Record append-only trust violation entry
+      x-work-package: WP08
+      x-required-permission: "trust:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+
+  /admin/trust/ledger/{id}/approve:
+    post:
+      summary: Approve pending high-severity trust violation
+      x-work-package: WP08
+      x-required-permission: "trust:approve"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/trust/ledger/{id}/reverse:
+    post:
+      summary: Append reversal entry for violation (never deletes original row; anti-double-deduction)
+      x-work-package: WP08
+      x-required-permission: "trust:approve"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/trust/ledger/{id}/appeal-decision:
+    post:
+      summary: Decide trust violation appeal
+      x-work-package: WP08
+      x-required-permission: "trust:approve"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/trust/policy:
+    get:
+      summary: Read progressive trust enforcement thresholds
+      x-work-package: WP08
+      x-required-permission: "trust:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    put:
+      summary: Update progressive trust enforcement policy (strictly increasing thresholds)
+      x-work-package: WP08
+      x-required-permission: "trust:approve"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/payments:
+    get:
+      summary: SQL-paginated read-only oversight of payment receipts
+      x-work-package: WP08
+      x-required-permission: "payments:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/payments/{id}:
+    get:
+      summary: Read-only payment receipt detail & audit logs
+      x-work-package: WP08
+      x-required-permission: "payments:read"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/reviews:
+    get:
+      summary: List reviews for moderation
+      x-work-package: WP08
+      x-required-permission: "reviews:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/reviews/{id}/visibility:
+    patch:
+      summary: Hide or unhide review (immutable rating/comment/customer_id invariant)
+      x-work-package: WP08
+      x-required-permission: "reviews:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/reviews/{id}:
+    delete:
+      summary: Delete review with audit log
+      x-work-package: WP08
+      x-required-permission: "reviews:manage"
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/announcements:
+    get:
+      summary: List sent system announcements
+      x-work-package: WP08
+      x-required-permission: "settings:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      summary: Dispatch broadcast or targeted announcement (chunked Redis queue fan-out)
+      x-work-package: WP08
+      x-required-permission: "settings:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "202": { $ref: "#/components/responses/Ok" }
+
+  /admin/audit-logs:
+    get:
+      summary: Paginated immutable admin activity/audit/settings logs (`format=csv` supported)
+      x-work-package: WP08
+      x-required-permission: "audit:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/settings:
+    get:
+      summary: Load complete platform settings workspace
+      x-work-package: WP08
+      x-required-permission: "settings:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    put:
+      summary: Update specific platform policy key (`request_auto_cancel_days`, `request_policy`, `transaction_deadline_policy`, `local_payment_policy`, `operations_policy`)
+      x-work-package: WP08
+      x-required-permission: "settings:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/settings/auto-cancel/preview:
+    get:
+      summary: Dry-run preview of expired pending requests eligible for auto-cancellation
+      x-work-package: WP08
+      x-required-permission: "settings:read"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /admin/settings/auto-cancel/execute:
+    post:
+      summary: Manually execute bounded concurrency-safe auto-cancellation batch
+      x-work-package: WP08
+      x-required-permission: "settings:manage"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ==================== WP08: OPENROUTER AI ECOSYSTEM ====================
+  /ai/customer/chat:
+    post:
+      summary: AI Customer Assistant (7 read-only tools, max 3 rounds / 4 calls; JSON or x-ndjson stream)
+      x-work-package: WP08
+      x-required-role: public_or_authenticated
+      x-rate-limit: "60/600s auth, 40/600s guest"
+      responses:
+        "200":
+          description: JSON payload or NDJSON stream (`status`, `delta`, `done`, `error`)
+          content:
+            application/json: {}
+            application/x-ndjson: {}
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /ai/customer/conversations:
+    get:
+      summary: Intentionally disabled conversation persistence list (returns empty list / baseline parity)
+      x-work-package: WP08
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /ai/customer/conversations/{id}:
+    get:
+      summary: Intentionally disabled single conversation lookup (404 parity)
+      x-work-package: WP08
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "404": { description: Persistence disabled }
+    delete:
+      summary: Intentionally disabled single conversation delete (parity)
+      x-work-package: WP08
+      x-required-role: authenticated
+      security: [{ BffBearerSession: [] }]
+      parameters: [{ $ref: "#/components/parameters/UuidId" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /ai/recommendations:
+    post:
+      summary: AI recommendation candidate scoring & optional OpenRouter re-ranking
+      x-work-package: WP08
+      x-required-role: public_or_authenticated
+      x-rate-limit: "40/600s auth, 20/600s guest"
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /ai/provider/service-draft:
+    post:
+      summary: Provider AI service listing draft generator
+      x-work-package: WP08
+      x-required-role: provider
+      x-rate-limit: "20/600s"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /ai/provider/category-check:
+    post:
+      summary: Provider AI category/subcategory taxonomy matcher
+      x-work-package: WP08
+      x-required-role: provider
+      x-rate-limit: "40/600s"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /ai/provider/refine-description:
+    post:
+      summary: Contextual AI writing assistant (UX10) for provider bio/service/portfolio descriptions
+      x-work-package: WP08
+      x-required-role: provider
+      x-rate-limit: "35/600s"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /ai/provider/profile-improve:
+    post:
+      summary: Provider AI profile improvement suggestions
+      x-work-package: WP08
+      x-required-role: provider
+      x-rate-limit: "20/600s"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  /ai/provider/suggest-reply:
+    post:
+      summary: Provider AI customer inquiry reply suggestion
+      x-work-package: WP08
+      x-required-role: provider
+      x-rate-limit: "30/600s"
+      security: [{ BffBearerSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }

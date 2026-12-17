@@ -47,3 +47,16 @@ supabase/.temp/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local recovery only
+/backend/vendor/
+/backend/.env*
+!/backend/.env.example
+/backend/auth.json
+/backend/.phpunit.result.cache
+/backups/
+/private-exports/
+/.recovery-local/
+*.dump
+*.pgpass
+*.bundle

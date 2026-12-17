@@ -1,0 +1,259 @@
+{
+ "stage": "R03",
+ "features": [
+  {
+   "feature_id": "F-018",
+   "feature_name": "Homepage, Static/Legal Pages & Disabled /design-system Route",
+   "source_paths": "src/app/[locale]/page.tsx; src/features/home/actions/home-actions.ts; src/app/[locale]/(public)/about/page.tsx; src/app/[locale]/(public)/contact/page.tsx; src/app/[locale]/(public)/faq/page.tsx; src/app/[locale]/(public)/terms/page.tsx; src/app/[locale]/(public)/privacy/page.tsx; src/app/[locale]/(public)/service-policy/page.tsx; src/app/[locale]/(public)/payment-cancellation-policy/page.tsx; src/app/[locale]/(public)/design-system/page.tsx; src/app/[locale]/[...rest]/page.tsx",
+   "business_rules": "Preserve exact homepage content, animations (GSAP/Lenis/Motion), public catalog caching without PII; keep /design-system returning 404 in production",
+   "acceptance_tests": "T-CAT-01 homepage renders live featured data in AR/EN; T-CAT-02 /design-system returns 404"
+  },
+  {
+   "feature_id": "F-019",
+   "feature_name": "Categories, Subcategories & Hierarchical Locations Catalog",
+   "source_paths": "src/features/categories/queries.ts; src/lib/supabase/resolve-city-location.ts; src/app/[locale]/(public)/categories/page.tsx; src/app/[locale]/(public)/categories/[slug]/page.tsx",
+   "business_rules": "Only active categories/subcategories/locations visible publicly; preserve 5 main categories & 21 subcategories ordering and city/district hierarchy",
+   "acceptance_tests": "T-CAT-03 active categories/subcategories & city-district resolution parity; inactive items hidden"
+  },
+  {
+   "feature_id": "F-020",
+   "feature_name": "Public Operations Policy Banner & Maintenance Mode",
+   "source_paths": "src/features/admin/settings/lib/public-operations-policy.ts; src/features/admin/settings/components/platform-operations-guard.tsx",
+   "business_rules": "Expose only sanitized public maintenanceMode & bilingual banner flags; fail-open to defaults if unreachable; invalidated immediately on admin update",
+   "acceptance_tests": "T-CAT-04 operations policy cache + immediate invalidation on admin update"
+  },
+  {
+   "feature_id": "F-021",
+   "feature_name": "Indexed Marketplace Search (pg_trgm) & Quick-Search API (/api/search)",
+   "source_paths": "src/features/search/queries.ts; src/app/api/search/route.ts; src/app/[locale]/(public)/search/page.tsx",
+   "business_rules": "Preserve Arabic/English normalization, city alias matching, bounds against token/offset DoS (037), deliveryType/category/city/area/minRating/sort/pagination filters, and s-maxage=30 SWR=120 headers on 200",
+   "acceptance_tests": "T-SRCH-01 AR/EN search parity across all filters/sorts/pagination; T-SRCH-02 429 rate-limit & DoS token-cap tests"
+  },
+  {
+   "feature_id": "F-022",
+   "feature_name": "Public Providers Directory, Detail Profile & Opt-In Contact Disclosure",
+   "source_paths": "src/features/providers/queries.ts; src/app/[locale]/(public)/providers/page.tsx; src/app/[locale]/(public)/providers/[slug]/page.tsx",
+   "business_rules": "Show only active published providers; reveal contact fields ONLY when provider explicitly opted in; never leak private email/phone or unverified identity docs",
+   "acceptance_tests": "T-PRV-01 public profile & opt-in contact disclosure; T-SEC-12 private contact hidden when opted out"
+  },
+  {
+   "feature_id": "F-028",
+   "feature_name": "Customer Provider Favorites (Strictly User-Private)",
+   "source_paths": "src/features/favorites/actions.ts; src/features/favorites/queries.ts; src/app/[locale]/customer/favorites/page.tsx",
+   "business_rules": "Unique (user_id, provider_id); idempotent add/remove; strictly private to owner (no admin read endpoints or queries)",
+   "acceptance_tests": "T-FAV-01 add/remove/list idempotency; T-SEC-15 cross-user & admin access strictly forbidden"
+  },
+  {
+   "feature_id": "F-029",
+   "feature_name": "Missing Route Parity Note: /workspace/reviews Constant",
+   "source_paths": "src/lib/constants/index.ts",
+   "business_rules": "Unused constant for missing page. Verify callers, link to an existing reviews surface if necessary, do not silently claim a page exists.",
+   "acceptance_tests": "T-PRV-06 confirm existing route table matches baseline without broken links"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/home",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Public homepage aggregates (featured providers, active categories, verified stats)"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/operations-policy",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Cached public operations policy (maintenanceMode & bilingual announcementBanner)"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/categories",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "local-tested",
+   "purpose": "Active categories & active subcategories tree"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/categories/{slug}",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Active category details with subcategories & published services"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/locations",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "local-tested",
+   "purpose": "Active cities and districts hierarchy (optional city resolution filter)"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/search",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Indexed pg_trgm marketplace search & quick-search endpoint (60 req/min/IP)"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/providers",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Paginated directory of active published providers"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/providers/{slug}",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Public provider profile, sanitized qualifications, published services, portfolio, reviews & trust metrics"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/providers/{id}/contact",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Opt-in public contact details for a published provider (privacy-safe)"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/services",
+   "role": "public",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Paginated public catalog of published services"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/public/services/{id}",
+   "role": "public_or_owner",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Published service detail (or owner/admin preview when authenticated)"
+  },
+  {
+   "stage": "R03",
+   "method": "GET",
+   "path": "/favorites/providers",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "List authenticated user's private favorite providers (zero admin access)"
+  },
+  {
+   "stage": "R03",
+   "method": "PUT",
+   "path": "/favorites/providers/{providerId}",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Idempotently add provider to own favorites"
+  },
+  {
+   "stage": "R03",
+   "method": "DELETE",
+   "path": "/favorites/providers/{providerId}",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Idempotently remove provider from own favorites"
+  }
+ ],
+ "server_actions": [
+  {
+   "path": "src/features/favorites/actions.ts",
+   "functions_count": 3,
+   "functions": [
+    "addProviderFavoriteAction",
+    "removeProviderFavoriteAction",
+    "getUserProviderFavoritesAction"
+   ]
+  },
+  {
+   "path": "src/features/home/actions/home-actions.ts",
+   "functions_count": 2,
+   "functions": [
+    "getFeaturedProvidersAction",
+    "getHomeLandingDataAction"
+   ]
+  }
+ ],
+ "rpc": [
+  "get_public_provider_contact",
+  "search_marketplace"
+ ],
+ "web_routes": [
+  {
+   "path": "src/app/api/search/route.ts",
+   "methods": [
+    "GET"
+   ]
+  }
+ ],
+ "web_pages": [
+  "src/app/[locale]/(public)/about/page.tsx",
+  "src/app/[locale]/(public)/categories/[slug]/page.tsx",
+  "src/app/[locale]/(public)/categories/page.tsx",
+  "src/app/[locale]/(public)/contact/page.tsx",
+  "src/app/[locale]/(public)/design-system/page.tsx",
+  "src/app/[locale]/(public)/faq/page.tsx",
+  "src/app/[locale]/(public)/payment-cancellation-policy/page.tsx",
+  "src/app/[locale]/(public)/privacy/page.tsx",
+  "src/app/[locale]/(public)/providers/[slug]/page.tsx",
+  "src/app/[locale]/(public)/providers/page.tsx",
+  "src/app/[locale]/(public)/search/page.tsx",
+  "src/app/[locale]/(public)/service-policy/page.tsx",
+  "src/app/[locale]/(public)/services/[id]/page.tsx",
+  "src/app/[locale]/(public)/services/page.tsx",
+  "src/app/[locale]/(public)/terms/page.tsx",
+  "src/app/[locale]/[...rest]/page.tsx",
+  "src/app/[locale]/customer/favorites/page.tsx",
+  "src/app/[locale]/page.tsx"
+ ],
+ "supabase_files": [
+  "src/features/categories/constants.ts",
+  "src/features/categories/queries.ts",
+  "src/features/favorites/actions.ts",
+  "src/features/favorites/queries.ts",
+  "src/features/favorites/schemas.ts",
+  "src/features/home/actions/home-actions.ts",
+  "src/features/home/components/floating-showcase-carousel.tsx",
+  "src/features/providers/constants.ts",
+  "src/features/providers/queries.ts",
+  "src/features/search/queries.ts",
+  "src/features/services/constants.ts",
+  "src/features/services/queries.ts",
+  "src/features/services/utils.ts",
+  "src/lib/cache/public-cache.ts",
+  "src/lib/supabase/resolve-city-location.ts",
+  "src/lib/supabase/storage-utils.ts",
+  "src/lib/utils/image.ts"
+ ],
+ "storage": [],
+ "tables": [
+  "public.categories",
+  "public.locations",
+  "public.provider_favorites",
+  "public.subcategories"
+ ]
+}

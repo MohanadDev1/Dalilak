@@ -1,0 +1,203 @@
+{
+ "stage": "R09",
+ "features": [
+  {
+   "feature_id": "F-066",
+   "feature_name": "OpenRouter AI Client Infrastructure, Budget Caps, Prompt Isolation & Rate Limits",
+   "source_paths": "src/lib/ai/client.ts; src/lib/ai/config.ts; src/lib/ai/security.ts; src/lib/ai/rate-limit.ts; src/lib/ai/system-instructions.ts; src/features/ai/server/usage-logger.ts; src/features/ai/server/auth-guard.ts; src/features/ai/server/http-response.ts",
+   "business_rules": "Never embed client contextSummary in system prompt; redact AI_API_KEY & IDENTITY_AI_API_KEY from logs; enforce daily budget & per-feature limits (customer_chat 60/40, recommendation 40/20, provider tools 20-40/0); disable test fixtures in production",
+   "acceptance_tests": "T-AI-01 capability downgrade, budget enforcement, prompt-injection blocking & secret redaction"
+  },
+  {
+   "feature_id": "F-067",
+   "feature_name": "AI Customer Assistant (NDJSON Streaming + 7 Read-Only Tools + Disabled Persistence Stubs)",
+   "source_paths": "src/app/api/ai/customer/chat/route.ts; src/app/api/ai/customer/conversations/route.ts; src/app/api/ai/customer/conversations/[id]/route.ts; src/features/ai/customer/**; src/app/[locale]/(public)/assistant/page.tsx",
+   "business_rules": "7 read-only tools (search_services, search_providers, get_service_details, get_provider_profile, compare_providers, get_categories, get_platform_help); stream NDJSON lines with X-Accel-Buffering: no; keep DB conversation persistence disabled by default matching baseline",
+   "acceptance_tests": "T-AI-02 NDJSON stream phases/deltas/done/abort; T-AI-03 7 tools read-only & bounded rounds; T-AI-04 disabled conversations stub parity"
+  },
+  {
+   "feature_id": "F-068",
+   "feature_name": "AI Provider Writing & Operations Assistant (5 Endpoints)",
+   "source_paths": "src/app/api/ai/provider/service-draft/route.ts; src/app/api/ai/provider/category-check/route.ts; src/app/api/ai/provider/refine-description/route.ts; src/app/api/ai/provider/profile-improve/route.ts; src/app/api/ai/provider/suggest-reply/route.ts; src/features/ai/provider/**",
+   "business_rules": "Enforce same-origin JSON guard, provider ownership, readiness gate where required, input length caps, and per-feature rate limits",
+   "acceptance_tests": "T-AI-05 all 5 provider AI endpoints enforce auth/readiness/rate limits & structured output"
+  },
+  {
+   "feature_id": "F-069",
+   "feature_name": "AI Recommendation Re-Ranking Engine (/api/ai/recommendations)",
+   "source_paths": "src/app/api/ai/recommendations/route.ts; src/features/ai/recommendations/**",
+   "business_rules": "Enforce same-origin JSON guard, prompt-injection check, bounded candidate scoring & graceful deterministic fallback when AI key absent",
+   "acceptance_tests": "T-AI-06 recommendations ranking, fallback & injection rejection"
+  }
+ ],
+ "api": [
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/customer/chat",
+   "role": "public_or_authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "AI Customer Assistant (7 read-only tools, max 3 rounds / 4 calls; JSON or x-ndjson stream)"
+  },
+  {
+   "stage": "R09",
+   "method": "GET",
+   "path": "/ai/customer/conversations",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Intentionally disabled conversation persistence list (returns empty list / baseline parity)"
+  },
+  {
+   "stage": "R09",
+   "method": "GET",
+   "path": "/ai/customer/conversations/{id}",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Intentionally disabled single conversation lookup (404 parity)"
+  },
+  {
+   "stage": "R09",
+   "method": "DELETE",
+   "path": "/ai/customer/conversations/{id}",
+   "role": "authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Intentionally disabled single conversation delete (parity)"
+  },
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/recommendations",
+   "role": "public_or_authenticated",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "AI recommendation candidate scoring & optional OpenRouter re-ranking"
+  },
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/provider/service-draft",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider AI service listing draft generator"
+  },
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/provider/category-check",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider AI category/subcategory taxonomy matcher"
+  },
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/provider/refine-description",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Contextual AI writing assistant (UX10) for provider bio/service/portfolio descriptions"
+  },
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/provider/profile-improve",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider AI profile improvement suggestions"
+  },
+  {
+   "stage": "R09",
+   "method": "POST",
+   "path": "/ai/provider/suggest-reply",
+   "role": "provider",
+   "body_in_draft": "no",
+   "status": "proposed",
+   "purpose": "Provider AI customer inquiry reply suggestion"
+  }
+ ],
+ "server_actions": [],
+ "rpc": [],
+ "web_routes": [
+  {
+   "path": "src/app/api/ai/customer/chat/route.ts",
+   "methods": [
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/customer/conversations/[id]/route.ts",
+   "methods": [
+    "DELETE",
+    "GET"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/customer/conversations/route.ts",
+   "methods": [
+    "GET"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/provider/category-check/route.ts",
+   "methods": [
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/provider/profile-improve/route.ts",
+   "methods": [
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/provider/refine-description/route.ts",
+   "methods": [
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/provider/service-draft/route.ts",
+   "methods": [
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/provider/suggest-reply/route.ts",
+   "methods": [
+    "POST"
+   ]
+  },
+  {
+   "path": "src/app/api/ai/recommendations/route.ts",
+   "methods": [
+    "POST"
+   ]
+  }
+ ],
+ "web_pages": [],
+ "supabase_files": [
+  "src/app/api/ai/provider/service-draft/route.ts",
+  "src/features/ai/customer/components/use-customer-ai-chat.ts",
+  "src/features/ai/customer/dialog-engine.ts",
+  "src/features/ai/customer/intent-detector.ts",
+  "src/features/ai/customer/service.ts",
+  "src/features/ai/customer/tools.ts",
+  "src/features/ai/provider/service.ts",
+  "src/features/ai/provider/taxonomy-matcher.ts",
+  "src/features/ai/recommendations/queries.ts",
+  "src/features/ai/recommendations/scoring.ts",
+  "src/features/ai/server/usage-logger.ts",
+  "src/lib/ai/security.ts"
+ ],
+ "storage": [],
+ "tables": [
+  "public.ai_usage_logs"
+ ]
+}
