@@ -1,0 +1,529 @@
+openapi: 3.1.0
+info:
+  title: Dalilak Platform API
+  version: 1.0.0-r01
+  description: >
+    Single versioned Laravel API contract for Dalilak web BFF and future Flutter clients.
+    Populated incrementally per recovery stage (currently R01 foundation + public catalog read slice).
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local isolated development backend
+tags:
+  - name: System
+    description: Liveness, internal readiness, and authoritative UTC server clock endpoints
+  - name: PublicCatalog
+    description: Public read-only categories and hierarchical locations catalog
+paths:
+  /api/v1/health/live:
+    get:
+      operationId: systemHealthLive
+      tags: [System]
+      summary: Process liveness probe
+      description: Lightweight zero-DB liveness check. Always responds with Cache-Control no-store.
+      x-role: public
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: API process is running
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status:
+                        type: string
+                        enum: [ok]
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+
+  /api/v1/health/ready:
+    get:
+      operationId: systemHealthReady
+      tags: [System]
+      summary: Internal dependency readiness probe
+      description: >
+        Internal-only readiness probe verifying actual PostgreSQL (least-privilege reader),
+        configured cache store (and Redis when enabled/required), and local/public storage disks.
+        Protected by INTERNAL_HEALTH_TOKEN (X-Internal-Token or Bearer) or direct local loopback when unset in local/testing.
+      x-role: internal
+      security:
+        - InternalProbeHeader: []
+        - InternalProbeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: All required backend dependencies are healthy
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/XRateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/XRateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessHealthyResponse'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+        '503':
+          description: One or more required backend dependencies are unavailable
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessDegradedResponse'
+
+  /api/v1/time:
+    get:
+      operationId: systemServerTime
+      tags: [System]
+      summary: Authoritative server UTC clock
+      description: Returns authoritative server UTC ISO-8601 timestamp with zero DB queries and strict no-store headers.
+      x-role: public
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Authoritative UTC timestamp
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required: [serverNow]
+                    properties:
+                      serverNow:
+                        type: string
+                        format: date-time
+                        example: '2026-12-17T15:00:00.000000Z'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+
+  /api/v1/public/categories:
+    get:
+      operationId: catalogListCategories
+      tags: [PublicCatalog]
+      summary: Active categories and active subcategories tree
+      description: Reads public active categories and nested active subcategories using the least-privilege dalilak_reader role under RLS.
+      x-role: public
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Active categories with nested active subcategories
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/XRateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/XRateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required: [categories]
+                    properties:
+                      categories:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PublicCategory'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /api/v1/public/locations:
+    get:
+      operationId: catalogListLocations
+      tags: [PublicCatalog]
+      summary: Active cities and districts hierarchy
+      description: Reads public active cities and districts linked to active parent cities under RLS.
+      x-role: public
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Active locations list
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/XRateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/XRateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required: [locations]
+                    properties:
+                      locations:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PublicLocation'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Laravel Sanctum personal access token (forwarded by Next.js BFF or Flutter client starting R02).
+    InternalProbeHeader:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated internal probe token for /api/v1/health/ready.
+    InternalProbeBearer:
+      type: http
+      scheme: bearer
+      description: Alternative Bearer header carrying INTERNAL_HEALTH_TOKEN for /api/v1/health/ready.
+
+  parameters:
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: Preferred response language for localized error messages (ar default, en supported).
+      schema:
+        type: string
+        enum: [ar, en]
+        default: ar
+    XRequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Optional caller correlation ID matching ^[A-Za-z0-9._-]{8,64}$. Invalid values are replaced server-side.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{8,64}$'
+
+  headers:
+    NoStoreCacheControl:
+      description: Strict non-cacheable directive
+      schema:
+        type: string
+        example: 'no-store, max-age=0'
+    XRequestId:
+      description: Safe correlation identifier echoed or generated by the API
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{8,64}$'
+    XRateLimitLimit:
+      description: Maximum requests permitted in the active window
+      schema:
+        type: integer
+    XRateLimitRemaining:
+      description: Remaining requests in the active window
+      schema:
+        type: integer
+    RetryAfter:
+      description: Seconds to wait before retrying after a 429 response
+      schema:
+        type: integer
+
+  responses:
+    ValidationError:
+      description: Request validation failed
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorEnvelope'
+    ForbiddenError:
+      description: Forbidden or cross-origin policy violation
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RateLimitError:
+      description: Rate limit exceeded
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/XRateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/XRateLimitRemaining'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServiceUnavailableError:
+      description: Required service dependency is unavailable
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStoreCacheControl'
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    ResponseMeta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId:
+          type: string
+          description: Safe correlation ID for diagnostics
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: SERVICE_UNAVAILABLE
+            message:
+              type: string
+              description: Safe localized AR/EN user-facing message
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ValidationErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message, fieldErrors]
+          properties:
+            code:
+              type: string
+              const: VALIDATION_ERROR
+            message:
+              type: string
+            fieldErrors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    DependencyCheckStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+        driver:
+          type: string
+    ReadinessChecks:
+      type: object
+      required: [database, cache, storage]
+      properties:
+        database:
+          $ref: '#/components/schemas/DependencyCheckStatus'
+        cache:
+          $ref: '#/components/schemas/DependencyCheckStatus'
+        storage:
+          $ref: '#/components/schemas/DependencyCheckStatus'
+        redis:
+          $ref: '#/components/schemas/DependencyCheckStatus'
+    ReadinessHealthyResponse:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          required: [status, checks, checkedAt]
+          properties:
+            status:
+              type: string
+              enum: [ready]
+            checks:
+              $ref: '#/components/schemas/ReadinessChecks'
+            checkedAt:
+              type: string
+              format: date-time
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ReadinessDegradedResponse:
+      type: object
+      required: [success, error, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              const: SERVICE_UNAVAILABLE
+            message:
+              type: string
+        data:
+          type: object
+          required: [status, checks, checkedAt]
+          properties:
+            status:
+              type: string
+              enum: [degraded]
+            checks:
+              $ref: '#/components/schemas/ReadinessChecks'
+            checkedAt:
+              type: string
+              format: date-time
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    PublicSubcategory:
+      type: object
+      required: [id, category_id, slug, name_ar, name_en, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name_ar:
+          type: string
+        name_en:
+          type: string
+        description_ar:
+          type: [string, 'null']
+        description_en:
+          type: [string, 'null']
+        icon_name:
+          type: [string, 'null']
+        sort_order:
+          type: integer
+    PublicCategory:
+      type: object
+      required: [id, slug, name_ar, name_en, sort_order, subcategories]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name_ar:
+          type: string
+        name_en:
+          type: string
+        description_ar:
+          type: [string, 'null']
+        description_en:
+          type: [string, 'null']
+        icon_name:
+          type: [string, 'null']
+        sort_order:
+          type: integer
+        subcategories:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicSubcategory'
+    PublicLocation:
+      type: object
+      required: [id, slug, name_ar, name_en, sort_order, level, country_code]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name_ar:
+          type: string
+        name_en:
+          type: string
+        sort_order:
+          type: integer
+        level:
+          type: string
+          enum: [city, district]
+        country_code:
+          type: string
+        parent_id:
+          type: [string, 'null']
+          format: uuid

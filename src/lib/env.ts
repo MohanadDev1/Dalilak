@@ -66,6 +66,18 @@ if (process.env.NEXT_PUBLIC_UPSTASH_REDIS_REST_TOKEN) {
   );
 }
 
+if (process.env.NEXT_PUBLIC_INTERNAL_HEALTH_TOKEN) {
+  throw new Error(
+    "Security Violation: INTERNAL_HEALTH_TOKEN must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
+if (process.env.NEXT_PUBLIC_LARAVEL_API_SECRET) {
+  throw new Error(
+    "Security Violation: LARAVEL_API_SECRET must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
 function normalizeUrl(rawUrl: string | undefined, fallback: string): string {
   const trimmed = rawUrl?.trim();
   if (!trimmed) {
@@ -522,4 +534,90 @@ export function getIdentityScreeningEnv(): IdentityScreeningEnvConfig {
     approvedRetentionDays,
     rejectedRetentionDays,
   };
+}
+
+export interface LaravelApiEnvConfig {
+  baseUrl: string | null;
+  timeoutMs: number;
+  maxRequestBytes: number;
+  timeAdapterEnabled: boolean;
+  internalHealthToken: string | null;
+}
+
+const DEFAULT_LARAVEL_TIMEOUT_MS = 8_000;
+const MIN_LARAVEL_TIMEOUT_MS = 1_000;
+const MAX_LARAVEL_TIMEOUT_MS = 30_000;
+const DEFAULT_LARAVEL_MAX_REQUEST_BYTES = 1_048_576;
+const MIN_LARAVEL_MAX_REQUEST_BYTES = 1_024;
+const MAX_LARAVEL_MAX_REQUEST_BYTES = 26_214_400;
+
+/**
+ * Server-only configuration for the Next.js BFF -> Laravel v1 API transport.
+ *
+ * SECURITY:
+ * - Throws immediately if invoked in a browser/client environment.
+ * - Keeps the Laravel `/api/time` adapter strictly opt-in (`false` by default)
+ *   so the default live web remains untouched until stage cutover.
+ */
+export function getLaravelApiConfig(): LaravelApiEnvConfig {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "Security Violation: getLaravelApiConfig() cannot be called in client-side code.",
+    );
+  }
+
+  const rawBaseUrl = (process.env.DALILAK_API_BASE_URL ?? "").trim();
+  let baseUrl: string | null = null;
+  if (rawBaseUrl && !PLACEHOLDER_VALUES.has(rawBaseUrl.toLowerCase())) {
+    try {
+      const parsed = new URL(rawBaseUrl);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        baseUrl = rawBaseUrl.replace(/\/+$/, "");
+      }
+    } catch {
+      baseUrl = null;
+    }
+  }
+
+  const rawTimeout = Number(process.env.DALILAK_API_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(rawTimeout)
+    ? Math.min(
+        MAX_LARAVEL_TIMEOUT_MS,
+        Math.max(MIN_LARAVEL_TIMEOUT_MS, Math.trunc(rawTimeout)),
+      )
+    : DEFAULT_LARAVEL_TIMEOUT_MS;
+
+  const rawMaxBytes = Number(process.env.DALILAK_API_MAX_REQUEST_BYTES);
+  const maxRequestBytes = Number.isFinite(rawMaxBytes)
+    ? Math.min(
+        MAX_LARAVEL_MAX_REQUEST_BYTES,
+        Math.max(MIN_LARAVEL_MAX_REQUEST_BYTES, Math.trunc(rawMaxBytes)),
+      )
+    : DEFAULT_LARAVEL_MAX_REQUEST_BYTES;
+
+  const timeAdapterEnabled = parseStrictBooleanEnv(
+    process.env.DALILAK_LARAVEL_TIME_ADAPTER_ENABLED,
+    false,
+  );
+
+  const rawToken = (process.env.DALILAK_INTERNAL_HEALTH_TOKEN ?? "").trim();
+  const internalHealthToken =
+    rawToken.length >= 16 && !PLACEHOLDER_VALUES.has(rawToken.toLowerCase())
+      ? rawToken
+      : null;
+
+  return {
+    baseUrl,
+    timeoutMs,
+    maxRequestBytes,
+    timeAdapterEnabled,
+    internalHealthToken,
+  };
+}
+
+export function isLaravelTimeAdapterEnabled(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return getLaravelApiConfig().timeAdapterEnabled;
 }

@@ -11,7 +11,7 @@ const PLACEHOLDER_DSNS = new Set([
 ]);
 
 const SENSITIVE_HEADER_PATTERN =
-  /^(authorization|cookie|set-cookie|x-forwarded-for|x-real-ip|cf-connecting-ip|apikey|x-supabase-auth)$/i;
+  /^(authorization|cookie|set-cookie|x-forwarded-for|x-real-ip|cf-connecting-ip|apikey|x-api-key|x-supabase-auth|x-internal-token)$/i;
 
 const IGNORED_NOISE_PATTERNS: readonly RegExp[] = [
   /ResizeObserver loop/i,

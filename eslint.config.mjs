@@ -14,6 +14,7 @@ const eslintConfig = [
   {
     ignores: [
       "node_modules/**",
+      ".recovery-local/**",
       "backend/vendor/**",
       "backend/storage/**",
       ".next/**",

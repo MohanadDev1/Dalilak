@@ -2,7 +2,7 @@ name: CI Quality Gate
 
 on:
   push:
-    branches: [main]
+    branches: [main, rebuild/laravel-v2]
   pull_request:
 
 concurrency:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck, Lint, Unit Tests & Build
+    name: Web Typecheck, Lint, Unit Tests & Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -57,6 +57,12 @@ jobs:
             console.log(`i18n key parity verified: ${Object.keys(ar).length} keys in ar.json and en.json.`);
           '
 
+      - name: Syntax check recovery & local tooling scripts
+        run: |
+          node --check recovery/connect.mjs
+          node --check recovery/verify-backup.mjs
+          node --check scripts/recovery-local.mjs
+
       - name: TypeScript typecheck
         run: npm run typecheck
 
@@ -72,3 +78,96 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-public-anon-key
         run: npm run build
+
+  backend-verify:
+    name: Laravel 13, PostgreSQL 17 & Redis Readiness Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_ephemeral_pg_admin_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4 & Composer 2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, pgsql, mbstring, xml, dom, curl, zip, gd, intl, fileinfo, sockets, redis
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Laravel dependencies from composer.lock
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Bootstrap least-privilege roles & empty dalilak_local database
+        env:
+          PGPASSWORD: ci_ephemeral_pg_admin_password
+        run: |
+          psql -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+            CREATE ROLE dalilak_guest NOLOGIN;
+            CREATE ROLE dalilak_member NOLOGIN;
+            CREATE ROLE dalilak_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'ci_owner_ephemeral_secret_pw';
+            CREATE ROLE dalilak_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE dalilak_guest PASSWORD 'ci_reader_ephemeral_secret_pw';
+            CREATE DATABASE dalilak_local WITH OWNER dalilak_owner ENCODING 'UTF8' TEMPLATE template0;
+            REVOKE ALL ON DATABASE dalilak_local FROM PUBLIC;
+            GRANT CONNECT ON DATABASE dalilak_local TO dalilak_reader;
+          SQL
+
+      - name: Prepare backend .env (dalilak_reader only)
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          sed -i 's/^DB_USERNAME=.*/DB_USERNAME=dalilak_reader/' .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=ci_reader_ephemeral_secret_pw/' .env
+          sed -i 's/^INTERNAL_HEALTH_TOKEN=.*/INTERNAL_HEALTH_TOKEN=ci-internal-health-probe-token-32b/' .env
+
+      - name: Migrate, seed & verify SQL constraints as dedicated dalilak_owner
+        working-directory: backend
+        env:
+          DB_USERNAME: dalilak_owner
+          DB_PASSWORD: ci_owner_ephemeral_secret_pw
+          PGPASSWORD: ci_owner_ephemeral_secret_pw
+        run: |
+          php artisan migrate --no-interaction
+          php artisan db:seed --no-interaction
+          psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_local -v ON_ERROR_STOP=1 -f database/sql/verify-local.sql
+          psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_local -v ON_ERROR_STOP=1 -f database/sql/verify-constraints.sql
+
+      - name: Run PHPUnit as least-privilege dalilak_reader
+        working-directory: backend
+        run: php vendor/bin/phpunit
+
+      - name: Verify live Redis readiness probe against Redis 7 service
+        working-directory: backend
+        env:
+          HEALTH_CHECK_REDIS: "true"
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: "6379"
+        run: php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $report = $app->make(App\Services\ReadinessService::class)->check(); if (!$report["healthy"] || ($report["checks"]["redis"]["status"] ?? null) !== "ok") { fwrite(STDERR, json_encode($report)."\n"); exit(1); } echo "CI live Redis + PG17 + storage readiness OK\n";'

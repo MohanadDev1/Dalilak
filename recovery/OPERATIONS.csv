@@ -1,6 +1,6 @@
 ﻿stage,method,path,role,body_in_draft,status,purpose
 R01,GET,/health/live,public,no,local-tested,Process liveness probe
-R01,GET,/health/ready,internal,no,proposed,"Readiness probe checking PostgreSQL, Redis, and storage disks"
+R01,GET,/health/ready,internal,no,local-tested,"Readiness probe checking PostgreSQL, Redis, and storage disks"
 R01,GET,/time,public,no,local-tested,"Authoritative UTC server clock (no-store, zero DB)"
 R02,GET,/auth/session,authenticated,no,proposed,"Validate active session token, fail-closed profile status, and admin role summary"
 R02,POST,/auth/login,guest,yes,proposed,Authenticate with email & bcrypt password; verify confirmed & active account

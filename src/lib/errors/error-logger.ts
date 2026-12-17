@@ -29,11 +29,33 @@ const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
     pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
     replacement: "Bearer [REDACTED]",
   },
+  // Inline Cookie / Set-Cookie values
+  {
+    pattern: /\b((?:set-)?cookie\s*[:=]\s*)[^;\r\n]+/gi,
+    replacement: "$1[REDACTED]",
+  },
+  // Inline OTP / verification codes
+  {
+    pattern:
+      /\b((?:otp|verification[_-]?code|reset[_-]?code)\s*[:=]\s*["']?)\d{4,8}(["']?)/gi,
+    replacement: "$1[REDACTED_OTP]$2",
+  },
   // Private Supabase signed Storage URLs for receipts, delivery files, identity documents, and dispute evidence
   {
     pattern:
       /\/storage\/v1\/object\/sign\/(?:payment-receipts|request-deliveries|provider-identity-documents|provider-documents|dispute-evidence)\/[^\s"'&]+/gi,
     replacement: "/storage/v1/object/sign/[REDACTED_PRIVATE_OBJECT]",
+  },
+  // Private vault object paths and Laravel admin identity preview paths
+  {
+    pattern:
+      /\b(?:provider-identity-documents|payment-receipts|request-deliveries|provider-documents|dispute-evidence)\/[^\s"'&?]+/gi,
+    replacement: "[REDACTED_PRIVATE_STORAGE_PATH]",
+  },
+  {
+    pattern:
+      /\/api\/v1\/admin\/identity\/submissions\/[^/\s]+\/documents\/[^\s"'&?]+/gi,
+    replacement: "/api/v1/admin/identity/submissions/[REDACTED]/documents/[REDACTED]",
   },
   // Embedded base64 image data URLs (never log identity images)
   {
@@ -50,10 +72,10 @@ const SENSITIVE_VALUE_PATTERNS: ReadonlyArray<{
     pattern: /\b(sb[a-z]?|sk|pk)[_-][A-Za-z0-9_-]{16,}\b/g,
     replacement: "[REDACTED_KEY]",
   },
-  // Query parameter values containing token/code/key
+  // Query parameter values containing token/code/key/signature
   {
     pattern:
-      /([?&](?:token|code|otp|access_token|refresh_token|apikey|key|secret)=)[^&#\s]+/gi,
+      /([?&](?:token|code|otp|access_token|refresh_token|apikey|key|secret|signature|expires)=)[^&#\s]+/gi,
     replacement: "$1[REDACTED]",
   },
 ];
