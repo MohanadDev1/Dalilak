@@ -11,7 +11,13 @@ import { evaluateProviderReadiness } from "@/features/providers/readiness";
 import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelAuthAdapterEnabled,
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   createSupabasePublicClient,
   createSupabaseServerClient,
@@ -574,6 +580,25 @@ export async function getPublicServiceDetailById(
 async function fetchPublicServiceDetailById(
   idOrSlug: string,
 ): Promise<PublicServiceDetailViewModel | null> {
+  if (isLaravelCatalogAdapterEnabled()) {
+    try {
+      const trimmed = idOrSlug.trim();
+      const bearerToken = isLaravelAuthAdapterEnabled()
+        ? await getLaravelSessionToken()
+        : null;
+      const res = await laravelFetch<PublicServiceDetailViewModel>(
+        `/api/v1/public/services/${encodeURIComponent(trimmed)}`,
+        {
+          method: "GET",
+          ...(bearerToken ? { bearerToken } : {}),
+        },
+      );
+      return res.ok && res.data ? res.data : null;
+    } catch {
+      return null;
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return null;
   }

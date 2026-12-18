@@ -1,0 +1,296 @@
+{
+  "version": "2026-12-18-r03-v1",
+  "purpose": "Deterministic isolated synthetic fixtures for R03 catalog/search/favorites verification and future R09 AI search/recommendation benchmarks. Uses @example.invalid addresses only.",
+  "users": {
+    "programmer": {
+      "id": "00000000-0000-4003-8000-000000000001",
+      "email": "r03-programmer@example.invalid",
+      "full_name": "طارق المبرمج",
+      "city": "صنعاء",
+      "area": "مديرية السبعين",
+      "phone": "+967771000001",
+      "contact_email": "tariq-dev@example.invalid",
+      "is_phone_visible": true,
+      "is_email_visible": false
+    },
+    "teacher": {
+      "id": "00000000-0000-4003-8000-000000000002",
+      "email": "r03-teacher@example.invalid",
+      "full_name": "نورة المعلمة",
+      "city": null,
+      "area": null,
+      "phone": "+967771000002",
+      "contact_email": "noura-teach@example.invalid",
+      "is_phone_visible": false,
+      "is_email_visible": true
+    },
+    "designer": {
+      "id": "00000000-0000-4003-8000-000000000003",
+      "email": "r03-designer@example.invalid",
+      "full_name": "سالم المصمم",
+      "city": "عدن",
+      "area": "كريتر",
+      "phone": "+967771000003",
+      "contact_email": "salem-design@example.invalid",
+      "is_phone_visible": false,
+      "is_email_visible": false
+    },
+    "suspended_owner": {
+      "id": "00000000-0000-4003-8000-000000000004",
+      "email": "r03-suspended@example.invalid",
+      "full_name": "مستخدم موقوف",
+      "city": "صنعاء",
+      "area": "حدة",
+      "is_active": false,
+      "account_status": "suspended"
+    },
+    "draft_provider_owner": {
+      "id": "00000000-0000-4003-8000-000000000005",
+      "email": "r03-draft-provider@example.invalid",
+      "full_name": "مصمم مسودة",
+      "city": "إب",
+      "area": null
+    },
+    "no_service_owner": {
+      "id": "00000000-0000-4003-8000-000000000006",
+      "email": "r03-noservice@example.invalid",
+      "full_name": "خالد المستشار",
+      "city": "تعز",
+      "area": null
+    },
+    "customer": {
+      "id": "00000000-0000-4003-8000-000000000007",
+      "email": "r03-customer@example.invalid",
+      "full_name": "عميل تجريبي",
+      "city": "صنعاء",
+      "area": "مديرية السبعين"
+    },
+    "admin": {
+      "id": "00000000-0000-4003-8000-000000000008",
+      "email": "r03-admin@example.invalid",
+      "full_name": "مدير تجريبي",
+      "role": "admin"
+    }
+  },
+  "providers": {
+    "programmer": {
+      "id": "00000000-0000-4003-8100-000000000001",
+      "slug": "r03-tariq-programmer",
+      "display_name": "طارق الصنعاني — مبرمج ويب وتطبيقات",
+      "category_slug": "technical-services",
+      "subcategory_slug": "website-development",
+      "city": "صنعاء",
+      "area": "مديرية السبعين",
+      "delivery_preference": "both",
+      "is_published": true,
+      "verification_status": "verified",
+      "years_of_experience": 6,
+      "skills": ["Laravel", "Next.js", "PostgreSQL", "برمجة مواقع", "تطبيقات جوال"]
+    },
+    "teacher": {
+      "id": "00000000-0000-4003-8100-000000000002",
+      "slug": "r03-noura-teacher",
+      "display_name": "أ. نورة — معلمة رياضيات ولغة إنجليزية",
+      "category_slug": "educational-services",
+      "subcategory_slug": "private-tutoring",
+      "city": null,
+      "area": null,
+      "delivery_preference": "remote",
+      "is_published": true,
+      "verification_status": "unverified",
+      "years_of_experience": 4,
+      "skills": ["رياضيات", "English Tutoring", "تدريس خصوصي عن بعد", "IELTS"]
+    },
+    "designer": {
+      "id": "00000000-0000-4003-8100-000000000003",
+      "slug": "r03-salem-designer",
+      "display_name": "سالم العدني — مصمم جرافيك وهوية بصرية",
+      "category_slug": "creative-services",
+      "subcategory_slug": "graphic-design",
+      "city": "عدن",
+      "area": "كريتر",
+      "delivery_preference": "in_person",
+      "is_published": true,
+      "verification_status": "verified",
+      "years_of_experience": 5,
+      "skills": ["Logo Design", "Branding", "UI/UX", "تصميم شعارات", "هوية بصرية"]
+    },
+    "suspended": {
+      "id": "00000000-0000-4003-8100-000000000004",
+      "slug": "r03-suspended-programmer",
+      "display_name": "مبرمج موقوف للاختبار",
+      "category_slug": "technical-services",
+      "subcategory_slug": "website-development",
+      "city": "صنعاء",
+      "delivery_preference": "both",
+      "is_published": true
+    },
+    "unpublished_draft": {
+      "id": "00000000-0000-4003-8100-000000000005",
+      "slug": "r03-draft-designer",
+      "display_name": "مصمم مسودة غير منشور",
+      "category_slug": "creative-services",
+      "subcategory_slug": "graphic-design",
+      "city": "إب",
+      "delivery_preference": "remote",
+      "is_published": false
+    },
+    "no_eligible_service": {
+      "id": "00000000-0000-4003-8100-000000000006",
+      "slug": "r03-khaled-no-service",
+      "display_name": "خالد التعزي — مستشار تقني بدون خدمات منشورة",
+      "category_slug": "technical-services",
+      "subcategory_slug": "technical-consulting",
+      "city": "تعز",
+      "delivery_preference": "both",
+      "is_published": true,
+      "verification_status": "unverified",
+      "years_of_experience": 3,
+      "skills": ["استشارات تقنية", "IT Consulting"]
+    }
+  },
+  "services": {
+    "programmer_published": {
+      "id": "00000000-0000-4003-8200-000000000001",
+      "slug": "r03-web-app-laravel-nextjs",
+      "provider_key": "programmer",
+      "category_slug": "technical-services",
+      "subcategory_slug": "website-development",
+      "title_ar": "تطوير تطبيقات ومواقع ويب متكاملة بـ Laravel و Next.js",
+      "title_en": "Full-Stack Web & API Development (Laravel + Next.js)",
+      "price_amount": 45000,
+      "currency_code": "YER",
+      "delivery_type": "both",
+      "city": "صنعاء",
+      "area": "مديرية السبعين",
+      "status": "published"
+    },
+    "programmer_draft": {
+      "id": "00000000-0000-4003-8200-000000000002",
+      "slug": "r03-programmer-hidden-draft",
+      "provider_key": "programmer",
+      "category_slug": "technical-services",
+      "subcategory_slug": "website-development",
+      "title_ar": "مسودة برمجة داخلية غير منشورة",
+      "title_en": "Hidden Draft Programming Service",
+      "price_amount": 15000,
+      "currency_code": "YER",
+      "delivery_type": "remote",
+      "city": "صنعاء",
+      "status": "draft"
+    },
+    "teacher_remote_no_city": {
+      "id": "00000000-0000-4003-8200-000000000003",
+      "slug": "r03-remote-math-english-tutoring",
+      "provider_key": "teacher",
+      "category_slug": "educational-services",
+      "subcategory_slug": "private-tutoring",
+      "title_ar": "دروس خصوصية في الرياضيات واللغة الإنجليزية أونلاين",
+      "title_en": "Online Mathematics & English Tutoring",
+      "price_amount": 8000,
+      "currency_code": "YER",
+      "delivery_type": "remote",
+      "city": null,
+      "area": null,
+      "status": "published"
+    },
+    "designer_ar_title_en_tags": {
+      "id": "00000000-0000-4003-8200-000000000004",
+      "slug": "r03-branding-identity-design",
+      "provider_key": "designer",
+      "category_slug": "creative-services",
+      "subcategory_slug": "graphic-design",
+      "title_ar": "تصميم هوية بصرية وشعار احترافي للشركات",
+      "title_en": null,
+      "description_ar": "تصميم شعار وهوية متكاملة باستخدام Figma و Branding و UI/UX و Logo Design.",
+      "description_en": "Brand identity package covering Logo Design, Branding, Figma UI/UX guidelines.",
+      "price_amount": 30000,
+      "currency_code": "YER",
+      "delivery_type": "in_person",
+      "city": "عدن",
+      "area": "كريتر",
+      "status": "published"
+    },
+    "suspended_published": {
+      "id": "00000000-0000-4003-8200-000000000005",
+      "slug": "r03-suspended-owner-service",
+      "provider_key": "suspended",
+      "category_slug": "technical-services",
+      "subcategory_slug": "website-development",
+      "title_ar": "خدمة برمجة لمالك موقوف يجب إخفاؤها",
+      "title_en": "Suspended Owner Programming Service",
+      "price_amount": 10000,
+      "currency_code": "YER",
+      "delivery_type": "both",
+      "city": "صنعاء",
+      "status": "published"
+    },
+    "no_service_provider_draft": {
+      "id": "00000000-0000-4003-8200-000000000006",
+      "slug": "r03-khaled-draft-only",
+      "provider_key": "no_eligible_service",
+      "category_slug": "technical-services",
+      "subcategory_slug": "technical-consulting",
+      "title_ar": "استشارة مسودة فقط",
+      "title_en": "Draft Only Consulting",
+      "price_amount": 12000,
+      "currency_code": "YER",
+      "delivery_type": "both",
+      "city": "تعز",
+      "status": "draft"
+    }
+  },
+  "qualifications": {
+    "programmer_private_doc": {
+      "id": "00000000-0000-4003-8300-000000000001",
+      "provider_key": "programmer",
+      "title": "بكالوريوس هندسة برمجيات",
+      "document_storage_path": "provider-documents/00000000-0000-4003-8000-000000000001/secret-degree.pdf"
+    }
+  },
+  "portfolio": {
+    "programmer_published": {
+      "id": "00000000-0000-4003-8400-000000000001",
+      "provider_key": "programmer",
+      "title": "منصة تجارة إلكترونية يمنية",
+      "is_published": true
+    },
+    "programmer_unpublished": {
+      "id": "00000000-0000-4003-8400-000000000002",
+      "provider_key": "programmer",
+      "title": "عمل داخلي غير منشور",
+      "is_published": false
+    }
+  },
+  "expected_queries": {
+    "arabic_programmer_sanaa_alias": {
+      "query": "مبرمج",
+      "city": "Sana'a",
+      "expected_provider_ids": ["00000000-0000-4003-8100-000000000001"],
+      "expected_service_ids": ["00000000-0000-4003-8200-000000000001"],
+      "excluded_provider_ids": ["00000000-0000-4003-8100-000000000004"]
+    },
+    "arabic_teacher_remote_no_city": {
+      "query": "رياضيات",
+      "deliveryType": "remote",
+      "expected_provider_ids": ["00000000-0000-4003-8100-000000000002"],
+      "expected_service_ids": ["00000000-0000-4003-8200-000000000003"]
+    },
+    "english_tag_on_arabic_title_designer": {
+      "query": "Branding",
+      "city": "Aden",
+      "expected_provider_ids": ["00000000-0000-4003-8100-000000000003"],
+      "expected_service_ids": ["00000000-0000-4003-8200-000000000004"]
+    },
+    "provider_without_eligible_service": {
+      "query": "خالد",
+      "expected_provider_ids": ["00000000-0000-4003-8100-000000000006"],
+      "expected_service_ids": []
+    },
+    "no_match_query": {
+      "query": "كلمةغيرموجودةإطلاقا998877",
+      "expected_provider_ids": [],
+      "expected_service_ids": []
+    }
+  }
+}

@@ -164,10 +164,11 @@ export async function GET(request: NextRequest): Promise<NextResponse<QuickSearc
     };
 
     const isInvalidQuery = result.error?.code === "INVALID_QUERY";
+    const isRateLimited = result.error?.code === "RATE_LIMITED";
     const hasError = Boolean(result.error);
 
     return NextResponse.json(payload, {
-      status: isInvalidQuery ? 400 : hasError ? 503 : 200,
+      status: isInvalidQuery ? 400 : isRateLimited ? 429 : hasError ? 503 : 200,
       headers: {
         ...rateLimitHeaders,
         "Cache-Control": hasError

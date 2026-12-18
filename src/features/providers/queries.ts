@@ -18,7 +18,13 @@ import {
 } from "@/features/search/utils";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelAuthAdapterEnabled,
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   createSupabasePublicClient,
   createSupabaseServerClient,
@@ -79,7 +85,7 @@ const PROVIDER_PORTFOLIO_PUBLIC_COLUMNS =
 export async function getActiveProviderCategories(): Promise<
   readonly ProviderCategoryOption[]
 > {
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelCatalogAdapterEnabled() && !isSupabaseConfigured()) {
     return FOUNDATION_CATEGORIES_CATALOG;
   }
 
@@ -726,6 +732,24 @@ export async function getPublicProviderProfileBySlug(
 async function fetchPublicProviderProfileBySlug(
   slug: string,
 ): Promise<PublicProviderProfileViewModel | null> {
+  if (isLaravelCatalogAdapterEnabled()) {
+    try {
+      const normalizedSlug = slug.trim().toLowerCase();
+      const bearerToken = isLaravelAuthAdapterEnabled()
+        ? await getLaravelSessionToken()
+        : null;
+      const res = await laravelFetch<{
+        provider?: PublicProviderProfileViewModel;
+      }>(`/api/v1/public/providers/${encodeURIComponent(normalizedSlug)}`, {
+        method: "GET",
+        ...(bearerToken ? { bearerToken } : {}),
+      });
+      return res.ok && res.data?.provider ? res.data.provider : null;
+    } catch {
+      return null;
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -1026,6 +1050,38 @@ export async function getPublishedProvidersDirectory(
 
   const rawQuery = params?.query?.trim() ?? "";
   const sanitizedQuery = sanitizeSearchQuery(rawQuery);
+
+  if (isLaravelCatalogAdapterEnabled()) {
+    try {
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      if (sanitizedQuery) {
+        qs.set("q", sanitizedQuery);
+      }
+      const res = await laravelFetch<PublishedProvidersDirectoryData>(
+        `/api/v1/public/providers?${qs.toString()}`,
+        { method: "GET" },
+      );
+      if (res.ok && res.data) {
+        return res.data;
+      }
+    } catch {
+      // Never silently fall back to Supabase
+    }
+
+    return {
+      providers: [],
+      totalCount: 0,
+      page,
+      pageSize,
+      totalPages: 0,
+      hasNextPage: false,
+      hasPreviousPage: page > 1,
+      query: sanitizedQuery,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

@@ -16,17 +16,17 @@ R02,GET,/me/profile,authenticated,no,local-tested,Get current authenticated user
 R02,PATCH,/me/profile,authenticated,no,local-tested,Update own editable profile fields (blocks role/is_active/account_status mass assignment)
 R02,POST,/me/avatar,authenticated,no,local-tested,"Upload/replace user avatar (2MB JPEG/PNG/WebP, magic-bytes verified, UUID path)"
 R02,DELETE,/me/avatar,authenticated,no,local-tested,Remove user avatar and clean up public storage object
-R03,GET,/public/home,public,no,proposed,"Public homepage aggregates (featured providers, active categories, verified stats)"
-R03,GET,/public/operations-policy,public,no,proposed,Cached public operations policy (maintenanceMode & bilingual announcementBanner)
+R03,GET,/public/home,public,no,local-tested,"Public homepage aggregates (featured providers, active categories, verified stats)"
+R03,GET,/public/operations-policy,public,no,local-tested,Cached public operations policy (maintenanceMode & bilingual announcementBanner)
 R03,GET,/public/categories,public,no,local-tested,Active categories & active subcategories tree
-R03,GET,/public/categories/{slug},public,no,proposed,Active category details with subcategories & published services
+R03,GET,/public/categories/{slug},public,no,local-tested,Active category details with subcategories & published services
 R03,GET,/public/locations,public,no,local-tested,Active cities and districts hierarchy (optional city resolution filter)
-R03,GET,/search,public,no,proposed,Indexed pg_trgm marketplace search & quick-search endpoint (60 req/min/IP)
-R03,GET,/public/providers,public,no,proposed,Paginated directory of active published providers
-R03,GET,/public/providers/{slug},public,no,proposed,"Public provider profile, sanitized qualifications, published services, portfolio, reviews & trust metrics"
-R03,GET,/public/providers/{id}/contact,public,no,proposed,Opt-in public contact details for a published provider (privacy-safe)
-R03,GET,/public/services,public,no,proposed,Paginated public catalog of published services
-R03,GET,/public/services/{id},public_or_owner,no,proposed,Published service detail (or owner/admin preview when authenticated)
+R03,GET,/search,public,no,local-tested,Indexed pg_trgm marketplace search & quick-search endpoint (60 req/min/IP)
+R03,GET,/public/providers,public,no,local-tested,Paginated directory of active published providers
+R03,GET,/public/providers/{slug},public,no,local-tested,"Public provider profile, sanitized qualifications, published services, portfolio, reviews & trust metrics"
+R03,GET,/public/providers/{id}/contact,public,no,local-tested,Opt-in public contact details for a published provider (privacy-safe)
+R03,GET,/public/services,public,no,local-tested,Paginated public catalog of published services
+R03,GET,/public/services/{id},public_or_owner,no,local-tested,Published service detail (or owner/admin preview when authenticated)
 R04,GET,/provider/readiness,authenticated,no,proposed,Server-authoritative 8-requirement provider readiness evaluation (ignores client params)
 R04,GET,/provider/profile,authenticated,no,proposed,"Get own provider profile, onboarding state, and qualifications"
 R04,PUT,/provider/profile,authenticated,no,proposed,Upsert provider profile / save onboarding draft
@@ -45,9 +45,9 @@ R04,GET,/provider/portfolio,provider,no,proposed,List provider's portfolio items
 R04,POST,/provider/portfolio,provider,no,proposed,"Create portfolio item with public image upload (`portfolio`, 5MB)"
 R04,PATCH,/provider/portfolio/{id},provider_owner,no,proposed,Update or toggle publish status of own portfolio item
 R04,DELETE,/provider/portfolio/{id},provider_owner,no,proposed,Delete own portfolio item and public image
-R03,GET,/favorites/providers,authenticated,no,proposed,List authenticated user's private favorite providers (zero admin access)
-R03,PUT,/favorites/providers/{providerId},authenticated,no,proposed,Idempotently add provider to own favorites
-R03,DELETE,/favorites/providers/{providerId},authenticated,no,proposed,Idempotently remove provider from own favorites
+R03,GET,/favorites/providers,authenticated,no,local-tested,List authenticated user's private favorite providers (zero admin access)
+R03,PUT,/favorites/providers/{providerId},authenticated,no,local-tested,Idempotently add provider to own favorites
+R03,DELETE,/favorites/providers/{providerId},authenticated,no,local-tested,Idempotently remove provider from own favorites
 R04,GET,/provider/identity,provider,no,proposed,"Get provider's own KYC submission status, instructions & history (never exposes raw private storage keys)"
 R04,POST,/provider/identity,provider,no,proposed,"Submit KYC documents (EXIF-stripped, magic-bytes verified, private vault, enqueues screening job)"
 R04,GET,/provider/payment-methods,provider,no,proposed,List provider's own local transfer payment methods

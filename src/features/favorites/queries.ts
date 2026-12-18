@@ -6,7 +6,13 @@ import type {
   ProviderCategoryOption,
   PublicProviderProfileViewModel,
 } from "@/features/providers/types";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelAuthAdapterEnabled,
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   createSupabasePublicClient,
   createSupabaseServerClient,
@@ -56,6 +62,77 @@ function isMissingFavoritesTableError(
 export async function getFavoriteProviderIds(
   providerIds: readonly string[],
 ): Promise<FavoriteBatchContext> {
+  if (isLaravelCatalogAdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    try {
+      const token = await getLaravelSessionToken();
+      if (!token) {
+        return {
+          isAuthenticated: false,
+          currentUserId: null,
+          ownProviderId: null,
+          favoriteIds: [],
+        };
+      }
+
+      const rawAuthContext = await getAuthenticatedAccountContext();
+      const authContext = rawAuthContext?.isAccountActive
+        ? rawAuthContext
+        : null;
+      if (!authContext) {
+        return {
+          isAuthenticated: false,
+          currentUserId: null,
+          ownProviderId: null,
+          favoriteIds: [],
+        };
+      }
+
+      const ownProviderId = authContext.providerProfile?.id ?? null;
+      const validIds = normalizeBatchProviderIds(providerIds);
+      if (validIds.length === 0) {
+        return {
+          isAuthenticated: true,
+          currentUserId: authContext.userId,
+          ownProviderId,
+          favoriteIds: [],
+        };
+      }
+
+      const res = await laravelFetch<FavoriteBatchContext>(
+        `/api/v1/favorites/providers?providerIds=${encodeURIComponent(validIds.join(","))}`,
+        {
+          method: "GET",
+          bearerToken: token,
+        },
+      );
+
+      if (!res.ok || !res.data) {
+        return {
+          isAuthenticated: true,
+          currentUserId: authContext.userId,
+          ownProviderId,
+          favoriteIds: [],
+        };
+      }
+
+      return {
+        isAuthenticated: true,
+        currentUserId: authContext.userId,
+        ownProviderId: res.data.ownProviderId ?? ownProviderId,
+        favoriteIds: Array.isArray(res.data.favoriteIds)
+          ? res.data.favoriteIds
+          : [],
+      };
+    } catch {
+      return {
+        isAuthenticated: false,
+        currentUserId: null,
+        ownProviderId: null,
+        favoriteIds: [],
+      };
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       isAuthenticated: false,
@@ -160,6 +237,34 @@ export async function getUserProviderFavorites(params?: {
     hasPreviousPage: page > 1,
     isSchemaUnavailable: false,
   };
+
+  if (isLaravelCatalogAdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    try {
+      const token = await getLaravelSessionToken();
+      if (!token) {
+        return emptyResult;
+      }
+
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      const res = await laravelFetch<UserFavoritesPageData>(
+        `/api/v1/favorites/providers?${qs.toString()}`,
+        {
+          method: "GET",
+          bearerToken: token,
+        },
+      );
+
+      if (res.ok && res.data) {
+        return res.data;
+      }
+      return emptyResult;
+    } catch {
+      return emptyResult;
+    }
+  }
 
   if (!isSupabaseConfigured()) {
     return emptyResult;

@@ -2,12 +2,15 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\FavoritesController;
+use App\Http\Controllers\MarketplaceSearchController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SystemController;
 use App\Http\Middleware\RequireActiveSession;
 use App\Http\Middleware\RequireCatalogReader;
 use App\Http\Middleware\RequireInternalProbeAccess;
 use App\Http\Middleware\RequireRecoverySession;
+use App\Http\Middleware\ResolveOptionalActiveSession;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -18,10 +21,38 @@ Route::prefix('v1')->group(function () {
         ->name('system.ready');
     Route::get('/time', [SystemController::class, 'time'])->name('system.time');
 
-    // Public Read-Only Catalog (strictly least-privilege dalilak_reader)
+    // R01 + R03 Public Read-Only Catalog (strictly least-privilege dalilak_reader)
     Route::middleware(['throttle:public-catalog', RequireCatalogReader::class])->group(function () {
+        Route::get('/public/home', [CatalogController::class, 'home'])->name('public.home');
+        Route::get('/public/operations-policy', [CatalogController::class, 'operationsPolicy'])->name('public.operations-policy');
         Route::get('/public/categories', [CatalogController::class, 'categories'])->name('public.categories');
+        Route::get('/public/categories/{slug}', [CatalogController::class, 'categoryDetail'])->name('public.categories.show');
         Route::get('/public/locations', [CatalogController::class, 'locations'])->name('public.locations');
+        Route::get('/public/providers', [CatalogController::class, 'providers'])->name('public.providers.index');
+        Route::get('/public/providers/{id}/contact', [CatalogController::class, 'providerContact'])->name('public.providers.contact');
+        Route::get('/public/services', [CatalogController::class, 'services'])->name('public.services.index');
+
+        // Public detail routes supporting optional authenticated owner/admin preview
+        Route::middleware([ResolveOptionalActiveSession::class])->group(function () {
+            Route::get('/public/providers/{slug}', [CatalogController::class, 'providerDetail'])->name('public.providers.show');
+            Route::get('/public/services/{id}', [CatalogController::class, 'serviceDetail'])->name('public.services.show');
+        });
+    });
+
+    // R03 Indexed Marketplace Search & Quick-Search (60 req/min/IP)
+    Route::get('/search', [MarketplaceSearchController::class, 'index'])
+        ->middleware(['throttle:search', RequireCatalogReader::class, ResolveOptionalActiveSession::class])
+        ->name('search.index');
+
+    // R03 Strictly User-Private Provider Favorites (zero admin access, RLS-enforced dalilak_app)
+    Route::prefix('favorites/providers')->middleware([RequireActiveSession::class])->group(function () {
+        Route::get('/', [FavoritesController::class, 'index'])->name('favorites.providers.index');
+        Route::put('/{providerId}', [FavoritesController::class, 'store'])
+            ->middleware('throttle:favorites')
+            ->name('favorites.providers.store');
+        Route::delete('/{providerId}', [FavoritesController::class, 'destroy'])
+            ->middleware('throttle:favorites')
+            ->name('favorites.providers.destroy');
     });
 
     // R02 Guest Authentication, Registration, OTP, Recovery & Callback Exchange

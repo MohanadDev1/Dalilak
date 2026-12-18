@@ -11,7 +11,11 @@ import type {
 import type { SearchSuggestionChip } from "@/features/search/types";
 import { buildSearchSuggestionChips } from "@/features/search/utils";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabasePublicClient } from "@/lib/supabase/server";
 import type {
   ProviderDeliveryPreference,
@@ -296,6 +300,19 @@ const getCachedFeaturedProviders = unstable_cache(
 export async function getFeaturedProvidersAction(): Promise<
   readonly PublicProviderProfileViewModel[]
 > {
+  if (isLaravelCatalogAdapterEnabled()) {
+    try {
+      const res = await laravelFetch<HomeLandingData>("/api/v1/public/home", {
+        method: "GET",
+      });
+      return res.ok && Array.isArray(res.data?.featuredProviders)
+        ? res.data.featuredProviders
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return [];
   }
@@ -586,6 +603,41 @@ const getCachedHomeLandingData = unstable_cache(
  * and balanced real showcase cards (services, providers, portfolios).
  */
 export async function getHomeLandingDataAction(): Promise<HomeLandingData> {
+  if (isLaravelCatalogAdapterEnabled()) {
+    try {
+      const res = await laravelFetch<HomeLandingData>("/api/v1/public/home", {
+        method: "GET",
+      });
+      if (res.ok && res.data) {
+        const categories = Array.isArray(res.data.categories)
+          ? res.data.categories
+          : [];
+        return {
+          categories,
+          searchSuggestions: Array.isArray(res.data.searchSuggestions)
+            ? res.data.searchSuggestions
+            : buildSearchSuggestionChips(categories, 6),
+          featuredProviders: Array.isArray(res.data.featuredProviders)
+            ? res.data.featuredProviders
+            : [],
+          showcaseItems: Array.isArray(res.data.showcaseItems)
+            ? res.data.showcaseItems
+            : [],
+        };
+      }
+    } catch {
+      // Fail gracefully without silently falling back to Supabase
+    }
+
+    const categories = await getActiveCategoriesWithSubcategories();
+    return {
+      categories,
+      searchSuggestions: buildSearchSuggestionChips(categories, 6),
+      featuredProviders: [],
+      showcaseItems: [],
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     const categories = await getActiveCategoriesWithSubcategories();
     return {

@@ -173,6 +173,7 @@ jobs:
           psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_local -v ON_ERROR_STOP=1 -f database/sql/verify-constraints.sql
           psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_test -v ON_ERROR_STOP=1 -f database/sql/verify-local.sql
           psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_test -v ON_ERROR_STOP=1 -f database/sql/verify-constraints.sql
+          DB_DATABASE=dalilak_test php artisan db:seed --class=R03SyntheticCatalogSeeder --no-interaction
 
       - name: Run PHPUnit as least-privilege runtime roles (dalilak_reader, dalilak_auth, dalilak_app)
         working-directory: backend

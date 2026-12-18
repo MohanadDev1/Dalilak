@@ -3,7 +3,13 @@ import { unstable_cache } from "next/cache";
 import { getActiveCategoriesWithSubcategories } from "@/features/categories/queries";
 import { fetchPublicProviderTrustMetricsByIds } from "@/features/providers/queries";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelAuthAdapterEnabled,
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   createSupabasePublicClient,
   createSupabaseServerClient,
@@ -490,6 +496,130 @@ const getCachedBrowseSearch = unstable_cache(
  * Security: the RPC is SECURITY INVOKER, so RLS keeps hiding unpublished or
  * suspended-owner records from guests; private profile fields are never read.
  */
+async function executeLaravelMarketplaceSearch(
+  criteria: NormalizedSearchCriteria,
+  allowEmptyCriteria: boolean,
+  useAuthenticatedClient: boolean,
+): Promise<MarketplaceSearchViewModel> {
+  const needsCatalog = criteria.hasActiveSearch || allowEmptyCriteria;
+  if (!needsCatalog) {
+    const categories = await getActiveCategoriesWithSubcategories();
+    const suggestions = buildSearchSuggestionChips(categories);
+    return buildEmptyModel({
+      criteria,
+      categories,
+      suggestions,
+      error: null,
+    });
+  }
+
+  const qs = new URLSearchParams();
+  if (criteria.rawQuery.trim()) qs.set("q", criteria.rawQuery.trim());
+  qs.set("scope", criteria.scope);
+  if (criteria.categorySlug) qs.set("categorySlug", criteria.categorySlug);
+  if (criteria.subcategorySlug) qs.set("subcategorySlug", criteria.subcategorySlug);
+  if (criteria.city) qs.set("city", criteria.city);
+  if (criteria.area) qs.set("area", criteria.area);
+  if (criteria.deliveryType) qs.set("deliveryType", criteria.deliveryType);
+  if (criteria.minPrice !== null && criteria.minPrice > 0) {
+    qs.set("minPrice", String(criteria.minPrice));
+  }
+  if (criteria.maxPrice !== null && criteria.maxPrice > 0) {
+    qs.set("maxPrice", String(criteria.maxPrice));
+  }
+  if (criteria.minExperience !== null && criteria.minExperience > 0) {
+    qs.set("minExperience", String(criteria.minExperience));
+  }
+  if (criteria.minRating !== null && criteria.minRating > 0) {
+    qs.set("minRating", String(criteria.minRating));
+  }
+  qs.set("sort", criteria.sort);
+  qs.set("page", String(criteria.page));
+  qs.set("pageSize", String(criteria.pageSize));
+  if (allowEmptyCriteria) qs.set("allowEmptyCriteria", "true");
+
+  const bearerToken =
+    useAuthenticatedClient && isLaravelAuthAdapterEnabled()
+      ? await getLaravelSessionToken()
+      : null;
+
+  try {
+    const res = await laravelFetch<MarketplaceSearchViewModel>(
+      `/api/v1/search?${qs.toString()}`,
+      {
+        method: "GET",
+        ...(bearerToken ? { bearerToken } : {}),
+      },
+    );
+
+    if (res.ok) {
+      return res.data;
+    }
+
+    const categories = await getActiveCategoriesWithSubcategories();
+    const suggestions = buildSearchSuggestionChips(categories);
+    const { matchedCategories, matchedSubcategories } =
+      matchCategoriesAndSubcategories(categories, criteria);
+
+    if (res.status === 400 || res.error.code === "INVALID_QUERY") {
+      return buildEmptyModel({
+        criteria,
+        categories,
+        suggestions,
+        matchedCategories,
+        matchedSubcategories,
+        error: {
+          code: SEARCH_ERROR_CODES.INVALID_QUERY,
+          messageKey: "invalidQueryError",
+        },
+      });
+    }
+
+    if (res.status === 429 || res.error.code === "RATE_LIMITED") {
+      return buildEmptyModel({
+        criteria,
+        categories,
+        suggestions,
+        matchedCategories,
+        matchedSubcategories,
+        error: {
+          code: SEARCH_ERROR_CODES.RATE_LIMITED,
+          messageKey: "searchFailedError",
+        },
+      });
+    }
+
+    // NEVER represent a database or upstream failure as an empty search result!
+    return buildEmptyModel({
+      criteria,
+      categories,
+      suggestions,
+      matchedCategories,
+      matchedSubcategories,
+      error: {
+        code: SEARCH_ERROR_CODES.SEARCH_FAILED,
+        messageKey: "searchFailedError",
+      },
+    });
+  } catch {
+    const categories = await getActiveCategoriesWithSubcategories();
+    const suggestions = buildSearchSuggestionChips(categories);
+    const { matchedCategories, matchedSubcategories } =
+      matchCategoriesAndSubcategories(categories, criteria);
+    return buildEmptyModel({
+      criteria,
+      categories,
+      suggestions,
+      matchedCategories,
+      matchedSubcategories,
+      error: {
+        code: SEARCH_ERROR_CODES.SEARCH_FAILED,
+        messageKey: "searchFailedError",
+      },
+    });
+  }
+}
+
 export async function executeMarketplaceSearch(
   rawParams: SearchQueryParams = {},
   options: ExecuteMarketplaceSearchOptions = {},
@@ -516,6 +646,10 @@ export async function executeMarketplaceSearch(
 
   const allowEmpty = Boolean(options.allowEmptyCriteria);
   const useAuth = Boolean(options.useAuthenticatedClient);
+
+  if (isLaravelCatalogAdapterEnabled()) {
+    return executeLaravelMarketplaceSearch(criteria, allowEmpty, useAuth);
+  }
 
   // Cache low-cardinality public catalog browse views (e.g. `/services`, category
   // filters, default `/search`, empty `/api/search` suggestions) across requests;

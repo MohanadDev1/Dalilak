@@ -393,6 +393,41 @@ function verifyConstraints() {
   );
 }
 
+function seedR03Fixtures(dbName) {
+  ensurePgClusterRunning();
+  const secrets = loadOrCreateSecrets();
+  const ownerEnv = buildToolEnv({
+    DB_DATABASE: dbName,
+    DB_USERNAME: "dalilak_owner",
+    DB_PASSWORD: secrets.ownerPassword,
+  });
+  console.log(`[backend] Seeding deterministic R03 synthetic fixtures into ${dbName} as temporary dalilak_owner...`);
+  run(
+    PHP_BIN,
+    ["artisan", "db:seed", "--class=R03SyntheticCatalogSeeder", "--no-interaction"],
+    { cwd: BACKEND_DIR, env: ownerEnv },
+  );
+}
+
+function cleanupR03Fixtures(dbName) {
+  ensurePgClusterRunning();
+  const secrets = loadOrCreateSecrets();
+  const ownerEnv = buildToolEnv({
+    DB_DATABASE: dbName,
+    DB_USERNAME: "dalilak_owner",
+    DB_PASSWORD: secrets.ownerPassword,
+  });
+  console.log(`[backend] Cleaning deterministic R03 synthetic fixtures from ${dbName}...`);
+  run(
+    PHP_BIN,
+    [
+      "-r",
+      "require 'vendor/autoload.php'; $app = require 'bootstrap/app.php'; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); Database\\Seeders\\R03SyntheticCatalogSeeder::cleanup();",
+    ],
+    { cwd: BACKEND_DIR, env: ownerEnv },
+  );
+}
+
 const cmd = process.argv[2] || "status";
 switch (cmd) {
   case "bootstrap-db":
@@ -400,6 +435,15 @@ switch (cmd) {
     break;
   case "migrate-r02":
     migrateR02();
+    break;
+  case "seed-r03-test":
+    seedR03Fixtures("dalilak_test");
+    break;
+  case "seed-r03-local":
+    seedR03Fixtures("dalilak_local");
+    break;
+  case "cleanup-r03-local":
+    cleanupR03Fixtures("dalilak_local");
     break;
   case "start-pg":
     ensurePgClusterRunning();

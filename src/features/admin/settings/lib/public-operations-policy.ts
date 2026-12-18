@@ -1,6 +1,10 @@
 import { unstable_cache } from "next/cache";
 
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabasePublicClient } from "@/lib/supabase/server";
 import {
   DEFAULT_OPERATIONS_POLICY,
@@ -46,5 +50,33 @@ const fetchCachedOperationsPolicy = unstable_cache(
  * Fails open to defaults if Supabase is unavailable or before migration 047 is applied.
  */
 export async function getPublicOperationsPolicy(): Promise<OperationsPolicySettings> {
+  if (isLaravelCatalogAdapterEnabled()) {
+    try {
+      const res = await laravelFetch<{ policy?: Record<string, unknown> }>(
+        "/api/v1/public/operations-policy",
+        { method: "GET" },
+      );
+      const raw = res.ok ? res.data?.policy : null;
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        return parseOperationsPolicyValue({
+          announcement_banner_enabled:
+            raw.announcementBannerEnabled ?? raw.announcement_banner_enabled,
+          announcement_banner_ar:
+            raw.announcementBannerAr ?? raw.announcement_banner_ar,
+          announcement_banner_en:
+            raw.announcementBannerEn ?? raw.announcement_banner_en,
+          maintenance_mode: raw.maintenanceMode ?? raw.maintenance_mode,
+          maintenance_message_ar:
+            raw.maintenanceMessageAr ?? raw.maintenance_message_ar,
+          maintenance_message_en:
+            raw.maintenanceMessageEn ?? raw.maintenance_message_en,
+        });
+      }
+    } catch {
+      return { ...DEFAULT_OPERATIONS_POLICY };
+    }
+    return { ...DEFAULT_OPERATIONS_POLICY };
+  }
+
   return fetchCachedOperationsPolicy();
 }

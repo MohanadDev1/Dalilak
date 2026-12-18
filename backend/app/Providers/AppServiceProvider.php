@@ -121,6 +121,15 @@ class AppServiceProvider extends ServiceProvider
                 ->response($tooManyAttemptsResponse);
         });
 
+        // Customer provider favorites mutations: 30 req / min per authenticated user (parity with FAVORITES_RATE_LIMITS)
+        RateLimiter::for('favorites', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? TrustedClientIp::resolve($request));
+
+            return Limit::perMinute(30)
+                ->by("favorites:user:{$userId}")
+                ->response($tooManyAttemptsResponse);
+        });
+
         // Admin identity preview: 30 req/min per user + IP
         RateLimiter::for('identity-preview', static function (Request $request) use ($tooManyAttemptsResponse) {
             $ip = TrustedClientIp::resolve($request);

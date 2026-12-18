@@ -7,7 +7,11 @@ import {
   fetchVisibleReviewAggregatesByProviderIds,
 } from "@/features/providers/queries";
 import { PUBLIC_CACHE_TAGS } from "@/lib/cache/public-cache";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   createSupabasePublicClient,
   createSupabaseServerClient,
@@ -95,7 +99,114 @@ const getCrossRequestActiveCategories = unstable_cache(
  * Retrieves all active top-level service categories ordered by `sort_order ASC`.
  * Inactive categories (`is_active = false`) are never returned to public callers.
  */
+interface LaravelPublicSubcategoryDto {
+  id: string;
+  category_id?: string;
+  categoryId?: string;
+  slug: string;
+  name_ar?: string;
+  nameAr?: string;
+  name_en?: string;
+  nameEn?: string;
+  description_ar?: string | null;
+  descriptionAr?: string | null;
+  description_en?: string | null;
+  descriptionEn?: string | null;
+  icon_name?: string | null;
+  iconName?: string | null;
+  sort_order?: number;
+  sortOrder?: number;
+}
+
+interface LaravelPublicCategoryDto {
+  id: string;
+  slug: string;
+  name_ar?: string;
+  nameAr?: string;
+  name_en?: string;
+  nameEn?: string;
+  description_ar?: string | null;
+  descriptionAr?: string | null;
+  description_en?: string | null;
+  descriptionEn?: string | null;
+  icon_name?: string | null;
+  iconName?: string | null;
+  sort_order?: number;
+  sortOrder?: number;
+  subcategories?: LaravelPublicSubcategoryDto[];
+}
+
+async function fetchLaravelActiveCategoriesWithSubcategories(): Promise<
+  readonly CategoryWithSubcategories[]
+> {
+  try {
+    const res = await laravelFetch<{ categories?: LaravelPublicCategoryDto[] }>(
+      "/api/v1/public/categories",
+      { method: "GET" },
+    );
+
+    if (
+      !res.ok ||
+      !Array.isArray(res.data?.categories) ||
+      res.data.categories.length === 0
+    ) {
+      return assembleCategoriesWithSubcategories(
+        INITIAL_CATEGORIES_SEED,
+        INITIAL_SUBCATEGORIES_SEED,
+        { activeOnly: true },
+      );
+    }
+
+    return res.data.categories.map((cat) => ({
+      id: String(cat.id),
+      slug: String(cat.slug),
+      nameAr: String(cat.nameAr ?? cat.name_ar ?? ""),
+      nameEn: String(cat.nameEn ?? cat.name_en ?? ""),
+      descriptionAr: cat.descriptionAr ?? cat.description_ar ?? null,
+      descriptionEn: cat.descriptionEn ?? cat.description_en ?? null,
+      iconName: cat.iconName ?? cat.icon_name ?? null,
+      sortOrder: Number(cat.sortOrder ?? cat.sort_order ?? 0),
+      isActive: true,
+      subcategories: Array.isArray(cat.subcategories)
+        ? cat.subcategories.map((sub) => ({
+            id: String(sub.id),
+            categoryId: String(sub.categoryId ?? sub.category_id ?? cat.id),
+            slug: String(sub.slug),
+            nameAr: String(sub.nameAr ?? sub.name_ar ?? ""),
+            nameEn: String(sub.nameEn ?? sub.name_en ?? ""),
+            descriptionAr: sub.descriptionAr ?? sub.description_ar ?? null,
+            descriptionEn: sub.descriptionEn ?? sub.description_en ?? null,
+            iconName: sub.iconName ?? sub.icon_name ?? null,
+            sortOrder: Number(sub.sortOrder ?? sub.sort_order ?? 0),
+            isActive: true,
+          }))
+        : [],
+    }));
+  } catch {
+    return assembleCategoriesWithSubcategories(
+      INITIAL_CATEGORIES_SEED,
+      INITIAL_SUBCATEGORIES_SEED,
+      { activeOnly: true },
+    );
+  }
+}
+
 export async function getActiveCategories(): Promise<readonly CategoryItem[]> {
+  if (isLaravelCatalogAdapterEnabled()) {
+    const all = await getActiveCategoriesWithSubcategories();
+    return all.map((cat) => ({
+      id: cat.id,
+      slug: cat.slug,
+      nameAr: cat.nameAr,
+      nameEn: cat.nameEn,
+      descriptionAr: cat.descriptionAr,
+      descriptionEn: cat.descriptionEn,
+      iconName: cat.iconName,
+      sortOrder: cat.sortOrder,
+      isActive: cat.isActive,
+    }));
+  }
+
   if (!isSupabaseConfigured()) {
     return INITIAL_CATEGORIES_SEED.filter((c) => c.isActive)
       .slice()
@@ -118,6 +229,12 @@ export async function getActiveCategories(): Promise<readonly CategoryItem[]> {
 export async function getActiveSubcategoriesByCategoryId(
   categoryId: string,
 ): Promise<readonly SubcategoryItem[]> {
+  if (isLaravelCatalogAdapterEnabled()) {
+    const allCategories = await getActiveCategoriesWithSubcategories();
+    const matched = allCategories.find((c) => c.id === categoryId);
+    return matched ? matched.subcategories : [];
+  }
+
   if (!isSupabaseConfigured()) {
     const parent = INITIAL_CATEGORIES_SEED.find(
       (c) => c.id === categoryId && c.isActive,
@@ -252,6 +369,10 @@ export async function getActiveCategoriesWithSubcategories(): Promise<
 async function fetchActiveCategoriesWithSubcategories(): Promise<
   readonly CategoryWithSubcategories[]
 > {
+  if (isLaravelCatalogAdapterEnabled()) {
+    return fetchLaravelActiveCategoriesWithSubcategories();
+  }
+
   if (!isSupabaseConfigured()) {
     return assembleCategoriesWithSubcategories(
       INITIAL_CATEGORIES_SEED,
@@ -527,6 +648,22 @@ const getCachedActiveCategoryDetailBySlug = cache(
     providersPage: number,
     pageSize: number,
   ): Promise<CategoryDetailViewModel | null> => {
+    if (isLaravelCatalogAdapterEnabled()) {
+      const qs = new URLSearchParams({
+        servicesPage: String(servicesPage),
+        providersPage: String(providersPage),
+        pageSize: String(pageSize),
+      });
+      const res = await laravelFetch<CategoryDetailViewModel>(
+        `/api/v1/public/categories/${encodeURIComponent(normalizedSlug)}?${qs.toString()}`,
+        { method: "GET" },
+      );
+      if (!res.ok || !res.data) {
+        return null;
+      }
+      return res.data;
+    }
+
     const allCategoriesWithSubs = await getActiveCategoriesWithSubcategories();
 
     const matchedCategory =

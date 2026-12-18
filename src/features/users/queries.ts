@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import {
   isLaravelApiConfigured,
   isLaravelAuthAdapterEnabled,
+  isLaravelCatalogAdapterEnabled,
   isSupabaseConfigured,
 } from "@/lib/env";
 import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
@@ -156,10 +157,13 @@ export async function requirePersonalProfile(
 export async function getCitiesAndAreasCatalog(): Promise<
   readonly CityCatalogItem[]
 > {
-  if (isLaravelAuthAdapterEnabled() && isLaravelApiConfigured()) {
+  if (
+    (isLaravelAuthAdapterEnabled() || isLaravelCatalogAdapterEnabled()) &&
+    isLaravelApiConfigured()
+  ) {
     try {
       const res = await laravelFetch<{
-        items: Array<{
+        locations: Array<{
           id: string;
           slug: string;
           name_ar: string;
@@ -169,8 +173,12 @@ export async function getCitiesAndAreasCatalog(): Promise<
         }>;
       }>("/api/v1/public/locations", { method: "GET" });
 
-      if (res.ok && Array.isArray(res.data?.items) && res.data.items.length > 0) {
-        const rows = res.data.items;
+      if (
+        res.ok &&
+        Array.isArray(res.data?.locations) &&
+        res.data.locations.length > 0
+      ) {
+        const rows = res.data.locations;
         const cities = rows.filter((row) => row.level === "city");
         if (cities.length > 0) {
           const districtsByParent = new Map<string, typeof rows>();

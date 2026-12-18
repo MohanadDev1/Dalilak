@@ -744,6 +744,457 @@ paths:
         '403':
           $ref: '#/components/responses/ForbiddenError'
 
+  /api/v1/public/home:
+    get:
+      operationId: catalogPublicHome
+      tags: [Catalog]
+      summary: Public homepage aggregates (active categories, search suggestions, featured providers, showcase cards, active-only stats)
+      x-role: public
+      responses:
+        '200':
+          description: Public homepage landing payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /api/v1/public/operations-policy:
+    get:
+      operationId: catalogOperationsPolicy
+      tags: [Catalog]
+      summary: Cached sanitized public operations policy (maintenanceMode & bilingual announcementBanner)
+      x-role: public
+      responses:
+        '200':
+          description: Public operations policy payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /api/v1/public/categories/{slug}:
+    get:
+      operationId: catalogCategoryDetail
+      tags: [Catalog]
+      summary: Active category details with active subcategories, paginated published services & providers
+      x-role: public
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: servicesPage
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: providersPage
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 48
+            default: 12
+      responses:
+        '200':
+          description: Active category detail view model
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '404':
+          description: Category not found or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/search:
+    get:
+      operationId: catalogMarketplaceSearch
+      tags: [Search]
+      summary: Indexed pg_trgm bilingual marketplace search and quick-search (60 req/min/IP)
+      x-role: public
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [all, services, providers]
+            default: all
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: subcategory
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: area
+          in: query
+          schema:
+            type: string
+        - name: deliveryType
+          in: query
+          schema:
+            type: string
+            enum: [remote, in_person, both]
+        - name: minPrice
+          in: query
+          schema:
+            type: number
+        - name: maxPrice
+          in: query
+          schema:
+            type: number
+        - name: minExperience
+          in: query
+          schema:
+            type: integer
+        - name: minRating
+          in: query
+          schema:
+            type: number
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevance, price_asc, price_desc, experience, rating, newest]
+            default: relevance
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 12
+        - name: allowEmptyCriteria
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Ranked published services, providers, matched categories, and catalog filter metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '400':
+          description: Query exceeds max allowed length (`INVALID_QUERY`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /api/v1/public/providers:
+    get:
+      operationId: catalogListProviders
+      tags: [Catalog]
+      summary: Paginated directory of active published service providers
+      x-role: public
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 36
+            default: 12
+      responses:
+        '200':
+          description: Paginated providers directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /api/v1/public/providers/{slug}:
+    get:
+      operationId: catalogProviderDetail
+      tags: [Catalog]
+      summary: Public provider profile, sanitized qualifications, published services, portfolio, visible reviews & trust metrics (or owner preview when authenticated)
+      x-role: public_or_owner
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Provider detail view model
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '404':
+          description: Provider not found or unpublished
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/public/providers/{id}/contact:
+    get:
+      operationId: catalogProviderContact
+      tags: [Catalog]
+      summary: Opt-in public contact details for an active published provider (privacy-safe)
+      x-role: public
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Opt-in contact projection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '404':
+          description: Provider not found, unpublished, or suspended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/public/services:
+    get:
+      operationId: catalogListServices
+      tags: [Catalog]
+      summary: Paginated public catalog of published active services
+      x-role: public
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: subcategory
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [relevance, price_asc, price_desc, experience, rating, newest]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 12
+      responses:
+        '200':
+          description: Paginated services directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '400':
+          description: Query exceeds max allowed length
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+
+  /api/v1/public/services/{id}:
+    get:
+      operationId: catalogServiceDetail
+      tags: [Catalog]
+      summary: Published service detail by UUID or slug (or owner/admin preview when authenticated)
+      x-role: public_or_owner
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Service detail view model with related services
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '404':
+          description: Service not found or unpublished
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/favorites/providers:
+    get:
+      operationId: favoritesListProviders
+      tags: [Favorites]
+      summary: List authenticated user's strictly private favorite providers (paginated or batched ?providerIds= membership check; zero admin access)
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: providerIds
+          in: query
+          description: Optional comma-separated provider UUIDs for batched membership check
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 36
+            default: 12
+      responses:
+        '200':
+          description: Authenticated user's personal favorites page or membership set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/favorites/providers/{providerId}:
+    put:
+      operationId: favoritesAddProvider
+      tags: [Favorites]
+      summary: Idempotently add an active published provider to own personal favorites
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Provider saved to personal favorites (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteMutationResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Provider unavailable, unpublished, or suspended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Validation error, self-favorite, or favorites limit reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+    delete:
+      operationId: favoritesRemoveProvider
+      tags: [Favorites]
+      summary: Idempotently remove a provider from own personal favorites
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Provider removed from personal favorites (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteMutationResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1227,3 +1678,32 @@ components:
         parent_id:
           type: [string, 'null']
           format: uuid
+    GenericSuccessEnvelope:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    FavoriteMutationResponse:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          required: [providerId, isFavorited]
+          properties:
+            providerId:
+              type: string
+              format: uuid
+            isFavorited:
+              type: boolean
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'

@@ -5,8 +5,14 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelAuthAdapterEnabled,
+  isLaravelCatalogAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import {
   createSupabasePublicClient,
@@ -65,6 +71,102 @@ export async function addProviderFavoriteAction(
     locale: safeLocale,
     namespace: "Favorites",
   });
+
+  if (isLaravelCatalogAdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    const parsed = providerFavoriteMutationSchema.safeParse({ providerId });
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.VALIDATION_ERROR,
+          message: tFav("feedback.invalidProvider"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.UNAUTHENTICATED,
+          message: tFav("feedback.unauthenticated"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<FavoriteMutationResult>(
+      `/api/v1/favorites/providers/${encodeURIComponent(parsed.data.providerId)}`,
+      {
+        method: "PUT",
+        locale: safeLocale,
+        bearerToken: token,
+      },
+    );
+
+    if (res.ok) {
+      revalidateFavoritesRoutes();
+      return { success: true, data: res.data };
+    }
+
+    const upstreamCode = res.error.code;
+    if (res.status === 401 || res.status === 403) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.UNAUTHENTICATED,
+          message: tFav("feedback.unauthenticated"),
+        },
+      };
+    }
+    if (res.status === 429 || upstreamCode === "RATE_LIMITED") {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.RATE_LIMITED,
+          message: tFav("feedback.rateLimited"),
+        },
+      };
+    }
+    if (upstreamCode === FAVORITE_ERROR_CODES.SELF_FAVORITE_NOT_ALLOWED) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.SELF_FAVORITE_NOT_ALLOWED,
+          message: tFav("feedback.selfFavoriteNotAllowed"),
+        },
+      };
+    }
+    if (
+      upstreamCode === FAVORITE_ERROR_CODES.PROVIDER_UNAVAILABLE ||
+      res.status === 404
+    ) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.PROVIDER_UNAVAILABLE,
+          message: tFav("feedback.providerUnavailable"),
+        },
+      };
+    }
+    if (upstreamCode === FAVORITE_ERROR_CODES.FAVORITES_LIMIT_REACHED) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.FAVORITES_LIMIT_REACHED,
+          message: tFav("feedback.limitReached"),
+        },
+      };
+    }
+
+    return {
+      success: false,
+      error: {
+        code: FAVORITE_ERROR_CODES.INTERNAL_ERROR,
+        message: tFav("feedback.saveFailed"),
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -241,6 +343,71 @@ export async function removeProviderFavoriteAction(
     locale: safeLocale,
     namespace: "Favorites",
   });
+
+  if (isLaravelCatalogAdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    const parsed = providerFavoriteMutationSchema.safeParse({ providerId });
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.VALIDATION_ERROR,
+          message: tFav("feedback.invalidProvider"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.UNAUTHENTICATED,
+          message: tFav("feedback.unauthenticated"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<FavoriteMutationResult>(
+      `/api/v1/favorites/providers/${encodeURIComponent(parsed.data.providerId)}`,
+      {
+        method: "DELETE",
+        locale: safeLocale,
+        bearerToken: token,
+      },
+    );
+
+    if (res.ok) {
+      revalidateFavoritesRoutes();
+      return { success: true, data: res.data };
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.UNAUTHENTICATED,
+          message: tFav("feedback.unauthenticated"),
+        },
+      };
+    }
+    if (res.status === 429 || res.error.code === "RATE_LIMITED") {
+      return {
+        success: false,
+        error: {
+          code: FAVORITE_ERROR_CODES.RATE_LIMITED,
+          message: tFav("feedback.rateLimited"),
+        },
+      };
+    }
+
+    return {
+      success: false,
+      error: {
+        code: FAVORITE_ERROR_CODES.INTERNAL_ERROR,
+        message: tFav("feedback.removeFailed"),
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

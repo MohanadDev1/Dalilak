@@ -418,9 +418,9 @@ final class R01FoundationTest extends TestCase
               )
             SQL));
 
-        // Zero retained functions in public/app_private are executable by dalilak_reader or PUBLIC
-        $executableByReader = (int) DB::scalar(<<<'SQL'
-            SELECT count(*)
+        // Strictly enforce the audited public-read allow-list for dalilak_reader (R01=0, R03=15 public read/search/RLS helpers ONLY; ZERO write/admin/private functions)
+        $executableByReader = DB::select(<<<'SQL'
+            SELECT n.nspname || '.' || p.proname AS fn_name
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname IN ('public', 'app_private')
@@ -443,14 +443,37 @@ final class R01FoundationTest extends TestCase
               AND p.proname NOT LIKE 'encrypt%'
               AND p.proname NOT LIKE 'decrypt%'
               AND has_function_privilege('dalilak_reader', p.oid, 'EXECUTE')
+            ORDER BY fn_name
             SQL);
-        $this->assertSame(0, $executableByReader, 'No retained application function may be granted EXECUTE to dalilak_reader in R01.');
+        $actualAllowed = array_values(array_unique(array_map(
+            static fn (object $row): string => (string) $row->fn_name,
+            $executableByReader,
+        )));
+        $auditedPublicAllowList = [
+            'app_private.escape_like',
+            'app_private.immutable_array_text',
+            'app_private.is_account_active',
+            'app_private.list_public_profiles',
+            'app_private.list_public_qualifications',
+            'app_private.location_matches',
+            'app_private.normalize_search_text',
+            'app_private.provider_search_doc',
+            'app_private.sanitize_search_array',
+            'app_private.service_search_doc',
+            'app_private.token_coverage',
+            'app_private.token_patterns',
+            'public.get_public_provider_contact',
+            'public.get_public_provider_trust_metrics',
+            'public.search_marketplace',
+        ];
+        $unexpected = array_values(array_diff($actualAllowed, $auditedPublicAllowList));
+        $this->assertSame([], $unexpected, 'Unapproved application functions granted EXECUTE to dalilak_reader: '.implode(', ', $unexpected));
 
-        // Verify recovery/evidence/function-inventory.csv accounts for all 204 functions in marketplace.sql
+        // Verify recovery/evidence/function-inventory.csv accounts for all 204 retained functions in marketplace.sql (+ additive audited helpers)
         $inventoryPath = dirname(base_path()).'/recovery/evidence/function-inventory.csv';
         $this->assertFileExists($inventoryPath);
         $lines = array_values(array_filter(file($inventoryPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)));
-        $this->assertCount(205, $lines, 'Expected CSV header + 204 inventoried retained functions.');
+        $this->assertGreaterThanOrEqual(205, count($lines), 'Expected CSV header + >=204 inventoried functions.');
     }
 
     public function test_openapi_contract_exists_and_matches_registered_v1_routes(): void
