@@ -54,18 +54,18 @@ R04,GET,/provider/payment-methods,provider,no,local-tested,List provider's own l
 R04,POST,/provider/payment-methods,provider,no,local-tested,Create or update provider local payment method
 R04,PATCH,/provider/payment-methods/{id},provider_owner,no,local-tested,Toggle active status of own payment method
 R04,DELETE,/provider/payment-methods/{id},provider_owner,no,local-tested,Delete own payment method
-R05,GET,/requests/{id}/payments,request_participant,no,proposed,"Get request payment coordination data, financial agreement, receipts & computed payment gate"
-R05,POST,/requests/{id}/payments/agreement/propose,request_provider,yes,proposed,Provider proposes or updates request financial agreement
-R05,POST,/requests/{id}/payments/agreement/approve,request_customer,no,proposed,Customer approves request financial agreement
-R05,POST,/requests/{id}/payments/receipts,request_customer,no,proposed,"Customer uploads local transfer receipt (5MB magic bytes, advisory-lock duplicate pending guard)"
-R05,POST,/requests/{id}/payments/receipts/{receiptId}/review,request_provider,no,proposed,"Provider atomically approves or rejects payment receipt, recomputes payment gate & logs immutable audit"
-R05,GET,/requests/{id}/payments/receipts/{receiptId}/file-url,request_participant_or_admin,no,proposed,Issue short-lived signed/streamed access URL for private payment receipt (participants or payments:read admin)
+R05,GET,/requests/{id}/payments,request_participant,no,local-tested,"Get request payment coordination data, financial agreement, receipts & computed payment gate"
+R05,POST,/requests/{id}/payments/agreement/propose,request_provider,yes,local-tested,Provider proposes or updates request financial agreement
+R05,POST,/requests/{id}/payments/agreement/approve,request_customer,no,local-tested,Customer approves request financial agreement
+R05,POST,/requests/{id}/payments/receipts,request_customer,yes,local-tested,"Customer uploads local transfer receipt (5MB magic bytes, advisory-lock duplicate pending guard)"
+R05,POST,/requests/{id}/payments/receipts/{receiptId}/review,request_provider,no,local-tested,"Provider atomically approves or rejects payment receipt, recomputes payment gate & logs immutable audit"
+R05,GET,/requests/{id}/payments/receipts/{receiptId}/file-url,request_participant_or_admin,no,local-tested,Issue short-lived signed/streamed access URL for private payment receipt (participants or payments:read admin)
 R06,GET,/customer/dashboard,authenticated,no,proposed,"Customer dashboard summary (recent requests, unread chat counts, favorites & notifications summary)"
 R06,GET,/provider/dashboard,provider,no,proposed,"Provider dashboard summary (incoming/active requests, readiness, trust metrics, unread chat)"
-R05,GET,/requests,authenticated,no,proposed,Paginated requests scoped by role query (`role=customer|provider`)
-R05,POST,/requests,authenticated,no,proposed,"Create service request (blocks self-booking, enforces trust capability & advisory-lock duplicate active guard)"
-R05,GET,/requests/{id},request_participant,no,proposed,"Get request detail, privacy-safe counterpart profile, status history & unread chat count"
-R05,POST,/requests/{id}/transition,request_participant,no,proposed,"Execute validated state transition (`accept`, `reject`, `cancel`, `start_execution`) enforcing payment gates"
+R05,GET,/requests,authenticated,no,local-tested,Paginated requests scoped by role query (`role=customer|provider`)
+R05,POST,/requests,authenticated,yes,local-tested,"Create service request (blocks self-booking, enforces trust capability & advisory-lock duplicate active guard)"
+R05,GET,/requests/{id},request_participant,no,local-tested,"Get request detail, privacy-safe counterpart profile, status history & unread chat count"
+R05,POST,/requests/{id}/transition,request_participant,no,local-tested,"Execute validated state transition (`accept`, `reject`, `cancel`, `start_execution`) enforcing payment gates"
 R06,GET,/requests/{id}/deliveries,request_participant,no,proposed,List delivery submissions & files for request
 R06,POST,/requests/{id}/deliveries,request_provider,no,proposed,"Provider submits delivery (max 5 files, 10MB/file, 25MB total, magic bytes + OOXML, or max 5 HTTPS links)"
 R06,GET,/requests/{id}/deliveries/files/{fileId}/download-url,request_participant_or_admin,no,proposed,Issue short-lived signed/streamed access URL for delivery file (participants or permitted admin)

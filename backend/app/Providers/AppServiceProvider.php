@@ -159,6 +159,26 @@ class AppServiceProvider extends ServiceProvider
                 ->response($tooManyAttemptsResponse);
         });
 
+        // R05 Service request & financial agreement writes: 30 req / min per user + IP
+        RateLimiter::for('request-write', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinute(30)
+                ->by("request-write:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R05 Private payment receipt uploads: 20 req / 10 min per user + IP
+        RateLimiter::for('receipt-upload', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(10, 20)
+                ->by("receipt-upload:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
         // AI endpoints: 60 / 10 min per authenticated user (+ 2x IP ceiling) or 40 / 10 min per guest IP
         RateLimiter::for('ai', static function (Request $request) use ($tooManyAttemptsResponse) {
             $ip = TrustedClientIp::resolve($request);

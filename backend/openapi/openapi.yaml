@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Dalilak Platform API
-  version: 1.0.0-r04
+  version: 1.0.0-r05
   description: >
     Single versioned Laravel API contract for Dalilak web BFF and future Flutter clients.
-    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification).
+    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification + R05 service orders, 8-state lifecycle, financial agreements, local transfer receipts, atomic payment gates & counterpart privacy projection).
 servers:
   - url: http://127.0.0.1:8000
     description: Local isolated development backend
@@ -29,6 +29,10 @@ tags:
     description: Administrative KYC review queue, optimistic locking decision workflow, and audited raw-byte document streaming
   - name: InternalWorker
     description: Constant-time CRON_SECRET protected internal screening & retention purge endpoints
+  - name: Requests
+    description: Service order creation, atomic duplicate guard (062), 8-state lifecycle transitions, and privacy-safe counterpart projection
+  - name: Payments
+    description: Versioned financial agreements, private local transfer receipts, atomic payment gates (063), immutable audit trail, and provider-only confirmation
 paths:
   /api/v1/health/live:
     get:
@@ -2322,7 +2326,613 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
-components:
+  /api/v1/requests:
+    get:
+      operationId: requestsList
+      tags: [Requests]
+      summary: List paginated service requests for authenticated customer or provider role with exact per-status counts
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [customer, provider]
+            default: customer
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, pending, accepted, in_progress, delivered, revision_requested, completed, rejected, cancelled]
+            default: all
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, active, action_required, closed]
+            default: all
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Paginated service requests and exact statusCounts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      operationId: requestsCreate
+      tags: [Requests]
+      summary: Create a pending service request with atomic 062 duplicate guard, self-booking block, remote null location, order chat context, and scoped Idempotency-Key support
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serviceId, providerId, description, deliveryType]
+              properties:
+                serviceId:
+                  type: string
+                  format: uuid
+                providerId:
+                  type: string
+                  format: uuid
+                description:
+                  type: string
+                  minLength: 10
+                  maxLength: 3000
+                deliveryType:
+                  type: string
+                  enum: [in_person, remote, both]
+                location:
+                  type: string
+                  nullable: true
+                  description: Required (2..250 chars) for in_person/both; forcibly stored as null for remote requests.
+      responses:
+        '201':
+          description: Service request created in pending status with active order chat context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Self-booking forbidden or trust restriction active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Active or disputed request already exists for (customer, provider, service) or Idempotency-Key payload conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/requests/init/{serviceId}:
+    get:
+      operationId: requestsGetInitData
+      tags: [Requests]
+      summary: Prepare new service request page context including active duplicate check
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Service, provider, customer profile, and existingActiveRequest snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          description: Service or provider unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/requests/{id}:
+    get:
+      operationId: requestsGetDetail
+      tags: [Requests]
+      summary: Fetch full service request detail with privacy-safe counterpart profile (get_request_counterpart_profile), immutable status history, payment coordination, allowed actions, and chat context
+      x-role: participant_or_admin_read
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [customer, provider]
+      responses:
+        '200':
+          description: Enriched service request detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Request not found or invisible to non-participant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/requests/{id}/transition:
+    post:
+      operationId: requestsTransition
+      tags: [Requests]
+      summary: Execute an explicit role-scoped order action (accept, reject, cancel, start_execution); rejects blanket status overrides, unilateral provider completion, and R06 delivery transitions
+      x-role: participant
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [accept, reject, cancel, start_execution]
+      responses:
+        '200':
+          description: Order transitioned atomically and recorded in immutable request_status_history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Invalid state transition or terminal status locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Payment gate blocked, paid remote payment method missing, raw status override rejected, or delivery transition closed until R06
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/requests/{id}/payments:
+    get:
+      operationId: paymentsGetCoordination
+      tags: [Payments]
+      summary: Get request payment coordination data (agreement, active receiving methods when allowed, sanitized receipts omitting raw storage path, minor-unit payment gate, waiting state, immutable audit logs)
+      x-role: participant_or_payments_read_admin
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Payment coordination snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Request not found or invisible to non-participant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/requests/{id}/payments/agreement/propose:
+    post:
+      operationId: paymentsProposeAgreement
+      tags: [Payments]
+      summary: Assigned provider proposes versioned financial agreement terms (upfront_full, partial_deposit, upon_completion, free_service) with scoped Idempotency-Key support
+      x-role: assigned_provider
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentTiming, agreedCurrency]
+              properties:
+                paymentTiming:
+                  type: string
+                  enum: [upfront_full, partial_deposit, upon_completion, free_service]
+                agreedCurrency:
+                  type: string
+                  enum: [YER, SAR, USD]
+                agreedAmount:
+                  type: number
+                  nullable: true
+                upfrontRequiredAmount:
+                  type: number
+                  default: 0
+                isFree:
+                  type: boolean
+                  default: false
+                executionDurationHours:
+                  type: integer
+                  minimum: 1
+                  maximum: 4320
+                  nullable: true
+                paymentTermsNote:
+                  type: string
+                  maxLength: 600
+                  nullable: true
+      responses:
+        '200':
+          description: Versioned agreement proposed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Agreement already approved/locked or Idempotency-Key payload conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/requests/{id}/payments/agreement/approve:
+    post:
+      operationId: paymentsApproveAgreement
+      tags: [Payments]
+      summary: Customer approves exact versioned financial agreement (stale expectedVersion returns 409)
+      x-role: request_customer
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                expectedVersion:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Financial agreement approved and locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Version mismatch or agreement already approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/requests/{id}/payments/receipts:
+    post:
+      operationId: paymentsUploadReceipt
+      tags: [Payments]
+      summary: Customer uploads private transfer receipt (<= 5 MB PDF/JPG/PNG/WebP with magic bytes); enforces atomic 063 duplicate pending guard, currency match, no overpayment, and scoped Idempotency-Key
+      x-role: request_customer
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [transferredAmount, currencyCode, transferChannelName, transferDate, senderName, receiptFile]
+              properties:
+                transferredAmount:
+                  type: number
+                currencyCode:
+                  type: string
+                  enum: [YER, SAR, USD]
+                transferChannelName:
+                  type: string
+                transferReference:
+                  type: string
+                  nullable: true
+                transferDate:
+                  type: string
+                  format: date
+                senderName:
+                  type: string
+                customerNote:
+                  type: string
+                  nullable: true
+                paymentMethodId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                receiptFile:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Private transfer receipt uploaded in pending_review status (does not unlock payment gate until provider confirmation)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Pending receipt already exists (063 advisory lock), duplicate active transfer reference, or Idempotency-Key conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Currency mismatch, overpayment rejected, invalid file type/size, or agreement not approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/requests/{id}/payments/receipts/{receiptId}/review:
+    post:
+      operationId: paymentsReviewReceipt
+      tags: [Payments]
+      summary: Assigned provider ONLY confirms or rejects a pending transfer receipt atomically via review_payment_receipt_atomic (admins strictly forbidden 403)
+      x-role: assigned_provider
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [confirmed, rejected]
+                rejectionReason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  nullable: true
+                providerReviewNote:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+      responses:
+        '200':
+          description: Receipt decision recorded atomically with immutable payment_receipt_audit_logs entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Non-provider or admin attempted to confirm/reject receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Receipt already reviewed or request in terminal status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/requests/{id}/payments/receipts/{receiptId}/file-url:
+    get:
+      operationId: paymentsReceiptFileUrl
+      tags: [Payments]
+      summary: Issue short-lived (300s) HMAC signed URL to preview private payment receipt (participants or payments:read admin only)
+      x-role: participant_or_payments_read_admin
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Short-lived signed URL (300s TTL)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Receipt not found or invisible to non-participant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/storage/payment-receipts/{receiptId}:
+    get:
+      operationId: storageStreamPaymentReceipt
+      tags: [Payments]
+      summary: Stream private payment receipt bytes via HMAC signed URL with strict no-store, sandbox CSP, and CORP same-origin headers
+      x-role: signed_url
+      parameters:
+        - name: receiptId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: actor
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: expires
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: signature
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Raw private payment receipt bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Receipt file unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   securitySchemes:
     BearerAuth:
       type: http
@@ -2358,6 +2968,14 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._-]{8,64}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional actor-scoped idempotency key (8..128 safe ASCII chars). Replays 2xx response on identical payload; returns 409 IDEMPOTENCY_CONFLICT on payload mismatch.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{8,128}$'
 
   headers:
     NoStoreCacheControl:

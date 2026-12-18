@@ -1,5 +1,8 @@
 import "server-only";
 
+import { isLaravelRequestsAdapterEnabled } from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type {
   ProfileRow,
@@ -21,6 +24,34 @@ export async function getServiceRequestInitData(
   serviceId: string,
   userId: string,
 ) {
+  if (isLaravelRequestsAdapterEnabled()) {
+    const trimmedId = serviceId.trim();
+    if (!trimmedId) {
+      return null;
+    }
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return null;
+    }
+    const res = await laravelFetch<{
+      service: ServiceRow;
+      provider: ProviderProfileRow & { avatar_url: string | null };
+      customerProfile: ProfileRow | null;
+      existingActiveRequest: {
+        id: string;
+        status: RequestStatus;
+        hasActiveDispute: boolean;
+      } | null;
+    }>(`/api/v1/requests/init/${encodeURIComponent(trimmedId)}`, {
+      method: "GET",
+      bearerToken: token,
+    });
+    if (!res.ok) {
+      return null;
+    }
+    return res.data;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 

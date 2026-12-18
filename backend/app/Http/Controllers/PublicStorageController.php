@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ProviderProfileService;
+use App\Services\RequestPaymentService;
 use App\Support\ProviderStorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +22,7 @@ final class PublicStorageController
 
     public function __construct(
         private readonly ProviderProfileService $profiles,
+        private readonly RequestPaymentService $payments,
     ) {}
 
     /**
@@ -79,6 +81,59 @@ final class PublicStorageController
             'Content-Type' => (string) $result['mimeType'],
             'Content-Length' => (string) strlen((string) $result['bytes']),
             'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+            'Referrer-Policy' => 'no-referrer',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ]);
+    }
+
+    /**
+     * GET /api/v1/storage/payment-receipts/{receiptId}?actor=<uuid>&expires=<ts>&signature=<hmac>
+     *
+     * Verifies HMAC temporary signature (300s TTL), re-checks participant or `payments:read`
+     * admin authorization inside RLS, and streams private receipt bytes with strict
+     * `no-store`, `CSP: default-src 'none'; sandbox`, and `CORP: same-origin` (`F-034`, `T-PAY-02`).
+     */
+    public function serveSignedPaymentReceipt(Request $request, string $receiptId): Response
+    {
+        if (! $request->hasValidSignature()) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'INVALID_OR_EXPIRED_SIGNATURE',
+                    'message' => 'Signed payment receipt URL is invalid or expired.',
+                ],
+                'meta' => ['requestId' => (string) ($request->attributes->get('request_id') ?? '')],
+            ], 403)->header('Cache-Control', 'no-store, max-age=0');
+        }
+
+        $actorId = trim((string) $request->query('actor', ''));
+        $result = $this->payments->readSignedReceipt($actorId, $receiptId);
+
+        if (! $result['ok']) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => ((int) ($result['status'] ?? 403)) === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+                    'message' => 'Payment receipt file is unavailable.',
+                ],
+                'meta' => ['requestId' => (string) ($request->attributes->get('request_id') ?? '')],
+            ], (int) ($result['status'] ?? 403))->header('Cache-Control', 'no-store, max-age=0');
+        }
+
+        $mimeType = (string) $result['mimeType'];
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', (string) $result['fileName']) ?: 'receipt';
+        $disposition = $mimeType === 'application/pdf' ? 'attachment' : 'inline';
+
+        return response((string) $result['bytes'], 200, [
+            'Content-Type' => $mimeType,
+            'Content-Length' => (string) strlen((string) $result['bytes']),
+            'Content-Disposition' => $disposition.'; filename="'.$safeName.'"',
             'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
             'Pragma' => 'no-cache',
             'Expires' => '0',

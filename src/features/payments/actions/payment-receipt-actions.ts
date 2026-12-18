@@ -10,8 +10,13 @@ import {
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelRequestsAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   buildUuidStoragePath,
   createSupabaseServerClient,
@@ -306,7 +311,26 @@ async function verifyRequestPaymentParticipant(
 export async function getRequestPaymentCoordinationData(
   requestId: string,
 ): Promise<RequestPaymentCoordinationData | null> {
-  if (!isSupabaseConfigured() || !requestId) {
+  if (!requestId) {
+    return null;
+  }
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return null;
+    }
+    const res = await laravelFetch<RequestPaymentCoordinationData>(
+      `/api/v1/requests/${encodeURIComponent(requestId.trim())}/payments`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    return res.ok ? res.data : null;
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
@@ -573,6 +597,84 @@ export async function proposeRequestFinancialAgreementAction(
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
 
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = proposeFinancialAgreementSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const issueMsg = parsed.error.issues[0]?.message;
+      const localizedMessage =
+        issueMsg === "INVALID_DEPOSIT_AMOUNT"
+          ? tPay("feedback.invalidDepositError")
+          : issueMsg === "AGREED_AMOUNT_REQUIRED"
+            ? tPay("feedback.invalidAmountError")
+            : issueMsg === "FREE_SERVICE_EXPLICIT_FLAG_REQUIRED"
+              ? tPay("feedback.freeServiceConfirmRequired")
+              : tPay("feedback.validationError");
+
+      return {
+        success: false,
+        error: {
+          code:
+            issueMsg === "INVALID_DEPOSIT_AMOUNT"
+              ? PAYMENT_ERROR_CODES.INVALID_DEPOSIT_AMOUNT
+              : PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+          message: localizedMessage,
+        },
+      };
+    }
+
+    const values = parsed.data;
+    const res = await laravelFetch<RequestPaymentCoordinationData>(
+      `/api/v1/requests/${encodeURIComponent(values.requestId)}/payments/agreement/propose`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: {
+          paymentTiming: values.paymentTiming,
+          agreedAmount:
+            values.paymentTiming === "free_service" ? 0 : values.agreedAmount,
+          agreedCurrency: values.agreedCurrency,
+          upfrontRequiredAmount:
+            values.paymentTiming === "partial_deposit"
+              ? values.upfrontRequiredAmount
+              : values.paymentTiming === "upfront_full"
+                ? (values.agreedAmount ?? 0)
+                : 0,
+          isFree: values.paymentTiming === "free_service" && values.isFree === true,
+          executionDurationHours: values.executionDurationHours ?? null,
+          paymentTermsNote: values.paymentTermsNote ?? null,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tPay("feedback.termsSaveError"),
+        },
+      };
+    }
+
+    revalidatePaymentRequestRoutes(values.requestId);
+    return {
+      success: true,
+      data: res.data,
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -740,6 +842,58 @@ export async function approveRequestFinancialAgreementAction(
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
 
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = approveFinancialAgreementSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+          message: tPay("feedback.validationError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<RequestPaymentCoordinationData>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/payments/agreement/approve`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: {
+          expectedVersion: parsed.data.expectedVersion,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tPay("feedback.agreementApproveError"),
+        },
+      };
+    }
+
+    revalidatePaymentRequestRoutes(parsed.data.requestId);
+    return {
+      success: true,
+      data: res.data,
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -893,6 +1047,60 @@ export async function uploadPaymentReceiptAction(
 ): Promise<ActionResult<RequestPaymentCoordinationData>> {
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const rawRequestId = formData.get("requestId");
+    const requestId =
+      typeof rawRequestId === "string" ? rawRequestId.trim() : "";
+    if (!PAYMENT_UUID_REGEX.test(requestId)) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+          message: tPay("feedback.validationError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      coordination: RequestPaymentCoordinationData;
+    }>(
+      `/api/v1/requests/${encodeURIComponent(requestId)}/payments/receipts`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: formData,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || PAYMENT_ERROR_CODES.UPLOAD_FAILED,
+          message: res.error.message || tPay("feedback.uploadFailedError"),
+        },
+      };
+    }
+
+    revalidatePaymentRequestRoutes(requestId);
+    return {
+      success: true,
+      data: res.data.coordination,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -1264,6 +1472,69 @@ export async function reviewPaymentReceiptAction(
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
 
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = reviewPaymentReceiptSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const isMissingReason = parsed.error.issues.some(
+        (i) => i.message === "REJECTION_REASON_REQUIRED",
+      );
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+          message: isMissingReason
+            ? tPay("feedback.rejectionReasonRequired")
+            : tPay("feedback.validationError"),
+        },
+      };
+    }
+
+    const values = parsed.data;
+    const res = await laravelFetch<RequestPaymentCoordinationData>(
+      `/api/v1/payments/receipts/${encodeURIComponent(values.receiptId)}/review`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: {
+          decision: values.decision,
+          rejectionReason:
+            values.decision === "rejected" ? values.rejectionReason : null,
+          providerReviewNote: values.providerReviewNote ?? null,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || PAYMENT_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tPay("feedback.reviewSaveError"),
+        },
+      };
+    }
+
+    if (res.data.requestId) {
+      revalidatePaymentRequestRoutes(res.data.requestId);
+    }
+    return {
+      success: true,
+      data: res.data,
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -1436,6 +1707,63 @@ export async function getPaymentReceiptSignedUrlAction(
 > {
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const normalizedReceiptId =
+      typeof receiptId === "string" ? receiptId.trim() : "";
+    if (!PAYMENT_UUID_REGEX.test(normalizedReceiptId)) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.VALIDATION_ERROR,
+          message: tPay("feedback.receiptNotFound"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      signedUrl: string;
+      mimeType: AllowedReceiptMimeType;
+      fileName: string;
+    }>(
+      `/api/v1/payments/receipts/${encodeURIComponent(normalizedReceiptId)}/file-url`,
+      {
+        method: "GET",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || PAYMENT_ERROR_CODES.NOT_FOUND,
+          message: res.error.message || tPay("feedback.previewFailedError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        signedUrl: res.data.signedUrl,
+        mimeType: res.data.mimeType,
+        fileName: res.data.fileName,
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

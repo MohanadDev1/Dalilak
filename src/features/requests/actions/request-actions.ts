@@ -27,8 +27,13 @@ import { getRequestDeliveriesData } from "../delivery/actions";
 import { getRequestDisputesData } from "../disputes/actions";
 import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelRequestsAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type {
   ActionResult,
@@ -606,6 +611,104 @@ export async function createServiceRequestAction(
     getTranslations({ locale, namespace: "Requests" }),
     getServerRequestValidationMessages(locale),
   ]);
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const rawServiceId =
+      input instanceof FormData ? input.get("service_id") : input.service_id;
+    const rawProviderId =
+      input instanceof FormData ? input.get("provider_id") : input.provider_id;
+    const rawDescription =
+      input instanceof FormData ? input.get("description") : input.description;
+    const rawDeliveryType =
+      input instanceof FormData
+        ? input.get("delivery_type")
+        : input.delivery_type;
+    const rawLocation =
+      input instanceof FormData ? input.get("location") : input.location;
+
+    const deliveryType =
+      typeof rawDeliveryType === "string"
+        ? rawDeliveryType.trim().toLowerCase()
+        : "";
+    const location =
+      deliveryType === "remote"
+        ? null
+        : typeof rawLocation === "string"
+          ? rawLocation.trim()
+          : null;
+
+    const res = await laravelFetch<{
+      id: string;
+      request: ServiceRequest;
+    }>("/api/v1/requests", {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: {
+        serviceId: typeof rawServiceId === "string" ? rawServiceId.trim() : "",
+        providerId:
+          typeof rawProviderId === "string" ? rawProviderId.trim() : "",
+        description:
+          typeof rawDescription === "string" ? rawDescription.trim() : "",
+        deliveryType,
+        location,
+      },
+    });
+
+    if (!res.ok) {
+      const code = res.error.code;
+      const mappedCode =
+        code === "SELF_REQUEST_FORBIDDEN"
+          ? REQUEST_ERROR_CODES.SELF_REQUEST
+          : code === "ACTIVE_REQUEST_EXISTS"
+            ? REQUEST_ERROR_CODES.ACTIVE_REQUEST_EXISTS
+            : code === "PROVIDER_UNAVAILABLE"
+              ? REQUEST_ERROR_CODES.PROVIDER_UNAVAILABLE
+              : code === "SERVICE_UNAVAILABLE"
+                ? REQUEST_ERROR_CODES.SERVICE_UNAVAILABLE
+                : code === "TRUST_RESTRICTION_BLOCKED"
+                  ? "TRUST_RESTRICTION_ACTIVE"
+                  : code === "UNAUTHORIZED" || res.status === 401
+                    ? REQUEST_ERROR_CODES.UNAUTHORIZED
+                    : code || REQUEST_ERROR_CODES.SAVE_FAILED;
+      return {
+        success: false,
+        error: {
+          code: mappedCode,
+          message: res.error.message || tReq("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidatePath("/ar/customer/dashboard");
+    revalidatePath("/en/customer/dashboard");
+    revalidatePath("/ar/account");
+    revalidatePath("/en/account");
+    revalidatePath("/ar/customer/requests");
+    revalidatePath("/en/customer/requests");
+    revalidatePath("/ar/provider/dashboard");
+    revalidatePath("/en/provider/dashboard");
+    revalidatePath("/ar/workspace");
+    revalidatePath("/en/workspace");
+    revalidatePath("/ar/provider/requests");
+    revalidatePath("/en/provider/requests");
+
+    return {
+      success: true,
+      data: res.data.request,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -1187,6 +1290,44 @@ export async function getPaginatedCustomerRequests(
     statusCounts: defaultCounts,
   };
 
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return emptyResult;
+    }
+
+    const page = Math.max(1, options?.page ?? 1);
+    const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
+    const params = new URLSearchParams({
+      role: "customer",
+      status: options?.status ?? "all",
+      group: options?.group ?? "all",
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+
+    const res = await laravelFetch<PaginatedCustomerRequestsResult>(
+      `/api/v1/requests?${params.toString()}`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+
+    if (!res.ok) {
+      return emptyResult;
+    }
+
+    return {
+      requests: Array.isArray(res.data.requests) ? res.data.requests : [],
+      totalCount: Number(res.data.totalCount ?? 0),
+      page: Number(res.data.page ?? page),
+      pageSize: Number(res.data.pageSize ?? pageSize),
+      totalPages: Math.max(1, Number(res.data.totalPages ?? 1)),
+      statusCounts: { ...defaultCounts, ...(res.data.statusCounts ?? {}) },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return emptyResult;
   }
@@ -1316,6 +1457,45 @@ export async function getPaginatedProviderRequests(
     totalPages: 1,
     statusCounts: defaultCounts,
   };
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return emptyResult;
+    }
+
+    const page = Math.max(1, options?.page ?? 1);
+    const pageSize = Math.max(1, Math.min(options?.pageSize ?? 10, 50));
+    const params = new URLSearchParams({
+      role: "provider",
+      status: options?.status ?? "all",
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+
+    const res = await laravelFetch<PaginatedProviderRequestsResult>(
+      `/api/v1/requests?${params.toString()}`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+
+    if (!res.ok) {
+      return emptyResult;
+    }
+
+    return {
+      hasProviderProfile: Boolean(res.data.hasProviderProfile),
+      providerId: res.data.providerId ?? null,
+      requests: Array.isArray(res.data.requests) ? res.data.requests : [],
+      totalCount: Number(res.data.totalCount ?? 0),
+      page: Number(res.data.page ?? page),
+      pageSize: Number(res.data.pageSize ?? pageSize),
+      totalPages: Math.max(1, Number(res.data.totalPages ?? 1)),
+      statusCounts: { ...defaultCounts, ...(res.data.statusCounts ?? {}) },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return emptyResult;
@@ -1447,7 +1627,35 @@ export async function getProviderRequests(
 export async function getCustomerRequestById(
   requestId: string,
 ): Promise<ServiceRequest | null> {
-  if (!isSupabaseConfigured() || !requestId) {
+  if (!requestId) {
+    return null;
+  }
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return null;
+    }
+    const res = await laravelFetch<{ request: ServiceRequest }>(
+      `/api/v1/requests/${encodeURIComponent(requestId.trim())}?role=customer`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    if (!res.ok || !res.data?.request) {
+      return null;
+    }
+    return {
+      ...res.data.request,
+      deliveries_data: res.data.request.deliveries_data ?? null,
+      disputes_data: res.data.request.disputes_data ?? null,
+      deadline_data: res.data.request.deadline_data ?? null,
+      chat_data: res.data.request.chat_data ?? null,
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
@@ -1518,7 +1726,35 @@ export async function getCustomerRequestById(
 export async function getProviderRequestById(
   requestId: string,
 ): Promise<ServiceRequest | null> {
-  if (!isSupabaseConfigured() || !requestId) {
+  if (!requestId) {
+    return null;
+  }
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return null;
+    }
+    const res = await laravelFetch<{ request: ServiceRequest }>(
+      `/api/v1/requests/${encodeURIComponent(requestId.trim())}?role=provider`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    if (!res.ok || !res.data?.request) {
+      return null;
+    }
+    return {
+      ...res.data.request,
+      deliveries_data: res.data.request.deliveries_data ?? null,
+      disputes_data: res.data.request.disputes_data ?? null,
+      deadline_data: res.data.request.deadline_data ?? null,
+      chat_data: res.data.request.chat_data ?? null,
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 

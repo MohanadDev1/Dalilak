@@ -12,6 +12,8 @@ use App\Http\Controllers\ProviderPortfolioController;
 use App\Http\Controllers\ProviderProfileController;
 use App\Http\Controllers\ProviderServicesController;
 use App\Http\Controllers\PublicStorageController;
+use App\Http\Controllers\RequestPaymentController;
+use App\Http\Controllers\ServiceRequestController;
 use App\Http\Controllers\SystemController;
 use App\Http\Middleware\RequireActiveSession;
 use App\Http\Middleware\RequireCatalogReader;
@@ -215,4 +217,50 @@ Route::prefix('v1')->group(function () {
     Route::post('/internal/identity/screening/process', [IdentityVerificationController::class, 'processScreeningCron'])
         ->middleware('throttle:system-probe')
         ->name('internal.identity.screening.process');
+
+    // R05 Service Requests, 8-State Lifecycle, Financial Agreements, Local Transfer Receipts & Audit Trail
+    Route::prefix('requests')->middleware([RequireActiveSession::class])->group(function () {
+        Route::get('/', [ServiceRequestController::class, 'index'])->name('requests.index');
+        Route::get('/init/{serviceId}', [ServiceRequestController::class, 'initData'])->name('requests.init');
+        Route::post('/', [ServiceRequestController::class, 'store'])
+            ->middleware('throttle:request-write')
+            ->name('requests.store');
+        Route::get('/{id}', [ServiceRequestController::class, 'show'])->name('requests.show');
+        Route::post('/{id}/transition', [ServiceRequestController::class, 'transition'])
+            ->middleware('throttle:request-write')
+            ->name('requests.transition');
+
+        // Request payment coordination, versioned agreements, private transfer receipts & provider review
+        Route::get('/{id}/payments', [RequestPaymentController::class, 'show'])->name('requests.payments.show');
+        Route::post('/{id}/payments/agreement/propose', [RequestPaymentController::class, 'proposeAgreement'])
+            ->middleware('throttle:request-write')
+            ->name('requests.payments.agreement.propose');
+        Route::post('/{id}/payments/agreement/approve', [RequestPaymentController::class, 'approveAgreement'])
+            ->middleware('throttle:request-write')
+            ->name('requests.payments.agreement.approve');
+        Route::post('/{id}/payments/receipts', [RequestPaymentController::class, 'uploadReceipt'])
+            ->middleware(['allow-multipart', 'throttle:receipt-upload'])
+            ->name('requests.payments.receipts.store');
+        Route::post('/{id}/payments/receipts/{receiptId}/review', [RequestPaymentController::class, 'reviewReceipt'])
+            ->middleware('throttle:request-write')
+            ->name('requests.payments.receipts.review');
+        Route::get('/{id}/payments/receipts/{receiptId}/file-url', [RequestPaymentController::class, 'receiptFileUrl'])
+            ->middleware('throttle:identity-preview')
+            ->name('requests.payments.receipts.file-url');
+    });
+
+    // R05 Receipt-ID BFF aliases (same strict RLS & assigned-provider-only enforcement)
+    Route::prefix('payments/receipts')->middleware([RequireActiveSession::class])->group(function () {
+        Route::post('/{receiptId}/review', [RequestPaymentController::class, 'reviewReceiptById'])
+            ->middleware('throttle:request-write')
+            ->name('payments.receipts.review-by-id');
+        Route::get('/{receiptId}/file-url', [RequestPaymentController::class, 'receiptFileUrlById'])
+            ->middleware('throttle:identity-preview')
+            ->name('payments.receipts.file-url-by-id');
+    });
+
+    // R05 Short-lived HMAC Signed Private Payment Receipt Stream (300s TTL, participants or payments:read admin)
+    Route::get('/storage/payment-receipts/{receiptId}', [PublicStorageController::class, 'serveSignedPaymentReceipt'])
+        ->middleware('throttle:identity-preview')
+        ->name('storage.payment-receipts.show');
 });

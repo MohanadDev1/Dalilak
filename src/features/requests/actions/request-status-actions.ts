@@ -8,8 +8,13 @@ import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { hasValidActivePaymentMethod } from "@/features/payments/lib/payment-method-validation";
 import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelRequestsAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type { ActionResult, Database, Locale } from "@/types";
 import {
@@ -96,6 +101,107 @@ export async function updateRequestStatusAction(
 ): Promise<ActionResult<ServiceRequest>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const requestId = input.request_id?.trim();
+    const targetStatus = input.new_status;
+    if (
+      !requestId ||
+      !targetStatus ||
+      !(ALL_REQUEST_STATUSES as readonly string[]).includes(targetStatus)
+    ) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
+
+    const actionMap: Record<string, string | null> = {
+      accepted: "accept",
+      rejected: "reject",
+      cancelled: "cancel",
+      in_progress: "start_execution",
+      delivered: "deliver",
+      revision_requested: "request_revision",
+      completed: "complete",
+    };
+    const explicitAction = actionMap[targetStatus] ?? null;
+    if (!explicitAction) {
+      return {
+        success: false,
+        error: {
+          code: "REQUEST_INVALID_STATUS_TRANSITION",
+          message: tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      requestId: string;
+      previousStatus: string;
+      status: string;
+    }>(`/api/v1/requests/${encodeURIComponent(requestId)}/transition`, {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: { action: explicitAction },
+    });
+
+    if (!res.ok) {
+      const code = res.error.code;
+      const mappedCode =
+        code === "NOT_FOUND"
+          ? "REQUEST_NOT_FOUND"
+          : code === "INVALID_STATUS_TRANSITION" || code === "TERMINAL_STATUS_LOCKED"
+            ? "REQUEST_INVALID_STATUS_TRANSITION"
+            : code === "UNAUTHORIZED" || res.status === 401
+              ? REQUEST_ERROR_CODES.UNAUTHORIZED
+              : code || REQUEST_ERROR_CODES.SAVE_FAILED;
+      return {
+        success: false,
+        error: {
+          code: mappedCode,
+          message: res.error.message || tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
+
+    revalidateStatusRoutes(requestId);
+    const preferCustomer =
+      expectedRole === "customer" || explicitAction === "cancel";
+    const enriched = preferCustomer
+      ? await getCustomerRequestById(requestId)
+      : await getProviderRequestById(requestId);
+
+    if (!enriched) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.SAVE_FAILED,
+          message: tReq("feedback.genericError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: enriched,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -422,6 +528,67 @@ export async function startProviderRequestProgressAction(
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
 
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const trimmedId = requestId?.trim();
+    if (!trimmedId) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      requestId: string;
+      status: string;
+    }>(`/api/v1/requests/${encodeURIComponent(trimmedId)}/transition`, {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: { action: "start_execution" },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || "REQUEST_INVALID_STATUS_TRANSITION",
+          message: res.error.message || tReq("feedback.invalidTransitionError"),
+        },
+      };
+    }
+
+    revalidateStatusRoutes(trimmedId);
+    const enriched = await getProviderRequestById(trimmedId);
+    if (!enriched) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.SAVE_FAILED,
+          message: tReq("feedback.genericError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: enriched,
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -564,6 +731,52 @@ export async function getRequestStatusHistoryAction(
 ): Promise<ActionResult<RequestStatusHistoryItem[]>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelRequestsAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REQUEST_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+    const trimmedId = requestId?.trim();
+    if (!trimmedId) {
+      return {
+        success: false,
+        error: {
+          code: "REQUEST_NOT_FOUND",
+          message: tReq("feedback.notFoundError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      request: ServiceRequest;
+    }>(`/api/v1/requests/${encodeURIComponent(trimmedId)}`, {
+      method: "GET",
+      bearerToken: token,
+      locale,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code === "NOT_FOUND" ? "REQUEST_NOT_FOUND" : res.error.code,
+          message: res.error.message || tReq("feedback.notFoundError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: res.data.request?.status_history ?? [],
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
