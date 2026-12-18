@@ -409,6 +409,22 @@ function seedR03Fixtures(dbName) {
   );
 }
 
+function seedR04Fixtures(dbName) {
+  ensurePgClusterRunning();
+  const secrets = loadOrCreateSecrets();
+  const ownerEnv = buildToolEnv({
+    DB_DATABASE: dbName,
+    DB_USERNAME: "dalilak_owner",
+    DB_PASSWORD: secrets.ownerPassword,
+  });
+  console.log(`[backend] Seeding deterministic R04 synthetic fixtures into ${dbName} as temporary dalilak_owner...`);
+  run(
+    PHP_BIN,
+    ["artisan", "db:seed", "--class=R04SyntheticFixtureSeeder", "--no-interaction"],
+    { cwd: BACKEND_DIR, env: ownerEnv },
+  );
+}
+
 function cleanupR03Fixtures(dbName) {
   ensurePgClusterRunning();
   const secrets = loadOrCreateSecrets();
@@ -438,6 +454,9 @@ switch (cmd) {
     break;
   case "seed-r03-test":
     seedR03Fixtures("dalilak_test");
+    break;
+  case "seed-r04-test":
+    seedR04Fixtures("dalilak_test");
     break;
   case "seed-r03-local":
     seedR03Fixtures("dalilak_local");

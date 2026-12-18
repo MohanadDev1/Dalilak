@@ -22,8 +22,13 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   buildUuidStoragePath,
   createSupabaseServerClient,
@@ -164,6 +169,61 @@ export async function upsertProviderProfileAction(
         code: PROVIDER_ERROR_CODES.VALIDATION_ERROR,
         message: validationMessages.required,
         fieldErrors: formatProfileZodErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      provider: { id: string; slug: string; userId?: string };
+    }>("/api/v1/provider/profile", {
+      method: "PUT",
+      bearerToken: token,
+      locale: resolvedLocale,
+      body: parsed.data,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    if (
+      targetUserId &&
+      res.data.provider.userId &&
+      targetUserId !== res.data.provider.userId
+    ) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.FORBIDDEN,
+          message: tProvider("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes(res.data.provider.slug);
+    return {
+      success: true,
+      data: {
+        slug: res.data.provider.slug,
+        providerId: res.data.provider.id,
       },
     };
   }
@@ -419,6 +479,47 @@ export async function toggleProviderStatusAction(
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      provider: { isAvailable: boolean; isPublished: boolean; slug?: string };
+    }>("/api/v1/provider/profile/status", {
+      method: "PATCH",
+      bearerToken: token,
+      locale: resolvedLocale,
+      body: updates,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes(res.data.provider.slug);
+    return {
+      success: true,
+      data: {
+        isAvailable: Boolean(res.data.provider.isAvailable),
+        isPublished: Boolean(res.data.provider.isPublished),
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -529,6 +630,58 @@ export async function addQualificationAction(
     getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const forward = new FormData();
+    forward.set("title", String(formData.get("title") ?? ""));
+    forward.set("institutionName", String(formData.get("institutionName") ?? ""));
+    forward.set(
+      "credentialType",
+      String(formData.get("credentialType") ?? "certificate"),
+    );
+    const issueYear = String(formData.get("issueYear") ?? "").trim();
+    if (issueYear) {
+      forward.set("issueYear", issueYear);
+    }
+    const docEntry = formData.get("document");
+    if (docEntry instanceof File && docEntry.size > 0) {
+      forward.set("document", docEntry);
+    }
+
+    const res = await laravelFetch<{ qualification: ProviderQualificationItem }>(
+      "/api/v1/provider/qualifications",
+      {
+        method: "POST",
+        bearerToken: token,
+        locale: resolvedLocale,
+        body: forward,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes();
+    return { success: true, data: res.data.qualification };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -730,6 +883,41 @@ export async function deleteQualificationAction(
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ deletedId: string }>(
+      `/api/v1/provider/qualifications/${encodeURIComponent(qualificationId.trim())}`,
+      {
+        method: "DELETE",
+        bearerToken: token,
+        locale: resolvedLocale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes();
+    return { success: true, data: undefined };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -854,6 +1042,55 @@ export async function getQualificationDocumentSignedUrlAction(
     getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      signedUrl: string;
+      fileName: string;
+      mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+      expiresInSeconds: number;
+      expiresAt: string;
+    }>(
+      `/api/v1/provider/qualifications/${encodeURIComponent(qualificationId.trim())}/document-url`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale: resolvedLocale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        signedUrl: res.data.signedUrl,
+        fileName: res.data.fileName,
+        mimeType: res.data.mimeType,
+        expiresInSeconds: res.data.expiresInSeconds,
+        expiresAt: res.data.expiresAt,
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -1066,6 +1303,48 @@ export async function saveProviderOnboardingDraftAction(
     };
   }
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      provider: { id: string; slug: string; isPublished: boolean };
+    }>("/api/v1/provider/profile/draft", {
+      method: "POST",
+      bearerToken: token,
+      locale: resolvedLocale,
+      body: parsed.data,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes(res.data.provider.slug);
+    return {
+      success: true,
+      data: {
+        providerId: res.data.provider.id,
+        slug: res.data.provider.slug,
+        isPublished: Boolean(res.data.provider.isPublished),
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -1267,6 +1546,48 @@ export async function publishProviderOnboardingAction(
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      provider: { slug: string };
+      publishedDraftServicesCount?: number;
+    }>("/api/v1/provider/profile/publish", {
+      method: "POST",
+      bearerToken: token,
+      locale: resolvedLocale,
+      body: { publishDraftServices: Boolean(options?.publishDraftServices) },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes(res.data.provider.slug);
+    return {
+      success: true,
+      data: {
+        slug: res.data.provider.slug,
+        publishedServicesCount: res.data.publishedDraftServicesCount ?? 0,
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -1418,6 +1739,50 @@ export async function acceptProviderTermsAction(
     getTranslations({ locale: resolvedLocale, namespace: "ProviderProfile" }),
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PROVIDER_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      termsVersion: string;
+      acceptedAt: string;
+      readiness: ProviderReadinessResult;
+    }>("/api/v1/provider/terms/accept", {
+      method: "POST",
+      bearerToken: token,
+      locale: resolvedLocale,
+      body: { termsVersion },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tProvider("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderRoutes();
+    return {
+      success: true,
+      data: {
+        termsVersion: res.data.termsVersion,
+        acceptedAt: res.data.acceptedAt,
+        readiness: res.data.readiness,
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

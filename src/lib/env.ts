@@ -543,6 +543,7 @@ export interface LaravelApiEnvConfig {
   timeAdapterEnabled: boolean;
   authAdapterEnabled: boolean;
   catalogAdapterEnabled: boolean;
+  providerAdapterEnabled: boolean;
   internalHealthToken: string | null;
 }
 
@@ -612,6 +613,11 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     false,
   );
 
+  const providerAdapterEnabled = parseStrictBooleanEnv(
+    process.env.DALILAK_PROVIDER_ADAPTER_ENABLED,
+    false,
+  );
+
   const rawToken = (process.env.DALILAK_INTERNAL_HEALTH_TOKEN ?? "").trim();
   const internalHealthToken =
     rawToken.length >= 16 && !PLACEHOLDER_VALUES.has(rawToken.toLowerCase())
@@ -625,6 +631,7 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     timeAdapterEnabled,
     authAdapterEnabled,
     catalogAdapterEnabled,
+    providerAdapterEnabled,
     internalHealthToken,
   };
 }
@@ -655,6 +662,13 @@ export function isLaravelCatalogAdapterEnabled(): boolean {
     return false;
   }
   return getLaravelApiConfig().catalogAdapterEnabled;
+}
+
+export function isLaravelProviderAdapterEnabled(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return getLaravelApiConfig().providerAdapterEnabled;
 }
 
 export function isAuthBackendConfigured(): boolean {

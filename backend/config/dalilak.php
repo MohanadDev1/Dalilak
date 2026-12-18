@@ -44,6 +44,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'max_json_body_bytes' => max(1024, (int) env('DALILAK_MAX_JSON_BODY_BYTES', 1048576)),
+    'max_multipart_body_bytes' => max(3 * 1024 * 1024, (int) env('DALILAK_MAX_MULTIPART_BODY_BYTES', 12 * 1024 * 1024)),
 
     /*
     |--------------------------------------------------------------------------
@@ -84,5 +85,29 @@ return [
         'service_policy_version' => '2026-12-v1',
         'local_mailbox_enabled' => filter_var(env('DALILAK_LOCAL_MAILBOX', false), FILTER_VALIDATE_BOOLEAN),
         'local_mailbox_path' => env('DALILAK_LOCAL_MAILBOX_PATH', storage_path('app/private/local-mailbox.jsonl')),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Provider Identity Verification & Screening Policy (R04)
+    |--------------------------------------------------------------------------
+    | External Vision AI processing is strictly DISABLED and fails closed by default
+    | (`external_ai_enabled = false`, `privacy_approved = false`, `zdr_required = true`).
+    | Real identity documents are NEVER transmitted externally without explicit authorization.
+    */
+    'cron_secret' => env('CRON_SECRET'),
+
+    'identity_screening' => [
+        'external_ai_enabled' => filter_var(env('IDENTITY_AI_EXTERNAL_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'privacy_approved' => filter_var(env('IDENTITY_AI_PRIVACY_APPROVED', false), FILTER_VALIDATE_BOOLEAN),
+        'zdr_required' => filter_var(env('IDENTITY_AI_ZDR_REQUIRED', true), FILTER_VALIDATE_BOOLEAN),
+        'provider_name' => (string) env('IDENTITY_AI_PROVIDER_NAME', 'openrouter'),
+        'vision_model' => (string) env('IDENTITY_AI_MODEL', 'openai/gpt-4o-mini'),
+        'api_key' => env('IDENTITY_AI_API_KEY'),
+        'daily_limit' => max(1, min(10000, (int) env('IDENTITY_SCREENING_DAILY_LIMIT', 200))),
+        'daily_budget_usd' => max(0.0, (float) env('IDENTITY_SCREENING_DAILY_BUDGET_USD', 2.0)),
+        'batch_size' => max(1, min(20, (int) env('IDENTITY_SCREENING_BATCH_SIZE', 5))),
+        'approved_retention_days' => max(7, min(730, (int) env('IDENTITY_RETENTION_APPROVED_DAYS', 90))),
+        'rejected_retention_days' => max(7, min(730, (int) env('IDENTITY_RETENTION_REJECTED_DAYS', 180))),
     ],
 ];

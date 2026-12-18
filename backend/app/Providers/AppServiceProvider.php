@@ -130,12 +130,31 @@ class AppServiceProvider extends ServiceProvider
                 ->response($tooManyAttemptsResponse);
         });
 
-        // Admin identity preview: 30 req/min per user + IP
-        RateLimiter::for('identity-preview', static function (Request $request) use ($tooManyAttemptsResponse) {
+        // Provider profile, services, portfolio & payment writes: 30 req / min per user + IP
+        RateLimiter::for('provider-write', static function (Request $request) use ($tooManyAttemptsResponse) {
             $ip = TrustedClientIp::resolve($request);
             $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
 
             return Limit::perMinute(30)
+                ->by("provider-write:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // Provider KYC identity submission: 6 req / hour per user (parity with DB & Next.js rate limit)
+        RateLimiter::for('identity-submit', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? TrustedClientIp::resolve($request));
+
+            return Limit::perMinutes(60, 6)
+                ->by("identity-submit:user:{$userId}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // Admin identity preview: 60 req / 10 min per user + IP (parity with Next.js preview route)
+        RateLimiter::for('identity-preview', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(10, 60)
                 ->by("identity-preview:user:{$userId}:ip:{$ip}")
                 ->response($tooManyAttemptsResponse);
         });

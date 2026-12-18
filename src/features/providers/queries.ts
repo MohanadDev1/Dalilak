@@ -21,6 +21,7 @@ import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import {
   isLaravelAuthAdapterEnabled,
   isLaravelCatalogAdapterEnabled,
+  isLaravelProviderAdapterEnabled,
   isSupabaseConfigured,
 } from "@/lib/env";
 import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
@@ -132,7 +133,118 @@ export async function requireProviderWorkspaceContext(
   let rawServiceRows: ServiceRow[] = [];
   let portfolioItems: PortfolioItem[] = [];
 
-  if (provider && isSupabaseConfigured()) {
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (token) {
+      const [wsRes, payRes, svcRes, portRes] = await Promise.all([
+        laravelFetch<{
+          qualifications?: Array<{
+            id: string;
+            title: string;
+            institutionName: string;
+            credentialType: QualificationRow["credential_type"];
+            issueYear: number | null;
+            hasSupportingDocument: boolean;
+            documentFileName: string | null;
+            verificationStatus: QualificationRow["verification_status"];
+            verifiedAt: string | null;
+            createdAt: string;
+          }>;
+        }>("/api/v1/provider/workspace", { method: "GET", bearerToken: token, locale }),
+        laravelFetch<{ methods?: ProviderPaymentMethodItem[] }>(
+          "/api/v1/provider/payment-methods",
+          { method: "GET", bearerToken: token, locale },
+        ),
+        laravelFetch<{
+          services?: Array<{
+            id: string;
+            slug: string;
+            categoryId: string;
+            titleAr: string;
+            titleEn: string | null;
+            descriptionAr: string;
+            descriptionEn: string | null;
+            pricingModel: ServiceRow["pricing_model"];
+            priceAmount: number | null;
+            currencyCode: string;
+            pricingUnit: string | null;
+            deliveryMode: ServiceRow["delivery_mode"];
+            deliveryType: ServiceRow["delivery_type"];
+            coverImageUrl: string | null;
+            city: string | null;
+            area: string | null;
+            status: ServiceRow["status"];
+          }>;
+        }>("/api/v1/provider/services", { method: "GET", bearerToken: token, locale }),
+        laravelFetch<{
+          items?: Array<{
+            id: string;
+            providerId: string;
+            title: string;
+            description: string | null;
+            imageUrl: string;
+            isPublished: boolean;
+            createdAt: string;
+            updatedAt: string;
+          }>;
+        }>("/api/v1/provider/portfolio", { method: "GET", bearerToken: token, locale }),
+      ]);
+
+      if (wsRes.ok && Array.isArray(wsRes.data.qualifications)) {
+        qualifications = wsRes.data.qualifications.map((q) => ({
+          id: q.id,
+          title: q.title,
+          institutionName: q.institutionName,
+          credentialType: q.credentialType,
+          issueYear: q.issueYear,
+          hasSupportingDocument: Boolean(q.hasSupportingDocument),
+          documentFileName: q.documentFileName,
+          verificationStatus: q.verificationStatus,
+          verifiedAt: q.verifiedAt,
+          createdAt: q.createdAt,
+        }));
+      }
+
+      if (payRes.ok && Array.isArray(payRes.data.methods)) {
+        paymentMethods = payRes.data.methods;
+      }
+
+      if (svcRes.ok && Array.isArray(svcRes.data.services)) {
+        services = svcRes.data.services.map((s) => ({
+          id: s.id,
+          slug: s.slug,
+          categoryId: s.categoryId,
+          titleAr: s.titleAr,
+          titleEn: s.titleEn,
+          descriptionAr: s.descriptionAr,
+          descriptionEn: s.descriptionEn,
+          pricingModel: s.pricingModel,
+          priceAmount: s.priceAmount,
+          currencyCode: s.currencyCode || "YER",
+          pricingUnit: s.pricingUnit,
+          deliveryMode: s.deliveryMode,
+          deliveryType: s.deliveryType ?? "both",
+          coverImageUrl: s.coverImageUrl,
+          city: s.city,
+          area: s.area,
+          status: s.status ?? "draft",
+        }));
+      }
+
+      if (portRes.ok && Array.isArray(portRes.data.items)) {
+        portfolioItems = portRes.data.items.map((item) => ({
+          id: item.id,
+          provider_id: item.providerId,
+          title: item.title,
+          description: item.description,
+          image_url: item.imageUrl,
+          is_published: Boolean(item.isPublished),
+          created_at: item.createdAt,
+          updated_at: item.updatedAt,
+        }));
+      }
+    }
+  } else if (provider && isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
     const [
       { data: qualRows },

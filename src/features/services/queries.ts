@@ -14,6 +14,7 @@ import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
 import {
   isLaravelAuthAdapterEnabled,
   isLaravelCatalogAdapterEnabled,
+  isLaravelProviderAdapterEnabled,
   isSupabaseConfigured,
 } from "@/lib/env";
 import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
@@ -171,6 +172,91 @@ export async function requireProviderServicesWorkspace(
     isAvailable: provider.is_available,
     isVerified: provider.verification_status === "verified",
   };
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    const [svcRes, categoriesWithSubs] = await Promise.all([
+      token
+        ? laravelFetch<{
+            services?: Array<{
+              id: string;
+              slug: string;
+              providerId: string;
+              categoryId: string;
+              subcategoryId: string | null;
+              titleAr: string;
+              titleEn: string | null;
+              descriptionAr: string;
+              descriptionEn: string | null;
+              pricingModel: ServiceRow["pricing_model"];
+              priceAmount: number | null;
+              currencyCode: string;
+              pricingUnit: string | null;
+              deliveryMode: ServiceRow["delivery_mode"];
+              deliveryType: ServiceRow["delivery_type"];
+              city: string | null;
+              area: string | null;
+              coverImageUrl: string | null;
+              status: ServiceRow["status"];
+              createdAt: string;
+              updatedAt: string;
+            }>;
+            readiness?: typeof readiness;
+          }>("/api/v1/provider/services", { method: "GET", bearerToken: token, locale })
+        : Promise.resolve(null),
+      getActiveCategoriesWithSubcategories(),
+    ]);
+
+    const { categoryById, subcategoryById } =
+      buildCategoryLookupMaps(categoriesWithSubs);
+
+    const services: ServiceItemViewModel[] =
+      svcRes && svcRes.ok && Array.isArray(svcRes.data.services)
+        ? svcRes.data.services.map((row) => ({
+            id: row.id,
+            slug: row.slug,
+            providerId: row.providerId,
+            categoryId: row.categoryId,
+            subcategoryId: row.subcategoryId,
+            titleAr: row.titleAr,
+            titleEn: row.titleEn,
+            descriptionAr: row.descriptionAr,
+            descriptionEn: row.descriptionEn,
+            pricingModel: row.pricingModel,
+            priceAmount: row.priceAmount,
+            currencyCode: row.currencyCode || "YER",
+            pricingUnit: row.pricingUnit ?? null,
+            deliveryMode: row.deliveryMode,
+            deliveryType: row.deliveryType ?? "both",
+            city: row.city ?? providerSummary.city ?? null,
+            area: row.area ?? providerSummary.area ?? null,
+            coverImageUrl: row.coverImageUrl ?? null,
+            status: row.status ?? "draft",
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            category: categoryById.get(row.categoryId) ?? null,
+            subcategory: row.subcategoryId
+              ? (subcategoryById.get(row.subcategoryId) ?? null)
+              : null,
+            provider: providerSummary,
+          }))
+        : [];
+
+    return {
+      userId: account.userId,
+      hasProviderProfile: true,
+      providerId: provider.id,
+      providerDisplayName: provider.display_name,
+      providerCity: provider.city ?? account.profile?.city ?? "",
+      providerArea: provider.area ?? account.profile?.area ?? "",
+      providerDeliveryPreference: provider.delivery_preference ?? "both",
+      services,
+      readiness:
+        svcRes && svcRes.ok && svcRes.data.readiness
+          ? svcRes.data.readiness
+          : readiness,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

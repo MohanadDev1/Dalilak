@@ -8,7 +8,12 @@ import {
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import {
@@ -71,6 +76,39 @@ export async function getProviderOwnIdentityStatusAction(
 ): Promise<ActionResult<ProviderOwnIdentityStatus>> {
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "IdentityVerification" });
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: IDENTITY_ERROR_CODES.UNAUTHORIZED,
+          message: t("feedback.unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      ownIdentityStatus: ProviderOwnIdentityStatus;
+    }>("/api/v1/provider/identity", {
+      method: "GET",
+      bearerToken: token,
+      locale,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || t("feedback.loadError"),
+        },
+      };
+    }
+
+    return { success: true, data: res.data.ownIdentityStatus };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -163,6 +201,90 @@ export async function submitProviderIdentityVerificationAction(
     getTranslations({ locale, namespace: "IdentityVerification" }),
     getTranslations({ locale, namespace: "Errors" }),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: IDENTITY_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const rawDocType = String(formData.get("documentType") ?? "").trim().toLowerCase();
+    const parsedDocType = identityDocumentTypeSchema.safeParse(rawDocType);
+    if (!parsedDocType.success) {
+      return {
+        success: false,
+        error: {
+          code: IDENTITY_ERROR_CODES.VALIDATION_ERROR,
+          message: t("validation.invalidDocumentType"),
+        },
+      };
+    }
+
+    const forward = new FormData();
+    forward.set("documentType", parsedDocType.data);
+    forward.set(
+      "consentAccepted",
+      String(formData.get("consentAccepted") ?? "false"),
+    );
+
+    const sideKeys: Array<[string, string]> = [
+      ["file_front", "front"],
+      ["front", "front"],
+      ["file_back", "back"],
+      ["back", "back"],
+      ["file_passport_photo_page", "passport_photo_page"],
+      ["passport_photo_page", "passport_photo_page"],
+    ];
+    for (const [srcKey, dstKey] of sideKeys) {
+      const entry = formData.get(srcKey);
+      if (entry instanceof File && entry.size > 0 && !forward.has(dstKey)) {
+        forward.set(dstKey, entry);
+      }
+    }
+
+    const res = await laravelFetch<{
+      submissionId: string;
+      submissionVersion: number;
+      status: string;
+      ownIdentityStatus?: ProviderOwnIdentityStatus | null;
+    }>("/api/v1/provider/identity", {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: forward,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || t("feedback.submitError"),
+        },
+      };
+    }
+
+    revalidateIdentityRoutes();
+    return {
+      success: true,
+      data: {
+        submissionId: res.data.submissionId,
+        providerId: res.data.ownIdentityStatus?.providerId ?? "",
+        documentType: parsedDocType.data,
+        submissionVersion: res.data.submissionVersion,
+        status: res.data.status,
+        submittedAt:
+          res.data.ownIdentityStatus?.submission?.submittedAt ??
+          new Date().toISOString(),
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

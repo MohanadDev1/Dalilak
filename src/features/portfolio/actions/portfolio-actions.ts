@@ -10,7 +10,12 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { isValidLocale } from "@/lib/i18n/routing";
 import {
   buildUuidStoragePath,
@@ -158,6 +163,30 @@ async function uploadPortfolioImage(
   };
 }
 
+interface LaravelPortfolioItemDto {
+  id: string;
+  providerId: string;
+  title: string;
+  description: string | null;
+  imageUrl: string;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function mapLaravelPortfolioItem(item: LaravelPortfolioItemDto): PortfolioItem {
+  return {
+    id: item.id,
+    provider_id: item.providerId,
+    title: item.title,
+    description: item.description,
+    image_url: item.imageUrl,
+    is_published: Boolean(item.isPublished),
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+  };
+}
+
 /**
  * Server Action: Create a new Portfolio Item.
  */
@@ -170,6 +199,59 @@ export async function createPortfolioItemAction(
     getTranslations({ locale, namespace: "Portfolio" }),
     getServerPortfolioValidationMessages(locale),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.UNAUTHORIZED,
+          message: tPort("feedback.unauthorized"),
+        },
+      };
+    }
+
+    const forward = new FormData();
+    forward.set("title", String(formData.get("title") ?? ""));
+    const desc = formData.get("description");
+    if (desc !== null) {
+      forward.set("description", String(desc));
+    }
+    const rawPublished = formData.get("is_published") ?? formData.get("isPublished");
+    const isPub =
+      rawPublished === null
+        ? true
+        : rawPublished === "true" || rawPublished === "1" || rawPublished === "on";
+    forward.set("isPublished", isPub ? "true" : "false");
+    const imageEntry = formData.get("image");
+    if (imageEntry instanceof File && imageEntry.size > 0) {
+      forward.set("image", imageEntry);
+    }
+
+    const res = await laravelFetch<{
+      item: LaravelPortfolioItemDto;
+      providerSlug?: string | null;
+    }>("/api/v1/provider/portfolio", {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: forward,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPort("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidatePortfolioRoutes(res.data.providerSlug ?? undefined);
+    return { success: true, data: mapLaravelPortfolioItem(res.data.item) };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -372,6 +454,60 @@ export async function updatePortfolioItemAction(
     getServerPortfolioValidationMessages(locale),
   ]);
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.UNAUTHORIZED,
+          message: tPort("feedback.unauthorized"),
+        },
+      };
+    }
+
+    const forward = new FormData();
+    if (formData.has("title")) {
+      forward.set("title", String(formData.get("title") ?? ""));
+    }
+    if (formData.has("description")) {
+      forward.set("description", String(formData.get("description") ?? ""));
+    }
+    const rawPublished = formData.get("is_published") ?? formData.get("isPublished");
+    if (rawPublished !== null) {
+      const isPub =
+        rawPublished === "true" || rawPublished === "1" || rawPublished === "on";
+      forward.set("isPublished", isPub ? "true" : "false");
+    }
+    const imageEntry = formData.get("image");
+    if (imageEntry instanceof File && imageEntry.size > 0) {
+      forward.set("image", imageEntry);
+    }
+
+    const res = await laravelFetch<{
+      item: LaravelPortfolioItemDto;
+      providerSlug?: string | null;
+    }>(`/api/v1/provider/portfolio/${encodeURIComponent(id.trim())}`, {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: forward,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPort("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidatePortfolioRoutes(res.data.providerSlug ?? undefined);
+    return { success: true, data: mapLaravelPortfolioItem(res.data.item) };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -568,6 +704,41 @@ export async function deletePortfolioItemAction(
   const locale = resolveSafeLocale(localeInput);
   const tPort = await getTranslations({ locale, namespace: "Portfolio" });
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.UNAUTHORIZED,
+          message: tPort("feedback.unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      deletedId: string;
+      providerSlug?: string | null;
+    }>(`/api/v1/provider/portfolio/${encodeURIComponent(id.trim())}`, {
+      method: "DELETE",
+      bearerToken: token,
+      locale,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPort("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidatePortfolioRoutes(res.data.providerSlug ?? undefined);
+    return { success: true, data: undefined };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -665,6 +836,42 @@ export async function togglePortfolioItemPublishAction(
 ): Promise<ActionResult<PortfolioItem>> {
   const locale = resolveSafeLocale(localeInput);
   const tPort = await getTranslations({ locale, namespace: "Portfolio" });
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PORTFOLIO_ERROR_CODES.UNAUTHORIZED,
+          message: tPort("feedback.unauthorized"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      item: LaravelPortfolioItemDto;
+      providerSlug?: string | null;
+    }>(`/api/v1/provider/portfolio/${encodeURIComponent(id.trim())}`, {
+      method: "PATCH",
+      bearerToken: token,
+      locale,
+      body: { isPublished: Boolean(isPublished) },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPort("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidatePortfolioRoutes(res.data.providerSlug ?? undefined);
+    return { success: true, data: mapLaravelPortfolioItem(res.data.item) };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

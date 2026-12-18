@@ -1,10 +1,17 @@
 <?php
 
+use App\Http\Controllers\AdminIdentityController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\FavoritesController;
+use App\Http\Controllers\IdentityVerificationController;
 use App\Http\Controllers\MarketplaceSearchController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProviderPaymentMethodController;
+use App\Http\Controllers\ProviderPortfolioController;
+use App\Http\Controllers\ProviderProfileController;
+use App\Http\Controllers\ProviderServicesController;
+use App\Http\Controllers\PublicStorageController;
 use App\Http\Controllers\SystemController;
 use App\Http\Middleware\RequireActiveSession;
 use App\Http\Middleware\RequireCatalogReader;
@@ -92,4 +99,120 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:profile-write')
             ->name('me.avatar.remove');
     });
+
+    // R04 Provider Onboarding, Readiness, Qualifications, Services, Portfolio, Payment Methods & KYC
+    Route::prefix('provider')->middleware([RequireActiveSession::class])->group(function () {
+        Route::get('/workspace', [ProviderProfileController::class, 'workspace'])->name('provider.workspace');
+        Route::get('/profile', [ProviderProfileController::class, 'workspace'])->name('provider.profile.show');
+        Route::get('/readiness', [ProviderProfileController::class, 'readiness'])->name('provider.readiness');
+
+        Route::put('/profile', [ProviderProfileController::class, 'upsertProfile'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.profile.upsert');
+        Route::post('/profile/draft', [ProviderProfileController::class, 'saveDraft'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.profile.draft');
+        Route::post('/profile/publish', [ProviderProfileController::class, 'publishOnboarding'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.profile.publish');
+        Route::patch('/profile/status', [ProviderProfileController::class, 'toggleStatus'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.profile.status');
+        Route::patch('/profile/availability', [ProviderProfileController::class, 'toggleStatus'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.profile.availability');
+        Route::post('/terms/accept', [ProviderProfileController::class, 'acceptTerms'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.terms.accept');
+
+        // Qualifications & private supporting documents
+        Route::post('/qualifications', [ProviderProfileController::class, 'addQualification'])
+            ->middleware(['allow-multipart', 'throttle:provider-write'])
+            ->name('provider.qualifications.store');
+        Route::delete('/qualifications/{id}', [ProviderProfileController::class, 'deleteQualification'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.qualifications.destroy');
+        Route::match(['GET', 'POST'], '/qualifications/{id}/document-url', [ProviderProfileController::class, 'issueQualificationDocumentUrl'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.qualifications.document-url');
+
+        // Provider local payment receiving methods
+        Route::get('/payment-methods', [ProviderPaymentMethodController::class, 'index'])->name('provider.payment-methods.index');
+        Route::match(['POST', 'PUT'], '/payment-methods', [ProviderPaymentMethodController::class, 'upsert'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.payment-methods.upsert');
+        Route::patch('/payment-methods/{id}/active', [ProviderPaymentMethodController::class, 'toggleActive'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.payment-methods.toggle');
+        Route::patch('/payment-methods/{id}', [ProviderPaymentMethodController::class, 'toggleActive'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.payment-methods.update');
+        Route::delete('/payment-methods/{id}', [ProviderPaymentMethodController::class, 'destroy'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.payment-methods.destroy');
+
+        // Provider services
+        Route::get('/services', [ProviderServicesController::class, 'index'])->name('provider.services.index');
+        Route::post('/services', [ProviderServicesController::class, 'store'])
+            ->middleware(['allow-multipart', 'throttle:provider-write'])
+            ->name('provider.services.store');
+        Route::match(['PATCH', 'POST'], '/services/{id}', [ProviderServicesController::class, 'update'])
+            ->middleware(['allow-multipart', 'throttle:provider-write'])
+            ->name('provider.services.update');
+        Route::patch('/services/{id}/status', [ProviderServicesController::class, 'updateStatus'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.services.status');
+        Route::delete('/services/{id}', [ProviderServicesController::class, 'destroy'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.services.destroy');
+
+        // Provider portfolio
+        Route::get('/portfolio', [ProviderPortfolioController::class, 'index'])->name('provider.portfolio.index');
+        Route::post('/portfolio', [ProviderPortfolioController::class, 'store'])
+            ->middleware(['allow-multipart', 'throttle:provider-write'])
+            ->name('provider.portfolio.store');
+        Route::match(['PATCH', 'POST'], '/portfolio/{id}', [ProviderPortfolioController::class, 'update'])
+            ->middleware(['allow-multipart', 'throttle:provider-write'])
+            ->name('provider.portfolio.update');
+        Route::delete('/portfolio/{id}', [ProviderPortfolioController::class, 'destroy'])
+            ->middleware('throttle:provider-write')
+            ->name('provider.portfolio.destroy');
+
+        // Provider identity verification (KYC)
+        Route::get('/identity', [IdentityVerificationController::class, 'status'])->name('provider.identity.status');
+        Route::post('/identity', [IdentityVerificationController::class, 'submit'])
+            ->middleware(['allow-multipart', 'throttle:identity-submit'])
+            ->name('provider.identity.submit');
+    });
+
+    // R04 Short-lived HMAC Signed Private Qualification Document Stream (300s TTL, owner or providers:read)
+    Route::get('/storage/provider-documents/{qualificationId}', [PublicStorageController::class, 'serveSignedQualificationDocument'])
+        ->middleware('throttle:identity-preview')
+        ->name('storage.provider-documents.show');
+
+    // R04 Administrative Identity Verification Review & Audited Raw-Byte Streaming (explicit identity:review RBAC)
+    Route::prefix('admin/identity')->middleware([RequireActiveSession::class])->group(function () {
+        Route::get('/submissions', [AdminIdentityController::class, 'index'])->name('admin.identity.index');
+        Route::get('/submissions/{submissionId}', [AdminIdentityController::class, 'show'])->name('admin.identity.show');
+        Route::post('/submissions/{submissionId}/assign', [AdminIdentityController::class, 'assign'])
+            ->middleware('throttle:provider-write')
+            ->name('admin.identity.assign');
+        Route::post('/submissions/{submissionId}/decision', [AdminIdentityController::class, 'decide'])
+            ->middleware('throttle:provider-write')
+            ->name('admin.identity.decide');
+        Route::post('/submissions/{submissionId}/decide', [AdminIdentityController::class, 'decide'])
+            ->middleware('throttle:provider-write')
+            ->name('admin.identity.decide-alias');
+        Route::post('/screening/run', [AdminIdentityController::class, 'runScreening'])
+            ->middleware('throttle:provider-write')
+            ->name('admin.identity.screening.run');
+        Route::get('/submissions/{submissionId}/documents/{documentId}', [AdminIdentityController::class, 'previewDocument'])
+            ->middleware('throttle:identity-preview')
+            ->name('admin.identity.documents.preview');
+    });
+
+    // R04 Internal Cron Screening & Retention Purge Worker (constant-time CRON_SECRET Bearer)
+    Route::post('/internal/identity/screening/process', [IdentityVerificationController::class, 'processScreeningCron'])
+        ->middleware('throttle:system-probe')
+        ->name('internal.identity.screening.process');
 });

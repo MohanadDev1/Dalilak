@@ -10,7 +10,12 @@ import {
   countValidActivePaymentMethods,
   type PaymentMethodEligibilityCandidate,
 } from "@/features/payments/lib/payment-method-validation";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   CategoryRow,
@@ -129,6 +134,42 @@ export async function getAuthoritativeProviderReadinessWithIdentityForUser(
   supabaseClient?: SupabaseClient<Database>,
   preloaded?: AuthoritativeProviderReadinessPreloaded,
 ): Promise<AuthoritativeProviderReadinessBundle> {
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        readiness: evaluateProviderReadiness({
+          hasProviderProfile: false,
+          isAccountActive: false,
+        }),
+        ownIdentityStatus: null,
+      };
+    }
+
+    const res = await laravelFetch<{
+      readiness: ProviderReadinessResult;
+      ownIdentityStatus: ProviderOwnIdentityStatus | null;
+    }>("/api/v1/provider/readiness", {
+      method: "GET",
+      bearerToken: token,
+    });
+
+    if (!res.ok) {
+      return {
+        readiness: evaluateProviderReadiness({
+          hasProviderProfile: false,
+          isAccountActive: false,
+        }),
+        ownIdentityStatus: null,
+      };
+    }
+
+    return {
+      readiness: res.data.readiness,
+      ownIdentityStatus: res.data.ownIdentityStatus ?? null,
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       readiness: evaluateProviderReadiness({

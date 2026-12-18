@@ -9,7 +9,12 @@ import {
   IDENTITY_PREVIEW_RATE_LIMIT,
 } from "@/features/identity-verification/constants";
 import { identityUuidSchema } from "@/features/identity-verification/schemas";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  getLaravelApiConfig,
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import {
   createSupabaseAdminClient,
@@ -36,18 +41,107 @@ const PRIVATE_NO_CACHE_HEADERS = {
  * Security Guarantees:
  * - Strictly requires active administrator with explicit `identity:review` permission.
  * - Verifies submission/document binding AND logs an immutable `document_previewed`
- *   audit event via `admin_record_identity_document_preview` RPC using the caller's
- *   authenticated session BEFORE reading any bytes from private storage.
- * - Direct reviewer Storage SELECT is revoked in Migration 060 so all reads MUST flow
- *   through this audited server route (fetched server-side via admin client ONLY after
- *   RPC audit verification succeeds).
- * - Streams raw sanitized image bytes directly with strict `no-store` / `private`
- *   and `Content-Security-Policy: default-src 'none'; sandbox` headers.
+ *   audit event BEFORE reading any bytes from private storage.
+ * - Streams raw sanitized image bytes directly with strict `no-store` / `private`,
+ *   `Cross-Origin-Resource-Policy: same-origin`, and `Content-Security-Policy: default-src 'none'; sandbox`.
  */
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ submissionId: string; documentId: string }> },
 ) {
+  const { submissionId, documentId } = await context.params;
+  const parsedSubId = identityUuidSchema.safeParse(submissionId);
+  const parsedDocId = identityUuidSchema.safeParse(documentId);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: PRIVATE_NO_CACHE_HEADERS },
+      );
+    }
+
+    if (!parsedSubId.success || !parsedDocId.success) {
+      return NextResponse.json(
+        { error: "Invalid identifier." },
+        { status: 400, headers: PRIVATE_NO_CACHE_HEADERS },
+      );
+    }
+
+    const cfg = getLaravelApiConfig();
+    if (!cfg.baseUrl) {
+      return NextResponse.json(
+        { error: "Service unavailable." },
+        { status: 503, headers: PRIVATE_NO_CACHE_HEADERS },
+      );
+    }
+
+    try {
+      const upstream = await fetch(
+        `${cfg.baseUrl}/api/v1/admin/identity/submissions/${parsedSubId.data}/documents/${parsedDocId.data}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "image/*, application/json",
+          },
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(cfg.timeoutMs),
+        },
+      );
+
+      if (!upstream.ok) {
+        const status =
+          upstream.status === 401 ||
+          upstream.status === 403 ||
+          upstream.status === 404 ||
+          upstream.status === 410 ||
+          upstream.status === 429
+            ? upstream.status
+            : 502;
+        return NextResponse.json(
+          {
+            error:
+              status === 410
+                ? "Documents purged."
+                : status === 403
+                  ? "Forbidden"
+                  : status === 401
+                    ? "Unauthorized"
+                    : "Document unavailable.",
+          },
+          { status, headers: PRIVATE_NO_CACHE_HEADERS },
+        );
+      }
+
+      const rawMime = (upstream.headers.get("content-type") ?? "").toLowerCase();
+      const mimeType = rawMime.startsWith("image/png")
+        ? "image/png"
+        : rawMime.startsWith("image/webp")
+          ? "image/webp"
+          : "image/jpeg";
+      const arrayBuffer = await upstream.arrayBuffer();
+
+      return new NextResponse(arrayBuffer, {
+        status: 200,
+        headers: {
+          ...PRIVATE_NO_CACHE_HEADERS,
+          "Content-Type": mimeType,
+          "Content-Length": String(arrayBuffer.byteLength),
+          "Content-Disposition": "inline",
+          "Cross-Origin-Resource-Policy": "same-origin",
+        },
+      });
+    } catch {
+      return NextResponse.json(
+        { error: "Unable to load document." },
+        { status: 503, headers: PRIVATE_NO_CACHE_HEADERS },
+      );
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Service unavailable." },
@@ -81,9 +175,6 @@ export async function GET(
     );
   }
 
-  const { submissionId, documentId } = await context.params;
-  const parsedSubId = identityUuidSchema.safeParse(submissionId);
-  const parsedDocId = identityUuidSchema.safeParse(documentId);
   if (!parsedSubId.success || !parsedDocId.success) {
     return NextResponse.json(
       { error: "Invalid identifier." },
@@ -128,9 +219,6 @@ export async function GET(
     );
   }
 
-  // Download private bytes ONLY after the RLS-enforced `admin_record_identity_document_preview`
-  // RPC confirmed explicit `identity:review` authorization and appended an immutable audit event.
-  // Using the server-only admin client allows Storage RLS to block direct reviewer bucket SELECTs.
   const storageClient = isSupabaseAdminConfigured()
     ? createSupabaseAdminClient()
     : supabase;

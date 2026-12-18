@@ -118,7 +118,7 @@ final class ApiSecurityMiddleware
     {
         $allowsMultipart = $this->routeAllowsMultipart($request);
         $maxBytes = $allowsMultipart
-            ? max(3 * 1024 * 1024, (int) config('dalilak.max_json_body_bytes', 1048576))
+            ? max(3 * 1024 * 1024, (int) config('dalilak.max_multipart_body_bytes', 12 * 1024 * 1024))
             : (int) config('dalilak.max_json_body_bytes', 1048576);
         $contentLength = (int) $request->header('Content-Length', '0');
         $actualLength = strlen((string) $request->getContent());

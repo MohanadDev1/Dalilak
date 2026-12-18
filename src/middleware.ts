@@ -42,11 +42,15 @@ function buildContentSecurityPolicy(nonce: string): string {
   const isDev = process.env.NODE_ENV !== "production";
   const supabaseOrigins = parseOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const sentryOrigins = parseOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
-  const laravelAuthEnabled =
-    (process.env.DALILAK_AUTH_ADAPTER_ENABLED ?? "").trim().toLowerCase() ===
-      "true" ||
-    (process.env.DALILAK_AUTH_ADAPTER_ENABLED ?? "").trim() === "1";
-  const laravelOrigins = laravelAuthEnabled
+  const isTruthyFlag = (raw: string | undefined): boolean => {
+    const normalized = (raw ?? "").trim().toLowerCase();
+    return normalized === "true" || normalized === "1";
+  };
+  const laravelMediaEnabled =
+    isTruthyFlag(process.env.DALILAK_AUTH_ADAPTER_ENABLED) ||
+    isTruthyFlag(process.env.DALILAK_CATALOG_ADAPTER_ENABLED) ||
+    isTruthyFlag(process.env.DALILAK_PROVIDER_ADAPTER_ENABLED);
+  const laravelOrigins = laravelMediaEnabled
     ? parseOrigin(process.env.DALILAK_API_BASE_URL)
     : null;
 

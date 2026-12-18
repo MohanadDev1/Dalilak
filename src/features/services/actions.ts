@@ -15,7 +15,12 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   buildUuidStoragePath,
   createSupabaseServerClient,
@@ -194,6 +199,42 @@ export async function createServiceAction(
     getTranslations({ locale, namespace: "Services" }),
     getServerServiceValidationMessages(locale),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.UNAUTHORIZED,
+          message: tServices("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ service: { id: string } }>(
+      "/api/v1/provider/services",
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: formData,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tServices("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateServiceRoutes(res.data.service.id);
+    return { success: true, data: { serviceId: res.data.service.id } };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -581,6 +622,42 @@ export async function updateServiceAction(
     getTranslations({ locale, namespace: "Services" }),
     getServerServiceValidationMessages(locale),
   ]);
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.UNAUTHORIZED,
+          message: tServices("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ service: { id: string } }>(
+      `/api/v1/provider/services/${encodeURIComponent(serviceId.trim())}`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: formData,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tServices("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateServiceRoutes(res.data.service.id);
+    return { success: true, data: { serviceId: res.data.service.id } };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -978,6 +1055,44 @@ export async function updateServiceStatusAction(
 ): Promise<ActionResult<{ status: ServicePublicationStatus }>> {
   const tServices = await getTranslations({ locale, namespace: "Services" });
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.UNAUTHORIZED,
+          message: tServices("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      service: { id: string; status: ServicePublicationStatus };
+    }>(
+      `/api/v1/provider/services/${encodeURIComponent(serviceId.trim())}/status`,
+      {
+        method: "PATCH",
+        bearerToken: token,
+        locale,
+        body: { status: nextStatus },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tServices("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateServiceRoutes(res.data.service.id);
+    return { success: true, data: { status: res.data.service.status } };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -1156,6 +1271,41 @@ export async function deleteServiceAction(
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<ActionResult> {
   const tServices = await getTranslations({ locale, namespace: "Services" });
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: SERVICE_ERROR_CODES.UNAUTHORIZED,
+          message: tServices("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ deletedId: string }>(
+      `/api/v1/provider/services/${encodeURIComponent(serviceId.trim())}`,
+      {
+        method: "DELETE",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tServices("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateServiceRoutes(serviceId);
+    return { success: true, data: undefined };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

@@ -10,7 +10,12 @@ import {
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelProviderAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type { ActionResult, Database, Locale, ProviderProfileRow } from "@/types";
@@ -90,6 +95,18 @@ function revalidateProviderPaymentPaths(): void {
 export async function getProviderOwnPaymentMethods(): Promise<
   ProviderPaymentMethodItem[]
 > {
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return [];
+    }
+    const res = await laravelFetch<{ methods?: ProviderPaymentMethodItem[] }>(
+      "/api/v1/provider/payment-methods",
+      { method: "GET", bearerToken: token },
+    );
+    return res.ok && Array.isArray(res.data.methods) ? res.data.methods : [];
+  }
+
   if (!isSupabaseConfigured()) {
     return [];
   }
@@ -142,6 +159,45 @@ export async function upsertProviderPaymentMethodAction(
 ): Promise<ActionResult<ProviderPaymentMethodItem>> {
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ method: ProviderPaymentMethodItem }>(
+      "/api/v1/provider/payment-methods",
+      {
+        method: "PUT",
+        bearerToken: token,
+        locale,
+        body: {
+          ...rawInput,
+          isActive: rawInput.isActive ?? true,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPay("feedback.methodSaveError"),
+        },
+      };
+    }
+
+    revalidateProviderPaymentPaths();
+    return { success: true, data: res.data.method };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -354,6 +410,42 @@ export async function toggleProviderPaymentMethodActiveAction(
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
 
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ method: ProviderPaymentMethodItem }>(
+      `/api/v1/provider/payment-methods/${encodeURIComponent(methodId.trim())}/active`,
+      {
+        method: "PATCH",
+        bearerToken: token,
+        locale,
+        body: { isActive: Boolean(isActive) },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPay("feedback.methodSaveError"),
+        },
+      };
+    }
+
+    revalidateProviderPaymentPaths();
+    return { success: true, data: res.data.method };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -423,6 +515,41 @@ export async function deleteProviderPaymentMethodAction(
 ): Promise<ActionResult<void>> {
   const locale = resolveSafeLocale(localeInput);
   const tPay = await getTranslations({ locale, namespace: "Payments" });
+
+  if (isLaravelProviderAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: PAYMENT_ERROR_CODES.UNAUTHORIZED,
+          message: tPay("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ deletedId: string }>(
+      `/api/v1/provider/payment-methods/${encodeURIComponent(methodId.trim())}`,
+      {
+        method: "DELETE",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code,
+          message: res.error.message || tPay("feedback.methodDeleteError"),
+        },
+      };
+    }
+
+    revalidateProviderPaymentPaths();
+    return { success: true, data: undefined };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

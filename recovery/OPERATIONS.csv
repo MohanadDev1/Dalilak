@@ -27,33 +27,33 @@ R03,GET,/public/providers/{slug},public,no,local-tested,"Public provider profile
 R03,GET,/public/providers/{id}/contact,public,no,local-tested,Opt-in public contact details for a published provider (privacy-safe)
 R03,GET,/public/services,public,no,local-tested,Paginated public catalog of published services
 R03,GET,/public/services/{id},public_or_owner,no,local-tested,Published service detail (or owner/admin preview when authenticated)
-R04,GET,/provider/readiness,authenticated,no,proposed,Server-authoritative 8-requirement provider readiness evaluation (ignores client params)
-R04,GET,/provider/profile,authenticated,no,proposed,"Get own provider profile, onboarding state, and qualifications"
-R04,PUT,/provider/profile,authenticated,no,proposed,Upsert provider profile / save onboarding draft
-R04,POST,/provider/profile/publish,authenticated,no,proposed,Publish completed provider onboarding profile
-R04,PATCH,/provider/profile/availability,provider,no,proposed,Toggle provider availability / active status
-R04,POST,/provider/terms/accept,provider,no,proposed,Record provider acceptance of current provider terms version
-R04,POST,/provider/qualifications,provider,no,proposed,"Add qualification + optional private document upload (`provider-documents`, 5MB)"
-R04,DELETE,/provider/qualifications/{id},provider,no,proposed,Delete own qualification and private document
-R04,GET,/provider/qualifications/{id}/document-url,provider_owner_or_admin,no,proposed,Issue short-lived signed/streamed download URL for qualification document (owner or admin)
-R04,GET,/provider/services,provider,no,proposed,"List provider's own services (draft, published, inactive)"
-R04,POST,/provider/services,ready_provider,no,proposed,Create service (enforces 8-requirement readiness & restriction gates + service-images upload)
-R04,PATCH,/provider/services/{id},provider_owner,no,proposed,Update own service (validates composite subcategory/category & images)
-R04,DELETE,/provider/services/{id},provider_owner,no,proposed,Delete own service (blocked if active requests exist)
-R04,PATCH,/provider/services/{id}/status,provider_owner,no,proposed,Transition service publication status (enforces readiness & publication restriction on publish)
-R04,GET,/provider/portfolio,provider,no,proposed,List provider's portfolio items
-R04,POST,/provider/portfolio,provider,no,proposed,"Create portfolio item with public image upload (`portfolio`, 5MB)"
-R04,PATCH,/provider/portfolio/{id},provider_owner,no,proposed,Update or toggle publish status of own portfolio item
-R04,DELETE,/provider/portfolio/{id},provider_owner,no,proposed,Delete own portfolio item and public image
+R04,GET,/provider/readiness,authenticated,no,local-tested,Server-authoritative 8-requirement provider readiness evaluation (ignores client params)
+R04,GET,/provider/profile,authenticated,no,local-tested,"Get own provider profile, onboarding state, and qualifications"
+R04,PUT,/provider/profile,authenticated,no,local-tested,Upsert provider profile / save onboarding draft
+R04,POST,/provider/profile/publish,authenticated,no,local-tested,Publish completed provider onboarding profile
+R04,PATCH,/provider/profile/availability,provider,no,local-tested,Toggle provider availability / active status
+R04,POST,/provider/terms/accept,provider,no,local-tested,Record provider acceptance of current provider terms version
+R04,POST,/provider/qualifications,provider,no,local-tested,"Add qualification + optional private document upload (`provider-documents`, 5MB)"
+R04,DELETE,/provider/qualifications/{id},provider,no,local-tested,Delete own qualification and private document
+R04,GET,/provider/qualifications/{id}/document-url,provider_owner_or_admin,no,local-tested,Issue short-lived signed/streamed download URL for qualification document (owner or admin)
+R04,GET,/provider/services,provider,no,local-tested,"List provider's own services (draft, published, inactive)"
+R04,POST,/provider/services,ready_provider,no,local-tested,Create service (enforces 8-requirement readiness & restriction gates + service-images upload)
+R04,PATCH,/provider/services/{id},provider_owner,no,local-tested,Update own service (validates composite subcategory/category & images)
+R04,DELETE,/provider/services/{id},provider_owner,no,local-tested,Delete own service (blocked if active requests exist)
+R04,PATCH,/provider/services/{id}/status,provider_owner,no,local-tested,Transition service publication status (enforces readiness & publication restriction on publish)
+R04,GET,/provider/portfolio,provider,no,local-tested,List provider's portfolio items
+R04,POST,/provider/portfolio,provider,no,local-tested,"Create portfolio item with public image upload (`portfolio`, 5MB)"
+R04,PATCH,/provider/portfolio/{id},provider_owner,no,local-tested,Update or toggle publish status of own portfolio item
+R04,DELETE,/provider/portfolio/{id},provider_owner,no,local-tested,Delete own portfolio item and public image
 R03,GET,/favorites/providers,authenticated,no,local-tested,List authenticated user's private favorite providers (zero admin access)
 R03,PUT,/favorites/providers/{providerId},authenticated,no,local-tested,Idempotently add provider to own favorites
 R03,DELETE,/favorites/providers/{providerId},authenticated,no,local-tested,Idempotently remove provider from own favorites
-R04,GET,/provider/identity,provider,no,proposed,"Get provider's own KYC submission status, instructions & history (never exposes raw private storage keys)"
-R04,POST,/provider/identity,provider,no,proposed,"Submit KYC documents (EXIF-stripped, magic-bytes verified, private vault, enqueues screening job)"
-R04,GET,/provider/payment-methods,provider,no,proposed,List provider's own local transfer payment methods
-R04,POST,/provider/payment-methods,provider,no,proposed,Create or update provider local payment method
-R04,PATCH,/provider/payment-methods/{id},provider_owner,no,proposed,Toggle active status of own payment method
-R04,DELETE,/provider/payment-methods/{id},provider_owner,no,proposed,Delete own payment method
+R04,GET,/provider/identity,provider,no,local-tested,"Get provider's own KYC submission status, instructions & history (never exposes raw private storage keys)"
+R04,POST,/provider/identity,provider,no,local-tested,"Submit KYC documents (EXIF-stripped, magic-bytes verified, private vault, enqueues screening job)"
+R04,GET,/provider/payment-methods,provider,no,local-tested,List provider's own local transfer payment methods
+R04,POST,/provider/payment-methods,provider,no,local-tested,Create or update provider local payment method
+R04,PATCH,/provider/payment-methods/{id},provider_owner,no,local-tested,Toggle active status of own payment method
+R04,DELETE,/provider/payment-methods/{id},provider_owner,no,local-tested,Delete own payment method
 R05,GET,/requests/{id}/payments,request_participant,no,proposed,"Get request payment coordination data, financial agreement, receipts & computed payment gate"
 R05,POST,/requests/{id}/payments/agreement/propose,request_provider,yes,proposed,Provider proposes or updates request financial agreement
 R05,POST,/requests/{id}/payments/agreement/approve,request_customer,no,proposed,Customer approves request financial agreement
@@ -123,12 +123,12 @@ R08,POST,/admin/providers/{id}/verification,VERIFY,no,proposed,Review provider v
 R08,PATCH,/admin/providers/{id}/publication,VERIFY,no,proposed,Set provider publication status
 R08,PATCH,/admin/providers/{id}/restrictions,VERIFY,no,proposed,Set service creation/publication restrictions with reason & audit log
 R08,POST,/admin/qualifications/{id}/review,VERIFY,no,proposed,Verify or reject provider qualification
-R04,GET,/admin/identity/submissions,VERIFY,no,proposed,List KYC identity submissions
-R04,GET,/admin/identity/submissions/{id},VERIFY,no,proposed,"Get KYC submission detail, screening report & audit trail"
-R04,POST,/admin/identity/submissions/{id}/assign,VERIFY,no,proposed,Assign KYC submission to reviewer
-R04,POST,/admin/identity/submissions/{id}/decide,VERIFY,no,proposed,"Approve, reject, or request resubmission on KYC submission"
-R04,POST,/admin/identity/screening/run,VERIFY,no,proposed,Trigger pending KYC screening batch manually from admin console
-R04,GET,/admin/identity/submissions/{submissionId}/documents/{documentId},VERIFY,no,proposed,Audited raw-byte private KYC image stream (writes immutable document_previewed log BEFORE reading bytes; CSP sandbox + no-store)
+R04,GET,/admin/identity/submissions,admin_identity_reviewer,no,local-tested,List KYC identity submissions
+R04,GET,/admin/identity/submissions/{id},admin_identity_reviewer,no,local-tested,"Get KYC submission detail, screening report & audit trail"
+R04,POST,/admin/identity/submissions/{id}/assign,admin_identity_reviewer,no,local-tested,Assign KYC submission to reviewer
+R04,POST,/admin/identity/submissions/{id}/decide,admin_identity_reviewer,no,local-tested,"Approve, reject, or request resubmission on KYC submission"
+R04,POST,/admin/identity/screening/run,admin_identity_reviewer,no,local-tested,Trigger pending KYC screening batch manually from admin console
+R04,GET,/admin/identity/submissions/{submissionId}/documents/{documentId},admin_identity_reviewer,no,local-tested,Audited raw-byte private KYC image stream (writes immutable document_previewed log BEFORE reading bytes; CSP sandbox + no-store)
 R08,GET,/admin/services,VERIFY,no,proposed,List all services for moderation
 R08,GET,/admin/services/{id},VERIFY,no,proposed,Service detail for moderation
 R08,DELETE,/admin/services/{id},VERIFY,no,proposed,Admin delete service (audited)
