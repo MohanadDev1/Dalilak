@@ -2,20 +2,20 @@
 R01,GET,/health/live,public,no,local-tested,Process liveness probe
 R01,GET,/health/ready,internal,no,local-tested,"Readiness probe checking PostgreSQL, Redis, and storage disks"
 R01,GET,/time,public,no,local-tested,"Authoritative UTC server clock (no-store, zero DB)"
-R02,GET,/auth/session,authenticated,no,proposed,"Validate active session token, fail-closed profile status, and admin role summary"
-R02,POST,/auth/login,guest,yes,proposed,Authenticate with email & bcrypt password; verify confirmed & active account
-R02,POST,/auth/register,guest,yes,proposed,Register unified user account with mandatory terms consent & issue 4-digit signup OTP
-R02,POST,/auth/otp/resend,guest,no,proposed,"Reissue 4-digit HMAC-SHA256 OTP (60s cooldown, 5/hr ceiling, anti-enumeration)"
-R02,POST,/auth/otp/verify,guest,yes,proposed,Atomically verify 4-digit OTP (row-locked max 5 attempts) & issue standard or recovery token
-R02,POST,/auth/forgot-password,guest,no,proposed,Issue 4-digit password recovery OTP with strict anti-enumeration response
-R02,POST,/auth/reset-password,authenticated_recovery,no,proposed,Update password using scoped recovery session token (`auth:reset-password`) & revoke prior sessions
-R02,POST,/auth/change-password,authenticated,no,proposed,Change password after verifying current password without terminating session on invalid current attempt
-R02,POST,/auth/logout,authenticated,no,proposed,Revoke current Sanctum token server-side
-R02,POST,/auth/callback/exchange,guest,no,proposed,Exchange signed email/recovery callback token for session after active-profile verification
-R02,GET,/me/profile,authenticated,no,proposed,Get current authenticated user's full profile
-R02,PATCH,/me/profile,authenticated,no,proposed,Update own editable profile fields (blocks role/is_active/account_status mass assignment)
-R02,POST,/me/avatar,authenticated,no,proposed,"Upload/replace user avatar (2MB JPEG/PNG/WebP, magic-bytes verified, UUID path)"
-R02,DELETE,/me/avatar,authenticated,no,proposed,Remove user avatar and clean up public storage object
+R02,GET,/auth/session,authenticated,no,local-tested,"Validate active session token, fail-closed profile status, and admin role summary"
+R02,POST,/auth/login,guest,yes,local-tested,Authenticate with email & bcrypt password; verify confirmed & active account
+R02,POST,/auth/register,guest,yes,local-tested,Register unified user account with mandatory terms consent & issue 4-digit signup OTP
+R02,POST,/auth/otp/resend,guest,no,local-tested,"Reissue 4-digit HMAC-SHA256 OTP (60s cooldown, 5/hr ceiling, anti-enumeration)"
+R02,POST,/auth/otp/verify,guest,yes,local-tested,Atomically verify 4-digit OTP (row-locked max 5 attempts) & issue standard or recovery token
+R02,POST,/auth/forgot-password,guest,no,local-tested,Issue 4-digit password recovery OTP with strict anti-enumeration response
+R02,POST,/auth/reset-password,authenticated_recovery,no,local-tested,Update password using scoped recovery session token (`auth:reset-password`) & revoke prior sessions
+R02,POST,/auth/change-password,authenticated,no,local-tested,Change password after verifying current password without terminating session on invalid current attempt
+R02,POST,/auth/logout,authenticated,no,local-tested,Revoke current Sanctum token server-side
+R02,POST,/auth/callback/exchange,guest,no,local-tested,Exchange signed email/recovery callback token for session after active-profile verification
+R02,GET,/me/profile,authenticated,no,local-tested,Get current authenticated user's full profile
+R02,PATCH,/me/profile,authenticated,no,local-tested,Update own editable profile fields (blocks role/is_active/account_status mass assignment)
+R02,POST,/me/avatar,authenticated,no,local-tested,"Upload/replace user avatar (2MB JPEG/PNG/WebP, magic-bytes verified, UUID path)"
+R02,DELETE,/me/avatar,authenticated,no,local-tested,Remove user avatar and clean up public storage object
 R03,GET,/public/home,public,no,proposed,"Public homepage aggregates (featured providers, active categories, verified stats)"
 R03,GET,/public/operations-policy,public,no,proposed,Cached public operations policy (maintenanceMode & bilingual announcementBanner)
 R03,GET,/public/categories,public,no,local-tested,Active categories & active subcategories tree

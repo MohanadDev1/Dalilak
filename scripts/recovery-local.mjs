@@ -90,17 +90,154 @@ function isPgReady() {
 }
 
 function loadOrCreateSecrets() {
+  let secrets = {};
   if (fs.existsSync(SECRETS_FILE)) {
-    return JSON.parse(fs.readFileSync(SECRETS_FILE, "utf8"));
+    secrets = JSON.parse(fs.readFileSync(SECRETS_FILE, "utf8"));
   }
-  fs.mkdirSync(LOCAL_DIR, { recursive: true });
-  const secrets = {
-    ownerPassword: crypto.randomBytes(24).toString("hex"),
-    readerPassword: crypto.randomBytes(24).toString("hex"),
-    internalHealthToken: crypto.randomBytes(24).toString("hex"),
-  };
-  fs.writeFileSync(SECRETS_FILE, JSON.stringify(secrets, null, 2), { mode: 0o600 });
+  let dirty = false;
+  for (const key of [
+    "ownerPassword",
+    "readerPassword",
+    "authPassword",
+    "memberPassword",
+    "internalHealthToken",
+    "otpHashSecret",
+  ]) {
+    if (!secrets[key]) {
+      secrets[key] = crypto.randomBytes(24).toString("hex");
+      dirty = true;
+    }
+  }
+  if (dirty || !fs.existsSync(SECRETS_FILE)) {
+    fs.mkdirSync(LOCAL_DIR, { recursive: true });
+    fs.writeFileSync(SECRETS_FILE, JSON.stringify(secrets, null, 2), { mode: 0o600 });
+  }
   return secrets;
+}
+
+function upsertEnvKeys(envPath, updates) {
+  let content = fs.readFileSync(envPath, "utf8");
+  for (const [key, value] of Object.entries(updates)) {
+    const lineRegex = new RegExp(`^${key}=.*$`, "m");
+    if (lineRegex.test(content)) {
+      content = content.replace(lineRegex, `${key}=${value}`);
+    } else {
+      content = content.trimEnd() + `\n${key}=${value}\n`;
+    }
+  }
+  fs.writeFileSync(envPath, content, { mode: 0o600 });
+}
+
+function ensureR02RolesAndEnv(secrets) {
+  for (const [role, pw, extra] of [
+    ["dalilak_auth", secrets.authPassword, ""],
+    ["dalilak_app", secrets.memberPassword, "IN ROLE dalilak_member"],
+  ]) {
+    const exists = run(
+      PSQL_BIN,
+      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "postgres", "-d", "postgres", "-tAc", `SELECT 1 FROM pg_roles WHERE rolname='${role}'`],
+      { capture: true },
+    ).trim();
+    if (exists !== "1") {
+      console.log(`[db] Creating constrained role ${role}...`);
+      run(
+        PSQL_BIN,
+        ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", `role_pw=${pw}`],
+        {
+          input: `CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS ${extra} PASSWORD :'role_pw';\n`,
+          capture: true,
+        },
+      );
+    }
+  }
+
+  for (const dbName of ["dalilak_local", "dalilak_test"]) {
+    const dbExists = run(
+      PSQL_BIN,
+      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "postgres", "-d", "postgres", "-tAc", `SELECT 1 FROM pg_database WHERE datname='${dbName}'`],
+      { capture: true },
+    ).trim();
+    if (dbExists === "1") {
+      run(
+        PSQL_BIN,
+        ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+        {
+          input: `GRANT CONNECT ON DATABASE ${dbName} TO dalilak_reader, dalilak_auth, dalilak_app;\n`,
+          capture: true,
+        },
+      );
+    }
+  }
+
+  const envPath = path.join(BACKEND_DIR, ".env");
+  if (fs.existsSync(envPath)) {
+    upsertEnvKeys(envPath, {
+      DB_AUTH_USERNAME: "dalilak_auth",
+      DB_AUTH_PASSWORD: secrets.authPassword,
+      DB_MEMBER_USERNAME: "dalilak_app",
+      DB_MEMBER_PASSWORD: secrets.memberPassword,
+      OTP_HASH_SECRET: secrets.otpHashSecret,
+      MAIL_MAILER: "array",
+      DALILAK_LOCAL_MAILBOX: "true",
+    });
+  }
+}
+
+function ensureDatabaseMigratedAndSeeded(dbName, secrets) {
+  const existingDb = run(
+    PSQL_BIN,
+    ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "postgres", "-d", "postgres", "-tAc", `SELECT 1 FROM pg_database WHERE datname='${dbName}'`],
+    { capture: true },
+  ).trim();
+
+  if (existingDb !== "1") {
+    console.log(`[db] Creating empty database ${dbName} owned by dalilak_owner...`);
+    run(
+      PSQL_BIN,
+      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+      {
+        input: [
+          `CREATE DATABASE ${dbName} WITH OWNER dalilak_owner ENCODING 'UTF8' TEMPLATE template0;`,
+          `REVOKE ALL ON DATABASE ${dbName} FROM PUBLIC;`,
+          `GRANT CONNECT ON DATABASE ${dbName} TO dalilak_reader, dalilak_auth, dalilak_app;`,
+        ].join("\n"),
+        capture: true,
+      },
+    );
+  }
+
+  const ownerEnv = buildToolEnv({
+    DB_DATABASE: dbName,
+    DB_USERNAME: "dalilak_owner",
+    DB_PASSWORD: secrets.ownerPassword,
+    PGPASSWORD: secrets.ownerPassword,
+  });
+  console.log(`[backend] Running pending migrations on ${dbName} as temporary dalilak_owner...`);
+  run(PHP_BIN, ["artisan", "migrate", "--no-interaction"], { cwd: BACKEND_DIR, env: ownerEnv });
+
+  if (existingDb !== "1") {
+    console.log(`[backend] Seeding reference catalog once on ${dbName}...`);
+    run(PHP_BIN, ["artisan", "db:seed", "--no-interaction"], { cwd: BACKEND_DIR, env: ownerEnv });
+    run(
+      PSQL_BIN,
+      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "dalilak_owner", "-d", dbName, "-v", "ON_ERROR_STOP=1", "-f", "database/sql/verify-local.sql"],
+      { cwd: BACKEND_DIR, env: ownerEnv },
+    );
+    run(
+      PSQL_BIN,
+      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "dalilak_owner", "-d", dbName, "-v", "ON_ERROR_STOP=1", "-f", "database/sql/verify-constraints.sql"],
+      { cwd: BACKEND_DIR, env: ownerEnv },
+    );
+  }
+}
+
+function migrateR02() {
+  ensurePgClusterRunning();
+  const secrets = loadOrCreateSecrets();
+  ensureR02RolesAndEnv(secrets);
+  ensureDatabaseMigratedAndSeeded("dalilak_local", secrets);
+  ensureDatabaseMigratedAndSeeded("dalilak_test", secrets);
+  console.log("[ok] R02 constrained roles & migrations verified on dalilak_local and dalilak_test.");
 }
 
 function ensurePgClusterRunning() {
@@ -224,28 +361,11 @@ function bootstrapDb() {
   }
 
   if (existingDb !== "1") {
-    console.log("[backend] Running migrations & initial reference seed as temporary dalilak_owner...");
-    const ownerEnv = buildToolEnv({
-      DB_USERNAME: "dalilak_owner",
-      DB_PASSWORD: secrets.ownerPassword,
-      PGPASSWORD: secrets.ownerPassword,
-    });
-    run(PHP_BIN, ["artisan", "migrate", "--no-interaction"], { cwd: BACKEND_DIR, env: ownerEnv });
-    run(PHP_BIN, ["artisan", "db:seed", "--no-interaction"], { cwd: BACKEND_DIR, env: ownerEnv });
-
-    console.log("[db] Running verify-local.sql as dalilak_owner...");
-    run(
-      PSQL_BIN,
-      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "dalilak_owner", "-d", "dalilak_local", "-v", "ON_ERROR_STOP=1", "-f", "database/sql/verify-local.sql"],
-      { cwd: BACKEND_DIR, env: ownerEnv },
-    );
-
-    console.log("[db] Running verify-constraints.sql (rolled-back T-DB-02 check) as dalilak_owner...");
-    run(
-      PSQL_BIN,
-      ["-X", "-h", PG_HOST, "-p", PG_PORT, "-U", "dalilak_owner", "-d", "dalilak_local", "-v", "ON_ERROR_STOP=1", "-f", "database/sql/verify-constraints.sql"],
-      { cwd: BACKEND_DIR, env: ownerEnv },
-    );
+    ensureR02RolesAndEnv(secrets);
+    ensureDatabaseMigratedAndSeeded("dalilak_local", secrets);
+    ensureDatabaseMigratedAndSeeded("dalilak_test", secrets);
+  } else {
+    ensureR02RolesAndEnv(secrets);
   }
 
   console.log("[ok] Isolated local database & backend bootstrap complete.");
@@ -277,6 +397,9 @@ const cmd = process.argv[2] || "status";
 switch (cmd) {
   case "bootstrap-db":
     bootstrapDb();
+    break;
+  case "migrate-r02":
+    migrateR02();
     break;
   case "start-pg":
     ensurePgClusterRunning();

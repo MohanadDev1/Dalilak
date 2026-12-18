@@ -29,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { serverSignOutAction } from "@/lib/auth/server-logout";
 import { ROUTES } from "@/lib/constants";
 import { startNavigationProgress } from "@/lib/navigation-progress";
 import { Link, useRouter } from "@/lib/i18n/navigation";
@@ -94,12 +95,8 @@ export function UserMenu({
     setIsSigningOut(true);
     startNavigationProgress(tAuth("signingOut"));
     try {
-      const { createSupabaseBrowserClient } = await import(
-        "@/lib/supabase/browser"
-      );
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
-      router.push(ROUTES.auth.login);
+      const result = await serverSignOutAction();
+      router.push(result.success ? result.data.redirectTo : ROUTES.auth.login);
       router.refresh();
     } catch {
       router.push(ROUTES.auth.login);

@@ -6,6 +6,8 @@ import { ROUTES } from "@/lib/constants";
 import { redirect } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
+export const dynamic = "force-dynamic";
+
 interface AccountPageProps {
   params: Promise<{ locale: string }>;
   searchParams?: Promise<{ error?: string }>;

@@ -64,4 +64,25 @@ return [
     'sentry' => [
         'dsn' => env('SENTRY_DSN'),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication, OTP & Legal Consent Policy (R02)
+    |--------------------------------------------------------------------------
+    */
+    'auth' => [
+        'otp_hash_secret' => env('OTP_HASH_SECRET'),
+        'otp_length' => 4,
+        'otp_ttl_minutes' => 5,
+        'otp_max_attempts' => 5,
+        'otp_resend_cooldown_seconds' => 60,
+        'otp_hourly_send_limit' => 5,
+        'session_token_ttl_minutes' => max(15, (int) env('DALILAK_SESSION_TOKEN_TTL_MINUTES', 10080)),
+        'recovery_token_ttl_minutes' => 15,
+        'callback_token_ttl_minutes' => 15,
+        'terms_version' => '2026-12-v1',
+        'service_policy_version' => '2026-12-v1',
+        'local_mailbox_enabled' => filter_var(env('DALILAK_LOCAL_MAILBOX', false), FILTER_VALIDATE_BOOLEAN),
+        'local_mailbox_path' => env('DALILAK_LOCAL_MAILBOX_PATH', storage_path('app/private/local-mailbox.jsonl')),
+    ],
 ];

@@ -2,8 +2,18 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelApiConfigured,
+  isLaravelAuthAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import {
+  buildAuthCookieOptions,
+  DALILAK_RECOVERY_COOKIE,
+  DALILAK_SESSION_COOKIE,
+} from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   createSupabaseServerClient,
   sanitizeRedirectPath,
@@ -68,6 +78,115 @@ export async function GET(
   const defaultDestination =
     otpType === "recovery" ? ROUTES.auth.resetPassword : ROUTES.customer.root;
   const safeNextPath = sanitizeRedirectPath(nextParam, defaultDestination);
+
+  if (isLaravelAuthAdapterEnabled()) {
+    const callbackToken = code ?? tokenHash;
+    if (!isLaravelApiConfigured() || !callbackToken) {
+      return NextResponse.redirect(
+        new URL(`/${locale}${ROUTES.auth.login}?error=callback_failed`, origin),
+      );
+    }
+
+    const mappedType =
+      otpType === "signup" ||
+      otpType === "recovery" ||
+      otpType === "magiclink" ||
+      otpType === "email_change"
+        ? otpType
+        : undefined;
+
+    const exchanged = await laravelFetch<{
+      mode: string;
+      token?: string;
+      recoveryToken?: string;
+      expiresAt?: string | null;
+    }>("/api/v1/auth/callback/exchange", {
+      method: "POST",
+      locale,
+      body: {
+        token: callbackToken,
+        ...(mappedType ? { type: mappedType } : {}),
+        deviceName: "web-bff",
+      },
+    });
+
+    if (!exchanged.ok) {
+      const errorQuery =
+        exchanged.status === 403 &&
+        exchanged.error.code === "ACCOUNT_DEACTIVATED"
+          ? "account_deactivated"
+          : "callback_failed";
+
+      const failResponse = NextResponse.redirect(
+        new URL(
+          `/${locale}${ROUTES.auth.login}?error=${errorQuery}`,
+          origin,
+        ),
+      );
+      failResponse.cookies.set(
+        DALILAK_SESSION_COOKIE,
+        "",
+        buildAuthCookieOptions(0),
+      );
+      failResponse.cookies.set(
+        DALILAK_RECOVERY_COOKIE,
+        "",
+        buildAuthCookieOptions(0),
+      );
+      return failResponse;
+    }
+
+    const computeAge = (
+      expiresAtIso: string | null | undefined,
+      fallback: number,
+    ) => {
+      if (!expiresAtIso) return fallback;
+      const ms = Date.parse(expiresAtIso);
+      if (!Number.isFinite(ms)) return fallback;
+      const diff = Math.floor((ms - Date.now()) / 1000);
+      return diff > 0 ? diff : fallback;
+    };
+
+    if (exchanged.data.mode === "recovery" && exchanged.data.recoveryToken) {
+      const response = NextResponse.redirect(
+        new URL(`/${locale}${ROUTES.auth.resetPassword}`, origin),
+      );
+      response.cookies.set(
+        DALILAK_SESSION_COOKIE,
+        "",
+        buildAuthCookieOptions(0),
+      );
+      response.cookies.set(
+        DALILAK_RECOVERY_COOKIE,
+        exchanged.data.recoveryToken,
+        buildAuthCookieOptions(computeAge(exchanged.data.expiresAt, 15 * 60)),
+      );
+      return response;
+    }
+
+    if (!exchanged.data.token) {
+      return NextResponse.redirect(
+        new URL(`/${locale}${ROUTES.auth.login}?error=callback_failed`, origin),
+      );
+    }
+
+    const response = NextResponse.redirect(
+      new URL(`/${locale}${safeNextPath}`, origin),
+    );
+    response.cookies.set(
+      DALILAK_RECOVERY_COOKIE,
+      "",
+      buildAuthCookieOptions(0),
+    );
+    response.cookies.set(
+      DALILAK_SESSION_COOKIE,
+      exchanged.data.token,
+      buildAuthCookieOptions(
+        computeAge(exchanged.data.expiresAt, 7 * 24 * 60 * 60),
+      ),
+    );
+    return response;
+  }
 
   if (!isSupabaseConfigured()) {
     return NextResponse.redirect(

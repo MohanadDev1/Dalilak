@@ -5,6 +5,11 @@ import { type NextRequest, NextResponse } from "next/server";
 import { ROUTES } from "@/lib/constants";
 import { getSupabasePublicConfig, isSupabaseConfigured } from "@/lib/env";
 import {
+  DALILAK_SESSION_COOKIE,
+  isLaravelAuthMiddlewareEnabled,
+  validateLaravelMiddlewareSession,
+} from "@/lib/laravel/middleware-session";
+import {
   extractLocaleAndPath,
   type MiddlewareAuthProfile,
   type MiddlewareSessionResult,
@@ -62,8 +67,10 @@ export async function handleAdminProxy(
     return i18nResponse;
   }
 
-  // If Supabase is not configured yet (e.g. initial setup without env vars)
-  if (!isSupabaseConfigured()) {
+  const laravelAuthMode = isLaravelAuthMiddlewareEnabled();
+
+  // If neither Laravel auth adapter nor Supabase is configured yet
+  if (!laravelAuthMode && !isSupabaseConfigured()) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
     loginUrl.search = "";
@@ -79,12 +86,36 @@ export async function handleAdminProxy(
   let user: User | null = null;
   let profile: MiddlewareAuthProfile | null = null;
   let profileQueryFailed = false;
+  let prefetchedAdminRoles: Array<{ id: string; is_active: boolean }> | null =
+    null;
 
   if (sessionContext?.sessionChecked) {
     // Fast path: reuse the already-verified session state (including guest zero-cookie check)
-    // from `updateSessionAndEnforceAuth` (eliminates duplicate `getUser()` and `profiles` queries).
+    // from `updateSessionAndEnforceAuth` (eliminates duplicate upstream lookups).
     user = sessionContext.user;
     profile = sessionContext.profile;
+    prefetchedAdminRoles = Array.isArray(sessionContext.adminRoles)
+      ? sessionContext.adminRoles
+      : null;
+  } else if (laravelAuthMode) {
+    const laravelSession = await validateLaravelMiddlewareSession(
+      request,
+      i18nResponse,
+      locale,
+    );
+    if (laravelSession.deactivated) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
+      loginUrl.search = "";
+      loginUrl.searchParams.set("error", "account_deactivated");
+
+      const redirectResponse = NextResponse.redirect(loginUrl);
+      copyCookies(i18nResponse, redirectResponse);
+      return redirectResponse;
+    }
+    user = laravelSession.user;
+    profile = laravelSession.profile;
+    prefetchedAdminRoles = laravelSession.adminRoles;
   } else {
     const { url, anonKey } = getSupabasePublicConfig();
 
@@ -150,7 +181,15 @@ export async function handleAdminProxy(
   );
 
   if (!isProfileActive) {
-    if (supabase) {
+    if (laravelAuthMode) {
+      i18nResponse.cookies.set(DALILAK_SESSION_COOKIE, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 0,
+      });
+    } else if (supabase) {
       await supabase.auth.signOut();
     }
     const loginUrl = request.nextUrl.clone();
@@ -166,12 +205,14 @@ export async function handleAdminProxy(
   // 3. Validate administrator role without allowing a deactivated explicit
   // `admin_roles` row to fall back to legacy `profiles.role === "admin"`.
   let adminRoles: Array<{ id: string; is_active: boolean }> = [];
-  if (
+  if (Array.isArray(prefetchedAdminRoles)) {
+    adminRoles = prefetchedAdminRoles;
+  } else if (
     sessionContext?.sessionChecked &&
     Array.isArray(sessionContext.adminRoles)
   ) {
     adminRoles = sessionContext.adminRoles;
-  } else if (supabase) {
+  } else if (!laravelAuthMode && supabase) {
     const adminRoleResult = await supabase
       .from("admin_roles")
       .select("id, is_active")

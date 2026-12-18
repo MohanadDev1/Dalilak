@@ -32,6 +32,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { serverSignOutAction } from "@/lib/auth/server-logout";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
 import { startNavigationProgress } from "@/lib/navigation-progress";
@@ -70,13 +71,9 @@ function MobileSignOutButton({ onClose }: { onClose: () => void }) {
     setIsSigningOut(true);
     startNavigationProgress(tAuth("signingOut"));
     try {
-      const { createSupabaseBrowserClient } = await import(
-        "@/lib/supabase/browser"
-      );
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
+      const result = await serverSignOutAction();
       onClose();
-      router.push(ROUTES.auth.login);
+      router.push(result.success ? result.data.redirectTo : ROUTES.auth.login);
       router.refresh();
     } catch {
       router.push(ROUTES.auth.login);

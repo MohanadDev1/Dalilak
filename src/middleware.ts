@@ -42,12 +42,22 @@ function buildContentSecurityPolicy(nonce: string): string {
   const isDev = process.env.NODE_ENV !== "production";
   const supabaseOrigins = parseOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const sentryOrigins = parseOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
+  const laravelAuthEnabled =
+    (process.env.DALILAK_AUTH_ADAPTER_ENABLED ?? "").trim().toLowerCase() ===
+      "true" ||
+    (process.env.DALILAK_AUTH_ADAPTER_ENABLED ?? "").trim() === "1";
+  const laravelOrigins = laravelAuthEnabled
+    ? parseOrigin(process.env.DALILAK_API_BASE_URL)
+    : null;
 
   const imgSources = ["'self'", "data:", "blob:", "https://images.unsplash.com"];
   if (supabaseOrigins) {
     imgSources.push(supabaseOrigins.httpOrigin);
   } else {
     imgSources.push("https://*.supabase.co");
+  }
+  if (laravelOrigins) {
+    imgSources.push(laravelOrigins.httpOrigin);
   }
 
   const connectSources = ["'self'"];

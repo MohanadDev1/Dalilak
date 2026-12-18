@@ -3,7 +3,13 @@ import {
   requireAuthenticatedUser,
 } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelApiConfigured,
+  isLaravelAuthAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type { Locale, LocationRow, ProfileRow } from "@/types";
 import { YEMEN_CITIES_CATALOG } from "./constants";
@@ -69,6 +75,27 @@ function mapProfileToViewModel(
  * Returns `null` if no active session exists.
  */
 export async function getCurrentPersonalProfile(): Promise<PersonalProfileViewModel | null> {
+  if (isLaravelAuthAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return null;
+    }
+
+    const res = await laravelFetch<{ profile: PersonalProfileViewModel }>(
+      "/api/v1/me/profile",
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+
+    if (!res.ok || !res.data?.profile) {
+      return null;
+    }
+
+    return res.data.profile;
+  }
+
   const user = await getCurrentAuthUser();
   if (!user) {
     return null;
@@ -129,6 +156,62 @@ export async function requirePersonalProfile(
 export async function getCitiesAndAreasCatalog(): Promise<
   readonly CityCatalogItem[]
 > {
+  if (isLaravelAuthAdapterEnabled() && isLaravelApiConfigured()) {
+    try {
+      const res = await laravelFetch<{
+        items: Array<{
+          id: string;
+          slug: string;
+          name_ar: string;
+          name_en: string;
+          level: string;
+          parent_id: string | null;
+        }>;
+      }>("/api/v1/public/locations", { method: "GET" });
+
+      if (res.ok && Array.isArray(res.data?.items) && res.data.items.length > 0) {
+        const rows = res.data.items;
+        const cities = rows.filter((row) => row.level === "city");
+        if (cities.length > 0) {
+          const districtsByParent = new Map<string, typeof rows>();
+          for (const row of rows) {
+            if (row.level === "district" && row.parent_id) {
+              const list = districtsByParent.get(row.parent_id) ?? [];
+              list.push(row);
+              districtsByParent.set(row.parent_id, list);
+            }
+          }
+
+          return cities.map((city) => {
+            const dbAreas = districtsByParent.get(city.id) ?? [];
+            const fallbackCity = YEMEN_CITIES_CATALOG.find(
+              (c) => c.slug === city.slug,
+            );
+            const areas =
+              dbAreas.length > 0
+                ? dbAreas.map((d) => ({
+                    slug: d.slug,
+                    nameAr: d.name_ar,
+                    nameEn: d.name_en,
+                  }))
+                : (fallbackCity?.areas ?? []);
+
+            return {
+              slug: city.slug,
+              nameAr: city.name_ar,
+              nameEn: city.name_en,
+              areas,
+            };
+          });
+        }
+      }
+    } catch {
+      return YEMEN_CITIES_CATALOG;
+    }
+
+    return YEMEN_CITIES_CATALOG;
+  }
+
   if (!isSupabaseConfigured()) {
     return YEMEN_CITIES_CATALOG;
   }

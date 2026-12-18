@@ -28,6 +28,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { serverSignOutAction } from "@/lib/auth/server-logout";
 import { safeMatchMedia, subscribeMediaQuery } from "@/lib/browser/media-query";
 import { ROUTES } from "@/lib/constants";
 import { Link, usePathname, useRouter } from "@/lib/i18n/navigation";
@@ -206,12 +207,8 @@ export function AdminSidebar({
     setIsSigningOut(true);
     startNavigationProgress(tAuth("signingOut"));
     try {
-      const { createSupabaseBrowserClient } = await import(
-        "@/lib/supabase/browser"
-      );
-      const supabase = createSupabaseBrowserClient();
-      await supabase.auth.signOut();
-      router.push(ROUTES.auth.login);
+      const result = await serverSignOutAction();
+      router.push(result.success ? result.data.redirectTo : ROUTES.auth.login);
       router.refresh();
     } catch {
       router.push(ROUTES.auth.login);

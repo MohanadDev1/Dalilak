@@ -541,6 +541,7 @@ export interface LaravelApiEnvConfig {
   timeoutMs: number;
   maxRequestBytes: number;
   timeAdapterEnabled: boolean;
+  authAdapterEnabled: boolean;
   internalHealthToken: string | null;
 }
 
@@ -600,6 +601,11 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     false,
   );
 
+  const authAdapterEnabled = parseStrictBooleanEnv(
+    process.env.DALILAK_AUTH_ADAPTER_ENABLED,
+    false,
+  );
+
   const rawToken = (process.env.DALILAK_INTERNAL_HEALTH_TOKEN ?? "").trim();
   const internalHealthToken =
     rawToken.length >= 16 && !PLACEHOLDER_VALUES.has(rawToken.toLowerCase())
@@ -611,6 +617,7 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     timeoutMs,
     maxRequestBytes,
     timeAdapterEnabled,
+    authAdapterEnabled,
     internalHealthToken,
   };
 }
@@ -620,4 +627,28 @@ export function isLaravelTimeAdapterEnabled(): boolean {
     return false;
   }
   return getLaravelApiConfig().timeAdapterEnabled;
+}
+
+export function isLaravelApiConfigured(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return Boolean(getLaravelApiConfig().baseUrl);
+}
+
+export function isLaravelAuthAdapterEnabled(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return getLaravelApiConfig().authAdapterEnabled;
+}
+
+export function isAuthBackendConfigured(): boolean {
+  if (typeof window !== "undefined") {
+    return isSupabaseConfigured();
+  }
+  if (isLaravelAuthAdapterEnabled()) {
+    return Boolean(getLaravelApiConfig().baseUrl);
+  }
+  return isSupabaseConfigured();
 }

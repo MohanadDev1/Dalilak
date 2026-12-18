@@ -3,8 +3,16 @@ import type { User } from "@supabase/supabase-js";
 import { getTranslations } from "next-intl/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelAuthAdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { redirect } from "@/lib/i18n/navigation";
+import {
+  clearAllLaravelAuthCookies,
+  fetchLaravelSession,
+  getLaravelRecoveryToken,
+  getLaravelSessionToken,
+  type LaravelSessionPayload,
+  toCompatAuthUser,
+} from "@/lib/laravel/auth-session";
 import {
   createSupabaseServerClient,
   resolveAuthRedirectReason,
@@ -18,18 +26,68 @@ import type {
 } from "@/types";
 import type { AuthenticatedAccountContext } from "./types";
 
+type LaravelSessionLookup =
+  | { status: "guest" }
+  | { status: "deactivated" }
+  | { status: "active"; session: LaravelSessionPayload };
+
 /**
- * Resolves the currently authenticated Supabase `User` on the server.
- * Memoized per HTTP request via `React.cache()` so layouts, pages, and
- * SSR-invoked helpers share a single `supabase.auth.getUser()` verification.
+ * Memoized per-request Laravel session verification (`GET /api/v1/auth/session`).
+ * Ensures cookie-less guests make zero upstream calls and every active request
+ * verifies the HttpOnly Sanctum token once across layouts, guards, and pages.
+ */
+const getLaravelSessionState = cache(async (): Promise<LaravelSessionLookup> => {
+  const token = await getLaravelSessionToken();
+  if (!token) {
+    return { status: "guest" };
+  }
+
+  const res = await fetchLaravelSession(token);
+  if (!res.ok) {
+    if (res.status === 403 && res.error.code === "ACCOUNT_DEACTIVATED") {
+      return { status: "deactivated" };
+    }
+    return { status: "guest" };
+  }
+
+  if (!res.data.isAccountActive || !res.data.profile) {
+    return { status: "deactivated" };
+  }
+
+  return { status: "active", session: res.data };
+});
+
+/**
+ * Checks whether the caller holds an active password recovery session.
+ * In Laravel auth mode this checks the isolated `dalilak_recovery_session` cookie
+ * (scoped strictly to `auth:reset-password`); in legacy mode it checks `getCurrentAuthUser()`.
+ */
+export async function hasActiveRecoverySession(): Promise<boolean> {
+  if (isLaravelAuthAdapterEnabled()) {
+    const recoveryToken = await getLaravelRecoveryToken();
+    return Boolean(recoveryToken);
+  }
+
+  const user = await getCurrentAuthUser();
+  return Boolean(user);
+}
+
+/**
+ * Resolves the currently authenticated `User` on the server.
+ * Memoized per HTTP request via `React.cache()`.
  *
  * SECURITY:
- * - Always calls `supabase.auth.getUser()`, which cryptographically verifies the JWT
- *   with the Supabase Auth server rather than trusting unverified cookie payloads.
+ * - Always cryptographically verifies the session with the configured auth backend
+ *   (Laravel Sanctum API when `DALILAK_AUTH_ADAPTER_ENABLED=true`, or Supabase Auth).
  * - Never accepts or trusts client-provided user IDs.
- * - Gracefully returns `null` when sessions expire or Supabase is not yet configured.
+ * - Never falls back silently between auth stores.
  */
 export const getCurrentAuthUser = cache(async (): Promise<User | null> => {
+  if (isLaravelAuthAdapterEnabled()) {
+    const state = await getLaravelSessionState();
+    return state.status === "active" ? toCompatAuthUser(state.session) : null;
+  }
+
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -63,6 +121,27 @@ export const getCurrentAuthUser = cache(async (): Promise<User | null> => {
  */
 export const getAuthenticatedAccountContext = cache(
   async (): Promise<AuthenticatedAccountContext | null> => {
+    if (isLaravelAuthAdapterEnabled()) {
+      const state = await getLaravelSessionState();
+      if (state.status !== "active") {
+        return null;
+      }
+
+      const s = state.session;
+      return {
+        userId: s.userId,
+        email: s.email,
+        emailConfirmedAt: s.emailConfirmedAt,
+        profile: s.profile,
+        providerProfile: s.providerProfile,
+        hasProviderProfile: s.hasProviderProfile,
+        canActivateProviderProfile: s.canActivateProviderProfile,
+        isAccountActive: s.isAccountActive,
+        isAdmin: s.isAdmin,
+        effectiveRole: s.effectiveRole,
+      };
+    }
+
     const user = await getCurrentAuthUser();
     if (!user) {
       return null;
@@ -138,6 +217,21 @@ export async function requireAuthenticatedUser(
   locale: Locale = DEFAULT_LOCALE,
   redirectToPath?: string,
 ): Promise<AuthenticatedAccountContext> {
+  if (isLaravelAuthAdapterEnabled()) {
+    const state = await getLaravelSessionState();
+    if (state.status === "deactivated") {
+      try {
+        await clearAllLaravelAuthCookies();
+      } catch {
+        // Middleware clears cookies on response; Server Component render cannot mutate cookies directly
+      }
+      return redirect({
+        href: `${ROUTES.auth.login}?error=account_deactivated`,
+        locale,
+      });
+    }
+  }
+
   const context = await getAuthenticatedAccountContext();
 
   if (!context) {
@@ -212,6 +306,27 @@ export type ActiveActionUserResult =
 export async function requireActiveActionUser(
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<ActiveActionUserResult> {
+  if (isLaravelAuthAdapterEnabled()) {
+    const state = await getLaravelSessionState();
+    if (state.status === "guest") {
+      return { ok: false, reason: "unauthorized" };
+    }
+    if (state.status === "deactivated") {
+      await clearAllLaravelAuthCookies().catch(() => undefined);
+      const tAuth = await getTranslations({
+        locale,
+        namespace: "Authentication",
+      });
+      return {
+        ok: false,
+        reason: "suspended",
+        suspendedMessage: tAuth("errors.accountDeactivated"),
+      };
+    }
+
+    return { ok: true, user: toCompatAuthUser(state.session) };
+  }
+
   const user = await getCurrentAuthUser();
   if (!user) {
     return { ok: false, reason: "unauthorized" };

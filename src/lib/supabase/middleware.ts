@@ -10,6 +10,10 @@ import {
 } from "@/lib/constants";
 import { getSupabasePublicConfig, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import {
+  isLaravelAuthMiddlewareEnabled,
+  validateLaravelMiddlewareSession,
+} from "@/lib/laravel/middleware-session";
 import type { Database, Locale, ProfileRow } from "@/types";
 
 /**
@@ -201,7 +205,46 @@ export async function updateSessionAndEnforceAuth(
     null;
   let sessionChecked = false;
 
-  if (isSupabaseConfigured()) {
+  if (isLaravelAuthMiddlewareEnabled()) {
+    const laravelSession = await validateLaravelMiddlewareSession(
+      request,
+      i18nResponse,
+      locale,
+    );
+    sessionChecked = laravelSession.sessionChecked;
+
+    if (laravelSession.deactivated) {
+      authenticatedUser = null;
+      verifiedProfile = null;
+      verifiedAdminRoles = null;
+
+      const isAlreadyOnDeactivatedLogin =
+        pathnameWithoutLocale === ROUTES.auth.login &&
+        request.nextUrl.searchParams.get("error") === "account_deactivated";
+
+      if (!isAlreadyOnDeactivatedLogin) {
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = `/${locale}${ROUTES.auth.login}`;
+        loginUrl.search = "";
+        loginUrl.searchParams.set("error", "account_deactivated");
+
+        const redirectResponse = NextResponse.redirect(loginUrl);
+        copyCookies(i18nResponse, redirectResponse);
+        return {
+          response: redirectResponse,
+          user: null,
+          profile: null,
+          adminRoles: null,
+          supabase: null,
+          sessionChecked,
+        };
+      }
+    } else {
+      authenticatedUser = laravelSession.user;
+      verifiedProfile = laravelSession.profile;
+      verifiedAdminRoles = laravelSession.adminRoles;
+    }
+  } else if (isSupabaseConfigured()) {
     if (!hasSupabaseSessionCookie(request)) {
       sessionChecked = true;
     } else {

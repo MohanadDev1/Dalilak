@@ -125,7 +125,7 @@ jobs:
         working-directory: backend
         run: composer install --no-interaction --prefer-dist
 
-      - name: Bootstrap least-privilege roles & empty dalilak_local database
+      - name: Bootstrap least-privilege roles & empty dalilak_local / dalilak_test databases
         env:
           PGPASSWORD: ci_ephemeral_pg_admin_password
         run: |
@@ -134,21 +134,31 @@ jobs:
             CREATE ROLE dalilak_member NOLOGIN;
             CREATE ROLE dalilak_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'ci_owner_ephemeral_secret_pw';
             CREATE ROLE dalilak_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE dalilak_guest PASSWORD 'ci_reader_ephemeral_secret_pw';
+            CREATE ROLE dalilak_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'ci_auth_ephemeral_secret_pw';
+            CREATE ROLE dalilak_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE dalilak_member PASSWORD 'ci_app_ephemeral_secret_pw';
             CREATE DATABASE dalilak_local WITH OWNER dalilak_owner ENCODING 'UTF8' TEMPLATE template0;
+            CREATE DATABASE dalilak_test WITH OWNER dalilak_owner ENCODING 'UTF8' TEMPLATE template0;
             REVOKE ALL ON DATABASE dalilak_local FROM PUBLIC;
-            GRANT CONNECT ON DATABASE dalilak_local TO dalilak_reader;
+            REVOKE ALL ON DATABASE dalilak_test FROM PUBLIC;
+            GRANT CONNECT ON DATABASE dalilak_local TO dalilak_reader, dalilak_auth, dalilak_app;
+            GRANT CONNECT ON DATABASE dalilak_test TO dalilak_reader, dalilak_auth, dalilak_app;
           SQL
 
-      - name: Prepare backend .env (dalilak_reader only)
+      - name: Prepare backend .env (least-privilege runtime roles only)
         working-directory: backend
         run: |
           cp .env.example .env
           php artisan key:generate --no-interaction
           sed -i 's/^DB_USERNAME=.*/DB_USERNAME=dalilak_reader/' .env
           sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=ci_reader_ephemeral_secret_pw/' .env
+          sed -i 's/^DB_AUTH_USERNAME=.*/DB_AUTH_USERNAME=dalilak_auth/' .env
+          sed -i 's/^DB_AUTH_PASSWORD=.*/DB_AUTH_PASSWORD=ci_auth_ephemeral_secret_pw/' .env
+          sed -i 's/^DB_MEMBER_USERNAME=.*/DB_MEMBER_USERNAME=dalilak_app/' .env
+          sed -i 's/^DB_MEMBER_PASSWORD=.*/DB_MEMBER_PASSWORD=ci_app_ephemeral_secret_pw/' .env
+          sed -i 's/^OTP_HASH_SECRET=.*/OTP_HASH_SECRET=ci_ephemeral_otp_hmac_secret_32bytes/' .env
           sed -i 's/^INTERNAL_HEALTH_TOKEN=.*/INTERNAL_HEALTH_TOKEN=ci-internal-health-probe-token-32b/' .env
 
-      - name: Migrate, seed & verify SQL constraints as dedicated dalilak_owner
+      - name: Migrate, seed & verify SQL constraints on dalilak_local and dalilak_test as temporary dalilak_owner
         working-directory: backend
         env:
           DB_USERNAME: dalilak_owner
@@ -157,10 +167,14 @@ jobs:
         run: |
           php artisan migrate --no-interaction
           php artisan db:seed --no-interaction
+          DB_DATABASE=dalilak_test php artisan migrate --no-interaction
+          DB_DATABASE=dalilak_test php artisan db:seed --no-interaction
           psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_local -v ON_ERROR_STOP=1 -f database/sql/verify-local.sql
           psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_local -v ON_ERROR_STOP=1 -f database/sql/verify-constraints.sql
+          psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_test -v ON_ERROR_STOP=1 -f database/sql/verify-local.sql
+          psql -X -h 127.0.0.1 -p 5432 -U dalilak_owner -d dalilak_test -v ON_ERROR_STOP=1 -f database/sql/verify-constraints.sql
 
-      - name: Run PHPUnit as least-privilege dalilak_reader
+      - name: Run PHPUnit as least-privilege runtime roles (dalilak_reader, dalilak_auth, dalilak_app)
         working-directory: backend
         run: php vendor/bin/phpunit
 

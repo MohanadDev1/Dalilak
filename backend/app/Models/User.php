@@ -10,12 +10,23 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasUuids;
 
+    protected $connection = 'pgsql_auth';
+
+    protected $table = 'users';
+
     protected $hidden = ['password'];
+
     protected $guarded = ['*'];
+
     protected $rememberTokenName = null;
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'banned_until' => 'datetime'];
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'banned_until' => 'datetime',
+            'last_sign_in_at' => 'datetime',
+        ];
     }
 }

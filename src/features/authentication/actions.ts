@@ -5,9 +5,24 @@ import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { serverSignOutAction } from "@/lib/auth/server-logout";
 import { isOtpMailerConfigured } from "@/lib/email/otp-mailer";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelApiConfigured,
+  isLaravelAuthAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import {
+  clearAllLaravelAuthCookies,
+  clearLaravelRecoveryCookie,
+  clearLaravelSessionCookie,
+  getLaravelRecoveryToken,
+  getLaravelSessionToken,
+  setLaravelRecoveryCookie,
+  setLaravelSessionCookie,
+} from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { checkRateLimit, extractClientIp } from "@/lib/security/rate-limit";
 import {
   createSupabasePublicClient,
@@ -132,6 +147,97 @@ async function getLocalizedAuthErrors(
   };
 }
 
+function mapLaravelAuthError(
+  error: {
+    code: string;
+    message: string;
+    fieldErrors?: Record<string, string[]>;
+  },
+  authErrorMessages: LocalizedAuthErrorMessages,
+): {
+  code: string;
+  message: string;
+  fieldErrors?: Record<string, string[]>;
+} {
+  const base = (() => {
+    switch (error.code) {
+      case AUTH_ERROR_CODES.INVALID_CREDENTIALS:
+        return {
+          code: AUTH_ERROR_CODES.INVALID_CREDENTIALS,
+          message: authErrorMessages.invalidCredentials,
+        };
+      case AUTH_ERROR_CODES.EMAIL_NOT_CONFIRMED:
+        return {
+          code: AUTH_ERROR_CODES.EMAIL_NOT_CONFIRMED,
+          message: authErrorMessages.emailNotConfirmed,
+        };
+      case AUTH_ERROR_CODES.EMAIL_ALREADY_REGISTERED:
+        return {
+          code: AUTH_ERROR_CODES.EMAIL_ALREADY_REGISTERED,
+          message: authErrorMessages.emailAlreadyRegistered,
+        };
+      case AUTH_ERROR_CODES.RATE_LIMITED:
+        return {
+          code: AUTH_ERROR_CODES.RATE_LIMITED,
+          message: authErrorMessages.rateLimited,
+        };
+      case AUTH_ERROR_CODES.SESSION_EXPIRED:
+      case "UNAUTHORIZED":
+        return {
+          code: AUTH_ERROR_CODES.SESSION_EXPIRED,
+          message: authErrorMessages.sessionExpired,
+        };
+      case AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED:
+        return {
+          code: AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED,
+          message: authErrorMessages.accountDeactivated,
+        };
+      case AUTH_ERROR_CODES.OTP_INVALID:
+        return {
+          code: AUTH_ERROR_CODES.OTP_INVALID,
+          message:
+            authErrorMessages.otpInvalid ?? authErrorMessages.invalidCredentials,
+        };
+      case AUTH_ERROR_CODES.OTP_EXPIRED:
+        return {
+          code: AUTH_ERROR_CODES.OTP_EXPIRED,
+          message:
+            authErrorMessages.otpExpired ?? authErrorMessages.sessionExpired,
+        };
+      case AUTH_ERROR_CODES.OTP_SEND_FAILED:
+        return {
+          code: AUTH_ERROR_CODES.OTP_SEND_FAILED,
+          message:
+            authErrorMessages.otpSendFailed ?? authErrorMessages.genericError,
+        };
+      case AUTH_ERROR_CODES.USER_NOT_FOUND:
+        return {
+          code: AUTH_ERROR_CODES.USER_NOT_FOUND,
+          message:
+            authErrorMessages.userNotFound ??
+            authErrorMessages.invalidCredentials,
+        };
+      case AUTH_ERROR_CODES.VALIDATION_ERROR:
+        return {
+          code: AUTH_ERROR_CODES.VALIDATION_ERROR,
+          message: error.message || authErrorMessages.genericError,
+        };
+      case "LARAVEL_API_NOT_CONFIGURED":
+        return {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        };
+      default:
+        return {
+          code: error.code || AUTH_ERROR_CODES.UNKNOWN_AUTH_ERROR,
+          message: error.message || authErrorMessages.genericError,
+        };
+    }
+  })();
+
+  return error.fieldErrors ? { ...base, fieldErrors: error.fieldErrors } : base;
+}
+
 /**
  * Server Action: Authenticate a user with email and password.
  *
@@ -160,6 +266,62 @@ export async function loginAction(
         message: validationMessages.required,
         fieldErrors: formatZodFieldErrors(parsed.error),
       },
+    };
+  }
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    if (!(await enforceAuthIpRateLimit("login"))) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.RATE_LIMITED,
+          message: authErrorMessages.rateLimited,
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      token: string;
+      expiresAt?: string | null;
+    }>("/api/v1/auth/login", {
+      method: "POST",
+      locale: resolvedLocale,
+      body: {
+        email: parsed.data.email,
+        password: parsed.data.password,
+        deviceName: "web-bff",
+      },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    await clearLaravelRecoveryCookie();
+    await setLaravelSessionCookie(res.data.token, res.data.expiresAt);
+    revalidatePath("/", "layout");
+
+    const redirectTo = sanitizeRedirectPath(
+      parsed.data.next,
+      ROUTES.customer.root,
+    );
+
+    return {
+      success: true,
+      data: { redirectTo },
     };
   }
 
@@ -267,6 +429,58 @@ export async function registerAction(
         code: AUTH_ERROR_CODES.VALIDATION_ERROR,
         message: validationMessages.required,
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    if (!(await enforceAuthIpRateLimit("register"))) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.RATE_LIMITED,
+          message: authErrorMessages.rateLimited,
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      requiresEmailVerification: boolean;
+      email: string;
+    }>("/api/v1/auth/register", {
+      method: "POST",
+      locale: resolvedLocale,
+      body: {
+        fullName: parsed.data.fullName,
+        email: parsed.data.email,
+        password: parsed.data.password,
+        acceptTerms: parsed.data.acceptTerms,
+        preferredLocale: resolvedLocale,
+      },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        requiresEmailVerification: res.data.requiresEmailVerification,
+        email: res.data.email,
       },
     };
   }
@@ -403,6 +617,57 @@ export async function forgotPasswordAction(
     };
   }
 
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    if (!(await enforceAuthIpRateLimit("forgot"))) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.RATE_LIMITED,
+          message: authErrorMessages.rateLimited,
+        },
+      };
+    }
+
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    const res = await laravelFetch<ForgotPasswordActionResultData>(
+      "/api/v1/auth/forgot-password",
+      {
+        method: "POST",
+        locale: resolvedLocale,
+        body: {
+          email: normalizedEmail,
+          locale: resolvedLocale,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        email: res.data.email,
+        cooldownSeconds: res.data.cooldownSeconds,
+        expiryMinutes: res.data.expiryMinutes,
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -499,6 +764,64 @@ export async function updatePasswordAction(
         code: AUTH_ERROR_CODES.VALIDATION_ERROR,
         message: validationMessages.required,
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    const recoveryToken = await getLaravelRecoveryToken();
+    if (!recoveryToken) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SESSION_EXPIRED,
+          message: authErrorMessages.sessionExpired,
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      updated: boolean;
+      token: string;
+      expiresAt?: string | null;
+    }>("/api/v1/auth/reset-password", {
+      method: "POST",
+      locale: resolvedLocale,
+      bearerToken: recoveryToken,
+      body: {
+        password: parsed.data.password,
+        deviceName: "web-bff",
+      },
+    });
+
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        await clearLaravelRecoveryCookie();
+      }
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    await clearLaravelRecoveryCookie();
+    await setLaravelSessionCookie(res.data.token, res.data.expiresAt);
+    revalidatePath("/", "layout");
+
+    return {
+      success: true,
+      data: {
+        redirectTo: ROUTES.customer.root,
       },
     };
   }
@@ -631,6 +954,82 @@ export async function changePasswordAction(
     };
   }
 
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SESSION_EXPIRED,
+          message: authErrorMessages.sessionExpired,
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      updated: boolean;
+      token: string;
+      expiresAt?: string | null;
+    }>("/api/v1/auth/change-password", {
+      method: "POST",
+      locale: resolvedLocale,
+      bearerToken: token,
+      body: {
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword,
+        deviceName: "web-bff",
+      },
+    });
+
+    if (!res.ok) {
+      if (
+        res.status === 403 &&
+        res.error.code === AUTH_ERROR_CODES.ACCOUNT_DEACTIVATED
+      ) {
+        await clearAllLaravelAuthCookies();
+      } else if (res.status === 401) {
+        await clearLaravelSessionCookie();
+      }
+
+      if (res.error.code === AUTH_ERROR_CODES.INVALID_CREDENTIALS) {
+        const invalidCurrentMsg = tAuth("changePassword.invalidCurrentPassword");
+        return {
+          success: false,
+          error: {
+            code: AUTH_ERROR_CODES.INVALID_CREDENTIALS,
+            message: invalidCurrentMsg,
+            fieldErrors: {
+              currentPassword: [invalidCurrentMsg],
+            },
+          },
+        };
+      }
+
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    await setLaravelSessionCookie(res.data.token, res.data.expiresAt);
+    revalidatePath("/", "layout");
+
+    return {
+      success: true,
+      data: { updated: true },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -735,6 +1134,10 @@ export async function logoutAction(
   locale?: Locale,
 ): Promise<ActionResult<{ redirectTo: string }>> {
   const resolvedLocale = resolveSafeLocale(locale);
+  if (isLaravelAuthAdapterEnabled()) {
+    return serverSignOutAction(resolvedLocale);
+  }
+
   const authErrorMessages = await getLocalizedAuthErrors(resolvedLocale);
 
   if (!isSupabaseConfigured()) {
@@ -849,6 +1252,57 @@ export async function resendEmailOtpAction(
     };
   }
 
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    if (!(await enforceAuthIpRateLimit("resend-otp"))) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.RATE_LIMITED,
+          message: authErrorMessages.rateLimited,
+        },
+      };
+    }
+
+    const res = await laravelFetch<SendOtpActionResultData>(
+      "/api/v1/auth/otp/resend",
+      {
+        method: "POST",
+        locale: resolvedLocale,
+        body: {
+          email: parsed.data.email.trim().toLowerCase(),
+          purpose: parsed.data.mode,
+          locale: resolvedLocale,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        email: res.data.email,
+        cooldownSeconds: res.data.cooldownSeconds,
+        expiryMinutes: res.data.expiryMinutes,
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -944,6 +1398,87 @@ export async function verifyEmailOtpAction(
           parsed.error.issues[0]?.message ??
           (validationMessages.otpInvalidFormat || validationMessages.required),
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.SUPABASE_NOT_CONFIGURED,
+          message: authErrorMessages.supabaseNotConfigured,
+        },
+      };
+    }
+
+    if (
+      !(await enforceAuthIpRateLimit("verify-otp", OTP_VERIFY_IP_RATE_LIMIT_MAX))
+    ) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.RATE_LIMITED,
+          message: authErrorMessages.rateLimited,
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      mode: "signup" | "recovery";
+      token?: string;
+      recoveryToken?: string;
+      expiresAt?: string | null;
+    }>("/api/v1/auth/otp/verify", {
+      method: "POST",
+      locale: resolvedLocale,
+      body: {
+        email: parsed.data.email.trim().toLowerCase(),
+        code: parsed.data.token,
+        purpose: parsed.data.mode,
+        deviceName: "web-bff",
+      },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapLaravelAuthError(res.error, authErrorMessages),
+      };
+    }
+
+    if (res.data.mode === "recovery" && res.data.recoveryToken) {
+      // Recovery token is strictly isolated from standard session cookie (`T-AUTH-08`)
+      await clearLaravelSessionCookie();
+      await setLaravelRecoveryCookie(
+        res.data.recoveryToken,
+        res.data.expiresAt,
+      );
+      return {
+        success: true,
+        data: { redirectTo: ROUTES.auth.resetPassword },
+      };
+    }
+
+    if (!res.data.token) {
+      return {
+        success: false,
+        error: {
+          code: AUTH_ERROR_CODES.UNKNOWN_AUTH_ERROR,
+          message: authErrorMessages.genericError,
+        },
+      };
+    }
+
+    await clearLaravelRecoveryCookie();
+    await setLaravelSessionCookie(res.data.token, res.data.expiresAt);
+    revalidatePath("/", "layout");
+
+    return {
+      success: true,
+      data: {
+        redirectTo: sanitizeRedirectPath(parsed.data.next, ROUTES.customer.root),
       },
     };
   }

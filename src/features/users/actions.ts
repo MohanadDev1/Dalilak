@@ -9,8 +9,14 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelApiConfigured,
+  isLaravelAuthAdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   buildUuidStoragePath,
   createSupabaseServerClient,
@@ -110,6 +116,89 @@ export async function updateUserProfileAction(
         message: validationMessages.required,
         fieldErrors: formatProfileZodErrors(parsed.error),
       },
+    };
+  }
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.STORAGE_NOT_CONFIGURED,
+          message: tProfile("feedback.storageNotConfigured"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const auth = await resolveActiveMutationUser(
+      resolvedLocale,
+      USER_PROFILE_ERROR_CODES.UNAUTHORIZED,
+      tErrors("unauthorized"),
+    );
+    if (!auth.ok) {
+      return auth.result;
+    }
+    if (targetUserId && targetUserId !== auth.user.id) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.FORBIDDEN,
+          message: tProfile("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ profile: PersonalProfileViewModel }>(
+      "/api/v1/me/profile",
+      {
+        method: "PATCH",
+        locale: resolvedLocale,
+        bearerToken: token,
+        body: {
+          fullName: parsed.data.fullName.trim(),
+          bio: parsed.data.bio.trim(),
+          city: parsed.data.city.trim(),
+          area: parsed.data.area.trim(),
+          phone: parsed.data.phone.trim(),
+          contactEmail: parsed.data.contactEmail.trim(),
+          isPhoneVisible: parsed.data.isPhoneVisible,
+          isEmailVisible: parsed.data.isEmailVisible,
+          preferredLocale: parsed.data.preferredLocale,
+          ...(targetUserId ? { targetUserId } : {}),
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.error.code === "ACCOUNT_DEACTIVATED"
+              ? "ACCOUNT_SUSPENDED"
+              : res.error.code || USER_PROFILE_ERROR_CODES.UPDATE_FAILED,
+          message: res.error.message || tProfile("feedback.genericUpdateError"),
+          ...(res.error.fieldErrors ? { fieldErrors: res.error.fieldErrors } : {}),
+        },
+      };
+    }
+
+    revalidateUserProfileRoutes();
+
+    return {
+      success: true,
+      data: res.data.profile,
     };
   }
 
@@ -262,6 +351,123 @@ export async function uploadProfileAvatarAction(
     getTranslations({ locale: resolvedLocale, namespace: "UserProfile" }),
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.STORAGE_NOT_CONFIGURED,
+          message: tProfile("feedback.storageNotConfigured"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const auth = await resolveActiveMutationUser(
+      resolvedLocale,
+      USER_PROFILE_ERROR_CODES.UNAUTHORIZED,
+      tErrors("unauthorized"),
+    );
+    if (!auth.ok) {
+      return auth.result;
+    }
+
+    const targetUserId = formData.get("userId");
+    if (typeof targetUserId === "string" && targetUserId !== auth.user.id) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.FORBIDDEN,
+          message: tProfile("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const fileEntry = formData.get("avatar");
+    if (!(fileEntry instanceof File)) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.AVATAR_INVALID_TYPE,
+          message: validationMessages.avatarInvalidType,
+        },
+      };
+    }
+
+    const metadataCheck = validateAvatarFileMetadata(
+      { type: fileEntry.type, size: fileEntry.size },
+      validationMessages,
+    );
+    if (!metadataCheck.valid) {
+      return {
+        success: false,
+        error: {
+          code: metadataCheck.code,
+          message: metadataCheck.message,
+        },
+      };
+    }
+
+    const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+    if (!verifyImageMagicBytes(bytes, metadataCheck.mimeType)) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.AVATAR_INVALID_TYPE,
+          message: validationMessages.avatarInvalidType,
+        },
+      };
+    }
+
+    const upstreamForm = new FormData();
+    const safeExtension = MIME_TYPE_TO_EXTENSION[metadataCheck.mimeType] ?? "png";
+    upstreamForm.append(
+      "avatar",
+      new Blob([bytes], { type: metadataCheck.mimeType }),
+      `avatar.${safeExtension}`,
+    );
+
+    const res = await laravelFetch<{ avatarUrl: string }>("/api/v1/me/avatar", {
+      method: "POST",
+      locale: resolvedLocale,
+      bearerToken: token,
+      body: upstreamForm,
+      timeoutMs: 15_000,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.error.code === "ACCOUNT_DEACTIVATED"
+              ? "ACCOUNT_SUSPENDED"
+              : res.error.code || USER_PROFILE_ERROR_CODES.UPDATE_FAILED,
+          message: res.error.message || tProfile("feedback.genericUpdateError"),
+        },
+      };
+    }
+
+    revalidateUserProfileRoutes();
+
+    return {
+      success: true,
+      data: {
+        avatarUrl: res.data.avatarUrl,
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -441,6 +647,64 @@ export async function removeProfileAvatarAction(
     getTranslations({ locale: resolvedLocale, namespace: "UserProfile" }),
     getTranslations({ locale: resolvedLocale, namespace: "Errors" }),
   ]);
+
+  if (isLaravelAuthAdapterEnabled()) {
+    if (!isLaravelApiConfigured()) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.STORAGE_NOT_CONFIGURED,
+          message: tProfile("feedback.storageNotConfigured"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: USER_PROFILE_ERROR_CODES.UNAUTHORIZED,
+          message: tErrors("unauthorized"),
+        },
+      };
+    }
+
+    const auth = await resolveActiveMutationUser(
+      resolvedLocale,
+      USER_PROFILE_ERROR_CODES.UNAUTHORIZED,
+      tErrors("unauthorized"),
+    );
+    if (!auth.ok) {
+      return auth.result;
+    }
+
+    const res = await laravelFetch<{ removed: boolean }>("/api/v1/me/avatar", {
+      method: "DELETE",
+      locale: resolvedLocale,
+      bearerToken: token,
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.error.code === "ACCOUNT_DEACTIVATED"
+              ? "ACCOUNT_SUSPENDED"
+              : res.error.code || USER_PROFILE_ERROR_CODES.UPDATE_FAILED,
+          message: res.error.message || tProfile("feedback.genericUpdateError"),
+        },
+      };
+    }
+
+    revalidateUserProfileRoutes();
+
+    return {
+      success: true,
+      data: undefined,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

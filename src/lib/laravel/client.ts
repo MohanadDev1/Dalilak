@@ -115,18 +115,26 @@ export async function laravelFetch<TData>(
     });
   }
 
-  let serializedBody: string | undefined;
+  let serializedBody: string | FormData | undefined;
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
   if (options.body !== undefined) {
-    serializedBody = JSON.stringify(options.body);
-    const maxBytes = options.maxBodyBytes ?? config.maxRequestBytes;
-    const byteLength = Buffer.byteLength(serializedBody, "utf8");
-    if (byteLength > maxBytes) {
-      return buildFailure({
-        status: 413,
-        code: "PAYLOAD_TOO_LARGE",
-        locale,
-        requestId,
-      });
+    if (isFormData) {
+      serializedBody = options.body as FormData;
+    } else {
+      const jsonBody = JSON.stringify(options.body);
+      const maxBytes = options.maxBodyBytes ?? config.maxRequestBytes;
+      const byteLength = Buffer.byteLength(jsonBody, "utf8");
+      if (byteLength > maxBytes) {
+        return buildFailure({
+          status: 413,
+          code: "PAYLOAD_TOO_LARGE",
+          locale,
+          requestId,
+        });
+      }
+      serializedBody = jsonBody;
     }
   }
 
@@ -136,7 +144,7 @@ export async function laravelFetch<TData>(
     "X-Request-Id": requestId,
   });
 
-  if (serializedBody !== undefined) {
+  if (serializedBody !== undefined && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
 

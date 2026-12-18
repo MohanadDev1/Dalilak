@@ -87,8 +87,7 @@ final class ApiSecurityMiddleware
 
     private function checkContentType(Request $request, string $requestId, bool $en): ?Response
     {
-        $route = $request->route();
-        $allowsMultipart = $route !== null && in_array('allow-multipart', $route->gatherMiddleware(), true);
+        $allowsMultipart = $this->routeAllowsMultipart($request);
 
         $contentType = strtolower(trim((string) $request->header('Content-Type', '')));
         $hasBody = strlen((string) $request->getContent()) > 0
@@ -117,7 +116,10 @@ final class ApiSecurityMiddleware
 
     private function checkBodySize(Request $request, string $requestId, bool $en): ?Response
     {
-        $maxBytes = (int) config('dalilak.max_json_body_bytes', 1048576);
+        $allowsMultipart = $this->routeAllowsMultipart($request);
+        $maxBytes = $allowsMultipart
+            ? max(3 * 1024 * 1024, (int) config('dalilak.max_json_body_bytes', 1048576))
+            : (int) config('dalilak.max_json_body_bytes', 1048576);
         $contentLength = (int) $request->header('Content-Length', '0');
         $actualLength = strlen((string) $request->getContent());
 
@@ -131,6 +133,18 @@ final class ApiSecurityMiddleware
         }
 
         return null;
+    }
+
+    private function routeAllowsMultipart(Request $request): bool
+    {
+        $route = $request->route();
+        if ($route === null) {
+            return false;
+        }
+        $middleware = $route->gatherMiddleware();
+
+        return in_array('allow-multipart', $middleware, true)
+            || in_array(AllowMultipartUpload::class, $middleware, true);
     }
 
     private function isOriginAllowed(Request $request, string $normalizedOrigin): bool

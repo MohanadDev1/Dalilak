@@ -6,6 +6,8 @@ import { ProfileView, requirePersonalProfile } from "@/features/users";
 import { ROUTES } from "@/lib/constants";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 
+export const dynamic = "force-dynamic";
+
 interface ProfilePageProps {
   params: Promise<{ locale: string }>;
 }

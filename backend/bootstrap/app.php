@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AllowMultipartUpload;
 use App\Http\Middleware\ApiSecurityMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -10,10 +11,14 @@ use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
+        web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'allow-multipart' => AllowMultipartUpload::class,
+        ]);
         $middleware->api(prepend: [
             ApiSecurityMiddleware::class,
         ]);

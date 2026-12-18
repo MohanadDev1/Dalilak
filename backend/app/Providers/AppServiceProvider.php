@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\PersonalAccessToken;
 use App\Support\TrustedClientIp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
@@ -24,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         $this->configureRateLimiters();
     }
 
@@ -81,12 +84,40 @@ class AppServiceProvider extends ServiceProvider
                 ->response($tooManyAttemptsResponse);
         });
 
-        // OTP issuance & verification: 5 req / 10 min per IP
+        // OTP issuance & resend: 5 req / 10 min per IP
         RateLimiter::for('otp', static function (Request $request) use ($tooManyAttemptsResponse) {
             $ip = TrustedClientIp::resolve($request);
 
             return Limit::perMinutes(10, 5)
                 ->by('otp:ip:'.$ip)
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // OTP verification: 20 req / 10 min per IP (parity with Next.js OTP_VERIFY_IP_RATE_LIMIT_MAX)
+        RateLimiter::for('otp-verify', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+
+            return Limit::perMinutes(10, 20)
+                ->by('otp-verify:ip:'.$ip)
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // Authenticated password change: 8 req / 10 min per IP (parity with Next.js changePasswordAction)
+        RateLimiter::for('change-password', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+
+            return Limit::perMinutes(10, 8)
+                ->by('change-password:ip:'.$ip)
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // User profile & avatar writes: 30 req / min per user + IP
+        RateLimiter::for('profile-write', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinute(30)
+                ->by("profile-write:user:{$userId}:ip:{$ip}")
                 ->response($tooManyAttemptsResponse);
         });
 

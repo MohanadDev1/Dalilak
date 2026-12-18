@@ -3,9 +3,11 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { LoginForm } from "@/features/authentication/components/login-form";
 import { ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isAuthBackendConfigured } from "@/lib/env";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import { sanitizeRedirectPath } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
 
 interface LoginPageProps {
   params: Promise<{ locale: string }>;
@@ -61,7 +63,7 @@ export default async function LoginPage({
       redirectReason={resolvedSearchParams.reason}
       initialErrorCode={resolvedSearchParams.error}
       isVerified={resolvedSearchParams.verified === "true"}
-      isConfigured={isSupabaseConfigured()}
+      isConfigured={isAuthBackendConfigured()}
     />
   );
 }

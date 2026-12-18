@@ -3,8 +3,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { ForgotPasswordForm } from "@/features/authentication/components/forgot-password-form";
 import { ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isAuthBackendConfigured } from "@/lib/env";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
+
+export const dynamic = "force-dynamic";
 
 interface ForgotPasswordPageProps {
   params: Promise<{ locale: string }>;
@@ -44,7 +46,7 @@ export default async function ForgotPasswordPage({
   return (
     <ForgotPasswordForm
       locale={resolvedLocale}
-      isConfigured={isSupabaseConfigured()}
+      isConfigured={isAuthBackendConfigured()}
     />
   );
 }

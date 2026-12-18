@@ -3,9 +3,11 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { RegisterForm } from "@/features/authentication/components/register-form";
 import { ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isAuthBackendConfigured } from "@/lib/env";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import { sanitizeRedirectPath } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
 
 interface RegisterPageProps {
   params: Promise<{ locale: string }>;
@@ -53,7 +55,7 @@ export default async function RegisterPage({
     <RegisterForm
       locale={resolvedLocale}
       nextPath={safeNext}
-      isConfigured={isSupabaseConfigured()}
+      isConfigured={isAuthBackendConfigured()}
     />
   );
 }

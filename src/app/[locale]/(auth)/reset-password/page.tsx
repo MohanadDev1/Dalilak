@@ -13,11 +13,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ResetPasswordForm } from "@/features/authentication/components/reset-password-form";
-import { getCurrentAuthUser } from "@/features/authentication/queries";
+import { hasActiveRecoverySession } from "@/features/authentication/queries";
 import { ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isAuthBackendConfigured } from "@/lib/env";
 import { Link } from "@/lib/i18n/navigation";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
+
+export const dynamic = "force-dynamic";
 
 interface ResetPasswordPageProps {
   params: Promise<{ locale: string }>;
@@ -54,14 +56,14 @@ export default async function ResetPasswordPage({
   const resolvedLocale = isValidLocale(locale) ? locale : routing.defaultLocale;
   setRequestLocale(resolvedLocale);
 
-  const configured = isSupabaseConfigured();
+  const configured = isAuthBackendConfigured();
 
   // Pre-verify active recovery session on the server (`BUG-07`) so visitors
   // with an expired or missing session immediately see a clear recovery CTA
   // instead of filling a form that would fail on submission.
   if (configured) {
-    const currentUser = await getCurrentAuthUser();
-    if (!currentUser) {
+    const hasRecoverySession = await hasActiveRecoverySession();
+    if (!hasRecoverySession) {
       const tAuth = await getTranslations({
         locale: resolvedLocale,
         namespace: "Authentication",

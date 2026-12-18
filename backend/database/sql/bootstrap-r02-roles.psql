@@ -1,0 +1,10 @@
+-- Additive R02 role bootstrap for an isolated local PostgreSQL 17 cluster.
+-- Run as cluster admin (postgres) ONCE before applying R02 migrations.
+-- Prompts for distinct passwords for dalilak_auth and dalilak_app. Never commit secrets.
+\set ON_ERROR_STOP on
+CREATE ROLE dalilak_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+CREATE ROLE dalilak_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE dalilak_member;
+\password dalilak_auth
+\password dalilak_app
+GRANT CONNECT ON DATABASE dalilak_local TO dalilak_auth;
+GRANT CONNECT ON DATABASE dalilak_local TO dalilak_app;
