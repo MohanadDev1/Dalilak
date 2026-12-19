@@ -400,6 +400,19 @@ final class ProviderProfileService
                 $readiness = $bundle['readiness'];
 
                 if ($requestedPublish) {
+                    $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'publish_provider_profile');
+                    if (! $trust['allowed']) {
+                        return [
+                            'ok' => false,
+                            'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                            'details' => [
+                                'restrictionType' => $trust['restrictionType'] ?? 'restrict_publish_services',
+                                'reasonVisible' => $trust['reasonVisible'] ?? null,
+                            ],
+                            'status' => 403,
+                        ];
+                    }
+
                     if (! $readiness['canPublishService']) {
                         return [
                             'ok' => false,
@@ -468,6 +481,19 @@ final class ProviderProfileService
 
             if ($provider === null) {
                 return ['ok' => false, 'errorCode' => 'PROVIDER_PROFILE_REQUIRED', 'status' => 422];
+            }
+
+            $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'publish_provider_profile');
+            if (! $trust['allowed']) {
+                return [
+                    'ok' => false,
+                    'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                    'details' => [
+                        'restrictionType' => $trust['restrictionType'] ?? 'restrict_publish_services',
+                        'reasonVisible' => $trust['reasonVisible'] ?? null,
+                    ],
+                    'status' => 403,
+                ];
             }
 
             $readiness = $this->readiness->evaluateInConnection($conn, $userId)['readiness'];
@@ -549,6 +575,19 @@ final class ProviderProfileService
             }
 
             if ($isPublished === true) {
+                $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'publish_provider_profile');
+                if (! $trust['allowed']) {
+                    return [
+                        'ok' => false,
+                        'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                        'details' => [
+                            'restrictionType' => $trust['restrictionType'] ?? 'restrict_publish_services',
+                            'reasonVisible' => $trust['reasonVisible'] ?? null,
+                        ],
+                        'status' => 403,
+                    ];
+                }
+
                 $readiness = $this->readiness->evaluateInConnection($conn, $userId)['readiness'];
                 if (! $readiness['canPublishService']) {
                     return [

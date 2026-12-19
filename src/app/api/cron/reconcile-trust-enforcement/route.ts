@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { verifyCronBearerToken } from "@/features/requests/lib/cron-auth-verify";
 import { runReconcileTrustEnforcementJob } from "@/features/trust/server/reconcile-trust-enforcement";
-import { getCronSecret } from "@/lib/env";
+import { getCronSecret, isLaravelR07AdapterEnabled } from "@/lib/env";
+import { laravelFetch } from "@/lib/laravel/client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,6 +40,38 @@ async function handleReconcileTrust(request: NextRequest) {
           "WWW-Authenticate": 'Bearer realm="dalilak-cron"',
         },
       },
+    );
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    const res = await laravelFetch<{
+      reconciledUsers?: number;
+      batchLimit?: number;
+      executedAt?: string;
+    }>("/api/v1/internal/scheduler/reconcile-trust-enforcement", {
+      method: "POST",
+      bearerToken: expectedSecret,
+      body: {},
+    });
+
+    if (!res.ok) {
+      return NextResponse.json(
+        { ok: false, code: res.error.code, error: res.error.message },
+        {
+          status: res.status >= 400 ? res.status : 503,
+          headers: NO_STORE_HEADERS,
+        },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        reconciledUsers: res.data.reconciledUsers ?? 0,
+        batchLimit: res.data.batchLimit ?? 100,
+        executedAt: res.data.executedAt ?? new Date().toISOString(),
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
     );
   }
 

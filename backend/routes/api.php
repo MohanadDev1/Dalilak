@@ -7,6 +7,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FavoritesController;
 use App\Http\Controllers\IdentityVerificationController;
+use App\Http\Controllers\InternalSchedulerController;
 use App\Http\Controllers\MarketplaceSearchController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderChatController;
@@ -18,10 +19,13 @@ use App\Http\Controllers\ProviderServicesController;
 use App\Http\Controllers\PublicStorageController;
 use App\Http\Controllers\RequestDeadlineController;
 use App\Http\Controllers\RequestDeliveryController;
+use App\Http\Controllers\RequestDisputeController;
 use App\Http\Controllers\RequestPaymentController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\SafetyReportController;
 use App\Http\Controllers\ServiceRequestController;
 use App\Http\Controllers\SystemController;
+use App\Http\Controllers\TrustController;
 use App\Http\Middleware\RequireActiveSession;
 use App\Http\Middleware\RequireCatalogReader;
 use App\Http\Middleware\RequireInternalProbeAccess;
@@ -291,6 +295,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/chat/read', [OrderChatController::class, 'markRead'])
             ->middleware('throttle:request-write')
             ->name('requests.chat.read');
+
+        // R07 Order disputes (strictly separated from confidential safety reports)
+        Route::get('/{id}/disputes', [RequestDisputeController::class, 'index'])
+            ->name('requests.disputes.index');
+        Route::post('/{id}/disputes', [RequestDisputeController::class, 'store'])
+            ->middleware('throttle:dispute-write')
+            ->name('requests.disputes.store');
     });
 
     // R06 BFF ID-direct aliases (same strict RLS & role enforcement)
@@ -338,7 +349,47 @@ Route::prefix('v1')->group(function () {
             ->name('customer.dashboard');
         Route::get('/provider/dashboard', [DashboardController::class, 'provider'])
             ->name('provider.dashboard');
+
+        // R07 Dispute responses, private evidence vault, signed download URLs & appeals
+        Route::prefix('disputes')->group(function () {
+            Route::post('/{id}/responses', [RequestDisputeController::class, 'respond'])
+                ->middleware('throttle:dispute-write')
+                ->name('disputes.responses.store');
+            Route::post('/{id}/evidence', [RequestDisputeController::class, 'uploadEvidence'])
+                ->middleware(['allow-multipart', 'throttle:dispute-evidence-upload'])
+                ->name('disputes.evidence.store');
+            Route::get('/{id}/evidence/{evidenceId}/download-url', [RequestDisputeController::class, 'evidenceDownloadUrl'])
+                ->middleware('throttle:identity-preview')
+                ->name('disputes.evidence.download-url');
+            Route::get('/evidence/{evidenceId}/download-url', [RequestDisputeController::class, 'evidenceDownloadUrlById'])
+                ->middleware('throttle:identity-preview')
+                ->name('disputes.evidence.download-url-by-id');
+            Route::post('/{id}/appeal', [RequestDisputeController::class, 'appeal'])
+                ->middleware('throttle:dispute-write')
+                ->name('disputes.appeal.store');
+        });
+
+        // R07 Confidential general safety reports (strictly independent from order disputes; zero auto-penalties)
+        Route::post('/safety-reports', [SafetyReportController::class, 'store'])
+            ->middleware('throttle:safety-report')
+            ->name('safety-reports.store');
+
+        // R07 User Trust Center, violation appeals & server-side capability evaluation
+        Route::prefix('trust')->group(function () {
+            Route::get('/me', [TrustController::class, 'me'])
+                ->name('trust.me');
+            Route::post('/violations/{id}/appeal', [TrustController::class, 'appealViolation'])
+                ->middleware('throttle:trust-appeal')
+                ->name('trust.violations.appeal');
+            Route::get('/capability', [TrustController::class, 'capability'])
+                ->name('trust.capability');
+        });
     });
+
+    // R07 Internal scheduled job trigger (closed 4-job allowlist; constant-time CRON_SECRET Bearer)
+    Route::post('/internal/scheduler/{job}', [InternalSchedulerController::class, 'run'])
+        ->middleware('throttle:system-probe')
+        ->name('internal.scheduler.run');
 
     // R05 Receipt-ID BFF aliases (same strict RLS & assigned-provider-only enforcement)
     Route::prefix('payments/receipts')->middleware([RequireActiveSession::class])->group(function () {
@@ -359,4 +410,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/storage/request-deliveries/{fileId}', [PublicStorageController::class, 'serveSignedDeliveryFile'])
         ->middleware('throttle:identity-preview')
         ->name('storage.request-deliveries.show');
+
+    // R07 Short-lived HMAC Signed Private Dispute Evidence Stream (60s TTL, participants or disputes:read admin)
+    Route::get('/storage/dispute-evidence/{evidenceId}', [PublicStorageController::class, 'serveSignedDisputeEvidence'])
+        ->middleware('throttle:identity-preview')
+        ->name('storage.dispute-evidence.show');
 });

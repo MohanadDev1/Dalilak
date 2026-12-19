@@ -104,6 +104,15 @@ final class ProviderPortfolioService
                 $baseUrl,
                 &$uploadedPath,
             ): array {
+                $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'manage_portfolio');
+                if (! $trust['allowed']) {
+                    return [
+                        'ok' => false,
+                        'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                        'status' => 403,
+                    ];
+                }
+
                 $provider = $conn->table('provider_profiles')
                     ->where('user_id', $userId)
                     ->first(['id', 'slug']);
@@ -205,6 +214,15 @@ final class ProviderPortfolioService
                 &$uploadedPath,
                 &$oldImagePathToCleanup,
             ): array {
+                $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'manage_portfolio');
+                if (! $trust['allowed']) {
+                    return [
+                        'ok' => false,
+                        'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                        'status' => 403,
+                    ];
+                }
+
                 $provider = $conn->table('provider_profiles')
                     ->where('user_id', $userId)
                     ->first(['id', 'slug']);
@@ -320,6 +338,15 @@ final class ProviderPortfolioService
         $imagePathToCleanup = null;
 
         $result = ActorContext::runAs($userId, function (ConnectionInterface $conn) use ($userId, $normalizedId, &$imagePathToCleanup): array {
+            $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'manage_portfolio');
+            if (! $trust['allowed']) {
+                return [
+                    'ok' => false,
+                    'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                    'status' => 403,
+                ];
+            }
+
             $provider = $conn->table('provider_profiles')
                 ->where('user_id', $userId)
                 ->first(['id', 'slug']);

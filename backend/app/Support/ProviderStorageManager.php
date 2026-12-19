@@ -33,6 +33,8 @@ final class ProviderStorageManager
 
     public const BUCKET_REQUEST_DELIVERIES = 'request-deliveries';
 
+    public const BUCKET_DISPUTE_EVIDENCE = 'dispute-evidence';
+
     private const PUBLIC_BUCKETS = [
         self::BUCKET_PORTFOLIO => true,
         self::BUCKET_SERVICE_IMAGES => true,
@@ -43,6 +45,7 @@ final class ProviderStorageManager
         self::BUCKET_IDENTITY_DOCUMENTS => true,
         self::BUCKET_PAYMENT_RECEIPTS => true,
         self::BUCKET_REQUEST_DELIVERIES => true,
+        self::BUCKET_DISPUTE_EVIDENCE => true,
     ];
 
     public static function diskForBucket(string $bucket): string
@@ -82,6 +85,14 @@ final class ProviderStorageManager
         $uuid = (string) Str::uuid();
 
         return trim($requestId, '/').'/'.trim($providerUserId, '/')."/{$uuid}.{$cleanExt}";
+    }
+
+    public static function buildDisputeEvidencePath(string $disputeId, string $userId, string $extension): string
+    {
+        $cleanExt = preg_replace('/[^a-z0-9]/', '', strtolower($extension)) ?: 'bin';
+        $uuid = (string) Str::uuid();
+
+        return trim($disputeId, '/').'/'.trim($userId, '/')."/{$uuid}.{$cleanExt}";
     }
 
     /**
@@ -173,6 +184,7 @@ final class ProviderStorageManager
                     $bucket !== self::BUCKET_IDENTITY_DOCUMENTS
                     && $bucket !== self::BUCKET_PAYMENT_RECEIPTS
                     && $bucket !== self::BUCKET_REQUEST_DELIVERIES
+                    && $bucket !== self::BUCKET_DISPUTE_EVIDENCE
                 ) {
                     $this->deletePhysicalFileWithRetry($bucket, $path);
                 }
@@ -267,6 +279,7 @@ final class ProviderStorageManager
             self::BUCKET_IDENTITY_DOCUMENTS,
             self::BUCKET_PAYMENT_RECEIPTS,
             self::BUCKET_REQUEST_DELIVERIES,
+            self::BUCKET_DISPUTE_EVIDENCE,
         ];
         $deletedByBucket = [];
 

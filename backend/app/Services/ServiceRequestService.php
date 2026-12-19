@@ -64,6 +64,7 @@ final class ServiceRequestService
         private readonly RequestPaymentService $payments,
         private readonly RequestDeliveryService $deliveries,
         private readonly RequestDeadlineService $deadlines,
+        private readonly RequestDisputeService $disputes,
         private readonly OrderChatService $chat,
         private readonly RealtimeBroadcaster $realtime,
     ) {}
@@ -547,6 +548,7 @@ final class ServiceRequestService
             $paymentCoordination = $this->payments->buildCoordinationForOpenConnection($conn, $actorId, $requestId);
             $deliveriesData = $this->deliveries->buildDeliveriesForOpenConnection($conn, $actorId, $requestId);
             $deadlineData = $this->deadlines->buildDeadlineSnapshotForOpenConnection($conn, $actorId, $requestId);
+            $disputesData = $this->disputes->buildDisputesForOpenConnection($conn, $actorId, $requestId, $isStaff);
             // Strictly 2-party ephemeral chat (`F-039`, `T-SEC-21`): NEVER loaded for admin viewers
             $chatData = ($isCustomer || $isProvider)
                 ? $this->chat->buildInitialDataForOpenConnection($conn, $actorId, $requestId)
@@ -571,6 +573,7 @@ final class ServiceRequestService
             $request['status_history'] = $history;
             $request['payment_coordination'] = $paymentCoordination;
             $request['deliveries_data'] = $deliveriesData;
+            $request['disputes_data'] = $disputesData;
             $request['deadline_data'] = $deadlineData;
             $request['chat_data'] = $chatData;
             $request['payment_status'] = is_array($paymentCoordination)
@@ -1312,6 +1315,9 @@ final class ServiceRequestService
         }
         if (str_contains($msg, 'DIRECT_COMPLETION_FORBIDDEN')) {
             return ['ok' => false, 'status' => 403, 'errorCode' => 'PROVIDER_CANNOT_COMPLETE_ORDER'];
+        }
+        if (str_contains($msg, 'ACTIVE_DISPUTE')) {
+            return ['ok' => false, 'status' => 409, 'errorCode' => 'ACTIVE_DISPUTE_BLOCKED'];
         }
         if (str_contains($msg, 'TERMINAL_STATUS_LOCKED')) {
             return ['ok' => false, 'status' => 409, 'errorCode' => 'TERMINAL_STATUS_LOCKED'];

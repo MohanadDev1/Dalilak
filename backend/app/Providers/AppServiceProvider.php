@@ -219,6 +219,46 @@ class AppServiceProvider extends ServiceProvider
                 ->response($tooManyAttemptsResponse);
         });
 
+        // R07 Order dispute & appeal writes: 20 req / 10 min per user + IP
+        RateLimiter::for('dispute-write', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(10, 20)
+                ->by("dispute-write:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R07 Dispute private evidence uploads: 20 req / 10 min per user + IP
+        RateLimiter::for('dispute-evidence-upload', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(10, 20)
+                ->by("dispute-evidence-upload:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R07 General safety report submissions: 10 req / hour per user + IP (PostgreSQL also enforces 5 / 24h)
+        RateLimiter::for('safety-report', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(60, 10)
+                ->by("safety-report:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R07 Trust violation appeal submissions: 10 req / hour per user + IP
+        RateLimiter::for('trust-appeal', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(60, 10)
+                ->by("trust-appeal:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
         // AI endpoints: 60 / 10 min per authenticated user (+ 2x IP ceiling) or 40 / 10 min per guest IP
         RateLimiter::for('ai', static function (Request $request) use ($tooManyAttemptsResponse) {
             $ip = TrustedClientIp::resolve($request);

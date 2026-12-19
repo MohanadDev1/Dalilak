@@ -2,7 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { runIdentityScreeningWorkerBatch } from "@/features/identity-verification/server/screening-worker";
 import { verifyCronBearerToken } from "@/features/requests/lib/cron-auth-verify";
-import { getCronSecret, isLaravelProviderAdapterEnabled } from "@/lib/env";
+import {
+  getCronSecret,
+  isLaravelProviderAdapterEnabled,
+  isLaravelR07AdapterEnabled,
+} from "@/lib/env";
 import { laravelFetch } from "@/lib/laravel/client";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +44,48 @@ async function handleScheduledIdentityScreening(request: NextRequest) {
           "WWW-Authenticate": 'Bearer realm="dalilak-cron"',
         },
       },
+    );
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    const res = await laravelFetch<{
+      claimedCount?: number;
+      completedCount?: number;
+      manualFallbackCount?: number;
+      purgedSubmissionsCount?: number;
+      executedAt?: string;
+    }>("/api/v1/internal/scheduler/process-identity-screening", {
+      method: "POST",
+      bearerToken: expectedSecret,
+      body: { includeRetentionPurge: true },
+    });
+
+    if (!res.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: res.error.code,
+          error: res.error.message,
+        },
+        {
+          status: res.status >= 400 ? res.status : 503,
+          headers: NO_STORE_HEADERS,
+        },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        claimedCount: res.data.claimedCount ?? 0,
+        completedCount: res.data.completedCount ?? 0,
+        retriedCount: 0,
+        manualFallbackCount: res.data.manualFallbackCount ?? 0,
+        budgetSkippedCount: 0,
+        purgedSubmissionsCount: res.data.purgedSubmissionsCount ?? 0,
+        executedAt: res.data.executedAt ?? new Date().toISOString(),
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
     );
   }
 

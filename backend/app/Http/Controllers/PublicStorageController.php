@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ProviderProfileService;
 use App\Services\RequestDeliveryService;
+use App\Services\RequestDisputeService;
 use App\Services\RequestPaymentService;
 use App\Support\ProviderStorageManager;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ final class PublicStorageController
         private readonly ProviderProfileService $profiles,
         private readonly RequestPaymentService $payments,
         private readonly RequestDeliveryService $deliveries,
+        private readonly RequestDisputeService $disputes,
     ) {}
 
     /**
@@ -189,6 +191,58 @@ final class PublicStorageController
             'Content-Type' => $mimeType,
             'Content-Length' => (string) strlen((string) $result['bytes']),
             'Content-Disposition' => $disposition.'; filename="'.$safeName.'"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+            'Referrer-Policy' => 'no-referrer',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ]);
+    }
+
+    /**
+     * GET /api/v1/storage/dispute-evidence/{evidenceId}?actor=<uuid>&expires=<ts>&signature=<hmac>
+     *
+     * Verifies HMAC temporary signature (60s TTL), re-checks participant or `disputes:read` admin
+     * authorization inside RLS, and forces safe attachment download with `no-store`,
+     * `CSP: default-src 'none'; sandbox`, and `CORP: same-origin` (`F-044`, `T-SEC-22`).
+     */
+    public function serveSignedDisputeEvidence(Request $request, string $evidenceId): Response
+    {
+        if (! $request->hasValidSignature()) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'INVALID_OR_EXPIRED_SIGNATURE',
+                    'message' => 'Signed dispute evidence URL is invalid or expired.',
+                ],
+                'meta' => ['requestId' => (string) ($request->attributes->get('request_id') ?? '')],
+            ], 403)->header('Cache-Control', 'no-store, max-age=0');
+        }
+
+        $actorId = trim((string) $request->query('actor', ''));
+        $result = $this->disputes->readSignedEvidenceFile($actorId, $evidenceId);
+
+        if (! $result['ok']) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => ((int) ($result['status'] ?? 403)) === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+                    'message' => 'Dispute evidence file is unavailable.',
+                ],
+                'meta' => ['requestId' => (string) ($request->attributes->get('request_id') ?? '')],
+            ], (int) ($result['status'] ?? 403))->header('Cache-Control', 'no-store, max-age=0');
+        }
+
+        $mimeType = (string) $result['mimeType'];
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', (string) $result['fileName']) ?: 'dispute-evidence';
+
+        return response((string) $result['bytes'], 200, [
+            'Content-Type' => $mimeType,
+            'Content-Length' => (string) strlen((string) $result['bytes']),
+            'Content-Disposition' => 'attachment; filename="'.$safeName.'"',
             'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
             'Pragma' => 'no-cache',
             'Expires' => '0',

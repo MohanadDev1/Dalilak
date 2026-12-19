@@ -2,7 +2,9 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR07AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types";
 import type {
@@ -35,7 +37,76 @@ export async function evaluateUserTrustCapabilityServer(
   capability: TrustCapability,
   supabaseClient?: SupabaseClient<Database>,
 ): Promise<TrustCapabilityEvaluation> {
-  if (!isSupabaseConfigured() || !userId) {
+  if (!userId) {
+    return { allowed: true };
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    try {
+      const token = await getLaravelSessionToken();
+      if (!token) {
+        return {
+          allowed: false,
+          reasonCode: "TRUST_CHECK_UNAVAILABLE",
+        };
+      }
+
+      const res = await laravelFetch<{
+        evaluation?: {
+          allowed?: boolean;
+          reasonCode?: string;
+          restrictionId?: string;
+          restrictionType?: string;
+          roleScope?: string;
+          reasonVisible?: string;
+          expiresAt?: string | null;
+        };
+      }>(`/api/v1/trust/capability?capability=${encodeURIComponent(capability)}`, {
+        method: "GET",
+        bearerToken: token,
+      });
+
+      if (!res.ok || !res.data?.evaluation) {
+        return {
+          allowed: false,
+          reasonCode: "TRUST_CHECK_UNAVAILABLE",
+        };
+      }
+
+      const ev = res.data.evaluation;
+      if (ev.allowed === false) {
+        return {
+          allowed: false,
+          reasonCode:
+            typeof ev.reasonCode === "string"
+              ? ev.reasonCode
+              : "TRUST_RESTRICTION_ACTIVE",
+          restrictionId:
+            typeof ev.restrictionId === "string" ? ev.restrictionId : undefined,
+          restrictionType:
+            typeof ev.restrictionType === "string"
+              ? (ev.restrictionType as TrustRestrictionType)
+              : undefined,
+          roleScope:
+            typeof ev.roleScope === "string"
+              ? (ev.roleScope as TrustRoleContext)
+              : undefined,
+          reasonVisible:
+            typeof ev.reasonVisible === "string" ? ev.reasonVisible : undefined,
+          expiresAt: typeof ev.expiresAt === "string" ? ev.expiresAt : null,
+        };
+      }
+
+      return { allowed: true };
+    } catch {
+      return {
+        allowed: false,
+        reasonCode: "TRUST_CHECK_UNAVAILABLE",
+      };
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
     return { allowed: true };
   }
 

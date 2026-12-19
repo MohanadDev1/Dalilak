@@ -5,8 +5,10 @@ import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR07AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ActionResult, Locale } from "@/types";
 import type { UserTrustCenterData } from "@/types/trust";
@@ -27,6 +29,43 @@ export async function getMyTrustCenterAction(
 ): Promise<ActionResult<UserTrustCenterData>> {
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "TrustCenter" });
+
+  if (isLaravelR07AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: t("feedback.unauthorized") },
+      };
+    }
+
+    const res = await laravelFetch<{ trustCenter?: UserTrustCenterData }>(
+      "/api/v1/trust/me",
+      {
+        method: "GET",
+        locale,
+        bearerToken: token,
+      },
+    );
+
+    if (!res.ok || !res.data?.trustCenter) {
+      if (!res.ok && (res.status === 401 || res.error.code === "UNAUTHORIZED")) {
+        return {
+          success: false,
+          error: { code: "UNAUTHORIZED", message: t("feedback.unauthorized") },
+        };
+      }
+      return {
+        success: false,
+        error: { code: "LOAD_FAILED", message: t("feedback.loadError") },
+      };
+    }
+
+    return {
+      success: true,
+      data: res.data.trustCenter,
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -109,6 +148,67 @@ export async function requestTrustViolationAppealAction(
         message: t("feedback.appealReasonRequired"),
       },
     };
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: t("feedback.unauthorized") },
+      };
+    }
+
+    const res = await laravelFetch<{ trustCenter?: UserTrustCenterData | null }>(
+      `/api/v1/trust/violations/${encodeURIComponent(parsed.data.entryId)}/appeal`,
+      {
+        method: "POST",
+        locale,
+        bearerToken: token,
+        body: {
+          appealReason: parsed.data.appealReason,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      if (res.error.code === "APPEAL_WINDOW_EXPIRED") {
+        return {
+          success: false,
+          error: {
+            code: "APPEAL_WINDOW_EXPIRED",
+            message: t("feedback.appealWindowExpired"),
+          },
+        };
+      }
+      if (res.error.code === "APPEAL_ALREADY_SUBMITTED") {
+        return {
+          success: false,
+          error: {
+            code: "APPEAL_ALREADY_SUBMITTED",
+            message: t("feedback.appealAlreadySubmitted"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: { code: "ACTION_FAILED", message: t("feedback.appealFailed") },
+      };
+    }
+
+    revalidatePath("/ar/customer/trust-center");
+    revalidatePath("/en/customer/trust-center");
+    revalidatePath("/ar/admin/trust-safety");
+    revalidatePath("/en/admin/trust-safety");
+
+    if (res.data?.trustCenter) {
+      return {
+        success: true,
+        data: res.data.trustCenter,
+      };
+    }
+
+    return getMyTrustCenterAction(locale);
   }
 
   const supabase = await createSupabaseServerClient();

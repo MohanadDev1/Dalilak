@@ -66,6 +66,15 @@ final class ReviewService
                 $rating,
                 $comment,
             ): array {
+                $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'submit_review');
+                if (! $trust['allowed']) {
+                    return [
+                        'ok' => false,
+                        'status' => 403,
+                        'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                    ];
+                }
+
                 $provider = $conn->selectOne(
                     'SELECT id, slug, user_id FROM public.provider_profiles WHERE id = ?::uuid',
                     [$providerId],

@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { verifyCronBearerToken } from "@/features/requests/lib/cron-auth-verify";
 import { runAutoCancelExpiredRequestsJob } from "@/features/requests/server/auto-cancel-expired-requests";
-import { getCronSecret } from "@/lib/env";
+import { getCronSecret, isLaravelR07AdapterEnabled } from "@/lib/env";
+import { laravelFetch } from "@/lib/laravel/client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,6 +42,44 @@ async function handleScheduledAutoCancel(request: NextRequest) {
           "WWW-Authenticate": 'Bearer realm="dalilak-cron"',
         },
       },
+    );
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    const res = await laravelFetch<{
+      cancelledCount?: number;
+      batchesExecuted?: number;
+      hasMore?: boolean;
+      expirationDays?: number;
+      cutoffAt?: string | null;
+      executedAt?: string;
+    }>("/api/v1/internal/scheduler/cancel-expired-requests", {
+      method: "POST",
+      bearerToken: expectedSecret,
+      body: {},
+    });
+
+    if (!res.ok) {
+      return NextResponse.json(
+        { ok: false, code: res.error.code, error: res.error.message },
+        {
+          status: res.status >= 400 ? res.status : 503,
+          headers: NO_STORE_HEADERS,
+        },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        cancelledCount: res.data.cancelledCount ?? 0,
+        batchesExecuted: res.data.batchesExecuted ?? 1,
+        hasMore: Boolean(res.data.hasMore),
+        expirationDays: res.data.expirationDays ?? 30,
+        cutoffAt: res.data.cutoffAt ?? null,
+        executedAt: res.data.executedAt ?? new Date().toISOString(),
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
     );
   }
 

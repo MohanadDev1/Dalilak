@@ -222,6 +222,21 @@ final class OrderChatService
                     return ['ok' => false, 'status' => 409, 'errorCode' => 'ORDER_CHAT_CLOSED'];
                 }
 
+                // Server-side R07 trust capability guard (`send_message`: blocks restrict_messaging / temporary_suspension / elevated_review_hold;
+                // preserves ongoing-order chat under restrict_new_transactions!)
+                $trust = TrustEngineService::evaluateCapabilityOnConnection($conn, 'send_message');
+                if (! $trust['allowed']) {
+                    return [
+                        'ok' => false,
+                        'status' => 403,
+                        'errorCode' => 'TRUST_RESTRICTION_BLOCKED',
+                        'details' => [
+                            'restrictionType' => $trust['restrictionType'] ?? 'restrict_messaging',
+                            'reasonVisible' => $trust['reasonVisible'] ?? null,
+                        ],
+                    ];
+                }
+
                 $rpcRaw = $conn->scalar(
                     'SELECT public.send_order_chat_message(?::uuid, ?, ?::uuid)',
                     [$requestId, $normalizedBody, $cleanClientId],

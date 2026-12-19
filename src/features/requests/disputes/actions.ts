@@ -9,8 +9,10 @@ import {
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR07AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient, safeRemoveStoragePaths } from "@/lib/supabase";
 import type { ActionResult, Locale } from "@/types";
 import type {
@@ -212,11 +214,15 @@ function revalidateDisputeRoutes(requestId: string): void {
   revalidatePath("/en/customer/requests");
   revalidatePath(`/ar/customer/requests/${requestId}`);
   revalidatePath(`/en/customer/requests/${requestId}`);
+  revalidatePath(`/ar/customer/requests/${requestId}/disputes`);
+  revalidatePath(`/en/customer/requests/${requestId}/disputes`);
 
   revalidatePath("/ar/provider/requests");
   revalidatePath("/en/provider/requests");
   revalidatePath(`/ar/provider/requests/${requestId}`);
   revalidatePath(`/en/provider/requests/${requestId}`);
+  revalidatePath(`/ar/provider/requests/${requestId}/disputes`);
+  revalidatePath(`/en/provider/requests/${requestId}/disputes`);
 
   revalidatePath("/ar/admin/requests");
   revalidatePath("/en/admin/requests");
@@ -235,7 +241,37 @@ function revalidateDisputeRoutes(requestId: string): void {
 export async function getRequestDisputesData(
   requestId: string,
 ): Promise<RequestDisputesData | null> {
-  if (!isSupabaseConfigured() || !requestId) {
+  if (!requestId) {
+    return null;
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    const trimmedId = requestId.trim();
+    if (!isValidDisputeUuid(trimmedId)) {
+      return null;
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return null;
+    }
+
+    const res = await laravelFetch<{ disputesData?: RequestDisputesData }>(
+      `/api/v1/requests/${encodeURIComponent(trimmedId)}/disputes`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+
+    if (!res.ok || !res.data?.disputesData) {
+      return null;
+    }
+
+    return res.data.disputesData;
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
@@ -470,6 +506,93 @@ export async function openRequestDisputeAction(
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
 
+  if (isLaravelR07AdapterEnabled()) {
+    const auth = await resolveActiveMutationUser(
+      locale,
+      DISPUTE_ERROR_CODES.UNAUTHORIZED,
+      tReq("feedback.unauthorizedError"),
+    );
+    if (!auth.ok) {
+      return auth.result;
+    }
+
+    const parsed = openRequestDisputeSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("dispute.feedback.summaryRequired"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ disputesData?: RequestDisputesData }>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/disputes`,
+      {
+        method: "POST",
+        locale,
+        bearerToken: token,
+        body: {
+          reasonCategory: parsed.data.reasonCategory,
+          summary: parsed.data.summary,
+        },
+      },
+    );
+
+    if (!res.ok || !res.data?.disputesData) {
+      const code = !res.ok ? res.error.code : DISPUTE_ERROR_CODES.SAVE_FAILED;
+      if (code === "DISPUTE_ALREADY_OPEN") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.DISPUTE_ALREADY_OPEN,
+            message: tReq("dispute.feedback.alreadyOpenError"),
+          },
+        };
+      }
+      if (code === "REQUEST_NOT_ELIGIBLE") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.REQUEST_NOT_ELIGIBLE,
+            message: tReq("dispute.feedback.notEligibleError"),
+          },
+        };
+      }
+      if (code === "FORBIDDEN" || code === "UNAUTHORIZED") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.FORBIDDEN,
+            message: tReq("feedback.unauthorizedError"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.openFailedError"),
+        },
+      };
+    }
+
+    revalidateDisputeRoutes(parsed.data.requestId);
+    return { success: true, data: res.data.disputesData };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -578,6 +701,76 @@ export async function submitDisputeResponseAction(
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
 
+  if (isLaravelR07AdapterEnabled()) {
+    const auth = await resolveActiveMutationUser(
+      locale,
+      DISPUTE_ERROR_CODES.UNAUTHORIZED,
+      tReq("feedback.unauthorizedError"),
+    );
+    if (!auth.ok) return auth.result;
+
+    const parsed = submitDisputeResponseSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("dispute.feedback.responseRequired"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ disputesData?: RequestDisputesData }>(
+      `/api/v1/disputes/${encodeURIComponent(parsed.data.disputeId)}/responses`,
+      {
+        method: "POST",
+        locale,
+        bearerToken: token,
+        body: { message: parsed.data.message },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.error.code === "FORBIDDEN"
+              ? DISPUTE_ERROR_CODES.FORBIDDEN
+              : DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.responseFailedError"),
+        },
+      };
+    }
+
+    revalidateDisputeRoutes(parsed.data.requestId);
+    const refreshed =
+      res.data?.disputesData ??
+      (await getRequestDisputesData(parsed.data.requestId));
+    if (!refreshed) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.responseFailedError"),
+        },
+      };
+    }
+
+    return { success: true, data: refreshed };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -657,6 +850,142 @@ export async function uploadDisputeEvidenceAction(
 ): Promise<ActionResult<RequestDisputesData>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR07AdapterEnabled()) {
+    const auth = await resolveActiveMutationUser(
+      locale,
+      DISPUTE_ERROR_CODES.UNAUTHORIZED,
+      tReq("feedback.unauthorizedError"),
+    );
+    if (!auth.ok) return auth.result;
+
+    const disputeId = String(formData.get("disputeId") ?? "").trim();
+    const requestId = String(formData.get("requestId") ?? "").trim();
+    const description = String(formData.get("description") ?? "").trim() || null;
+    const fileEntry = formData.get("file");
+
+    if (!isValidDisputeUuid(disputeId) || !isValidDisputeUuid(requestId)) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("dispute.feedback.evidenceInvalidError"),
+        },
+      };
+    }
+
+    if (!(fileEntry instanceof File)) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.EVIDENCE_INVALID,
+          message: tReq("dispute.feedback.evidenceInvalidError"),
+        },
+      };
+    }
+
+    const arrayBuffer = await fileEntry.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer);
+    const check = validateDisputeEvidenceFile({
+      fileName: fileEntry.name,
+      mimeType: fileEntry.type,
+      fileSize: bytes.byteLength,
+      headerBytes: bytes,
+    });
+    if (!check.ok || !check.safeExt) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.EVIDENCE_INVALID,
+          message: tReq("dispute.feedback.evidenceInvalidError"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const forwardForm = new FormData();
+    forwardForm.set(
+      "file",
+      new Blob([bytes], { type: fileEntry.type || "application/octet-stream" }),
+      fileEntry.name,
+    );
+    if (description) {
+      forwardForm.set("description", description.slice(0, 500));
+    }
+
+    const res = await laravelFetch<{ disputesData?: RequestDisputesData }>(
+      `/api/v1/disputes/${encodeURIComponent(disputeId)}/evidence`,
+      {
+        method: "POST",
+        locale,
+        bearerToken: token,
+        body: forwardForm,
+        timeoutMs: 25_000,
+      },
+    );
+
+    if (!res.ok) {
+      if (res.error.code === "EVIDENCE_LIMIT_REACHED") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.EVIDENCE_LIMIT_REACHED,
+            message: tReq("dispute.feedback.evidenceLimitError"),
+          },
+        };
+      }
+      if (res.error.code === "EVIDENCE_INVALID") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.EVIDENCE_INVALID,
+            message: tReq("dispute.feedback.evidenceInvalidError"),
+          },
+        };
+      }
+      if (res.error.code === "FORBIDDEN") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.FORBIDDEN,
+            message: tReq("feedback.unauthorizedError"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.evidenceUploadFailedError"),
+        },
+      };
+    }
+
+    revalidateDisputeRoutes(requestId);
+    const refreshed =
+      res.data?.disputesData ?? (await getRequestDisputesData(requestId));
+    if (!refreshed) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.evidenceUploadFailedError"),
+        },
+      };
+    }
+
+    return { success: true, data: refreshed };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -840,7 +1169,67 @@ export async function getDisputeEvidenceSignedUrlAction(
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
 
-  if (!isSupabaseConfigured() || !isValidDisputeUuid(evidenceId)) {
+  if (!isValidDisputeUuid(evidenceId)) {
+    return {
+      success: false,
+      error: {
+        code: DISPUTE_ERROR_CODES.VALIDATION_ERROR,
+        message: tReq("feedback.genericError"),
+      },
+    };
+  }
+
+  if (isLaravelR07AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ signedUrl?: string; fileName?: string }>(
+      `/api/v1/disputes/evidence/${encodeURIComponent(evidenceId.trim())}/download-url`,
+      {
+        method: "GET",
+        locale,
+        bearerToken: token,
+      },
+    );
+
+    if (!res.ok || !res.data?.signedUrl) {
+      const code = !res.ok ? res.error.code : DISPUTE_ERROR_CODES.SAVE_FAILED;
+      if (code === "FORBIDDEN" || (!res.ok && res.status === 403)) {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.FORBIDDEN,
+            message: tReq("feedback.unauthorizedError"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("feedback.genericError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        signedUrl: res.data.signedUrl,
+        fileName: res.data.fileName ?? "evidence",
+      },
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
     return {
       success: false,
       error: {
@@ -909,6 +1298,91 @@ export async function requestDisputeAppealAction(
 ): Promise<ActionResult<RequestDisputesData>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR07AdapterEnabled()) {
+    const auth = await resolveActiveMutationUser(
+      locale,
+      DISPUTE_ERROR_CODES.UNAUTHORIZED,
+      tReq("feedback.unauthorizedError"),
+    );
+    if (!auth.ok) return auth.result;
+
+    const parsed = requestDisputeAppealSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("dispute.feedback.appealReasonRequired"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ disputesData?: RequestDisputesData }>(
+      `/api/v1/disputes/${encodeURIComponent(parsed.data.disputeId)}/appeal`,
+      {
+        method: "POST",
+        locale,
+        bearerToken: token,
+        body: { appealReason: parsed.data.appealReason },
+      },
+    );
+
+    if (!res.ok) {
+      if (res.error.code === "APPEAL_WINDOW_EXPIRED") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.APPEAL_WINDOW_EXPIRED,
+            message: tReq("dispute.feedback.appealWindowExpired"),
+          },
+        };
+      }
+      if (res.error.code === "APPEAL_ALREADY_SUBMITTED") {
+        return {
+          success: false,
+          error: {
+            code: DISPUTE_ERROR_CODES.APPEAL_ALREADY_SUBMITTED,
+            message: tReq("dispute.feedback.appealAlreadySubmitted"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.appealFailedError"),
+        },
+      };
+    }
+
+    revalidateDisputeRoutes(parsed.data.requestId);
+    const refreshed =
+      res.data?.disputesData ??
+      (await getRequestDisputesData(parsed.data.requestId));
+    if (!refreshed) {
+      return {
+        success: false,
+        error: {
+          code: DISPUTE_ERROR_CODES.SAVE_FAILED,
+          message: tReq("dispute.feedback.appealFailedError"),
+        },
+      };
+    }
+
+    return { success: true, data: refreshed };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

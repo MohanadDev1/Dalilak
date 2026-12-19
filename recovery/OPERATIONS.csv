@@ -85,16 +85,16 @@ R06,DELETE,/reviews/{id},review_author,no,local-tested,Delete own review
 R06,GET,/notifications,authenticated,no,local-tested,List recipient's own notifications & unread count
 R06,POST,/notifications/{id}/read,authenticated,no,local-tested,Mark single own notification read
 R06,POST,/notifications/read-all,authenticated,no,local-tested,Mark all own unread notifications read
-R07,GET,/requests/{id}/disputes,request_participant,no,proposed,"List request disputes, entries & evidence metadata"
-R07,POST,/requests/{id}/disputes,request_participant,no,proposed,Open request dispute (`DSP-YYYY-NNNNNN`) & freeze stage timers automatically
-R07,POST,/disputes/{id}/responses,dispute_participant,no,proposed,Submit participant response entry to active dispute
-R07,POST,/disputes/{id}/evidence,dispute_participant,no,proposed,"Upload private dispute evidence (10MB, anti-polyglot/UTF-8 verified, SHA-256)"
-R07,GET,/disputes/{id}/evidence/{evidenceId}/download-url,dispute_participant_or_admin,no,proposed,Short-lived signed/streamed access URL for dispute evidence (participants or disputes:read admin)
-R07,POST,/disputes/{id}/appeal,dispute_participant,no,proposed,Submit post-resolution dispute appeal within policy window
-R07,POST,/safety-reports,authenticated,no,proposed,"Submit general safety report (`RPT-YYYY-NNNNNN`, independent from order disputes)"
-R07,GET,/trust/me,authenticated,no,proposed,"Get user's Trust Center (active points, restrictions, ledger history & appeal eligibility)"
-R07,POST,/trust/violations/{id}/appeal,authenticated_owner,no,proposed,Submit appeal for a trust violation ledger entry
-R07,POST,/internal/scheduler/{job},system_cron,no,proposed,Optional internal cron trigger protected by constant-time CRON_SECRET Bearer (mirrors Laravel Scheduler commands)
+R07,GET,/requests/{id}/disputes,request_participant,no,local-tested,"List request disputes, entries & evidence metadata"
+R07,POST,/requests/{id}/disputes,request_participant,no,local-tested,Open request dispute (`DSP-YYYY-NNNNNN`) & freeze stage timers automatically
+R07,POST,/disputes/{id}/responses,dispute_participant,no,local-tested,Submit participant response entry to active dispute
+R07,POST,/disputes/{id}/evidence,dispute_participant,no,local-tested,"Upload private dispute evidence (10MB, anti-polyglot/UTF-8 verified, SHA-256)"
+R07,GET,/disputes/{id}/evidence/{evidenceId}/download-url,dispute_participant_or_admin,no,local-tested,Short-lived signed/streamed access URL for dispute evidence (participants or disputes:read admin)
+R07,POST,/disputes/{id}/appeal,dispute_participant,no,local-tested,Submit post-resolution dispute appeal within policy window
+R07,POST,/safety-reports,authenticated,no,local-tested,"Submit general safety report (`RPT-YYYY-NNNNNN`, independent from order disputes)"
+R07,GET,/trust/me,authenticated,no,local-tested,"Get user's Trust Center (active points, restrictions, ledger history & appeal eligibility)"
+R07,POST,/trust/violations/{id}/appeal,authenticated_owner,no,local-tested,Submit appeal for a trust violation ledger entry
+R07,POST,/internal/scheduler/{job},system_cron,no,local-tested,Optional internal cron trigger protected by constant-time CRON_SECRET Bearer (mirrors Laravel Scheduler commands)
 R08,GET,/admin/stats,admin,no,proposed,Platform overview statistics
 R08,GET,/admin/quick-search,admin,no,proposed,Permission-scoped admin global search (excludes private chat & favorites)
 R08,GET,/admin/users,VERIFY,no,proposed,Paginated user directory & CSV export (`format=csv`)

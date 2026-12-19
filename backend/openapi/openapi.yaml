@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Dalilak Platform API
-  version: 1.0.0-r06
+  version: 1.0.0-r07
   description: >
     Single versioned Laravel API contract for Dalilak web BFF and future Flutter clients.
-    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification + R05 service orders, 8-state lifecycle, financial agreements, local transfer receipts, atomic payment gates & counterpart privacy projection + R06 order deliveries, revisions, server-authoritative deadlines & extensions, strictly 2-party ephemeral chat, Reverb realtime channel auth, verified post-completion reviews, bilingual recipient notifications & live customer/provider dashboards).
+    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification + R05 service orders, 8-state lifecycle, financial agreements, local transfer receipts, atomic payment gates & counterpart privacy projection + R06 order deliveries, revisions, server-authoritative deadlines & extensions, strictly 2-party ephemeral chat, Reverb realtime channel auth, verified post-completion reviews, bilingual recipient notifications & live customer/provider dashboards + R07 order disputes, private evidence vault, post-resolution appeals, confidential general safety reports, user Trust Center & progressive capability enforcement, and the 4 migrated scheduled jobs).
 servers:
   - url: http://127.0.0.1:8000
     description: Local isolated development backend
@@ -37,6 +37,14 @@ tags:
     description: Versioned order deliveries (files, public HTTPS links, in-person proof), revision cycles, customer-controlled completion, and signed private file streaming
   - name: Deadlines
     description: Server-authoritative UTC stage deadlines, active dispute freezes, and bilateral extension workflow
+  - name: Disputes
+    description: Order disputes, participant responses, anti-polyglot private evidence vault, signed downloads, and post-resolution appeals
+  - name: SafetyReports
+    description: Confidential general safety reports strictly separated from order disputes (zero automatic penalties)
+  - name: Trust
+    description: User Trust Center standing, verified violation appeals, provider transaction success metrics, and server-side capability guards
+  - name: InternalScheduler
+    description: Constant-time CRON_SECRET protected internal trigger for the closed 4-job allowlist (mirrors Laravel Scheduler commands)
   - name: OrderChat
     description: Strictly 2-party ephemeral order chat (ZERO admin access), keyset pagination, read cursors, batch unread counts, and Reverb private channel authentication
   - name: Reviews
@@ -3500,6 +3508,521 @@ paths:
                 $ref: '#/components/schemas/GenericSuccessEnvelope'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/requests/{id}/disputes:
+    get:
+      operationId: requestDisputesList
+      tags: [Disputes]
+      summary: List request disputes, participant-visible timeline entries, and sanitized evidence metadata (storage_path & admins_only notes strictly omitted)
+      x-role: request_participant
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Request disputes dataset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      operationId: requestDisputesOpen
+      tags: [Disputes]
+      summary: Open an order dispute (DSP-YYYY-NNNNNN), automatically freeze stage countdown timers, and enable evidence preservation hold
+      x-role: request_participant
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reasonCategory, summary]
+              properties:
+                reasonCategory:
+                  type: string
+                  enum: [non_delivery, incomplete_delivery, delivery_mismatch, delivery_quality, payment_not_received, payment_evidence_disagreement, payment_disagreement, unjustified_delay, unresponsive_party, unauthorized_cancellation, fraud_or_impersonation, abusive_conduct, other]
+                summary:
+                  type: string
+                  minLength: 10
+                  maxLength: 2000
+      responses:
+        '201':
+          description: Dispute opened, timers paused, and evidence preservation hold enabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: An active dispute is already open or dispute limit reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/disputes/{id}/responses:
+    post:
+      operationId: disputesSubmitResponse
+      tags: [Disputes]
+      summary: Submit a participant response entry to an active or appealed order dispute
+      x-role: dispute_participant
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  minLength: 5
+                  maxLength: 2000
+      responses:
+        '201':
+          description: Response appended to dispute timeline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Dispute case is closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/disputes/{id}/evidence:
+    post:
+      operationId: disputesUploadEvidence
+      tags: [Disputes]
+      summary: Upload private dispute evidence (<= 10 MB JPG/PNG/WebP/PDF/TXT, magic-byte & anti-polyglot UTF-8 verified, SHA-256 recorded, permanently protected from deletion once committed)
+      x-role: dispute_participant
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                description:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+      responses:
+        '201':
+          description: Evidence stored privately and attached atomically
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Dispute case is closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Evidence rejected by anti-polyglot/magic-byte/size validator or per-case evidence limit reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/disputes/{id}/evidence/{evidenceId}/download-url:
+    get:
+      operationId: disputesEvidenceDownloadUrl
+      tags: [Disputes]
+      summary: Issue short-lived (60s) HMAC temporary signed download URL for private dispute evidence (participants or disputes:read admin)
+      x-role: dispute_participant_or_admin
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: evidenceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Short-lived signed URL metadata (60s TTL)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/storage/dispute-evidence/{evidenceId}:
+    get:
+      operationId: storageStreamDisputeEvidence
+      tags: [Disputes]
+      summary: Stream private dispute evidence bytes via 60s HMAC signed URL with forced attachment disposition, no-store, sandbox CSP, and CORP same-origin headers
+      x-role: signed_url
+      parameters:
+        - name: evidenceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: actor
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: expires
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: signature
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Raw private dispute evidence attachment
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Evidence object unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/disputes/{id}/appeal:
+    post:
+      operationId: disputesSubmitAppeal
+      tags: [Disputes]
+      summary: Submit a post-resolution dispute appeal within the policy window (preserves original resolution immutably and re-locks evidence hold)
+      x-role: dispute_participant
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appealReason]
+              properties:
+                appealReason:
+                  type: string
+                  minLength: 15
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Appeal recorded with pending status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Appeal window expired, already submitted, or dispute not closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/safety-reports:
+    post:
+      operationId: safetyReportsCreate
+      tags: [SafetyReports]
+      summary: Submit a confidential general safety report (RPT-YYYY-NNNNNN, independent from order disputes; NEVER applies automatic penalties)
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetType, category, description]
+              properties:
+                targetType:
+                  type: string
+                  enum: [provider_profile, service, user, platform_safety]
+                targetId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                category:
+                  type: string
+                  enum: [fraud_or_impersonation, harassment, misleading_service, prohibited_conduct, spam_or_abuse, other]
+                description:
+                  type: string
+                  minLength: 15
+                  maxLength: 2000
+      responses:
+        '201':
+          description: Safety report recorded in reports:read/manage queue without mutating target standing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Self-reporting forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Duplicate open report for the same target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/trust/me:
+    get:
+      operationId: trustGetMyCenter
+      tags: [Trust]
+      summary: Get authenticated user's Trust Center standing (active points, approved violations/reversals, active restrictions, provider success metrics, and appeal eligibility)
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User Trust Center snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/trust/violations/{id}/appeal:
+    post:
+      operationId: trustAppealViolation
+      tags: [Trust]
+      summary: Submit an appeal on an approved trust violation entry within appeal_eligible_until
+      x-role: authenticated_owner
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appealReason]
+              properties:
+                appealReason:
+                  type: string
+                  minLength: 15
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Violation appeal submitted and refreshed Trust Center returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Appeal window expired or already submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/trust/capability:
+    get:
+      operationId: trustEvaluateCapability
+      tags: [Trust]
+      summary: Evaluate whether the authenticated user currently holds an unrestricted marketplace capability (fail-closed)
+      x-role: authenticated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: capability
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [create_service_request, accept_order, create_service, publish_service, publish_provider_profile, initiate_transaction, send_message, submit_review, manage_portfolio, use_provider_ai]
+      responses:
+        '200':
+          description: Trust capability evaluation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/v1/internal/scheduler/{job}:
+    post:
+      operationId: internalSchedulerRunJob
+      tags: [InternalScheduler]
+      summary: Execute one of the exact 4 migrated scheduled jobs with non-overlap locking, bounded batches, retries, and DB observability (constant-time CRON_SECRET Bearer required; closed allowlist only)
+      x-role: system_cron
+      security:
+        - InternalProbeBearer: []
+      parameters:
+        - name: job
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [cancel-expired-requests, process-identity-screening, process-transaction-deadlines, reconcile-trust-enforcement]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                batchLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                maxBatches:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                includeRetentionPurge:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Scheduled job execution summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          description: Job name is not in the closed 4-job allowlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Non-overlap lock held by another active worker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: CRON_SECRET not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 
 components:
   securitySchemes:
