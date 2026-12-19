@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ProviderProfileService;
+use App\Services\RequestDeliveryService;
 use App\Services\RequestPaymentService;
 use App\Support\ProviderStorageManager;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ final class PublicStorageController
     public function __construct(
         private readonly ProviderProfileService $profiles,
         private readonly RequestPaymentService $payments,
+        private readonly RequestDeliveryService $deliveries,
     ) {}
 
     /**
@@ -129,6 +131,59 @@ final class PublicStorageController
         $mimeType = (string) $result['mimeType'];
         $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', (string) $result['fileName']) ?: 'receipt';
         $disposition = $mimeType === 'application/pdf' ? 'attachment' : 'inline';
+
+        return response((string) $result['bytes'], 200, [
+            'Content-Type' => $mimeType,
+            'Content-Length' => (string) strlen((string) $result['bytes']),
+            'Content-Disposition' => $disposition.'; filename="'.$safeName.'"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+            'Referrer-Policy' => 'no-referrer',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ]);
+    }
+
+    /**
+     * GET /api/v1/storage/request-deliveries/{fileId}?actor=<uuid>&expires=<ts>&signature=<hmac>
+     *
+     * Verifies HMAC temporary signature (300s TTL), re-checks participant or `requests:read` /
+     * `payments:read` admin authorization inside RLS, and streams private delivery file bytes
+     * with strict `no-store`, `CSP: default-src 'none'; sandbox`, and `CORP: same-origin` (`F-037`).
+     */
+    public function serveSignedDeliveryFile(Request $request, string $fileId): Response
+    {
+        if (! $request->hasValidSignature()) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'INVALID_OR_EXPIRED_SIGNATURE',
+                    'message' => 'Signed delivery file URL is invalid or expired.',
+                ],
+                'meta' => ['requestId' => (string) ($request->attributes->get('request_id') ?? '')],
+            ], 403)->header('Cache-Control', 'no-store, max-age=0');
+        }
+
+        $actorId = trim((string) $request->query('actor', ''));
+        $result = $this->deliveries->readSignedDeliveryFile($actorId, $fileId);
+
+        if (! $result['ok']) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => ((int) ($result['status'] ?? 403)) === 404 ? 'NOT_FOUND' : 'FORBIDDEN',
+                    'message' => 'Delivery file is unavailable.',
+                ],
+                'meta' => ['requestId' => (string) ($request->attributes->get('request_id') ?? '')],
+            ], (int) ($result['status'] ?? 403))->header('Cache-Control', 'no-store, max-age=0');
+        }
+
+        $mimeType = (string) $result['mimeType'];
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', (string) $result['fileName']) ?: 'delivery-file';
+        $disposition = (bool) ($result['forceDownload'] ?? true) ? 'attachment' : 'inline';
 
         return response((string) $result['bytes'], 200, [
             'Content-Type' => $mimeType,

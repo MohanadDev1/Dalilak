@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Dalilak Platform API
-  version: 1.0.0-r05
+  version: 1.0.0-r06
   description: >
     Single versioned Laravel API contract for Dalilak web BFF and future Flutter clients.
-    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification + R05 service orders, 8-state lifecycle, financial agreements, local transfer receipts, atomic payment gates & counterpart privacy projection).
+    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification + R05 service orders, 8-state lifecycle, financial agreements, local transfer receipts, atomic payment gates & counterpart privacy projection + R06 order deliveries, revisions, server-authoritative deadlines & extensions, strictly 2-party ephemeral chat, Reverb realtime channel auth, verified post-completion reviews, bilingual recipient notifications & live customer/provider dashboards).
 servers:
   - url: http://127.0.0.1:8000
     description: Local isolated development backend
@@ -33,6 +33,18 @@ tags:
     description: Service order creation, atomic duplicate guard (062), 8-state lifecycle transitions, and privacy-safe counterpart projection
   - name: Payments
     description: Versioned financial agreements, private local transfer receipts, atomic payment gates (063), immutable audit trail, and provider-only confirmation
+  - name: Deliveries
+    description: Versioned order deliveries (files, public HTTPS links, in-person proof), revision cycles, customer-controlled completion, and signed private file streaming
+  - name: Deadlines
+    description: Server-authoritative UTC stage deadlines, active dispute freezes, and bilateral extension workflow
+  - name: OrderChat
+    description: Strictly 2-party ephemeral order chat (ZERO admin access), keyset pagination, read cursors, batch unread counts, and Reverb private channel authentication
+  - name: Reviews
+    description: Verified post-completion customer reviews (1 per completed request) and public provider rating summaries
+  - name: Notifications
+    description: Recipient-scoped bilingual AR/EN notifications and unread count management
+  - name: Dashboards
+    description: Customer and provider live dashboard aggregations in minimal round-trips
 paths:
   /api/v1/health/live:
     get:
@@ -2933,6 +2945,563 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/customer/dashboard:
+    get:
+      operationId: customerDashboard
+      tags: [Dashboards]
+      summary: Live customer dashboard aggregation (stats, actionable tasks, favorites, recent orders, notifications, unread chat)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Customer dashboard dataset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/provider/dashboard:
+    get:
+      operationId: providerDashboard
+      tags: [Dashboards]
+      summary: Live provider dashboard aggregation (readiness, trust metrics, services, actionable tasks, recent orders, notifications)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Provider dashboard dataset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/requests/{id}/deliveries:
+    get:
+      operationId: requestDeliveriesList
+      tags: [Deliveries]
+      summary: List immutable delivery versions and sanitized file metadata (storage_path strictly omitted)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Request deliveries dataset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      operationId: requestDeliveriesCreate
+      tags: [Deliveries]
+      summary: Assigned provider submits a new immutable work delivery version (multipart files <=10MB/file, <=5 files, <=25MB/order + HTTPS links / in-person proof)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Delivery version created and order moved to delivered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '413':
+          description: File size (>10MB) or cumulative request quota (>25MB) exceeded
+        '422':
+          description: Invalid file type, magic bytes mismatch, blocked external URL, or missing artifact
+
+  /api/v1/requests/{id}/deliveries/files/{fileId}/download-url:
+    get:
+      operationId: requestDeliveryFileDownloadUrl
+      tags: [Deliveries]
+      summary: Issue short-lived (300s) HMAC signed URL to preview or download a committed delivery file
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Signed download URL metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          description: Delivery file not found or unauthorized
+
+  /api/v1/requests/{id}/deliveries/request-revision:
+    post:
+      operationId: requestDeliveryRequestRevision
+      tags: [Deliveries]
+      summary: Customer requests revisions on current delivery version (delivered -> revision_requested)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Revision requested and updated deliveries returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Stale delivery version or invalid status
+
+  /api/v1/requests/{id}/deliveries/confirm-complete:
+    post:
+      operationId: requestDeliveryConfirmComplete
+      tags: [Deliveries]
+      summary: Customer confirms delivery receipt and completes order ONLY when full payment gate, delivery version, and zero active dispute holds pass
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Order atomically completed and ephemeral chat closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Active dispute hold, stale version, or already completed
+        '422':
+          description: Full payment gate blocked
+
+  /api/v1/storage/request-deliveries/{fileId}:
+    get:
+      operationId: storageStreamDeliveryFile
+      tags: [Deliveries]
+      summary: Stream private delivery file bytes via HMAC signed URL with strict no-store, sandbox CSP, and CORP same-origin headers
+      x-role: signed_url
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: actor
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: expires
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: signature
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Raw private delivery file bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Delivery file unavailable
+
+  /api/v1/requests/{id}/deadlines:
+    get:
+      operationId: requestDeadlinesShow
+      tags: [Deadlines]
+      summary: Fetch server-authoritative UTC stage deadline snapshot, policy settings, and extension history
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authoritative UTC deadline snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/requests/{id}/deadlines/extensions:
+    post:
+      operationId: requestDeadlineExtensionCreate
+      tags: [Deadlines]
+      summary: Request a bilateral stage deadline extension (blocked while active dispute freezes deadlines)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Deadline extension proposed awaiting counterparty decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Active dispute hold or pending extension already exists
+
+  /api/v1/requests/{id}/deadlines/extensions/{extensionId}/respond:
+    post:
+      operationId: requestDeadlineExtensionRespond
+      tags: [Deadlines]
+      summary: Counterparty approves or rejects a pending stage deadline extension (self-approval unconditionally blocked)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: extensionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Counterparty decision applied and updated snapshot returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Active dispute hold or extension no longer pending
+
+  /api/v1/requests/{id}/chat/messages:
+    get:
+      operationId: orderChatMessagesList
+      tags: [OrderChat]
+      summary: Fetch keyset-paginated ephemeral order chat messages (strictly 2-party; ZERO admin access)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ordered chat message page and read states
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    post:
+      operationId: orderChatMessagesCreate
+      tags: [OrderChat]
+      summary: Send an ephemeral order chat message idempotently via clientMessageId and broadcast post-commit
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Message created and broadcast post-commit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Order chat is closed
+
+  /api/v1/requests/{id}/chat/read:
+    post:
+      operationId: orderChatMarkRead
+      tags: [OrderChat]
+      summary: Advance caller read cursor for open order chat and broadcast OrderChatReadUpdated
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Updated read state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/chat/unread-counts:
+    post:
+      operationId: orderChatBatchUnreadCounts
+      tags: [OrderChat]
+      summary: Batch unread chat counts across up to 100 request IDs for the authenticated participant
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Map of requestId to unread message count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/broadcasting/auth:
+    post:
+      operationId: broadcastingChannelAuth
+      tags: [OrderChat]
+      summary: Authorize Laravel Reverb / Echo private channel subscription (strictly 2-party open order or own notifications)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Signed Pusher/Reverb private channel auth token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/reviews:
+    post:
+      operationId: reviewsCreate
+      tags: [Reviews]
+      summary: Create a verified post-completion customer review (1 per completed service request; invalidates public catalog cache)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Verified review created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Duplicate review for the same service request
+        '422':
+          description: Order not completed, unowned, or invalid rating/comment
+
+  /api/v1/reviews/{id}:
+    patch:
+      operationId: reviewsUpdate
+      tags: [Reviews]
+      summary: Update own review rating or comment
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Review updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+    delete:
+      operationId: reviewsDelete
+      tags: [Reviews]
+      summary: Delete own review (or moderate via reviews:manage admin permission)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Review deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/notifications:
+    get:
+      operationId: notificationsList
+      tags: [Notifications]
+      summary: List recipient-scoped bilingual notifications and exact unread count
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Notifications list and unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/notifications/{id}/read:
+    post:
+      operationId: notificationsMarkRead
+      tags: [Notifications]
+      summary: Mark a single recipient-owned notification as read
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          description: Notification not found or owned by another user
+
+  /api/v1/notifications/read-all:
+    post:
+      operationId: notificationsMarkAllRead
+      tags: [Notifications]
+      summary: Mark all unread notifications for the authenticated recipient as read
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: All unread notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+components:
   securitySchemes:
     BearerAuth:
       type: http

@@ -31,6 +31,8 @@ final class ProviderStorageManager
 
     public const BUCKET_PAYMENT_RECEIPTS = 'payment-receipts';
 
+    public const BUCKET_REQUEST_DELIVERIES = 'request-deliveries';
+
     private const PUBLIC_BUCKETS = [
         self::BUCKET_PORTFOLIO => true,
         self::BUCKET_SERVICE_IMAGES => true,
@@ -40,6 +42,7 @@ final class ProviderStorageManager
         self::BUCKET_PROVIDER_DOCUMENTS => true,
         self::BUCKET_IDENTITY_DOCUMENTS => true,
         self::BUCKET_PAYMENT_RECEIPTS => true,
+        self::BUCKET_REQUEST_DELIVERIES => true,
     ];
 
     public static function diskForBucket(string $bucket): string
@@ -71,6 +74,14 @@ final class ProviderStorageManager
         $uuid = (string) Str::uuid();
 
         return trim($requestId, '/').'/'.trim($customerId, '/')."/{$uuid}.{$cleanExt}";
+    }
+
+    public static function buildRequestDeliveryPath(string $requestId, string $providerUserId, string $extension): string
+    {
+        $cleanExt = preg_replace('/[^a-z0-9]/', '', strtolower($extension)) ?: 'bin';
+        $uuid = (string) Str::uuid();
+
+        return trim($requestId, '/').'/'.trim($providerUserId, '/')."/{$uuid}.{$cleanExt}";
     }
 
     /**
@@ -158,7 +169,11 @@ final class ProviderStorageManager
                 });
             } catch (\Throwable) {
                 // If committed, deleteOwned threw before touching disk; otherwise ensure physical cleanup only if non-protected
-                if ($bucket !== self::BUCKET_IDENTITY_DOCUMENTS && $bucket !== self::BUCKET_PAYMENT_RECEIPTS) {
+                if (
+                    $bucket !== self::BUCKET_IDENTITY_DOCUMENTS
+                    && $bucket !== self::BUCKET_PAYMENT_RECEIPTS
+                    && $bucket !== self::BUCKET_REQUEST_DELIVERIES
+                ) {
                     $this->deletePhysicalFileWithRetry($bucket, $path);
                 }
             }
@@ -251,6 +266,7 @@ final class ProviderStorageManager
             self::BUCKET_PROVIDER_DOCUMENTS,
             self::BUCKET_IDENTITY_DOCUMENTS,
             self::BUCKET_PAYMENT_RECEIPTS,
+            self::BUCKET_REQUEST_DELIVERIES,
         ];
         $deletedByBucket = [];
 

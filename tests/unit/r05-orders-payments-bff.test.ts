@@ -290,8 +290,13 @@ describe("R05 Orders, Lifecycle, Financial Agreements & Local Payments BFF", () 
       "utf8",
     );
 
+    assert.match(
+      openapi,
+      /version:\s*1\.0\.0-r(?:0[5-9]|1[01])/,
+      "OpenAPI version must be >= 1.0.0-r05",
+    );
+
     const requiredPaths = [
-      "version: 1.0.0-r05",
       "/api/v1/requests:",
       "/api/v1/requests/init/{serviceId}:",
       "/api/v1/requests/{id}:",

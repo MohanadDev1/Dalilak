@@ -78,6 +78,12 @@ if (process.env.NEXT_PUBLIC_LARAVEL_API_SECRET) {
   );
 }
 
+if (process.env.NEXT_PUBLIC_REVERB_APP_SECRET) {
+  throw new Error(
+    "Security Violation: REVERB_APP_SECRET must never be exposed via a NEXT_PUBLIC_ prefix.",
+  );
+}
+
 function normalizeUrl(rawUrl: string | undefined, fallback: string): string {
   const trimmed = rawUrl?.trim();
   if (!trimmed) {
@@ -96,7 +102,91 @@ export const env = {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
   ).trim(),
   NEXT_PUBLIC_SENTRY_DSN: (process.env.NEXT_PUBLIC_SENTRY_DSN ?? "").trim(),
+  NEXT_PUBLIC_REALTIME_DRIVER: (
+    process.env.NEXT_PUBLIC_REALTIME_DRIVER ?? ""
+  )
+    .trim()
+    .toLowerCase(),
+  NEXT_PUBLIC_REVERB_APP_KEY: (
+    process.env.NEXT_PUBLIC_REVERB_APP_KEY ?? ""
+  ).trim(),
+  NEXT_PUBLIC_REVERB_HOST: (
+    process.env.NEXT_PUBLIC_REVERB_HOST ?? "127.0.0.1"
+  ).trim(),
+  NEXT_PUBLIC_REVERB_PORT: (
+    process.env.NEXT_PUBLIC_REVERB_PORT ?? "8080"
+  ).trim(),
+  NEXT_PUBLIC_REVERB_SCHEME: (
+    process.env.NEXT_PUBLIC_REVERB_SCHEME ?? "http"
+  )
+    .trim()
+    .toLowerCase(),
 } as const;
+
+export interface LaravelReverbPublicConfig {
+  appKey: string;
+  host: string;
+  port: number;
+  scheme: "http" | "https";
+  forceTLS: boolean;
+}
+
+/**
+ * Browser-safe Laravel Reverb public configuration (`NEXT_PUBLIC_REVERB_*`).
+ * Strictly disabled (`null`) unless `NEXT_PUBLIC_REALTIME_DRIVER=reverb` and a
+ * non-placeholder `NEXT_PUBLIC_REVERB_APP_KEY` are explicitly configured.
+ */
+function readPublicOrRuntimeEnv(
+  key:
+    | "NEXT_PUBLIC_REALTIME_DRIVER"
+    | "NEXT_PUBLIC_REVERB_APP_KEY"
+    | "NEXT_PUBLIC_REVERB_HOST"
+    | "NEXT_PUBLIC_REVERB_PORT"
+    | "NEXT_PUBLIC_REVERB_SCHEME",
+): string {
+  if (typeof window === "undefined") {
+    const runtimeVal = process.env[key];
+    if (typeof runtimeVal === "string" && runtimeVal.trim().length > 0) {
+      return runtimeVal.trim();
+    }
+  }
+  return env[key];
+}
+
+export function getLaravelReverbPublicConfig(): LaravelReverbPublicConfig | null {
+  const driver = readPublicOrRuntimeEnv("NEXT_PUBLIC_REALTIME_DRIVER").toLowerCase();
+  if (driver !== "reverb") {
+    return null;
+  }
+
+  const appKey = readPublicOrRuntimeEnv("NEXT_PUBLIC_REVERB_APP_KEY");
+  if (!appKey || PLACEHOLDER_VALUES.has(appKey.toLowerCase())) {
+    return null;
+  }
+
+  const host = readPublicOrRuntimeEnv("NEXT_PUBLIC_REVERB_HOST") || "127.0.0.1";
+  const parsedPort = Number(readPublicOrRuntimeEnv("NEXT_PUBLIC_REVERB_PORT"));
+  const rawScheme = readPublicOrRuntimeEnv("NEXT_PUBLIC_REVERB_SCHEME").toLowerCase();
+  const scheme: "http" | "https" = rawScheme === "https" ? "https" : "http";
+  const port =
+    Number.isFinite(parsedPort) && parsedPort > 0 && parsedPort <= 65535
+      ? Math.trunc(parsedPort)
+      : scheme === "https"
+        ? 443
+        : 8080;
+
+  return {
+    appKey,
+    host,
+    port,
+    scheme,
+    forceTLS: scheme === "https",
+  };
+}
+
+export function isLaravelReverbConfigured(): boolean {
+  return getLaravelReverbPublicConfig() !== null;
+}
 
 export class SupabaseConfigurationError extends Error {
   public readonly code = "SUPABASE_NOT_CONFIGURED";
@@ -545,6 +635,7 @@ export interface LaravelApiEnvConfig {
   catalogAdapterEnabled: boolean;
   providerAdapterEnabled: boolean;
   requestsAdapterEnabled: boolean;
+  r06AdapterEnabled: boolean;
   internalHealthToken: string | null;
 }
 
@@ -624,6 +715,11 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     false,
   );
 
+  const r06AdapterEnabled = parseStrictBooleanEnv(
+    process.env.DALILAK_R06_ADAPTER_ENABLED,
+    false,
+  );
+
   const rawToken = (process.env.DALILAK_INTERNAL_HEALTH_TOKEN ?? "").trim();
   const internalHealthToken =
     rawToken.length >= 16 && !PLACEHOLDER_VALUES.has(rawToken.toLowerCase())
@@ -639,6 +735,7 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     catalogAdapterEnabled,
     providerAdapterEnabled,
     requestsAdapterEnabled,
+    r06AdapterEnabled,
     internalHealthToken,
   };
 }
@@ -683,6 +780,13 @@ export function isLaravelRequestsAdapterEnabled(): boolean {
     return false;
   }
   return getLaravelApiConfig().requestsAdapterEnabled;
+}
+
+export function isLaravelR06AdapterEnabled(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return getLaravelApiConfig().r06AdapterEnabled;
 }
 
 export function isAuthBackendConfigured(): boolean {

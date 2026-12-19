@@ -9,8 +9,10 @@ import {
 } from "@/features/authentication/queries";
 import { evaluateUserTrustCapabilityServer } from "@/features/trust/server/enforcement-guard";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR06AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type { ActionResult, Database, Locale } from "@/types";
@@ -288,7 +290,49 @@ async function fetchOrderChatPageInternal(
 export async function getOrderChatInitialData(
   requestId: string,
 ): Promise<OrderChatInitialData | null> {
-  if (!isSupabaseConfigured() || !requestId) {
+  if (!requestId) {
+    return null;
+  }
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    const user = token ? await getCurrentAuthUser() : null;
+    if (!token || !user) {
+      return null;
+    }
+
+    const res = await laravelFetch<OrderChatPageResult>(
+      `/api/v1/requests/${encodeURIComponent(requestId.trim())}/chat/messages?limit=${ORDER_CHAT_PAGE_SIZE}`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    if (!res.ok) {
+      return null;
+    }
+
+    const page = res.data;
+    return {
+      requestId: page.requestId,
+      requestStatus: page.requestStatus,
+      currentUserId: user.id,
+      isOpen: page.isOpen,
+      isAvailable: true,
+      messages: page.messages.map((m) => ({ ...m, deliveryState: "sent" })),
+      totalCount: page.totalCount,
+      maxMessages: ORDER_CHAT_MAX_MESSAGES_PER_ORDER,
+      hasMore: page.hasMore,
+      oldestCursor: page.oldestCursor,
+      ownReadState: page.ownReadState,
+      counterpartyReadState: page.counterpartyReadState,
+      unreadCount: page.isOpen
+        ? countUnreadMessages(page.messages, user.id, page.ownReadState)
+        : 0,
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
@@ -357,11 +401,40 @@ export async function getOrderChatInitialData(
  * (avoids N+1 queries; gracefully returns empty map if Migration 050 is pending).
  */
 export async function getOrderChatUnreadCountsMap(
-  supabase: SupabaseClient<Database>,
+  supabase: SupabaseClient<Database> | null,
   requestIds: string[],
 ): Promise<Map<string, number>> {
   const result = new Map<string, number>();
   if (requestIds.length === 0) {
+    return result;
+  }
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return result;
+    }
+
+    const res = await laravelFetch<{ counts: Record<string, number> }>(
+      "/api/v1/chat/unread-counts",
+      {
+        method: "POST",
+        bearerToken: token,
+        body: { requestIds },
+      },
+    );
+
+    if (res.ok && res.data?.counts) {
+      for (const [reqId, cnt] of Object.entries(res.data.counts)) {
+        if (typeof cnt === "number") {
+          result.set(reqId, Math.max(0, cnt));
+        }
+      }
+    }
+    return result;
+  }
+
+  if (!supabase) {
     return result;
   }
 
@@ -406,6 +479,68 @@ export async function getOrderChatMessagesPageAction(
     locale: safeLocale,
     namespace: "Requests.chat",
   });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const parsed = getOrderChatPageSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: ORDER_CHAT_ERROR_CODES.VALIDATION_ERROR,
+          message: tChat("feedback.genericError"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: ORDER_CHAT_ERROR_CODES.UNAUTHENTICATED,
+          message: tChat("feedback.unauthenticated"),
+        },
+      };
+    }
+
+    const params = new URLSearchParams({
+      limit: String(parsed.data.limit),
+    });
+    if (parsed.data.before) {
+      params.set("beforeCreatedAt", parsed.data.before.createdAt);
+      params.set("beforeId", parsed.data.before.id);
+    }
+
+    const res = await laravelFetch<OrderChatPageResult>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/chat/messages?${params.toString()}`,
+      {
+        method: "GET",
+        bearerToken: token,
+        locale: safeLocale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || ORDER_CHAT_ERROR_CODES.INTERNAL_ERROR,
+          message: res.error.message || tChat("feedback.genericError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        ...res.data,
+        messages: res.data.messages.map((m) => ({
+          ...m,
+          deliveryState: "sent",
+        })),
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -587,6 +722,73 @@ export async function sendOrderChatMessageAction(
     namespace: "Requests.chat",
   });
 
+  if (isLaravelR06AdapterEnabled()) {
+    const parsed = sendOrderChatMessageSchema.safeParse(input);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message;
+      const message =
+        firstIssue === "MESSAGE_EMPTY"
+          ? tChat("feedback.emptyMessage")
+          : firstIssue === "MESSAGE_TOO_LONG"
+            ? tChat("feedback.messageTooLong")
+            : tChat("feedback.invalidMessage");
+
+      return {
+        success: false,
+        error: {
+          code: ORDER_CHAT_ERROR_CODES.VALIDATION_ERROR,
+          message,
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: ORDER_CHAT_ERROR_CODES.UNAUTHENTICATED,
+          message: tChat("feedback.unauthenticated"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<SendOrderChatMessageResult>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/chat/messages`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale: safeLocale,
+        body: {
+          body: parsed.data.body,
+          clientMessageId: parsed.data.clientMessageId,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || ORDER_CHAT_ERROR_CODES.INTERNAL_ERROR,
+          message: res.error.message || tChat("feedback.sendFailed"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        message: {
+          ...res.data.message,
+          deliveryState: "sent",
+        },
+        totalMessagesCount: res.data.totalMessagesCount,
+        deduplicated: Boolean(res.data.deduplicated),
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -739,6 +941,63 @@ export async function markOrderChatReadAction(
     locale: safeLocale,
     namespace: "Requests.chat",
   });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const parsed = markOrderChatReadSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: ORDER_CHAT_ERROR_CODES.VALIDATION_ERROR,
+          message: tChat("feedback.genericError"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: ORDER_CHAT_ERROR_CODES.UNAUTHENTICATED,
+          message: tChat("feedback.unauthenticated"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      readState: OrderChatReadState | null;
+      closed: boolean;
+    }>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/chat/read`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale: safeLocale,
+        body: {
+          lastReadMessageId: parsed.data.lastReadMessageId ?? null,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || ORDER_CHAT_ERROR_CODES.INTERNAL_ERROR,
+          message: res.error.message || tChat("feedback.genericError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        readState: res.data.readState,
+        closed: Boolean(res.data.closed),
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

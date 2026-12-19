@@ -60,31 +60,31 @@ R05,POST,/requests/{id}/payments/agreement/approve,request_customer,no,local-tes
 R05,POST,/requests/{id}/payments/receipts,request_customer,yes,local-tested,"Customer uploads local transfer receipt (5MB magic bytes, advisory-lock duplicate pending guard)"
 R05,POST,/requests/{id}/payments/receipts/{receiptId}/review,request_provider,no,local-tested,"Provider atomically approves or rejects payment receipt, recomputes payment gate & logs immutable audit"
 R05,GET,/requests/{id}/payments/receipts/{receiptId}/file-url,request_participant_or_admin,no,local-tested,Issue short-lived signed/streamed access URL for private payment receipt (participants or payments:read admin)
-R06,GET,/customer/dashboard,authenticated,no,proposed,"Customer dashboard summary (recent requests, unread chat counts, favorites & notifications summary)"
-R06,GET,/provider/dashboard,provider,no,proposed,"Provider dashboard summary (incoming/active requests, readiness, trust metrics, unread chat)"
+R06,GET,/customer/dashboard,authenticated,no,local-tested,"Customer dashboard summary (recent requests, unread chat counts, favorites & notifications summary)"
+R06,GET,/provider/dashboard,provider,no,local-tested,"Provider dashboard summary (incoming/active requests, readiness, trust metrics, unread chat)"
 R05,GET,/requests,authenticated,no,local-tested,Paginated requests scoped by role query (`role=customer|provider`)
 R05,POST,/requests,authenticated,yes,local-tested,"Create service request (blocks self-booking, enforces trust capability & advisory-lock duplicate active guard)"
 R05,GET,/requests/{id},request_participant,no,local-tested,"Get request detail, privacy-safe counterpart profile, status history & unread chat count"
 R05,POST,/requests/{id}/transition,request_participant,no,local-tested,"Execute validated state transition (`accept`, `reject`, `cancel`, `start_execution`) enforcing payment gates"
-R06,GET,/requests/{id}/deliveries,request_participant,no,proposed,List delivery submissions & files for request
-R06,POST,/requests/{id}/deliveries,request_provider,no,proposed,"Provider submits delivery (max 5 files, 10MB/file, 25MB total, magic bytes + OOXML, or max 5 HTTPS links)"
-R06,GET,/requests/{id}/deliveries/files/{fileId}/download-url,request_participant_or_admin,no,proposed,Issue short-lived signed/streamed access URL for delivery file (participants or permitted admin)
-R06,POST,/requests/{id}/deliveries/request-revision,request_customer,no,proposed,Customer requests revision on delivered work
-R06,POST,/requests/{id}/deliveries/confirm-complete,request_customer,no,proposed,Customer exclusively confirms delivery & completes request (enforces payment gate & triggers chat purge)
-R06,GET,/requests/{id}/deadlines,request_participant,no,proposed,"Get request stage deadlines, policy, active extensions & dispute freeze status"
-R06,POST,/requests/{id}/deadlines/extensions,request_participant,no,proposed,Request stage deadline extension
-R06,POST,/requests/{id}/deadlines/extensions/{extensionId}/respond,request_participant,no,proposed,Counterparty approves or rejects pending deadline extension
-R06,GET,/requests/{id}/chat/messages,request_participant_strict,no,proposed,Keyset-paginated ephemeral order chat messages + read states (participants ONLY; zero admin access)
-R06,POST,/requests/{id}/chat/messages,request_participant_strict,yes,proposed,"Send ephemeral chat message (max 2000 chars, max 500/order, broadcasts OrderMessageSent on Reverb)"
-R06,POST,/requests/{id}/chat/read,request_participant_strict,no,proposed,Mark latest counterparty message as read & broadcast OrderChatReadUpdated on Reverb
-R06,POST,/chat/unread-counts,authenticated,no,proposed,Batch unread chat counts map for caller's open requests
-R06,POST,/broadcasting/auth,request_participant_strict,no,proposed,"Laravel Reverb private channel authorization (`private-order-chat.{requestId}`), called exclusively via Next.js BFF `/api/realtime/auth`"
-R06,POST,/reviews,request_customer,no,proposed,Create verified review for own completed request (1 per request)
-R06,PATCH,/reviews/{id},review_author,no,proposed,Update own review
-R06,DELETE,/reviews/{id},review_author,no,proposed,Delete own review
-R06,GET,/notifications,authenticated,no,proposed,List recipient's own notifications & unread count
-R06,POST,/notifications/{id}/read,authenticated,no,proposed,Mark single own notification read
-R06,POST,/notifications/read-all,authenticated,no,proposed,Mark all own unread notifications read
+R06,GET,/requests/{id}/deliveries,request_participant,no,local-tested,List delivery submissions & files for request
+R06,POST,/requests/{id}/deliveries,request_provider,no,local-tested,"Provider submits delivery (max 5 files, 10MB/file, 25MB total, magic bytes + OOXML, or max 5 HTTPS links)"
+R06,GET,/requests/{id}/deliveries/files/{fileId}/download-url,request_participant_or_admin,no,local-tested,Issue short-lived signed/streamed access URL for delivery file (participants or permitted admin)
+R06,POST,/requests/{id}/deliveries/request-revision,request_customer,no,local-tested,Customer requests revision on delivered work
+R06,POST,/requests/{id}/deliveries/confirm-complete,request_customer,no,local-tested,Customer exclusively confirms delivery & completes request (enforces payment gate & triggers chat purge)
+R06,GET,/requests/{id}/deadlines,request_participant,no,local-tested,"Get request stage deadlines, policy, active extensions & dispute freeze status"
+R06,POST,/requests/{id}/deadlines/extensions,request_participant,no,local-tested,Request stage deadline extension
+R06,POST,/requests/{id}/deadlines/extensions/{extensionId}/respond,request_participant,no,local-tested,Counterparty approves or rejects pending deadline extension
+R06,GET,/requests/{id}/chat/messages,request_participant_strict,no,local-tested,Keyset-paginated ephemeral order chat messages + read states (participants ONLY; zero admin access)
+R06,POST,/requests/{id}/chat/messages,request_participant_strict,yes,local-tested,"Send ephemeral chat message (max 2000 chars, max 500/order, broadcasts OrderMessageSent on Reverb)"
+R06,POST,/requests/{id}/chat/read,request_participant_strict,no,local-tested,Mark latest counterparty message as read & broadcast OrderChatReadUpdated on Reverb
+R06,POST,/chat/unread-counts,authenticated,no,local-tested,Batch unread chat counts map for caller's open requests
+R06,POST,/broadcasting/auth,request_participant_strict,no,local-tested,"Laravel Reverb private channel authorization (`private-order-chat.{requestId}`), called exclusively via Next.js BFF `/api/realtime/auth`"
+R06,POST,/reviews,request_customer,no,local-tested,Create verified review for own completed request (1 per request)
+R06,PATCH,/reviews/{id},review_author,no,local-tested,Update own review
+R06,DELETE,/reviews/{id},review_author,no,local-tested,Delete own review
+R06,GET,/notifications,authenticated,no,local-tested,List recipient's own notifications & unread count
+R06,POST,/notifications/{id}/read,authenticated,no,local-tested,Mark single own notification read
+R06,POST,/notifications/read-all,authenticated,no,local-tested,Mark all own unread notifications read
 R07,GET,/requests/{id}/disputes,request_participant,no,proposed,"List request disputes, entries & evidence metadata"
 R07,POST,/requests/{id}/disputes,request_participant,no,proposed,Open request dispute (`DSP-YYYY-NNNNNN`) & freeze stage timers automatically
 R07,POST,/disputes/{id}/responses,dispute_participant,no,proposed,Submit participant response entry to active dispute

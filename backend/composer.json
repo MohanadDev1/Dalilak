@@ -11,6 +11,7 @@
         "php": "^8.4",
         "ext-pdo_pgsql": "*",
         "laravel/framework": "^13.17",
+        "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.0"
     },
     "require-dev": {

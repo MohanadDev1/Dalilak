@@ -1,6 +1,11 @@
 import * as React from "react";
 import { Bell } from "lucide-react";
 
+import { getCurrentAuthUser } from "@/features/authentication/queries";
+import {
+  getLaravelReverbPublicConfig,
+  isLaravelR06AdapterEnabled,
+} from "@/lib/env";
 import { getUnreadNotificationCountAction } from "../actions/notification-actions";
 import { NotificationBellLazy } from "./notification-bell-lazy";
 import type { Locale } from "@/types";
@@ -52,10 +57,17 @@ async function NotificationBellSlotInner({
       : await getUnreadNotificationCountAction();
   }
 
+  const realtimeUserId = isLaravelR06AdapterEnabled()
+    ? ((await getCurrentAuthUser())?.id ?? null)
+    : null;
+  const reverbConfig = realtimeUserId ? getLaravelReverbPublicConfig() : null;
+
   return (
     <NotificationBellLazy
       initialNotifications={resolvedNotifications}
       initialUnreadCount={resolvedUnreadCount}
+      realtimeUserId={realtimeUserId}
+      reverbConfig={reverbConfig}
       locale={locale}
     />
   );

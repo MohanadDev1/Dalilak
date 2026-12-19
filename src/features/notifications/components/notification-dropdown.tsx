@@ -6,8 +6,13 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import {
+  getLaravelReverbPublicConfig,
+  type LaravelReverbPublicConfig,
+} from "@/lib/env";
 import { logFrontendError, resolveUserFacingErrorMessage } from "@/lib/errors";
 import { useRouter } from "@/lib/i18n/navigation";
+import { getLaravelEchoClient } from "@/lib/laravel/echo-client";
 import {
   MOTION_DURATION,
   MOTION_EASING,
@@ -27,6 +32,8 @@ import { NotificationList } from "./notification-list";
 export interface NotificationDropdownProps {
   initialNotifications?: NotificationItem[];
   initialUnreadCount?: number;
+  realtimeUserId?: string | null;
+  reverbConfig?: LaravelReverbPublicConfig | null;
   /** When true, skips the automatic mount-time Server Action POST and loads list items strictly on click. */
   deferInitialFetch?: boolean;
   /** When true, mounts in the open state and immediately loads notifications. */
@@ -38,6 +45,8 @@ export interface NotificationDropdownProps {
 export function NotificationDropdown({
   initialNotifications,
   initialUnreadCount = 0,
+  realtimeUserId = null,
+  reverbConfig = null,
   deferInitialFetch = false,
   initialOpen = false,
   locale = "ar",
@@ -154,6 +163,43 @@ export function NotificationDropdown({
       void refreshNotifications(initialOpen);
     }
   }, [initialNotifications, initialOpen, deferInitialFetch, refreshNotifications]);
+
+  // Live Reverb notification stream when enabled
+  React.useEffect(() => {
+    const activeReverbConfig = reverbConfig ?? getLaravelReverbPublicConfig();
+    if (!realtimeUserId || !activeReverbConfig) {
+      return;
+    }
+    const echo = getLaravelEchoClient(activeReverbConfig);
+    if (!echo) return;
+
+    const channelName = `user-notifications.${realtimeUserId}`;
+    const channel = echo.private(channelName);
+    channel.listen(
+      ".UserNotificationCreated",
+      (payload: {
+        unreadCount?: number;
+        notification?: NotificationItem | null;
+      }) => {
+        if (typeof payload?.unreadCount === "number") {
+          setUnreadCount(Math.max(0, payload.unreadCount));
+        }
+        if (payload?.notification && typeof payload.notification.id === "string") {
+          const incoming = payload.notification;
+          setNotifications((prev) => {
+            if (prev.some((n) => n.id === incoming.id)) {
+              return prev;
+            }
+            return [incoming, ...prev].slice(0, 25);
+          });
+        }
+      },
+    );
+
+    return () => {
+      echo.leave(channelName);
+    };
+  }, [realtimeUserId, reverbConfig]);
 
   // Close dropdown on outside click or Escape key
   React.useEffect(() => {

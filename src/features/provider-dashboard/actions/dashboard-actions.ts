@@ -15,8 +15,10 @@ import {
 } from "@/features/providers/server/readiness-server";
 import { getPaginatedProviderRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR06AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type {
   ActionResult,
@@ -70,6 +72,46 @@ export async function getProviderDashboardDataAction(
     locale,
     namespace: "ProviderDashboard",
   });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: "PROVIDER_DASHBOARD_UNAUTHORIZED",
+          message: tDash("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<ProviderDashboardData>(
+      `/api/v1/provider/dashboard?locale=${encodeURIComponent(locale)}`,
+      {
+        method: "GET",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.status === 401
+              ? "PROVIDER_DASHBOARD_UNAUTHORIZED"
+              : res.error.code || "PROVIDER_DASHBOARD_LOAD_FAILED",
+          message: res.error.message || tDash("feedback.loadError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: res.data,
+    };
+  }
 
   const user = await getCurrentAuthUser();
   if (!user) {

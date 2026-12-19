@@ -7,8 +7,10 @@ import { getTranslations } from "next-intl/server";
 
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR06AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type { ActionResult, Database, Locale } from "@/types";
 import type {
@@ -80,6 +82,49 @@ export async function getUserNotificationsAction(
   const locale = resolveSafeLocale(localeInput);
   const tNotif = await getTranslations({ locale, namespace: "Notifications" });
 
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: "NOTIFICATION_UNAUTHORIZED",
+          message: tNotif("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const safeLimit = Math.min(Math.max(1, limit), 50);
+    const res = await laravelFetch<NotificationsSummary>(
+      `/api/v1/notifications?limit=${safeLimit}`,
+      {
+        method: "GET",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || "NOTIFICATION_FETCH_FAILED",
+          message: res.error.message || tNotif("feedback.genericError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        notifications: Array.isArray(res.data.notifications)
+          ? res.data.notifications
+          : [],
+        unreadCount: Number(res.data.unreadCount ?? 0),
+      },
+    };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: true,
@@ -133,6 +178,22 @@ export async function getUserNotificationsAction(
  * Returns the unread notification count for the authenticated user.
  */
 export async function getUnreadNotificationCountAction(): Promise<number> {
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return 0;
+    }
+
+    const res = await laravelFetch<NotificationsSummary>(
+      "/api/v1/notifications?limit=1",
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    return res.ok ? Math.max(0, Number(res.data.unreadCount ?? 0)) : 0;
+  }
+
   if (!isSupabaseConfigured()) {
     return 0;
   }
@@ -159,6 +220,52 @@ export async function markNotificationAsReadAction(
 ): Promise<ActionResult<NotificationItem>> {
   const locale = resolveSafeLocale(localeInput);
   const tNotif = await getTranslations({ locale, namespace: "Notifications" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: "NOTIFICATION_UNAUTHORIZED",
+          message: tNotif("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const trimmedId = notificationId?.trim();
+    if (!trimmedId) {
+      return {
+        success: false,
+        error: {
+          code: "NOTIFICATION_INVALID_ID",
+          message: tNotif("feedback.genericError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ notification: NotificationItem }>(
+      `/api/v1/notifications/${encodeURIComponent(trimmedId)}/read`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || "NOTIFICATION_UPDATE_FAILED",
+          message: res.error.message || tNotif("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateNotificationRoutes();
+    return { success: true, data: res.data.notification };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -228,6 +335,44 @@ export async function markAllNotificationsAsReadAction(
 ): Promise<ActionResult<{ updatedCount: number }>> {
   const locale = resolveSafeLocale(localeInput);
   const tNotif = await getTranslations({ locale, namespace: "Notifications" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: "NOTIFICATION_UNAUTHORIZED",
+          message: tNotif("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ updatedCount: number }>(
+      "/api/v1/notifications/read-all",
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || "NOTIFICATION_UPDATE_ALL_FAILED",
+          message: res.error.message || tNotif("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateNotificationRoutes();
+    return {
+      success: true,
+      data: { updatedCount: Number(res.data.updatedCount ?? 0) },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

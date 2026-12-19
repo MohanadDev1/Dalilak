@@ -10,6 +10,7 @@ import { requireAuthenticatedUser } from "@/features/authentication/queries";
 import { getCustomerRequestById } from "@/features/requests/actions/request-actions";
 import { OrderChatView } from "@/features/requests/components/order-chat-view";
 import { Link } from "@/lib/i18n/navigation";
+import { getLaravelReverbPublicConfig } from "@/lib/env";
 import { isValidLocale, routing } from "@/lib/i18n/routing";
 import type { Locale } from "@/types";
 
@@ -91,7 +92,12 @@ export default async function CustomerRequestChatPage({
 
   return (
     <Container as="div" className="py-6 sm:py-8">
-      <OrderChatView request={request} role="customer" locale={resolvedLocale} />
+      <OrderChatView
+        request={request}
+        role="customer"
+        locale={resolvedLocale}
+        reverbConfig={getLaravelReverbPublicConfig()}
+      />
     </Container>
   );
 }

@@ -5,8 +5,10 @@ import { getTranslations } from "next-intl/server";
 
 import { resolveActiveMutationUser } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR06AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   ActionResult,
@@ -140,7 +142,23 @@ interface RawExtensionRow {
 export async function getRequestDeadlineData(
   requestId: string,
 ): Promise<RequestDeadlineSnapshot | null> {
-  if (!isSupabaseConfigured() || !requestId) return null;
+  if (!requestId) return null;
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) return null;
+
+    const res = await laravelFetch<RequestDeadlineSnapshot>(
+      `/api/v1/requests/${encodeURIComponent(requestId.trim())}/deadlines`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    return res.ok ? res.data : null;
+  }
+
+  if (!isSupabaseConfigured()) return null;
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -255,6 +273,58 @@ export async function requestStageDeadlineExtensionAction(
 ): Promise<ActionResult<RequestDeadlineSnapshot>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DEADLINE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = requestStageDeadlineExtensionSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DEADLINE_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("deadlines.feedback.invalidExtensionInput"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ snapshot: RequestDeadlineSnapshot }>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/deadlines/extensions`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: {
+          extensionHours: parsed.data.extensionHours,
+          reason: parsed.data.reason,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || DEADLINE_ERROR_CODES.ACTION_FAILED,
+          message:
+            res.error.message ||
+            tReq("deadlines.feedback.requestExtensionFailed"),
+        },
+      };
+    }
+
+    revalidateDeadlineRoutes(parsed.data.requestId);
+    return { success: true, data: res.data.snapshot };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -376,6 +446,63 @@ export async function respondStageDeadlineExtensionAction(
 ): Promise<ActionResult<RequestDeadlineSnapshot>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DEADLINE_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = respondStageDeadlineExtensionSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DEADLINE_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("deadlines.feedback.invalidExtensionInput"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      requestId: string;
+      snapshot: RequestDeadlineSnapshot;
+    }>(
+      `/api/v1/deadlines/extensions/${encodeURIComponent(parsed.data.extensionId)}/respond`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: {
+          decision: parsed.data.decision,
+          reviewNote: parsed.data.reviewNote ?? null,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || DEADLINE_ERROR_CODES.ACTION_FAILED,
+          message:
+            res.error.message ||
+            tReq("deadlines.feedback.respondExtensionFailed"),
+        },
+      };
+    }
+
+    if (res.data.requestId) {
+      revalidateDeadlineRoutes(res.data.requestId);
+    }
+    return { success: true, data: res.data.snapshot };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

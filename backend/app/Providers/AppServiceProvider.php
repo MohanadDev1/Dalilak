@@ -179,6 +179,46 @@ class AppServiceProvider extends ServiceProvider
                 ->response($tooManyAttemptsResponse);
         });
 
+        // R06 Private delivery uploads: 20 req / 10 min per user + IP
+        RateLimiter::for('delivery-upload', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(10, 20)
+                ->by("delivery-upload:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R06 Order chat messaging: 40 req / min per user + IP (PostgreSQL also enforces per-order burst limit)
+        RateLimiter::for('chat-send', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinute(40)
+                ->by("chat-send:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R06 Reviews write: 20 req / 10 min per user + IP
+        RateLimiter::for('review-write', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinutes(10, 20)
+                ->by("review-write:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
+        // R06 Realtime private channel auth: 60 req / min per user + IP
+        RateLimiter::for('broadcast-auth', static function (Request $request) use ($tooManyAttemptsResponse) {
+            $ip = TrustedClientIp::resolve($request);
+            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
+
+            return Limit::perMinute(60)
+                ->by("broadcast-auth:user:{$userId}:ip:{$ip}")
+                ->response($tooManyAttemptsResponse);
+        });
+
         // AI endpoints: 60 / 10 min per authenticated user (+ 2x IP ceiling) or 40 / 10 min per guest IP
         RateLimiter::for('ai', static function (Request $request) use ($tooManyAttemptsResponse) {
             $ip = TrustedClientIp::resolve($request);

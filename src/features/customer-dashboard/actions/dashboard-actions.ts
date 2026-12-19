@@ -9,8 +9,10 @@ import {
 import { getUserNotificationsAction } from "@/features/notifications/actions/notification-actions";
 import { getPaginatedCustomerRequests } from "@/features/requests/actions/request-actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR06AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type { ActionResult, Locale, ProfileRow } from "@/types";
 import {
@@ -41,6 +43,46 @@ export async function getCustomerDashboardDataAction(
     locale,
     namespace: "CustomerDashboard",
   });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: "DASHBOARD_UNAUTHORIZED",
+          message: tDash("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<CustomerDashboardData>(
+      `/api/v1/customer/dashboard?locale=${encodeURIComponent(locale)}`,
+      {
+        method: "GET",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.status === 401
+              ? "DASHBOARD_UNAUTHORIZED"
+              : res.error.code || "DASHBOARD_LOAD_FAILED",
+          message: res.error.message || tDash("feedback.loadError"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: res.data,
+    };
+  }
 
   const user = await getCurrentAuthUser();
   if (!user) {

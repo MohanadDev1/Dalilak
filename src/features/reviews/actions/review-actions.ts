@@ -15,8 +15,14 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  isLaravelCatalogAdapterEnabled,
+  isLaravelR06AdapterEnabled,
+  isSupabaseConfigured,
+} from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase";
 import type {
   ActionResult,
@@ -123,6 +129,81 @@ export async function createReviewAction(
     getTranslations({ locale, namespace: "Reviews" }),
     getServerReviewValidationMessages(locale),
   ]);
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REVIEW_ERROR_CODES.UNAUTHORIZED,
+          message: tRev("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const rawRating =
+      input instanceof FormData ? input.get("rating") : input.rating;
+    const rawComment =
+      input instanceof FormData ? input.get("comment") : input.comment;
+    const rawProviderId =
+      input instanceof FormData ? input.get("provider_id") : input.provider_id;
+    const rawRequestId =
+      input instanceof FormData
+        ? input.get("service_request_id")
+        : input.service_request_id;
+
+    const schema = createReviewFormSchema(validationMessages);
+    const parsed = schema.safeParse({
+      rating: rawRating,
+      comment: rawComment,
+      provider_id: rawProviderId,
+      service_request_id: rawRequestId || null,
+    });
+
+    if (!parsed.success) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "root");
+        if (!fieldErrors[key]) fieldErrors[key] = [];
+        fieldErrors[key].push(issue.message);
+      }
+      return {
+        success: false,
+        error: {
+          code: REVIEW_ERROR_CODES.VALIDATION_ERROR,
+          message:
+            parsed.error.issues[0]?.message ?? tRev("feedback.genericError"),
+          fieldErrors,
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ review: Review }>("/api/v1/reviews", {
+      method: "POST",
+      bearerToken: token,
+      locale,
+      body: {
+        provider_id: parsed.data.provider_id,
+        service_request_id: parsed.data.service_request_id,
+        rating: parsed.data.rating,
+        comment: parsed.data.comment,
+      },
+    });
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || REVIEW_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tRev("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderProfileRoutes(undefined, parsed.data.service_request_id);
+    return { success: true, data: res.data.review };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -343,6 +424,58 @@ export async function updateReviewAction(
   const locale = resolveSafeLocale(localeInput);
   const tRev = await getTranslations({ locale, namespace: "Reviews" });
 
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REVIEW_ERROR_CODES.UNAUTHORIZED,
+          message: tRev("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const rawRating =
+      input instanceof FormData ? input.get("rating") : input.rating;
+    const rawComment =
+      input instanceof FormData ? input.get("comment") : input.comment;
+
+    const payload: Record<string, unknown> = {};
+    if (rawRating !== undefined && rawRating !== null) {
+      payload.rating = Number(rawRating);
+    }
+    if (rawComment !== undefined && rawComment !== null) {
+      payload.comment = String(rawComment).trim();
+    }
+
+    const res = await laravelFetch<{ review: Review }>(
+      `/api/v1/reviews/${encodeURIComponent(id.trim())}`,
+      {
+        method: "PATCH",
+        bearerToken: token,
+        locale,
+        body: payload,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || REVIEW_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tRev("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderProfileRoutes(
+      undefined,
+      res.data.review.service_request_id,
+    );
+    return { success: true, data: res.data.review };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -479,6 +612,41 @@ export async function deleteReviewAction(
   const locale = resolveSafeLocale(localeInput);
   const tRev = await getTranslations({ locale, namespace: "Reviews" });
 
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: REVIEW_ERROR_CODES.UNAUTHORIZED,
+          message: tRev("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ deletedId: string }>(
+      `/api/v1/reviews/${encodeURIComponent(id.trim())}`,
+      {
+        method: "DELETE",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || REVIEW_ERROR_CODES.DELETE_FAILED,
+          message: res.error.message || tRev("feedback.genericError"),
+        },
+      };
+    }
+
+    revalidateProviderProfileRoutes();
+    return { success: true, data: undefined };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -577,6 +745,17 @@ export async function deleteReviewAction(
 export async function getProviderReviews(
   providerId: string,
 ): Promise<Review[]> {
+  if (isLaravelR06AdapterEnabled() || isLaravelCatalogAdapterEnabled()) {
+    const trimmed = providerId?.trim();
+    if (!trimmed) return [];
+
+    const res = await laravelFetch<{ reviews: Review[] }>(
+      `/api/v1/public/providers/${encodeURIComponent(trimmed)}/reviews`,
+      { method: "GET" },
+    );
+    return res.ok && Array.isArray(res.data.reviews) ? res.data.reviews : [];
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 

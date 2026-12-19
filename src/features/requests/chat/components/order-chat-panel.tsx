@@ -33,8 +33,13 @@ import {
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { getProfileInitials } from "@/features/users/utils";
-import { isSupabaseConfigured } from "@/lib/env";
+import {
+  getLaravelReverbPublicConfig,
+  isSupabaseConfigured,
+  type LaravelReverbPublicConfig,
+} from "@/lib/env";
 import { useRouter } from "@/lib/i18n/navigation";
+import { getLaravelEchoClient } from "@/lib/laravel/echo-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/types";
@@ -81,6 +86,7 @@ export interface OrderChatPanelProps {
   evidencePreservationHold?: boolean;
   standalone?: boolean;
   locale?: Locale;
+  reverbConfig?: LaravelReverbPublicConfig | null;
   onOrderClosed?: (nextStatus?: RequestStatus) => void;
 }
 
@@ -209,6 +215,7 @@ export function OrderChatPanel({
   evidencePreservationHold = false,
   standalone = false,
   locale = "ar",
+  reverbConfig = null,
   onOrderClosed,
 }: OrderChatPanelProps) {
   const tChat = useTranslations("Requests.chat");
@@ -510,14 +517,256 @@ export function OrderChatPanel({
     [isAvailable, isClosed, locale, requestId, router, wipeInMemoryChatState],
   );
 
-  // Supabase Realtime subscription strictly scoped to this open order
+  // Realtime subscription strictly scoped to this open order
+  // (Laravel Reverb + Echo when NEXT_PUBLIC_REALTIME_DRIVER=reverb; legacy Supabase otherwise)
   React.useEffect(() => {
-    if (isClosed || !isAvailable || !currentUserId || !isSupabaseConfigured()) {
+    if (isClosed || !isAvailable || !currentUserId) {
+      return;
+    }
+
+    const activeReverbConfig = reverbConfig ?? getLaravelReverbPublicConfig();
+    const useReverb = activeReverbConfig !== null;
+    if (!useReverb && !isSupabaseConfigured()) {
       return;
     }
 
     let isActive = true;
     setConnectionStatus("connecting");
+
+    const handleIncomingMessage = (incoming: OrderChatMessage) => {
+      if (!isActive) return;
+      let isBrandNew = false;
+      setMessages((prev) => {
+        const exists = prev.some(
+          (m) =>
+            m.id === incoming.id ||
+            (incoming.clientMessageId &&
+              m.clientMessageId === incoming.clientMessageId &&
+              m.senderId === incoming.senderId),
+        );
+        isBrandNew = !exists;
+        return dedupeAndSortChatMessages([...prev, incoming]);
+      });
+
+      if (isBrandNew) {
+        setTotalCount((c) => Math.max(c + 1, 1));
+      }
+
+      if (incoming.senderId === currentUserId || isNearBottomRef.current) {
+        requestAnimationFrame(() => scrollToBottom("smooth"));
+      } else {
+        setHasNewMessagesBelow(true);
+      }
+
+      if (
+        incoming.senderId !== currentUserId &&
+        isNearBottomRef.current &&
+        (typeof document === "undefined" ||
+          document.visibilityState === "visible")
+      ) {
+        void markLatestAsRead(incoming.id);
+      }
+    };
+
+    const handleIncomingReadState = (parsed: OrderChatReadState) => {
+      if (!isActive) return;
+      if (parsed.userId === currentUserId) {
+        setOwnReadState(parsed);
+      } else {
+        setCounterpartyReadState(parsed);
+      }
+    };
+
+    const handleOnline = () => {
+      if (!isActive) return;
+      void resyncLatestMessages(true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (!isActive) return;
+      if (document.visibilityState === "visible") {
+        void resyncLatestMessages(false);
+      }
+    };
+
+    window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    if (useReverb) {
+      const echo = getLaravelEchoClient(activeReverbConfig);
+      if (!echo) {
+        setConnectionStatus("unavailable");
+        return () => {
+          isActive = false;
+          window.removeEventListener("online", handleOnline);
+          document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
+      }
+
+      const channelName = `order-chat.${requestId}`;
+      const channel = echo.private(channelName);
+
+      channel.listen(
+        ".OrderMessageSent",
+        (payload: {
+          requestId?: string;
+          message?: {
+            id?: string;
+            requestId?: string;
+            senderId?: string;
+            body?: string;
+            clientMessageId?: string | null;
+            createdAt?: string;
+          };
+          totalMessagesCount?: number;
+        }) => {
+          if (!isActive || !payload?.message) return;
+          const m = payload.message;
+          if (
+            typeof m.id !== "string" ||
+            typeof m.requestId !== "string" ||
+            m.requestId !== requestId ||
+            typeof m.senderId !== "string" ||
+            typeof m.body !== "string" ||
+            typeof m.createdAt !== "string"
+          ) {
+            return;
+          }
+          handleIncomingMessage({
+            id: m.id,
+            requestId: m.requestId,
+            senderId: m.senderId,
+            body: m.body,
+            clientMessageId:
+              typeof m.clientMessageId === "string" ? m.clientMessageId : null,
+            createdAt: m.createdAt,
+            deliveryState: "sent",
+          });
+          if (typeof payload.totalMessagesCount === "number") {
+            setTotalCount(payload.totalMessagesCount);
+          }
+        },
+      );
+
+      channel.listen(
+        ".OrderChatReadUpdated",
+        (payload: {
+          readState?: {
+            requestId?: string;
+            userId?: string;
+            lastReadMessageId?: string | null;
+            lastReadAt?: string;
+          };
+        }) => {
+          if (!isActive || !payload?.readState) return;
+          const rs = payload.readState;
+          if (
+            typeof rs.requestId !== "string" ||
+            rs.requestId !== requestId ||
+            typeof rs.userId !== "string" ||
+            typeof rs.lastReadAt !== "string"
+          ) {
+            return;
+          }
+          handleIncomingReadState({
+            requestId: rs.requestId,
+            userId: rs.userId,
+            lastReadMessageId:
+              typeof rs.lastReadMessageId === "string"
+                ? rs.lastReadMessageId
+                : null,
+            lastReadAt: rs.lastReadAt,
+          });
+        },
+      );
+
+      channel.listen(
+        ".OrderChatClosed",
+        (payload: { requestId?: string; status?: RequestStatus }) => {
+          if (!isActive) return;
+          if (payload?.requestId && payload.requestId !== requestId) return;
+          wipeInMemoryChatState(payload?.status);
+          router.refresh();
+        },
+      );
+
+      const handleSubscribed = () => {
+        if (!isActive) return;
+        setConnectionStatus("connected");
+        if (hadConnectedOnceRef.current && previousDisconnectedRef.current) {
+          previousDisconnectedRef.current = false;
+          void resyncLatestMessages(true);
+        }
+        hadConnectedOnceRef.current = true;
+      };
+
+      const handleSubscriptionError = () => {
+        if (!isActive) return;
+        previousDisconnectedRef.current = true;
+        setConnectionStatus("reconnecting");
+      };
+
+      channel.subscribed(handleSubscribed);
+      channel.error(handleSubscriptionError);
+
+      const pusherConnection = (
+        echo.connector as unknown as {
+          pusher?: {
+            connection?: {
+              state?: string;
+              bind: (
+                event: string,
+                cb: (states: { current: string }) => void,
+              ) => void;
+              unbind: (
+                event: string,
+                cb: (states: { current: string }) => void,
+              ) => void;
+            };
+          };
+        }
+      )?.pusher?.connection;
+
+      const handleStateChange = (states: { current: string }) => {
+        if (!isActive) return;
+        const curr = states?.current;
+        if (curr === "connected") {
+          setConnectionStatus("connected");
+          if (hadConnectedOnceRef.current && previousDisconnectedRef.current) {
+            previousDisconnectedRef.current = false;
+            void resyncLatestMessages(true);
+          }
+          hadConnectedOnceRef.current = true;
+        } else if (
+          curr === "connecting" ||
+          curr === "unavailable" ||
+          curr === "disconnected" ||
+          curr === "failed"
+        ) {
+          if (hadConnectedOnceRef.current) {
+            previousDisconnectedRef.current = true;
+            setConnectionStatus("reconnecting");
+          } else {
+            setConnectionStatus("connecting");
+          }
+        }
+      };
+
+      pusherConnection?.bind("state_change", handleStateChange);
+      if (pusherConnection?.state === "connected") {
+        setConnectionStatus("connected");
+        hadConnectedOnceRef.current = true;
+      }
+
+      return () => {
+        isActive = false;
+        window.removeEventListener("online", handleOnline);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        pusherConnection?.unbind("state_change", handleStateChange);
+        echo.leave(channelName);
+      };
+    }
+
     const supabase = createSupabaseBrowserClient();
     const channelName = `order-chat:${requestId}`;
 
@@ -538,38 +787,7 @@ export function OrderChatPanel({
             requestId,
           );
           if (!incoming) return;
-
-          let isBrandNew = false;
-          setMessages((prev) => {
-            const exists = prev.some(
-              (m) =>
-                m.id === incoming.id ||
-                (incoming.clientMessageId &&
-                  m.clientMessageId === incoming.clientMessageId &&
-                  m.senderId === incoming.senderId),
-            );
-            isBrandNew = !exists;
-            return dedupeAndSortChatMessages([...prev, incoming]);
-          });
-
-          if (isBrandNew) {
-            setTotalCount((c) => Math.max(c + 1, 1));
-          }
-
-          if (incoming.senderId === currentUserId || isNearBottomRef.current) {
-            requestAnimationFrame(() => scrollToBottom("smooth"));
-          } else {
-            setHasNewMessagesBelow(true);
-          }
-
-          if (
-            incoming.senderId !== currentUserId &&
-            isNearBottomRef.current &&
-            (typeof document === "undefined" ||
-              document.visibilityState === "visible")
-          ) {
-            void markLatestAsRead(incoming.id);
-          }
+          handleIncomingMessage(incoming);
         },
       )
       .on(
@@ -587,11 +805,7 @@ export function OrderChatPanel({
             requestId,
           );
           if (!parsed) return;
-          if (parsed.userId === currentUserId) {
-            setOwnReadState(parsed);
-          } else {
-            setCounterpartyReadState(parsed);
-          }
+          handleIncomingReadState(parsed);
         },
       )
       .on(
@@ -609,11 +823,7 @@ export function OrderChatPanel({
             requestId,
           );
           if (!parsed) return;
-          if (parsed.userId === currentUserId) {
-            setOwnReadState(parsed);
-          } else {
-            setCounterpartyReadState(parsed);
-          }
+          handleIncomingReadState(parsed);
         },
       )
       .subscribe((status) => {
@@ -635,21 +845,6 @@ export function OrderChatPanel({
         }
       });
 
-    const handleOnline = () => {
-      if (!isActive) return;
-      void resyncLatestMessages(true);
-    };
-
-    const handleVisibilityChange = () => {
-      if (!isActive) return;
-      if (document.visibilityState === "visible") {
-        void resyncLatestMessages(false);
-      }
-    };
-
-    window.addEventListener("online", handleOnline);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
     return () => {
       isActive = false;
       window.removeEventListener("online", handleOnline);
@@ -663,7 +858,10 @@ export function OrderChatPanel({
     markLatestAsRead,
     requestId,
     resyncLatestMessages,
+    reverbConfig,
+    router,
     scrollToBottom,
+    wipeInMemoryChatState,
   ]);
 
   const handleScrollViewport = () => {

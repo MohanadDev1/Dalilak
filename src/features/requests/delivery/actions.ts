@@ -14,8 +14,10 @@ import {
   resolveActiveMutationUser,
 } from "@/features/authentication/queries";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR06AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { getLaravelSessionToken } from "@/lib/laravel/auth-session";
+import { laravelFetch } from "@/lib/laravel/client";
 import {
   buildUuidStoragePath,
   createSupabaseServerClient,
@@ -247,7 +249,25 @@ async function verifyRequestDeliveryParticipant(
 export async function getRequestDeliveriesData(
   requestId: string,
 ): Promise<RequestDeliveriesData | null> {
-  if (!isSupabaseConfigured() || !requestId) {
+  if (!requestId) {
+    return null;
+  }
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) return null;
+
+    const res = await laravelFetch<RequestDeliveriesData>(
+      `/api/v1/requests/${encodeURIComponent(requestId.trim())}/deliveries`,
+      {
+        method: "GET",
+        bearerToken: token,
+      },
+    );
+    return res.ok ? res.data : null;
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
@@ -385,6 +405,74 @@ export async function submitRequestDeliveryAction(
 ): Promise<ActionResult<RequestDeliveriesData>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const requestId = String(formData.get("requestId") ?? "").trim();
+    if (!requestId) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("delivery.feedback.validationError"),
+        },
+      };
+    }
+
+    const forwardForm = new FormData();
+    forwardForm.append(
+      "deliveryMode",
+      String(formData.get("deliveryMode") ?? ""),
+    );
+    forwardForm.append("summary", String(formData.get("summary") ?? ""));
+    const proofNote = String(formData.get("completionProofNote") ?? "").trim();
+    if (proofNote) {
+      forwardForm.append("completionProofNote", proofNote);
+    }
+    const linksJson = String(formData.get("externalLinks") ?? "").trim();
+    if (linksJson) {
+      forwardForm.append("externalLinks", linksJson);
+    }
+    for (const entry of formData.getAll("deliveryFiles")) {
+      if (entry instanceof File && entry.size > 0) {
+        forwardForm.append("deliveryFiles[]", entry, entry.name);
+      }
+    }
+
+    const res = await laravelFetch<{ deliveriesData: RequestDeliveriesData }>(
+      `/api/v1/requests/${encodeURIComponent(requestId)}/deliveries`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: forwardForm,
+        timeoutMs: 25_000,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || DELIVERY_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tReq("delivery.feedback.submitFailed"),
+        },
+      };
+    }
+
+    revalidateDeliveryRoutes(requestId);
+    return { success: true, data: res.data.deliveriesData };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -748,6 +836,57 @@ export async function requestDeliveryRevisionAction(
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
 
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = requestDeliveryRevisionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("delivery.feedback.revisionReasonRequired"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ deliveriesData: RequestDeliveriesData }>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/deliveries/request-revision`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: {
+          deliveryId: parsed.data.deliveryId,
+          reason: parsed.data.reason,
+        },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || DELIVERY_ERROR_CODES.SAVE_FAILED,
+          message:
+            res.error.message || tReq("delivery.feedback.revisionSubmitFailed"),
+        },
+      };
+    }
+
+    revalidateDeliveryRoutes(parsed.data.requestId);
+    return { success: true, data: res.data.deliveriesData };
+  }
+
   if (!isSupabaseConfigured()) {
     return {
       success: false,
@@ -850,6 +989,53 @@ export async function confirmDeliveryAndCompleteAction(
 ): Promise<ActionResult<{ requestId: string; status: "completed" }>> {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const parsed = confirmDeliveryAndCompleteSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("delivery.feedback.validationError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{ requestId: string; status: "completed" }>(
+      `/api/v1/requests/${encodeURIComponent(parsed.data.requestId)}/deliveries/confirm-complete`,
+      {
+        method: "POST",
+        bearerToken: token,
+        locale,
+        body: { deliveryId: parsed.data.deliveryId },
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || DELIVERY_ERROR_CODES.SAVE_FAILED,
+          message: res.error.message || tReq("delivery.feedback.confirmFailed"),
+        },
+      };
+    }
+
+    revalidateDeliveryRoutes(parsed.data.requestId);
+    return { success: true, data: res.data };
+  }
 
   if (!isSupabaseConfigured()) {
     return {
@@ -992,6 +1178,63 @@ export async function getDeliveryFileSignedUrlAction(
 > {
   const locale = resolveSafeLocale(localeInput);
   const tReq = await getTranslations({ locale, namespace: "Requests" });
+
+  if (isLaravelR06AdapterEnabled()) {
+    const normalizedFileId = typeof fileId === "string" ? fileId.trim() : "";
+    if (!DELIVERY_UUID_REGEX.test(normalizedFileId)) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.VALIDATION_ERROR,
+          message: tReq("delivery.feedback.fileNotFound"),
+        },
+      };
+    }
+
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: DELIVERY_ERROR_CODES.UNAUTHORIZED,
+          message: tReq("feedback.unauthorizedError"),
+        },
+      };
+    }
+
+    const res = await laravelFetch<{
+      signedUrl: string;
+      mimeType: string;
+      fileName: string;
+    }>(
+      `/api/v1/deliveries/files/${encodeURIComponent(normalizedFileId)}/download-url`,
+      {
+        method: "GET",
+        bearerToken: token,
+        locale,
+      },
+    );
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || DELIVERY_ERROR_CODES.NOT_FOUND,
+          message:
+            res.error.message || tReq("delivery.feedback.filePreviewFailed"),
+        },
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        signedUrl: res.data.signedUrl,
+        mimeType: res.data.mimeType,
+        fileName: res.data.fileName,
+      },
+    };
+  }
 
   if (!isSupabaseConfigured()) {
     return {

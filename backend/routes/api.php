@@ -2,17 +2,24 @@
 
 use App\Http\Controllers\AdminIdentityController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BroadcastingAuthController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FavoritesController;
 use App\Http\Controllers\IdentityVerificationController;
 use App\Http\Controllers\MarketplaceSearchController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrderChatController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProviderPaymentMethodController;
 use App\Http\Controllers\ProviderPortfolioController;
 use App\Http\Controllers\ProviderProfileController;
 use App\Http\Controllers\ProviderServicesController;
 use App\Http\Controllers\PublicStorageController;
+use App\Http\Controllers\RequestDeadlineController;
+use App\Http\Controllers\RequestDeliveryController;
 use App\Http\Controllers\RequestPaymentController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\ServiceRequestController;
 use App\Http\Controllers\SystemController;
 use App\Http\Middleware\RequireActiveSession;
@@ -39,6 +46,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/public/locations', [CatalogController::class, 'locations'])->name('public.locations');
         Route::get('/public/providers', [CatalogController::class, 'providers'])->name('public.providers.index');
         Route::get('/public/providers/{id}/contact', [CatalogController::class, 'providerContact'])->name('public.providers.contact');
+        Route::get('/public/providers/{id}/reviews', [ReviewController::class, 'publicByProvider'])->name('public.providers.reviews');
         Route::get('/public/services', [CatalogController::class, 'services'])->name('public.services.index');
 
         // Public detail routes supporting optional authenticated owner/admin preview
@@ -247,6 +255,89 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}/payments/receipts/{receiptId}/file-url', [RequestPaymentController::class, 'receiptFileUrl'])
             ->middleware('throttle:identity-preview')
             ->name('requests.payments.receipts.file-url');
+
+        // R06 Order deliveries, revisions & customer-controlled completion
+        Route::get('/{id}/deliveries', [RequestDeliveryController::class, 'index'])
+            ->name('requests.deliveries.index');
+        Route::post('/{id}/deliveries', [RequestDeliveryController::class, 'store'])
+            ->middleware(['allow-multipart', 'throttle:delivery-upload'])
+            ->name('requests.deliveries.store');
+        Route::get('/{id}/deliveries/files/{fileId}/download-url', [RequestDeliveryController::class, 'downloadUrl'])
+            ->middleware('throttle:identity-preview')
+            ->name('requests.deliveries.files.download-url');
+        Route::post('/{id}/deliveries/request-revision', [RequestDeliveryController::class, 'requestRevision'])
+            ->middleware('throttle:request-write')
+            ->name('requests.deliveries.request-revision');
+        Route::post('/{id}/deliveries/confirm-complete', [RequestDeliveryController::class, 'confirmComplete'])
+            ->middleware('throttle:request-write')
+            ->name('requests.deliveries.confirm-complete');
+
+        // R06 Transaction stage deadlines & bilateral extensions
+        Route::get('/{id}/deadlines', [RequestDeadlineController::class, 'show'])
+            ->name('requests.deadlines.show');
+        Route::post('/{id}/deadlines/extensions', [RequestDeadlineController::class, 'requestExtension'])
+            ->middleware('throttle:request-write')
+            ->name('requests.deadlines.extensions.store');
+        Route::post('/{id}/deadlines/extensions/{extensionId}/respond', [RequestDeadlineController::class, 'respondExtension'])
+            ->middleware('throttle:request-write')
+            ->name('requests.deadlines.extensions.respond');
+
+        // R06 Strictly 2-party ephemeral order chat (ZERO admin access)
+        Route::get('/{id}/chat/messages', [OrderChatController::class, 'messages'])
+            ->name('requests.chat.messages.index');
+        Route::post('/{id}/chat/messages', [OrderChatController::class, 'send'])
+            ->middleware('throttle:chat-send')
+            ->name('requests.chat.messages.store');
+        Route::post('/{id}/chat/read', [OrderChatController::class, 'markRead'])
+            ->middleware('throttle:request-write')
+            ->name('requests.chat.read');
+    });
+
+    // R06 BFF ID-direct aliases (same strict RLS & role enforcement)
+    Route::middleware([RequireActiveSession::class])->group(function () {
+        Route::get('/deliveries/files/{fileId}/download-url', [RequestDeliveryController::class, 'downloadUrlById'])
+            ->middleware('throttle:identity-preview')
+            ->name('deliveries.files.download-url-by-id');
+        Route::post('/deadlines/extensions/{extensionId}/respond', [RequestDeadlineController::class, 'respondExtensionById'])
+            ->middleware('throttle:request-write')
+            ->name('deadlines.extensions.respond-by-id');
+
+        // R06 Batch unread order chat counts
+        Route::post('/chat/unread-counts', [OrderChatController::class, 'unreadCounts'])
+            ->middleware('throttle:request-write')
+            ->name('chat.unread-counts');
+
+        // R06 Realtime private channel auth (Reverb / Echo — strictly 2-party open order or own notifications)
+        Route::post('/broadcasting/auth', [BroadcastingAuthController::class, 'authenticate'])
+            ->middleware('throttle:broadcast-auth')
+            ->name('broadcasting.auth');
+
+        // R06 Verified post-completion reviews
+        Route::post('/reviews', [ReviewController::class, 'store'])
+            ->middleware('throttle:review-write')
+            ->name('reviews.store');
+        Route::patch('/reviews/{id}', [ReviewController::class, 'update'])
+            ->middleware('throttle:review-write')
+            ->name('reviews.update');
+        Route::delete('/reviews/{id}', [ReviewController::class, 'destroy'])
+            ->middleware('throttle:review-write')
+            ->name('reviews.destroy');
+
+        // R06 Recipient-scoped bilingual notifications
+        Route::get('/notifications', [NotificationController::class, 'index'])
+            ->name('notifications.index');
+        Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead'])
+            ->middleware('throttle:request-write')
+            ->name('notifications.read');
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])
+            ->middleware('throttle:request-write')
+            ->name('notifications.read-all');
+
+        // R06 Customer & Provider live dashboard aggregations
+        Route::get('/customer/dashboard', [DashboardController::class, 'customer'])
+            ->name('customer.dashboard');
+        Route::get('/provider/dashboard', [DashboardController::class, 'provider'])
+            ->name('provider.dashboard');
     });
 
     // R05 Receipt-ID BFF aliases (same strict RLS & assigned-provider-only enforcement)
@@ -263,4 +354,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/storage/payment-receipts/{receiptId}', [PublicStorageController::class, 'serveSignedPaymentReceipt'])
         ->middleware('throttle:identity-preview')
         ->name('storage.payment-receipts.show');
+
+    // R06 Short-lived HMAC Signed Private Delivery File Stream (300s TTL, participants or requests:read/payments:read admin)
+    Route::get('/storage/request-deliveries/{fileId}', [PublicStorageController::class, 'serveSignedDeliveryFile'])
+        ->middleware('throttle:identity-preview')
+        ->name('storage.request-deliveries.show');
 });

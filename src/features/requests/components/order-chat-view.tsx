@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/typography";
 import { CustomerReplyAssistant } from "@/features/ai/provider/components/customer-reply-assistant";
 import { Link } from "@/lib/i18n/navigation";
+import type { LaravelReverbPublicConfig } from "@/lib/env";
 import type { Locale } from "@/types";
 import {
   normalizeRequestStatus,
@@ -31,6 +32,7 @@ export interface OrderChatViewProps {
   request: ServiceRequest;
   role: RequestActorRole;
   locale?: Locale;
+  reverbConfig?: LaravelReverbPublicConfig | null;
 }
 
 const DISPUTE_ELIGIBLE_STATUSES = new Set([
@@ -46,6 +48,7 @@ export function OrderChatView({
   request: initialRequest,
   role,
   locale = "ar",
+  reverbConfig = null,
 }: OrderChatViewProps) {
   const tReq = useTranslations("Requests");
   const [request, setRequest] = React.useState<ServiceRequest>(initialRequest);
@@ -157,6 +160,7 @@ export function OrderChatView({
           evidencePreservationHold={Boolean(request.evidence_preservation_hold)}
           standalone
           locale={locale}
+          reverbConfig={reverbConfig}
           onOrderClosed={(nextStatus) => {
             if (nextStatus) {
               setRequest((prev) => ({ ...prev, status: nextStatus }));

@@ -49,10 +49,37 @@ function buildContentSecurityPolicy(nonce: string): string {
   const laravelMediaEnabled =
     isTruthyFlag(process.env.DALILAK_AUTH_ADAPTER_ENABLED) ||
     isTruthyFlag(process.env.DALILAK_CATALOG_ADAPTER_ENABLED) ||
-    isTruthyFlag(process.env.DALILAK_PROVIDER_ADAPTER_ENABLED);
+    isTruthyFlag(process.env.DALILAK_PROVIDER_ADAPTER_ENABLED) ||
+    isTruthyFlag(process.env.DALILAK_REQUESTS_ADAPTER_ENABLED) ||
+    isTruthyFlag(process.env.DALILAK_R06_ADAPTER_ENABLED);
   const laravelOrigins = laravelMediaEnabled
     ? parseOrigin(process.env.DALILAK_API_BASE_URL)
     : null;
+
+  const readRuntimeEnv = (name: string): string => {
+    const val = (process.env as Record<string, string | undefined>)[name];
+    return typeof val === "string" ? val.trim() : "";
+  };
+
+  // Allow configured Laravel Reverb WebSocket origin in `connect-src` strictly when R06 Reverb is active
+  const runtimeDriver = readRuntimeEnv("NEXT_PUBLIC_REALTIME_DRIVER").toLowerCase();
+  const reverbKey = readRuntimeEnv("NEXT_PUBLIC_REVERB_APP_KEY");
+  let reverbOrigins: { httpOrigin: string; wsOrigin: string } | null = null;
+  if (
+    isTruthyFlag(process.env.DALILAK_R06_ADAPTER_ENABLED) &&
+    runtimeDriver === "reverb" &&
+    reverbKey.length > 0
+  ) {
+    const reverbScheme =
+      readRuntimeEnv("NEXT_PUBLIC_REVERB_SCHEME").toLowerCase() === "https"
+        ? "https"
+        : "http";
+    const reverbHost = readRuntimeEnv("NEXT_PUBLIC_REVERB_HOST") || "127.0.0.1";
+    const reverbPort =
+      readRuntimeEnv("NEXT_PUBLIC_REVERB_PORT") ||
+      (reverbScheme === "https" ? "443" : "8080");
+    reverbOrigins = parseOrigin(`${reverbScheme}://${reverbHost}:${reverbPort}`);
+  }
 
   const imgSources = ["'self'", "data:", "blob:", "https://images.unsplash.com"];
   if (supabaseOrigins) {
@@ -69,6 +96,9 @@ function buildContentSecurityPolicy(nonce: string): string {
     connectSources.push(supabaseOrigins.httpOrigin, supabaseOrigins.wsOrigin);
   } else {
     connectSources.push("https://*.supabase.co", "wss://*.supabase.co");
+  }
+  if (reverbOrigins) {
+    connectSources.push(reverbOrigins.httpOrigin, reverbOrigins.wsOrigin);
   }
   if (sentryOrigins) {
     connectSources.push(sentryOrigins.httpOrigin);

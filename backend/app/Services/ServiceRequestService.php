@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Support\ActorContext;
 use App\Support\PaymentGateCalculator;
 use App\Support\PaymentMethodValidator;
+use App\Support\RealtimeBroadcaster;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 
@@ -61,6 +62,10 @@ final class ServiceRequestService
 
     public function __construct(
         private readonly RequestPaymentService $payments,
+        private readonly RequestDeliveryService $deliveries,
+        private readonly RequestDeadlineService $deadlines,
+        private readonly OrderChatService $chat,
+        private readonly RealtimeBroadcaster $realtime,
     ) {}
 
     /**
@@ -540,6 +545,12 @@ final class ServiceRequestService
 
             $history = $this->fetchStatusHistory($conn, $requestId, (string) $row->customer_id);
             $paymentCoordination = $this->payments->buildCoordinationForOpenConnection($conn, $actorId, $requestId);
+            $deliveriesData = $this->deliveries->buildDeliveriesForOpenConnection($conn, $actorId, $requestId);
+            $deadlineData = $this->deadlines->buildDeadlineSnapshotForOpenConnection($conn, $actorId, $requestId);
+            // Strictly 2-party ephemeral chat (`F-039`, `T-SEC-21`): NEVER loaded for admin viewers
+            $chatData = ($isCustomer || $isProvider)
+                ? $this->chat->buildInitialDataForOpenConnection($conn, $actorId, $requestId)
+                : null;
             $review = $this->fetchReview($conn, $requestId);
 
             $canStartExecution = is_array($paymentCoordination)
@@ -559,6 +570,9 @@ final class ServiceRequestService
 
             $request['status_history'] = $history;
             $request['payment_coordination'] = $paymentCoordination;
+            $request['deliveries_data'] = $deliveriesData;
+            $request['deadline_data'] = $deadlineData;
+            $request['chat_data'] = $chatData;
             $request['payment_status'] = is_array($paymentCoordination)
                 ? (string) $paymentCoordination['overallPaymentStatus']
                 : ($request['payment_status'] ?? 'not_uploaded');
@@ -634,7 +648,7 @@ final class ServiceRequestService
         }
 
         try {
-            return ActorContext::runAs($actorId, function (ConnectionInterface $conn) use ($actorId, $requestId, $cleanAction): array {
+            $result = ActorContext::runAs($actorId, function (ConnectionInterface $conn) use ($actorId, $requestId, $cleanAction): array {
                 // Read via SELECT RLS first (since UPDATE RLS only allows `status = 'pending'`,
                 // running `FOR UPDATE` directly on post-acceptance rows would hide them under RLS!).
                 $req = $conn->selectOne(
@@ -682,6 +696,9 @@ final class ServiceRequestService
                         'requestId' => $requestId,
                         'previousStatus' => 'pending',
                         'newStatus' => 'cancelled',
+                        '_chatClosed' => true,
+                        '_chatPurged' => ! (bool) ($req->has_active_dispute ?? false) && ! (bool) ($req->evidence_preservation_hold ?? false),
+                        '_notifyUserId' => $provider !== null ? (string) $provider->user_id : null,
                     ];
                 }
 
@@ -709,6 +726,9 @@ final class ServiceRequestService
                         'requestId' => $requestId,
                         'previousStatus' => 'pending',
                         'newStatus' => 'rejected',
+                        '_chatClosed' => true,
+                        '_chatPurged' => ! (bool) ($req->has_active_dispute ?? false) && ! (bool) ($req->evidence_preservation_hold ?? false),
+                        '_notifyUserId' => (string) $req->customer_id,
                     ];
                 }
 
@@ -788,6 +808,7 @@ final class ServiceRequestService
                         'requestId' => $requestId,
                         'previousStatus' => 'pending',
                         'newStatus' => 'accepted',
+                        '_notifyUserId' => (string) $req->customer_id,
                     ];
                 }
 
@@ -809,11 +830,28 @@ final class ServiceRequestService
                     'previousStatus' => $currentStatus,
                     'newStatus' => 'in_progress',
                     'paymentGate' => is_array($rpcDecoded) ? ($rpcDecoded['payment_gate'] ?? null) : null,
+                    '_notifyUserId' => (string) $req->customer_id,
                 ];
             });
         } catch (Throwable $e) {
             return $this->mapTransitionException($e);
         }
+
+        $chatClosed = (bool) ($result['_chatClosed'] ?? false);
+        $chatPurged = (bool) ($result['_chatPurged'] ?? false);
+        $notifyUserId = $result['_notifyUserId'] ?? null;
+        unset($result['_chatClosed'], $result['_chatPurged'], $result['_notifyUserId']);
+
+        if (($result['ok'] ?? false) === true) {
+            if ($chatClosed) {
+                $this->realtime->orderChatClosed($requestId, (string) ($result['newStatus'] ?? 'cancelled'), $chatPurged);
+            }
+            if (is_string($notifyUserId)) {
+                $this->realtime->notifyRecipientAfterCommit($notifyUserId);
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -1170,7 +1208,14 @@ final class ServiceRequestService
     private function computeAllowedActions(string $status, string $viewerRole, bool $canStartExecution): array
     {
         if ($viewerRole === 'customer') {
-            return $status === 'pending' ? ['cancel'] : [];
+            if ($status === 'pending') {
+                return ['cancel'];
+            }
+            if ($status === 'delivered') {
+                return ['request_revision', 'confirm_complete'];
+            }
+
+            return [];
         }
 
         if ($viewerRole === 'provider') {
@@ -1179,6 +1224,9 @@ final class ServiceRequestService
             }
             if ($status === 'accepted' && $canStartExecution) {
                 return ['start_execution'];
+            }
+            if ($status === 'in_progress') {
+                return ['deliver'];
             }
             if ($status === 'revision_requested') {
                 return ['start_execution'];

@@ -44,7 +44,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'max_json_body_bytes' => max(1024, (int) env('DALILAK_MAX_JSON_BODY_BYTES', 1048576)),
-    'max_multipart_body_bytes' => max(3 * 1024 * 1024, (int) env('DALILAK_MAX_MULTIPART_BODY_BYTES', 12 * 1024 * 1024)),
+    'max_multipart_body_bytes' => max(3 * 1024 * 1024, (int) env('DALILAK_MAX_MULTIPART_BODY_BYTES', 28 * 1024 * 1024)),
 
     /*
     |--------------------------------------------------------------------------
