@@ -15,6 +15,7 @@ const DEFAULT_RECOVERY_MAX_AGE_SECONDS = 15 * 60; // 15 minutes
 export interface LaravelSessionAdminRoleRow {
   id: string;
   role: string;
+  permissions?: string[];
   is_active: boolean;
 }
 
@@ -35,6 +36,8 @@ export interface LaravelSessionPayload {
     role: string | null;
     permissions: string[];
     isActive: boolean;
+    isSuperAdmin?: boolean;
+    isLegacyProfileAdmin?: boolean;
   } | null;
   token?: {
     id: number;

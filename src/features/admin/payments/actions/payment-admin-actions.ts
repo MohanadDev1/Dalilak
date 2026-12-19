@@ -10,9 +10,13 @@ import {
 import { PAYMENT_RECEIPTS_BUCKET } from "@/features/payments/constants";
 import { getDeliveryFileSignedUrlAction } from "@/features/requests/delivery/actions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale } from "@/types";
 import type { AllowedReceiptMimeType } from "@/types/payment";
 import {
@@ -68,7 +72,7 @@ async function authorizePaymentsOversightActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminPayments" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -159,6 +163,31 @@ export async function listAdminPaymentReceiptsAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payments: AdminPaymentListResult }>(
+      `/api/v1/admin/payments${buildAdminQueryString({
+        search: parsed.data.search || undefined,
+        status: parsed.data.status,
+        currency: parsed.data.currency,
+        overdueOnly: parsed.data.overdueOnly ? "true" : undefined,
+        dateFrom: parsed.data.dateFrom || undefined,
+        dateTo: parsed.data.dateTo || undefined,
+        page: parsed.data.page,
+        pageSize: parsed.data.pageSize,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.payments) {
+      const code =
+        res.status === 403
+          ? ADMIN_PAYMENTS_ERROR_CODES.FORBIDDEN
+          : ADMIN_PAYMENTS_ERROR_CODES.OPERATION_FAILED;
+      const message = await resolveLocalizedPaymentError(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    return { success: true, data: res.data.payments };
+  }
+
   const supabase = await createSupabaseServerClient();
   const res = await queryAdminPaymentReceiptsList(supabase, parsed.data);
   if (!res.ok) {
@@ -204,6 +233,37 @@ export async function getAdminPaymentReceiptDetailAction(
       error: {
         code: ADMIN_PAYMENTS_ERROR_CODES.VALIDATION_ERROR,
         message,
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: AdminPaymentReceiptDetail }>(
+      `/api/v1/admin/payments/${encodeURIComponent(parsed.data)}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.detail) {
+      const code =
+        res.status === 404
+          ? ADMIN_PAYMENTS_ERROR_CODES.NOT_FOUND
+          : res.status === 403
+            ? ADMIN_PAYMENTS_ERROR_CODES.FORBIDDEN
+            : ADMIN_PAYMENTS_ERROR_CODES.OPERATION_FAILED;
+      const message = await resolveLocalizedPaymentError(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    const rawDetail = res.data.detail;
+    return {
+      success: true,
+      data: {
+        ...rawDetail,
+        uploadedBy: rawDetail.uploadedBy ?? rawDetail.customer?.id ?? "",
+        uploadedByName: rawDetail.uploadedByName ?? rawDetail.customer?.fullName ?? null,
+        siblingReceipts: (rawDetail.siblingReceipts ?? []).map((s) => ({
+          ...s,
+          transferChannelName: s.transferChannelName ?? rawDetail.transferChannelName,
+          transferReference: s.transferReference ?? null,
+        })),
       },
     };
   }
@@ -258,6 +318,37 @@ export async function getAdminPaymentReceiptSignedUrlAction(
       error: {
         code: ADMIN_PAYMENTS_ERROR_CODES.VALIDATION_ERROR,
         message,
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{
+      signedUrl: string;
+      mimeType: AllowedReceiptMimeType;
+      fileName: string;
+      expiresInSeconds?: number;
+    }>(
+      `/api/v1/payments/receipts/${encodeURIComponent(parsed.data)}/file-url`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.signedUrl) {
+      const code =
+        res.status === 403
+          ? ADMIN_PAYMENTS_ERROR_CODES.FORBIDDEN
+          : res.status === 404
+            ? ADMIN_PAYMENTS_ERROR_CODES.NOT_FOUND
+            : ADMIN_PAYMENTS_ERROR_CODES.PREVIEW_FAILED;
+      const message = await resolveLocalizedPaymentError(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    return {
+      success: true,
+      data: {
+        signedUrl: res.data.signedUrl,
+        mimeType: res.data.mimeType,
+        fileName: res.data.fileName,
+        expiresInSeconds: res.data.expiresInSeconds ?? ADMIN_RECEIPT_SIGNED_URL_TTL_SECONDS,
       },
     };
   }

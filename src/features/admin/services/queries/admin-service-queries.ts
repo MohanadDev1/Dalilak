@@ -1,4 +1,9 @@
+import { isLaravelR08AdapterEnabled } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type {
   CategoryRow,
   ProfileRow,
@@ -393,6 +398,42 @@ export async function queryAdminServicesList(
   | { ok: true; data: AdminServiceListResult }
   | { ok: false; code: string }
 > {
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown }>(
+      `/api/v1/admin/services${buildAdminQueryString({
+        search: filters.search || undefined,
+        status: filters.status,
+        categoryId: filters.categoryId || undefined,
+        subcategoryId: filters.subcategoryId || undefined,
+        pricingModel: filters.pricingModel,
+        city: filters.city || undefined,
+        providerId: filters.providerId || undefined,
+        page: filters.page,
+        pageSize: filters.pageSize,
+      })}`,
+      { method: "GET" },
+    );
+    if (!res.ok) {
+      const parsed = parseAdminServiceRpcError(res.error.code);
+      return {
+        ok: false,
+        code:
+          parsed.code === ADMIN_SERVICES_ERROR_CODES.ACTION_FAILED
+            ? ADMIN_SERVICES_ERROR_CODES.QUERY_FAILED
+            : parsed.code,
+      };
+    }
+    const parsedPayload = parseAdminServiceListRpcPayload(
+      res.data.payload,
+      filters.page,
+      filters.pageSize,
+    );
+    if (!parsedPayload) {
+      return { ok: false, code: ADMIN_SERVICES_ERROR_CODES.QUERY_FAILED };
+    }
+    return { ok: true, data: parsedPayload };
+  }
+
   const supabase = await createSupabaseServerClient();
   const offset = (filters.page - 1) * filters.pageSize;
 
@@ -670,6 +711,27 @@ export async function queryAdminServiceDetail(
   | { ok: true; data: AdminServiceDetail }
   | { ok: false; code: string }
 > {
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: unknown }>(
+      `/api/v1/admin/services/${encodeURIComponent(serviceId)}`,
+      { method: "GET" },
+    );
+    if (!res.ok) {
+      return {
+        ok: false,
+        code:
+          res.status === 404
+            ? ADMIN_SERVICES_ERROR_CODES.NOT_FOUND
+            : ADMIN_SERVICES_ERROR_CODES.QUERY_FAILED,
+      };
+    }
+    const parsedDetail = parseAdminServiceDetailRpcPayload(res.data.detail);
+    if (!parsedDetail) {
+      return { ok: false, code: ADMIN_SERVICES_ERROR_CODES.QUERY_FAILED };
+    }
+    return { ok: true, data: parsedDetail };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const { data, error } = await supabase.rpc("admin_get_service_detail", {

@@ -12,9 +12,13 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale, LocationRow } from "@/types";
 import {
   adminLocationFilterSchema,
@@ -75,7 +79,7 @@ async function authorizeLocationsAdmin(locale: Locale): Promise<
 > {
   const t = await getTranslations({ locale, namespace: "AdminLocations" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -182,6 +186,33 @@ export async function listAdminLocationsAction(
 
   const { search, status, level, page, pageSize } = parsed.data;
   const offset = (page - 1) * pageSize;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown }>(
+      `/api/v1/admin/locations${buildAdminQueryString({
+        search: search || undefined,
+        status,
+        level,
+        page,
+        pageSize,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { code: LOCATION_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    const mapped = parseAdminLocationsRpcPayload(res.data.payload, page, pageSize);
+    if (!mapped) {
+      return {
+        success: false,
+        error: { code: LOCATION_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: mapped };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -330,6 +361,31 @@ export async function createAdminLocationAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ location: { id: string } }>("/api/v1/admin/locations", {
+      method: "POST",
+      body: {
+        level: parsed.data.level,
+        parentId: parsed.data.level === "district" ? parsed.data.parentId : null,
+        slug: parsed.data.slug,
+        nameAr: parsed.data.nameAr,
+        nameEn: parsed.data.nameEn,
+        sortOrder: parsed.data.sortOrder,
+        isActive: parsed.data.isActive,
+      },
+      locale,
+    });
+    if (!res.ok) {
+      const mapped = parseLocationRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code: mapped.code, message: mapLocationErrorMessage(mapped.code, t, mapped.count) },
+      };
+    }
+    revalidateLocationRoutes();
+    return { success: true, data: { id: res.data.location.id } };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
@@ -388,6 +444,34 @@ export async function updateAdminLocationAction(
         message: parsed.error.issues[0]?.message ?? t("feedback.validationError"),
       },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ location: { id: string } }>(
+      `/api/v1/admin/locations/${encodeURIComponent(parsed.data.id)}`,
+      {
+        method: "PATCH",
+        body: {
+          level: parsed.data.level,
+          parentId: parsed.data.level === "district" ? parsed.data.parentId : null,
+          slug: parsed.data.slug,
+          nameAr: parsed.data.nameAr,
+          nameEn: parsed.data.nameEn,
+          sortOrder: parsed.data.sortOrder,
+          isActive: parsed.data.isActive,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const mapped = parseLocationRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code: mapped.code, message: mapLocationErrorMessage(mapped.code, t, mapped.count) },
+      };
+    }
+    revalidateLocationRoutes();
+    return { success: true, data: { id: res.data.location.id } };
   }
 
   try {
@@ -461,6 +545,22 @@ export async function toggleAdminLocationStatusAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ location: { id: string; isActive: boolean } }>(
+      `/api/v1/admin/locations/${encodeURIComponent(parsed.data.locationId)}`,
+      { method: "PATCH", body: { isActive: parsed.data.isActive }, locale },
+    );
+    if (!res.ok) {
+      const mapped = parseLocationRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code: mapped.code, message: mapLocationErrorMessage(mapped.code, t, mapped.count) },
+      };
+    }
+    revalidateLocationRoutes();
+    return { success: true, data: { id: res.data.location.id, isActive: res.data.location.isActive } };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
@@ -515,6 +615,26 @@ export async function swapAdminLocationOrderAction(
         message: t("feedback.validationError"),
       },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: unknown }>("/api/v1/admin/locations/swap-order", {
+      method: "POST",
+      body: {
+        firstLocationId: parsed.data.firstLocationId,
+        secondLocationId: parsed.data.secondLocationId,
+      },
+      locale,
+    });
+    if (!res.ok) {
+      const mapped = parseLocationRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code: mapped.code, message: mapLocationErrorMessage(mapped.code, t, mapped.count) },
+      };
+    }
+    revalidateLocationRoutes();
+    return { success: true, data: { swapped: true } };
   }
 
   try {
@@ -579,6 +699,34 @@ export async function deleteAdminLocationAction(
       error: {
         code: LOCATION_ERROR_CODES.VALIDATION_ERROR,
         message: t("feedback.validationError"),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/locations/${encodeURIComponent(parsed.data.locationId)}${buildAdminQueryString({
+        reassignToLocationId: parsed.data.reassignToLocationId ?? undefined,
+      })}`,
+      { method: "DELETE", locale },
+    );
+    if (!res.ok) {
+      const mapped = parseLocationRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code: mapped.code, message: mapLocationErrorMessage(mapped.code, t, mapped.count) },
+      };
+    }
+    const record = res.data.result ?? {};
+    revalidateLocationRoutes();
+    return {
+      success: true,
+      data: {
+        deletedLocationId: String(record.deleted_location_id ?? parsed.data.locationId),
+        reassignedChildrenCount: Number(record.reassigned_children_count ?? 0) || 0,
+        reassignedProfilesCount: Number(record.reassigned_profiles_count ?? 0) || 0,
+        reassignedProvidersCount: Number(record.reassigned_providers_count ?? 0) || 0,
+        reassignedServicesCount: Number(record.reassigned_services_count ?? 0) || 0,
       },
     };
   }

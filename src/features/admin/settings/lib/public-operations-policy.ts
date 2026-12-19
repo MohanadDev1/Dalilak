@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import {
   isLaravelCatalogAdapterEnabled,
+  isLaravelR08AdapterEnabled,
   isSupabaseConfigured,
 } from "@/lib/env";
 import { laravelFetch } from "@/lib/laravel/client";
@@ -50,7 +51,7 @@ const fetchCachedOperationsPolicy = unstable_cache(
  * Fails open to defaults if Supabase is unavailable or before migration 047 is applied.
  */
 export async function getPublicOperationsPolicy(): Promise<OperationsPolicySettings> {
-  if (isLaravelCatalogAdapterEnabled()) {
+  if (isLaravelCatalogAdapterEnabled() || isLaravelR08AdapterEnabled()) {
     try {
       const res = await laravelFetch<{ policy?: Record<string, unknown> }>(
         "/api/v1/public/operations-policy",

@@ -20,9 +20,13 @@ import {
   updateTrustPolicySchema,
 } from "@/features/trust/schemas";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale } from "@/types";
 import type { Json } from "@/types/database";
 import type {
@@ -62,7 +66,7 @@ export async function listAdminTrustLedgerAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminTrust" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: false,
       error: { code: "SUPABASE_NOT_CONFIGURED", message: t("errors.loadFailed") },
@@ -78,6 +82,23 @@ export async function listAdminTrustLedgerAction(
       success: false,
       error: { code: perm.code, message: t("errors.forbidden") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ ledger: AdminTrustLedgerPageResult }>(
+      `/api/v1/admin/trust/ledger${buildAdminQueryString({
+        view: "ledger",
+        filter: params.filter ?? "all",
+        search: params.search?.trim() || undefined,
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 20,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.ledger) {
+      return { success: false, error: { code: "LOAD_FAILED", message: t("errors.loadFailed") } };
+    }
+    return { success: true, data: res.data.ledger };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -115,6 +136,39 @@ export async function getAdminTrustPolicyAction(
     return {
       success: false,
       error: { code: perm.code, message: t("errors.forbidden") },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ policy: Record<string, unknown> }>(
+      "/api/v1/admin/trust/policy",
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.policy) {
+      return { success: true, data: { ...DEFAULT_TRUST_ENFORCEMENT_POLICY } };
+    }
+    const r = res.data.policy;
+    const th = (r.thresholds ?? {}) as Record<string, unknown>;
+    return {
+      success: true,
+      data: {
+        ...DEFAULT_TRUST_ENFORCEMENT_POLICY,
+        policyVersion: Number(r.policy_version ?? 1) || 1,
+        minSampleSize: Number(r.min_sample_size ?? 10) || 10,
+        successRateWindowDays:
+          r.success_rate_window_days === null || r.success_rate_window_days === undefined
+            ? null
+            : Number(r.success_rate_window_days) || null,
+        appealWindowDays: Number(r.appeal_window_days ?? 14) || 14,
+        thresholds: {
+          normalMax: Number(th.normal_max ?? 9),
+          warningMax: Number(th.warning_max ?? 19),
+          targetedRestrictionMax: Number(th.targeted_restriction_max ?? 39),
+          transactionRestrictionMax: Number(th.transaction_restriction_max ?? 59),
+          temporarySuspensionMax: Number(th.temporary_suspension_max ?? 79),
+          elevatedReviewMin: Number(th.elevated_review_min ?? 80),
+        },
+      },
     };
   }
 
@@ -201,6 +255,33 @@ export async function recordAdminTrustViolationAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ violation: { case_code?: string; approval_status?: string } }>(
+      "/api/v1/admin/trust/ledger",
+      { method: "POST", body: parsed.data, locale },
+    );
+    if (!res.ok) {
+      if (res.error.code === "CONFLICT_OF_INTEREST") {
+        return { success: false, error: { code: "CONFLICT_OF_INTEREST", message: t("errors.conflictOfInterest") } };
+      }
+      if (res.error.code === "UNRESOLVED_CASE_FORBIDDEN") {
+        return { success: false, error: { code: "UNRESOLVED_CASE_FORBIDDEN", message: t("errors.unresolvedCase") } };
+      }
+      if (res.error.code === "DUPLICATE_INCIDENT") {
+        return { success: false, error: { code: "DUPLICATE_INCIDENT", message: t("errors.duplicateIncident") } };
+      }
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateTrustRoutes();
+    return {
+      success: true,
+      data: {
+        caseCode: String(res.data.violation?.case_code ?? ""),
+        approvalStatus: String(res.data.violation?.approval_status ?? "approved"),
+      },
+    };
+  }
+
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.rpc("admin_record_trust_violation", {
     p_subject_user_id: parsed.data.subjectUserId,
@@ -281,6 +362,18 @@ export async function approveAdminTrustViolationAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: unknown }>(
+      `/api/v1/admin/trust/ledger/${encodeURIComponent(parsed.data.entryId)}/approve`,
+      { method: "POST", body: { decision: parsed.data.decision, reason: parsed.data.reason }, locale },
+    );
+    if (!res.ok) {
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateTrustRoutes();
+    return { success: true, data: { ok: true } };
+  }
+
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("admin_approve_trust_violation", {
     p_entry_id: parsed.data.entryId,
@@ -323,6 +416,18 @@ export async function reverseAdminTrustViolationAction(
       success: false,
       error: { code: "VALIDATION_ERROR", message: t("errors.validationFailed") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ reversal: unknown }>(
+      `/api/v1/admin/trust/ledger/${encodeURIComponent(parsed.data.entryId)}/reverse`,
+      { method: "POST", body: { reversalReason: parsed.data.reversalReason }, locale },
+    );
+    if (!res.ok) {
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateTrustRoutes();
+    return { success: true, data: { ok: true } };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -370,6 +475,28 @@ export async function decideAdminTrustAppealAction(
       success: false,
       error: { code: "VALIDATION_ERROR", message: t("errors.validationFailed") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ appeal: unknown }>(
+      `/api/v1/admin/trust/ledger/${encodeURIComponent(parsed.data.entryId)}/appeal-decision`,
+      {
+        method: "POST",
+        body: { appealDecision: parsed.data.appealDecision, decisionNote: parsed.data.decisionNote },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      if (res.error.code === "APPEAL_REQUIRES_DIFFERENT_REVIEWER") {
+        return {
+          success: false,
+          error: { code: "APPEAL_REQUIRES_DIFFERENT_REVIEWER", message: t("errors.differentReviewerRequired") },
+        };
+      }
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateTrustRoutes();
+    return { success: true, data: { ok: true } };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -435,6 +562,29 @@ export async function updateAdminTrustPolicyAction(
     return {
       success: false,
       error: { code: "VALIDATION_ERROR", message: t("errors.validationFailed") },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ policy: Record<string, unknown> }>(
+      "/api/v1/admin/trust/policy",
+      { method: "PUT", body: parsed.data, locale },
+    );
+    if (!res.ok) {
+      return { success: false, error: { code: "SAVE_FAILED", message: t("errors.actionFailed") } };
+    }
+    const nextVersion = Number(res.data.policy?.policy_version ?? 2) || 2;
+    revalidateTrustRoutes();
+    return {
+      success: true,
+      data: {
+        ...DEFAULT_TRUST_ENFORCEMENT_POLICY,
+        policyVersion: nextVersion,
+        minSampleSize: parsed.data.minSampleSize,
+        successRateWindowDays: parsed.data.successRateWindowDays,
+        appealWindowDays: parsed.data.appealWindowDays,
+        thresholds: parsed.data.thresholds,
+      },
     };
   }
 
@@ -515,7 +665,7 @@ export async function getAdminTrustQueueSummaryAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminTrust" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: true,
       data: { pendingApprovals: 0, pendingAppeals: 0 },
@@ -531,6 +681,17 @@ export async function getAdminTrustQueueSummaryAction(
       success: false,
       error: { code: perm.code, message: t("errors.forbidden") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ summary: AdminTrustQueueSummary }>(
+      "/api/v1/admin/trust/ledger?view=summary",
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.summary) {
+      return { success: false, error: { code: "LOAD_FAILED", message: t("errors.loadFailed") } };
+    }
+    return { success: true, data: res.data.summary };
   }
 
   try {
@@ -578,7 +739,7 @@ export async function searchAdminTrustUsersAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminTrust" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return { success: true, data: [] };
   }
 
@@ -591,6 +752,20 @@ export async function searchAdminTrustUsersAction(
       success: false,
       error: { code: perm.code, message: t("errors.manageForbidden") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ users: TrustTargetUserOption[] }>(
+      `/api/v1/admin/trust/ledger${buildAdminQueryString({
+        view: "search_users",
+        search: String(searchInput ?? "").trim() || undefined,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return { success: false, error: { code: "LOAD_FAILED", message: t("errors.loadFailed") } };
+    }
+    return { success: true, data: res.data.users ?? [] };
   }
 
   const trimmed = String(searchInput ?? "").trim();
@@ -656,7 +831,7 @@ export async function searchAdminResolvedDisputesAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminTrust" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return { success: true, data: [] };
   }
 
@@ -673,6 +848,20 @@ export async function searchAdminResolvedDisputesAction(
 
   if (!hasAdminPermission(perm.admin, ADMIN_PERMISSIONS.DISPUTES_READ)) {
     return { success: true, data: [] };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ disputes: TrustResolvedDisputeOption[] }>(
+      `/api/v1/admin/trust/ledger${buildAdminQueryString({
+        view: "search_resolved_disputes",
+        search: searchInput.trim() || undefined,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return { success: true, data: [] };
+    }
+    return { success: true, data: res.data.disputes ?? [] };
   }
 
   try {

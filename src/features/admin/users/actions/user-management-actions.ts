@@ -14,8 +14,13 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+  laravelAdminFetchCsv,
+} from "@/features/admin/lib/laravel-admin-client";
 import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
@@ -106,7 +111,7 @@ async function authorizeAdminActor(
     namespace: "AdminUsers",
   });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -414,6 +419,46 @@ export async function listAdminUsersAction(
   } = parsedFilters.data;
   const offset = (page - 1) * pageSize;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown }>(
+      `/api/v1/admin/users${buildAdminQueryString({
+        search: search || undefined,
+        status,
+        role,
+        accountType,
+        verificationStatus,
+        adminRole,
+        sortBy,
+        page,
+        pageSize,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.status === 403
+              ? USER_MANAGEMENT_ERROR_CODES.FORBIDDEN
+              : USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: tAdminUsers("feedback.loadError"),
+        },
+      };
+    }
+    const parsedList = parseAdminUserListRpcPayload(res.data.payload, page, pageSize);
+    if (!parsedList) {
+      return {
+        success: false,
+        error: {
+          code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: tAdminUsers("feedback.loadError"),
+        },
+      };
+    }
+    return { success: true, data: parsedList };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
@@ -532,6 +577,41 @@ export async function exportAdminUsersCsvAction(
     adminRole,
     sortBy,
   } = parsedFilters.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const csvRes = await laravelAdminFetchCsv(
+      `/api/v1/admin/users${buildAdminQueryString({
+        format: "csv",
+        search: search || undefined,
+        status,
+        role,
+        accountType,
+        verificationStatus,
+        adminRole,
+        sortBy,
+      })}`,
+      locale,
+    );
+    if (!csvRes.ok) {
+      return {
+        success: false,
+        error: {
+          code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: tAdminUsers("csv.exportError"),
+        },
+      };
+    }
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    return {
+      success: true,
+      data: {
+        filename: `dalilak-users-${dateStamp}.csv`,
+        csvContent: csvRes.csv,
+        rowCount: csvRes.rowCount,
+        truncated: csvRes.truncated,
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -886,6 +966,125 @@ export async function getAdminUserDetailAction(
     limit: auditPagination?.limit ?? ADMIN_USER_AUDIT_PAGE_SIZE,
     offset: auditPagination?.offset ?? 0,
   });
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: Record<string, unknown> }>(
+      `/api/v1/admin/users/${encodeURIComponent(safeUserId)}${buildAdminQueryString({
+        auditLimit,
+        auditOffset,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.status === 404
+              ? USER_MANAGEMENT_ERROR_CODES.NOT_FOUND
+              : USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message:
+            res.status === 404
+              ? tAdminUsers("feedback.userNotFound")
+              : tAdminUsers("feedback.loadError"),
+        },
+      };
+    }
+    const payload = res.data.detail;
+    const rawUser = (payload.user ?? {}) as Record<string, unknown>;
+    const rawProvider = payload.provider_profile
+      ? (payload.provider_profile as Record<string, unknown>)
+      : null;
+    const rawActivity = (payload.activity_summary ?? {}) as Record<string, unknown>;
+    const rawAuditLogs = Array.isArray(payload.audit_logs)
+      ? (payload.audit_logs as Record<string, unknown>[])
+      : [];
+    const isActive = rawUser.is_active !== false;
+    const accountStatus = normalizeAccountStatus(rawUser.account_status, isActive);
+    const adminAssignment = mapRawAdminAssignment(payload.admin_assignment);
+    const mappedAuditLogs = rawAuditLogs.map(mapRawAuditLog);
+    const auditLogsMeta = mapRawAuditLogsMeta(
+      payload.audit_logs_meta,
+      mappedAuditLogs.length,
+      auditLimit,
+      auditOffset,
+    );
+    const providerProfile: AdminManagedProviderDetail | null = rawProvider
+      ? {
+          id: String(rawProvider.id),
+          slug: String(rawProvider.slug ?? ""),
+          displayName: String(rawProvider.display_name ?? ""),
+          headlineAr: rawProvider.headline_ar ? String(rawProvider.headline_ar) : null,
+          headlineEn: rawProvider.headline_en ? String(rawProvider.headline_en) : null,
+          bioAr: rawProvider.bio_ar ? String(rawProvider.bio_ar) : null,
+          bioEn: rawProvider.bio_en ? String(rawProvider.bio_en) : null,
+          primarySpecialization: rawProvider.primary_specialization
+            ? String(rawProvider.primary_specialization)
+            : null,
+          skills: Array.isArray(rawProvider.skills) ? rawProvider.skills.map(String) : [],
+          yearsOfExperience: Number(rawProvider.years_of_experience ?? 0),
+          verificationStatus:
+            (rawProvider.verification_status as AdminManagedProviderDetail["verificationStatus"]) ??
+            "unverified",
+          verifiedAt: rawProvider.verified_at ? String(rawProvider.verified_at) : null,
+          isAvailable: Boolean(rawProvider.is_available),
+          isPublished: Boolean(rawProvider.is_published),
+          deliveryPreference:
+            (rawProvider.delivery_preference as AdminManagedProviderDetail["deliveryPreference"]) ??
+            "both",
+          city: rawProvider.city ? String(rawProvider.city) : null,
+          area: rawProvider.area ? String(rawProvider.area) : null,
+          createdAt: String(rawProvider.created_at ?? ""),
+          updatedAt: String(rawProvider.updated_at ?? ""),
+          servicesCount: Number(rawProvider.services_count ?? 0),
+          portfolioCount: Number(rawProvider.portfolio_count ?? 0),
+          qualificationsCount: Number(rawProvider.qualifications_count ?? 0),
+        }
+      : null;
+
+    return {
+      success: true,
+      data: {
+        id: String(rawUser.id),
+        fullName: String(rawUser.full_name ?? ""),
+        email: rawUser.email ? String(rawUser.email) : null,
+        contactEmail: rawUser.contact_email ? String(rawUser.contact_email) : null,
+        phone: rawUser.phone ? String(rawUser.phone) : null,
+        avatarUrl: rawUser.avatar_url ? String(rawUser.avatar_url) : null,
+        bio: rawUser.bio ? String(rawUser.bio) : null,
+        city: rawUser.city ? String(rawUser.city) : null,
+        area: rawUser.area ? String(rawUser.area) : null,
+        role: (rawUser.role as PlatformRole) ?? "user",
+        accountStatus,
+        isActive,
+        preferredLocale: rawUser.preferred_locale === "en" ? "en" : "ar",
+        isPhoneVisible: Boolean(rawUser.is_phone_visible),
+        isEmailVisible: Boolean(rawUser.is_email_visible),
+        emailConfirmedAt: rawUser.email_confirmed_at ? String(rawUser.email_confirmed_at) : null,
+        lastSignInAt: rawUser.last_sign_in_at ? String(rawUser.last_sign_in_at) : null,
+        createdAt: String(rawUser.created_at ?? ""),
+        updatedAt: String(rawUser.updated_at ?? ""),
+        suspendedAt: rawUser.suspended_at ? String(rawUser.suspended_at) : null,
+        suspendedBy: rawUser.suspended_by ? String(rawUser.suspended_by) : null,
+        suspendedByName: rawUser.suspended_by_name ? String(rawUser.suspended_by_name) : null,
+        suspensionReason: rawUser.suspension_reason ? String(rawUser.suspension_reason) : null,
+        adminAssignment,
+        providerProfile,
+        providerQualifications: mapRawProviderQualifications(payload.provider_qualifications),
+        recentRequests: mapRawRecentRequests(payload.recent_requests),
+        recentReviews: mapRawRecentReviews(payload.recent_reviews),
+        activitySummary: {
+          requestsAsCustomerCount: Number(rawActivity.requests_as_customer_count ?? 0),
+          reviewsWrittenCount: Number(rawActivity.reviews_written_count ?? 0),
+          reviewsReceivedCount: Number(rawActivity.reviews_received_count ?? 0),
+          servicesCount: Number(rawActivity.services_count ?? 0),
+          requestsAsProviderCount: Number(rawActivity.requests_as_provider_count ?? 0),
+        },
+        auditLogs: mappedAuditLogs,
+        auditLogsMeta,
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -1280,6 +1479,37 @@ export async function loadMoreUserAuditLogsAction(
 
   const safePagination = normalizeAuditPagination({ limit, offset });
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: Record<string, unknown> }>(
+      `/api/v1/admin/users/${encodeURIComponent(parsedId.data)}${buildAdminQueryString({
+        auditLimit: safePagination.limit,
+        auditOffset: safePagination.offset,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.detail) {
+      return {
+        success: false,
+        error: {
+          code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: tAdminUsers("feedback.loadError"),
+        },
+      };
+    }
+    const payload = res.data.detail;
+    const rawAuditLogs = Array.isArray(payload.audit_logs)
+      ? (payload.audit_logs as Record<string, unknown>[])
+      : [];
+    const items = rawAuditLogs.map(mapRawAuditLog);
+    const meta = mapRawAuditLogsMeta(
+      payload.audit_logs_meta,
+      items.length,
+      safePagination.limit,
+      safePagination.offset,
+    );
+    return { success: true, data: { items, meta } };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
@@ -1430,6 +1660,87 @@ export async function updateUserAccountStatusAction(
       error: {
         code: USER_MANAGEMENT_ERROR_CODES.SELF_SUSPENSION_NOT_ALLOWED,
         message: tAdminUsers("feedback.selfSuspensionError"),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/users/${encodeURIComponent(targetUserId)}/status`,
+      {
+        method: "PATCH",
+        body: { newStatus, reason: reason ?? null },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const errCode = res.error.code;
+      if (errCode === "LAST_SUPER_ADMIN_PROTECTED") {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+            message: tAdminUsers("feedback.lastAdminProtectionError"),
+          },
+        };
+      }
+      if (errCode === "SELF_ACTION_FORBIDDEN") {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.SELF_SUSPENSION_NOT_ALLOWED,
+            message: tAdminUsers("feedback.selfSuspensionError"),
+          },
+        };
+      }
+      if (errCode === "NO_STATUS_CHANGE") {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.NO_STATUS_CHANGE,
+            message: tAdminUsers("feedback.noStatusChange"),
+          },
+        };
+      }
+      if (res.status === 404 || errCode === "NOT_FOUND") {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.NOT_FOUND,
+            message: tAdminUsers("feedback.userNotFound"),
+          },
+        };
+      }
+      if (res.status === 403) {
+        return {
+          success: false,
+          error: {
+            code: USER_MANAGEMENT_ERROR_CODES.FORBIDDEN,
+            message: tAdminUsers("feedback.adminTargetForbiddenError"),
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: USER_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: res.error.message || tAdminUsers("feedback.statusUpdateError"),
+        },
+      };
+    }
+
+    const payload = res.data.result ?? {};
+    const rawAudit = (payload.audit_log ?? {}) as Record<string, unknown>;
+    revalidateAdminUserRoutes(targetUserId);
+    return {
+      success: true,
+      data: {
+        targetUserId: String(payload.target_user_id ?? targetUserId),
+        accountStatus: normalizeAccountStatus(payload.account_status, newStatus === "active"),
+        isActive: Boolean(payload.is_active),
+        suspendedAt: payload.suspended_at ? String(payload.suspended_at) : null,
+        suspensionReason: payload.suspension_reason ? String(payload.suspension_reason) : null,
+        auditLog: mapRawAuditLog(rawAudit),
       },
     };
   }

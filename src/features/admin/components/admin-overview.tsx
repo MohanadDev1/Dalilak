@@ -367,8 +367,8 @@ export function AdminOverview({
         value: totalOverdue,
         description: canReadRequests
           ? tAdmin("operationalSummary.overdueRequestsDesc", {
-              pending: stats.expiredPendingRequests,
-              stage: stageOverdue,
+              expired: stats.expiredPendingRequests,
+              stageOverdue,
             })
           : tAdmin("attentionQueue.items.expired_requests.description"),
         href: canReadRequests
@@ -388,6 +388,7 @@ export function AdminOverview({
         title: tAdmin("operationalSummary.pendingTrustAppealsTitle"),
         value: appeals,
         description: tAdmin("operationalSummary.pendingTrustAppealsDesc", {
+          appeals,
           approvals,
         }),
         href: "/admin/trust-safety?filter=pending_appeals",

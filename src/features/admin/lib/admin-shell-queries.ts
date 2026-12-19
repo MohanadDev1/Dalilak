@@ -1,8 +1,9 @@
 import { cache } from "react";
 
 import { parseAdminIdentityQueuePayload } from "@/features/identity-verification/schemas";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { laravelAdminFetch } from "./laravel-admin-client";
 import type {
   AdminOperationalQueueCounts,
   AdminOverviewStats,
@@ -192,8 +193,40 @@ async function queryLiveFallbackOverviewStats(): Promise<AdminOverviewStats | nu
  * When a legacy pre-migration-039 RPC payload is detected, executes verified
  * live `count: "exact"` fallback queries instead of failing or returning zeros.
  */
+interface LaravelAdminStatsResponse {
+  stats: unknown;
+  operationalCounts: AdminOperationalQueueCounts;
+  recentActivity: Array<{
+    id: string;
+    adminId: string;
+    adminName: string | null;
+    entityType: string;
+    entityId: string;
+    actionType: string;
+    reason: string | null;
+    createdAt: string;
+  }> | null;
+}
+
+const fetchCachedLaravelAdminStatsBundle = cache(async () => {
+  return laravelAdminFetch<LaravelAdminStatsResponse>("/api/v1/admin/stats", {
+    method: "GET",
+  });
+});
+
 export const getCachedAdminOverviewStats = cache(
   async (): Promise<CachedAdminStatsResult> => {
+    if (isLaravelR08AdapterEnabled()) {
+      const res = await fetchCachedLaravelAdminStatsBundle();
+      if (!res.ok) {
+        return { ok: false, code: "SERVER_ERROR" };
+      }
+      const parsed = parseAdminOverviewStatsRpcPayload(res.data.stats);
+      return parsed
+        ? { ok: true, stats: parsed }
+        : { ok: false, code: "SERVER_ERROR" };
+    }
+
     if (!isSupabaseConfigured()) {
       return { ok: false, code: "SUPABASE_NOT_CONFIGURED" };
     }
@@ -374,6 +407,22 @@ const getCachedOperationalQueueCountsByScope = cache(
 export async function getAdminOperationalQueueCounts(
   admin: AdminUserContext,
 ): Promise<AdminOperationalQueueCounts> {
+  if (isLaravelR08AdapterEnabled()) {
+    const empty: AdminOperationalQueueCounts = {
+      pendingIdentityReviews: hasAdminPermission(admin, ADMIN_PERMISSIONS.IDENTITY_REVIEW) ? 0 : null,
+      activeDisputes: hasAdminPermission(admin, ADMIN_PERMISSIONS.DISPUTES_READ) ? 0 : null,
+      activeSafetyReports: hasAdminPermission(admin, ADMIN_PERMISSIONS.REPORTS_READ) ? 0 : null,
+      stageOverdueRequests: hasAdminPermission(admin, ADMIN_PERMISSIONS.REQUESTS_READ) ? 0 : null,
+      pendingTrustAppeals: hasAdminPermission(admin, ADMIN_PERMISSIONS.TRUST_READ) ? 0 : null,
+      pendingTrustApprovals: hasAdminPermission(admin, ADMIN_PERMISSIONS.TRUST_READ) ? 0 : null,
+    };
+    const res = await fetchCachedLaravelAdminStatsBundle();
+    if (!res.ok || !res.data.operationalCounts) {
+      return empty;
+    }
+    return res.data.operationalCounts;
+  }
+
   const canReviewIdentity = hasAdminPermission(
     admin,
     ADMIN_PERMISSIONS.IDENTITY_REVIEW,
@@ -469,6 +518,28 @@ export async function getRecentAdminAuditActivity(
 ): Promise<AdminRecentAuditFeedResult> {
   if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.AUDIT_READ)) {
     return { authorized: false, items: [] };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const safeLimit = Math.min(Math.max(Math.floor(limit), 5), 8);
+    const res = await fetchCachedLaravelAdminStatsBundle();
+    if (!res.ok || !Array.isArray(res.data.recentActivity)) {
+      return { authorized: true, items: [] };
+    }
+    return {
+      authorized: true,
+      items: res.data.recentActivity.slice(0, safeLimit).map((row) => ({
+        id: row.id,
+        entityType: row.entityType,
+        entityId: row.entityId,
+        actionType: row.actionType,
+        reason: row.reason,
+        adminId: row.adminId,
+        adminName: row.adminName,
+        createdAt: row.createdAt,
+        targetHref: resolveAuditEntityHref(row.entityType, row.entityId),
+      })),
+    };
   }
 
   if (!isSupabaseConfigured()) {

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AllowMultipartUpload;
 use App\Http\Middleware\ApiSecurityMiddleware;
+use App\Http\Middleware\RequireAdminPermission;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'allow-multipart' => AllowMultipartUpload::class,
+            'admin.permission' => RequireAdminPermission::class,
         ]);
         $middleware->api(prepend: [
             ApiSecurityMiddleware::class,

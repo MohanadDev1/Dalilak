@@ -7,9 +7,13 @@ import { z } from "zod";
 import { ADMIN_PERMISSIONS } from "@/features/admin/constants";
 import { requireAdminPermission } from "@/features/admin/lib/admin-permissions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale } from "@/types";
 import type { AdminResolveDisputeInput } from "@/types/dispute";
 import type {
@@ -108,7 +112,7 @@ export async function listAdminDisputeCasesAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminDisputes" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: false,
       error: { code: "SUPABASE_NOT_CONFIGURED", message: t("errors.loadFailed") },
@@ -124,6 +128,24 @@ export async function listAdminDisputeCasesAction(
       success: false,
       error: { code: perm.code, message: t("errors.forbidden") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ queue: AdminDisputesQueueResult }>(
+      `/api/v1/admin/disputes${buildAdminQueryString({
+        status: params.status && params.status !== "all" ? params.status : undefined,
+        priority: params.priority && params.priority !== "all" ? params.priority : undefined,
+        search: params.search?.trim() || undefined,
+        assignedToMe: params.assignedToMe ? "true" : undefined,
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 20,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.queue) {
+      return { success: false, error: { code: "LOAD_FAILED", message: t("errors.loadFailed") } };
+    }
+    return { success: true, data: res.data.queue };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -157,7 +179,7 @@ export async function getAdminDisputeCaseDetailAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminDisputes" });
 
-  if (!isSupabaseConfigured() || !UUID_SCHEMA.safeParse(disputeId).success) {
+  if ((!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) || !UUID_SCHEMA.safeParse(disputeId).success) {
     return {
       success: false,
       error: { code: "VALIDATION_ERROR", message: t("errors.notFound") },
@@ -173,6 +195,23 @@ export async function getAdminDisputeCaseDetailAction(
       success: false,
       error: { code: perm.code, message: t("errors.forbidden") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: AdminDisputeCaseDetail }>(
+      `/api/v1/admin/disputes/${encodeURIComponent(disputeId.trim())}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.detail) {
+      if (res.status === 403) {
+        return { success: false, error: { code: "FORBIDDEN", message: t("errors.forbidden") } };
+      }
+      if (res.status === 404) {
+        return { success: false, error: { code: "NOT_FOUND", message: t("errors.notFound") } };
+      }
+      return { success: false, error: { code: "LOAD_FAILED", message: t("errors.loadFailed") } };
+    }
+    return { success: true, data: res.data.detail };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -239,6 +278,33 @@ export async function manageAdminDisputeCaseAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: unknown }>(
+      `/api/v1/admin/disputes/${encodeURIComponent(parsed.data.disputeId)}`,
+      {
+        method: "PATCH",
+        body: {
+          action: parsed.data.action,
+          priority: parsed.data.priority ?? null,
+          assignedAdminId: parsed.data.assignedAdminId ?? null,
+          note: parsed.data.note ?? null,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code === "CONFLICT_OF_INTEREST" ? "CONFLICT_OF_INTEREST" : "ACTION_FAILED",
+          message: res.error.code === "CONFLICT_OF_INTEREST" ? t("errors.conflictOfInterest") : t("errors.actionFailed"),
+        },
+      };
+    }
+    revalidateAdminDisputeRoutes(parsed.data.disputeId);
+    return { success: true, data: { ok: true } };
+  }
+
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("admin_manage_dispute_case", {
     p_dispute_id: parsed.data.disputeId,
@@ -291,6 +357,34 @@ export async function resolveAdminDisputeCaseAction(
       success: false,
       error: { code: "VALIDATION_ERROR", message: t("errors.validationFailed") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ resolution: unknown }>(
+      `/api/v1/admin/disputes/${encodeURIComponent(parsed.data.disputeId)}/resolve`,
+      {
+        method: "POST",
+        body: {
+          resolutionOutcome: parsed.data.resolutionOutcome,
+          resolutionNote: parsed.data.resolutionNote,
+          keepEvidenceHold: Boolean(parsed.data.keepEvidenceHold),
+          findingsSummary: parsed.data.findingsSummary ?? null,
+          participantVisibleReason: parsed.data.participantVisibleReason ?? null,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      if (res.error.code === "CONFLICT_OF_INTEREST") {
+        return { success: false, error: { code: "CONFLICT_OF_INTEREST", message: t("errors.conflictOfInterest") } };
+      }
+      if (res.error.code === "PAYMENT_GATE_BLOCKED") {
+        return { success: false, error: { code: "PAYMENT_GATE_BLOCKED", message: t("errors.paymentGateBlocked") } };
+      }
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateAdminDisputeRoutes(parsed.data.disputeId);
+    return { success: true, data: { ok: true } };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -359,6 +453,32 @@ export async function decideAdminDisputeAppealAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ appeal: unknown }>(
+      `/api/v1/admin/disputes/${encodeURIComponent(parsed.data.disputeId)}/appeal-decision`,
+      {
+        method: "POST",
+        body: {
+          appealDecision: parsed.data.appealDecision,
+          decisionNote: parsed.data.decisionNote,
+          confirmSoleReviewer: Boolean(parsed.data.confirmSoleReviewer),
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      if (res.error.code === "APPEAL_REQUIRES_DIFFERENT_REVIEWER") {
+        return {
+          success: false,
+          error: { code: "APPEAL_REQUIRES_DIFFERENT_REVIEWER", message: t("errors.appealDifferentReviewerRequired") },
+        };
+      }
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateAdminDisputeRoutes(parsed.data.disputeId);
+    return { success: true, data: { ok: true } };
+  }
+
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("admin_decide_dispute_appeal", {
     p_dispute_id: parsed.data.disputeId,
@@ -401,7 +521,7 @@ export async function listAdminSafetyReportsAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminDisputes" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: false,
       error: { code: "SUPABASE_NOT_CONFIGURED", message: t("errors.loadFailed") },
@@ -417,6 +537,23 @@ export async function listAdminSafetyReportsAction(
       success: false,
       error: { code: perm.code, message: t("errors.forbidden") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ queue: AdminSafetyReportsQueueResult }>(
+      `/api/v1/admin/safety-reports${buildAdminQueryString({
+        status: params.status && params.status !== "all" ? params.status : undefined,
+        priority: params.priority && params.priority !== "all" ? params.priority : undefined,
+        search: params.search?.trim() || undefined,
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 20,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok || !res.data.queue) {
+      return { success: false, error: { code: "LOAD_FAILED", message: t("errors.loadFailed") } };
+    }
+    return { success: true, data: res.data.queue };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -466,6 +603,28 @@ export async function manageAdminSafetyReportAction(
       success: false,
       error: { code: "VALIDATION_ERROR", message: t("errors.validationFailed") },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ report: unknown }>(
+      `/api/v1/admin/safety-reports/${encodeURIComponent(parsed.data.reportId)}`,
+      {
+        method: "PATCH",
+        body: {
+          status: parsed.data.status,
+          resolutionAction: parsed.data.resolutionAction ?? null,
+          findingsSummary: parsed.data.findingsSummary ?? null,
+          participantVisibleReason: parsed.data.participantVisibleReason ?? null,
+          internalNote: parsed.data.internalNote ?? null,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      return { success: false, error: { code: "ACTION_FAILED", message: t("errors.actionFailed") } };
+    }
+    revalidateAdminDisputeRoutes();
+    return { success: true, data: { ok: true } };
   }
 
   const supabase = await createSupabaseServerClient();

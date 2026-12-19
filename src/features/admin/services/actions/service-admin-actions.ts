@@ -14,9 +14,13 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale, ServicePublicationStatus } from "@/types";
 import {
   ADMIN_SERVICES_ERROR_CODES,
@@ -116,7 +120,7 @@ async function authorizeAdminServicesActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminServices" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -340,6 +344,30 @@ export async function deactivateAdminServiceAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/services/${encodeURIComponent(parsed.data.serviceId)}/moderation`,
+      { method: "POST", body: { action: "deactivate", reason: parsed.data.reason }, locale },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminServiceRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t, mapped.count) } };
+    }
+    const payload = res.data.result ?? {};
+    revalidateServicesCaches(parsed.data.serviceId);
+    return {
+      success: true,
+      data: {
+        serviceId: parsed.data.serviceId,
+        slug: typeof payload.slug === "string" ? payload.slug : "",
+        previousStatus: parseServiceStatus(payload.previous_status),
+        status: "inactive",
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("admin_deactivate_service", {
@@ -422,6 +450,30 @@ export async function reactivateAdminServiceAction(
         code: ADMIN_SERVICES_ERROR_CODES.VALIDATION_ERROR,
         message: t("feedback.validationError"),
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/services/${encodeURIComponent(parsed.data.serviceId)}/moderation`,
+      { method: "POST", body: { action: "reactivate", reason: parsed.data.reason ?? null }, locale },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminServiceRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t, mapped.count) } };
+    }
+    const payload = res.data.result ?? {};
+    revalidateServicesCaches(parsed.data.serviceId);
+    return {
+      success: true,
+      data: {
+        serviceId: parsed.data.serviceId,
+        slug: typeof payload.slug === "string" ? payload.slug : "",
+        previousStatus: parseServiceStatus(payload.previous_status),
+        status: "published",
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
       },
     };
   }
@@ -513,6 +565,38 @@ export async function recategorizeAdminServiceAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/services/${encodeURIComponent(parsed.data.serviceId)}/moderation`,
+      {
+        method: "POST",
+        body: {
+          action: "recategorize",
+          categoryId: parsed.data.categoryId,
+          subcategoryId: parsed.data.subcategoryId ?? null,
+          reason: parsed.data.reason ?? null,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminServiceRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t, mapped.count) } };
+    }
+    const payload = res.data.result ?? {};
+    revalidateServicesCaches(parsed.data.serviceId);
+    return {
+      success: true,
+      data: {
+        serviceId: parsed.data.serviceId,
+        categoryId: parsed.data.categoryId,
+        subcategoryId: parsed.data.subcategoryId ?? null,
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("admin_recategorize_service", {
@@ -597,6 +681,31 @@ export async function deleteAdminServiceAction(
         code: ADMIN_SERVICES_ERROR_CODES.VALIDATION_ERROR,
         message: t("feedback.validationError"),
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/services/${encodeURIComponent(parsed.data.serviceId)}${buildAdminQueryString({
+        reason: parsed.data.reason,
+      })}`,
+      { method: "DELETE", locale },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminServiceRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t, mapped.count) } };
+    }
+    const payload = res.data.result ?? {};
+    revalidateServicesCaches(parsed.data.serviceId);
+    return {
+      success: true,
+      data: {
+        serviceId: parsed.data.serviceId,
+        slug: typeof payload.slug === "string" ? payload.slug : "",
+        deleted: true,
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
       },
     };
   }

@@ -17,9 +17,14 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
+import { laravelFetch } from "@/lib/laravel/client";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type {
   ActionResult,
   CategoryRow,
@@ -122,7 +127,7 @@ async function authorizeAdminProviderActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminProviders" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -266,6 +271,51 @@ export async function listAdminProvidersAction(
     pageSize,
   } = parsedFilters.data;
   const offset = (page - 1) * pageSize;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const [catsRes, provRes] = await Promise.all([
+      laravelFetch<{ categories?: Array<{ id: string; nameAr: string; nameEn: string }> }>(
+        "/api/v1/public/categories",
+        { method: "GET", locale },
+      ),
+      laravelAdminFetch<{ payload: unknown }>(
+        `/api/v1/admin/providers${buildAdminQueryString({
+          search: search || undefined,
+          verificationStatus,
+          publicationStatus,
+          availability,
+          categoryId: categoryId || undefined,
+          city: city || undefined,
+          queueOnly: queueOnly ? "true" : undefined,
+          page,
+          pageSize,
+        })}`,
+        { method: "GET", locale },
+      ),
+    ]);
+    if (!provRes.ok) {
+      return {
+        success: false,
+        error: { code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    const categoryOptions: AdminProviderCategoryFilterOption[] = (
+      catsRes.ok ? (catsRes.data.categories ?? []) : []
+    ).map((c) => ({ id: c.id, nameAr: c.nameAr, nameEn: c.nameEn }));
+    const parsed = parseAdminProviderListRpcPayload(
+      provRes.data.payload,
+      categoryOptions,
+      page,
+      pageSize,
+    );
+    if (!parsed) {
+      return {
+        success: false,
+        error: { code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: parsed };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -538,6 +588,31 @@ export async function listPendingQualificationsAction(
   const limit = Math.min(Math.max(Math.floor(options?.limit ?? 30), 1), 100);
   const offset = Math.max(Math.floor(options?.offset ?? 0), 0);
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown }>(
+      `/api/v1/admin/providers${buildAdminQueryString({
+        view: "pending_qualifications",
+        limit,
+        offset,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    const parsed = parseAdminPendingQualificationsRpcPayload(res.data.payload);
+    if (!parsed) {
+      return {
+        success: false,
+        error: { code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: parsed };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc(
@@ -693,6 +768,35 @@ export async function getAdminProviderDetailAction(
         message: t("feedback.notFound"),
       },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: unknown; readiness: unknown }>(
+      `/api/v1/admin/providers/${encodeURIComponent(parsedId.data)}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.status === 404
+              ? ADMIN_PROVIDERS_ERROR_CODES.NOT_FOUND
+              : ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR,
+          message: res.status === 404 ? t("feedback.notFound") : t("feedback.loadError"),
+        },
+      };
+    }
+    const parsed = parseAdminProviderDetailRpcPayload(res.data.detail);
+    if (!parsed) {
+      return {
+        success: false,
+        error: { code: ADMIN_PROVIDERS_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    const readiness =
+      parsed.readiness ?? parseProviderReadinessRpcPayload(res.data.readiness);
+    return { success: true, data: { ...parsed, readiness } };
   }
 
   try {
@@ -941,6 +1045,39 @@ export async function reviewProviderVerificationAction(
   const { providerId, decision, rejectionReason, verificationNotes } =
     parsed.data;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/providers/${encodeURIComponent(providerId)}/verification`,
+      {
+        method: "POST",
+        body: { decision, rejectionReason: rejectionReason ?? null, verificationNotes: verificationNotes ?? null },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      return { success: false, error: mapRpcErrorToLocalized({ code: res.error.code, message: res.error.code }, t) };
+    }
+    const payload = res.data.result ?? {};
+    const slug = typeof payload.slug === "string" ? payload.slug : null;
+    revalidateProviderAdminAndPublicPaths(providerId, slug);
+    return {
+      success: true,
+      data: {
+        providerId: String(payload.provider_id ?? providerId),
+        slug: slug ?? "",
+        previousStatus: String(payload.previous_status ?? "unverified") as ReviewProviderVerificationResult["previousStatus"],
+        verificationStatus: String(payload.verification_status ?? "unverified") as ReviewProviderVerificationResult["verificationStatus"],
+        verifiedAt: typeof payload.verified_at === "string" ? payload.verified_at : null,
+        verifiedBy: String(payload.verified_by ?? auth.adminUserId),
+        verificationNotes: typeof payload.verification_notes === "string" ? payload.verification_notes : null,
+        rejectionReason: typeof payload.rejection_reason === "string" ? payload.rejection_reason : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
+        notificationLocale: payload.notification_locale === "en" ? "en" : "ar",
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc(
@@ -1057,6 +1194,40 @@ export async function reviewQualificationAction(
 
   const { qualificationId, decision, rejectionReason } = parsed.data;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/qualifications/${encodeURIComponent(qualificationId)}/review`,
+      {
+        method: "POST",
+        body: { decision, rejectionReason: rejectionReason ?? null },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      return { success: false, error: mapRpcErrorToLocalized({ code: res.error.code, message: res.error.code }, t) };
+    }
+    const payload = res.data.result ?? {};
+    const provId = typeof payload.provider_id === "string" ? payload.provider_id : null;
+    const provSlug = typeof payload.provider_slug === "string" ? payload.provider_slug : null;
+    revalidateProviderAdminAndPublicPaths(provId, provSlug);
+    return {
+      success: true,
+      data: {
+        qualificationId: String(payload.qualification_id ?? qualificationId),
+        providerId: provId ?? "",
+        providerSlug: provSlug ?? "",
+        previousStatus: String(payload.previous_status ?? "pending") as ReviewQualificationResult["previousStatus"],
+        verificationStatus: String(payload.verification_status ?? "pending") as ReviewQualificationResult["verificationStatus"],
+        verifiedAt: typeof payload.verified_at === "string" ? payload.verified_at : null,
+        verifiedBy: String(payload.verified_by ?? auth.adminUserId),
+        rejectionReason: typeof payload.rejection_reason === "string" ? payload.rejection_reason : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
+        notificationLocale: payload.notification_locale === "en" ? "en" : "ar",
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("admin_review_qualification", {
@@ -1168,6 +1339,34 @@ export async function setAdminProviderPublicationStatusAction(
   }
 
   const { providerId, isPublished, reason } = parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/providers/${encodeURIComponent(providerId)}/publication`,
+      { method: "PATCH", body: { isPublished, reason: reason ?? null }, locale },
+    );
+    if (!res.ok) {
+      const mapped = mapRpcErrorToLocalized({ code: res.error.code, message: res.error.code }, t);
+      return {
+        success: false,
+        error: mapped.code === "FORBIDDEN" ? { code: mapped.code, message: t("feedback.managePermissionDenied") } : mapped,
+      };
+    }
+    const payload = res.data.result ?? {};
+    const slug = typeof payload.slug === "string" ? payload.slug : null;
+    revalidateProviderAdminAndPublicPaths(providerId, slug);
+    return {
+      success: true,
+      data: {
+        providerId: String(payload.provider_id ?? providerId),
+        slug: slug ?? "",
+        isPublished: Boolean(payload.is_published),
+        reason: typeof payload.reason === "string" ? payload.reason : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -1315,6 +1514,40 @@ export async function setAdminProviderServiceRestrictionAction(
 
   const { providerId, restrictCreation, restrictPublication, reason } =
     parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/providers/${encodeURIComponent(providerId)}/restrictions`,
+      {
+        method: "PATCH",
+        body: { restrictCreation, restrictPublication, reason },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const mapped = mapRpcErrorToLocalized({ code: res.error.code, message: res.error.code }, t);
+      return {
+        success: false,
+        error: mapped.code === "FORBIDDEN" ? { code: mapped.code, message: t("feedback.managePermissionDenied") } : mapped,
+      };
+    }
+    const payload = res.data.result ?? {};
+    const slug = typeof payload.slug === "string" ? payload.slug : null;
+    revalidateProviderAdminAndPublicPaths(providerId, slug);
+    return {
+      success: true,
+      data: {
+        providerId: String(payload.provider_id ?? providerId),
+        slug: slug ?? "",
+        serviceCreationRestricted: Boolean(payload.service_creation_restricted),
+        servicePublicationRestricted: Boolean(payload.service_publication_restricted),
+        reason: typeof payload.service_restriction_reason === "string" ? payload.service_restriction_reason : null,
+        notificationId: typeof payload.notification_id === "string" ? payload.notification_id : null,
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+        readiness: parseProviderReadinessRpcPayload(payload.readiness),
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();

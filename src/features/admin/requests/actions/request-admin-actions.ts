@@ -16,9 +16,10 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { laravelAdminFetch } from "@/features/admin/lib/laravel-admin-client";
 import type {
   ActionResult,
   AdminResolveDisputeInput,
@@ -125,7 +126,7 @@ async function authorizeAdminRequestsActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminRequests" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -449,6 +450,38 @@ export async function forceCancelAdminServiceRequestAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/requests/${encodeURIComponent(parsed.data.requestId)}/force-cancel`,
+      { method: "POST", body: { reason: parsed.data.reason }, locale },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminRequestRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t) } };
+    }
+    const payload = res.data.result ?? {};
+    revalidatePublicCatalogTags(PUBLIC_CACHE_TAGS.home);
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+    revalidatePath(`/ar/admin/requests/${parsed.data.requestId}`);
+    revalidatePath(`/en/admin/requests/${parsed.data.requestId}`);
+    revalidatePath("/ar/admin/dashboard");
+    revalidatePath("/en/admin/dashboard");
+    return {
+      success: true,
+      data: {
+        requestId: parsed.data.requestId,
+        previousStatus: normalizeAdminRequestStatus(
+          typeof payload.previous_status === "string" ? payload.previous_status : "pending",
+        ),
+        status: "cancelled",
+        actorType: "admin",
+        historyEntryId: typeof payload.history_entry_id === "string" ? payload.history_entry_id : null,
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc(
@@ -551,6 +584,66 @@ export async function adminResolveRequestDisputeAction(
         code: ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR,
         message: t("feedback.validationError"),
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ resolution: Record<string, unknown> }>(
+      `/api/v1/admin/disputes/${encodeURIComponent(parsed.data.disputeId)}/resolve`,
+      {
+        method: "POST",
+        body: {
+          resolutionOutcome: parsed.data.resolutionOutcome,
+          resolutionNote: parsed.data.resolutionNote,
+          keepEvidenceHold: parsed.data.keepEvidenceHold,
+          findingsSummary: parsed.data.resolutionNote,
+          participantVisibleReason: parsed.data.resolutionNote,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminRequestRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t) } };
+    }
+    const payload = res.data.resolution ?? {};
+    const requestId = typeof payload.request_id === "string" ? payload.request_id : "";
+    revalidatePublicCatalogTags(PUBLIC_CACHE_TAGS.home);
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+    revalidatePath("/ar/admin/disputes");
+    revalidatePath("/en/admin/disputes");
+    if (requestId) {
+      revalidatePath(`/ar/admin/requests/${requestId}`);
+      revalidatePath(`/en/admin/requests/${requestId}`);
+    }
+    const rawDisputeStatus = typeof payload.dispute_status === "string" ? payload.dispute_status : "resolved_resume";
+    const disputeStatus: DisputeStatus =
+      rawDisputeStatus === "resolved_cancelled" ||
+      rawDisputeStatus === "resolved_completed" ||
+      rawDisputeStatus === "dismissed"
+        ? rawDisputeStatus
+        : "resolved_resume";
+    const rawOutcome = typeof payload.resolution_outcome === "string" ? payload.resolution_outcome : parsed.data.resolutionOutcome;
+    const resolutionOutcome: DisputeResolutionOutcome =
+      rawOutcome === "admin_cancel_order" ||
+      rawOutcome === "exceptional_complete_order" ||
+      rawOutcome === "dismiss_dispute"
+        ? rawOutcome
+        : "resume_normal_workflow";
+    return {
+      success: true,
+      data: {
+        disputeId: parsed.data.disputeId,
+        requestId,
+        disputeStatus,
+        resolutionOutcome,
+        orderStatus: normalizeAdminRequestStatus(
+          typeof payload.order_status === "string" ? payload.order_status : "in_progress",
+        ),
+        evidencePreservationHold: Boolean(payload.evidence_preservation_hold),
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
       },
     };
   }
@@ -684,6 +777,34 @@ export async function adminSetRequestEvidenceHoldAction(
         code: ADMIN_REQUESTS_ERROR_CODES.VALIDATION_ERROR,
         message: t("feedback.validationError"),
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/requests/${encodeURIComponent(parsed.data.requestId)}/evidence-hold`,
+      {
+        method: "PATCH",
+        body: { hold: parsed.data.hold, reason: parsed.data.reason },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const mapped = parseAdminRequestRpcError(res.error.code);
+      return { success: false, error: { code: mapped.code, message: mapCodeToLocalizedMessage(mapped.code, t) } };
+    }
+    const payload = res.data.result ?? {};
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+    revalidatePath(`/ar/admin/requests/${parsed.data.requestId}`);
+    revalidatePath(`/en/admin/requests/${parsed.data.requestId}`);
+    return {
+      success: true,
+      data: {
+        requestId: parsed.data.requestId,
+        evidencePreservationHold: Boolean(payload.evidence_preservation_hold),
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
       },
     };
   }

@@ -2,7 +2,13 @@ import { cache } from "react";
 import { getTranslations } from "next-intl/server";
 
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
+import { isLaravelAuthAdapterEnabled, isLaravelR08AdapterEnabled } from "@/lib/env";
 import { redirect } from "@/lib/i18n/navigation";
+import {
+  clearAllLaravelAuthCookies,
+  fetchLaravelSession,
+  getLaravelSessionToken,
+} from "@/lib/laravel/auth-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import type {
@@ -58,6 +64,58 @@ interface ResolvedAdminState {
  * so legacy databases with multiple active rows per user never fail with `PGRST116`.
  */
 const resolveCurrentAdminState = cache(async (): Promise<ResolvedAdminState> => {
+  if (isLaravelR08AdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    const token = await getLaravelSessionToken();
+    if (!token) {
+      return { status: "unauthenticated" };
+    }
+
+    try {
+      const sessionRes = await fetchLaravelSession(token, DEFAULT_LOCALE);
+      if (!sessionRes.ok) {
+        if (sessionRes.status === 401) {
+          return { status: "unauthenticated" };
+        }
+        if (sessionRes.status === 403 || sessionRes.error.code === "ACCOUNT_SUSPENDED") {
+          return { status: "inactive" };
+        }
+        return { status: "unauthenticated" };
+      }
+
+      const session = sessionRes.data;
+      const profile = session.profile ?? null;
+      if (
+        !session.isAccountActive ||
+        !profile ||
+        profile.is_active !== true ||
+        profile.account_status === "suspended"
+      ) {
+        return { status: "inactive", userId: session.userId };
+      }
+
+      const adminRoleRows = (session.adminRoles ?? []).map((row) => ({
+        role: row.role,
+        permissions: Array.isArray(row.permissions) ? row.permissions : [],
+        is_active: Boolean(row.is_active),
+      })) as AdminRoleRow[];
+
+      const assignment = resolveAdminRoleAssignment(adminRoleRows, profile.role);
+      if (!assignment) {
+        return { status: "forbidden", userId: session.userId, profile };
+      }
+
+      return {
+        status: "authorized",
+        userId: session.userId,
+        email: session.email ?? "",
+        profile,
+        assignment,
+      };
+    } catch {
+      return { status: "inactive" };
+    }
+  }
+
   const user = await getCurrentAuthUser();
   if (!user) {
     return { status: "unauthenticated" };
@@ -241,6 +299,16 @@ export const checkUserIsAdmin = cache(async (userId: string): Promise<boolean> =
     return state.status === "authorized";
   }
 
+  if (isLaravelR08AdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    // Non-self arbitrary user admin checks are strictly scoped to the active Laravel session
+    return false;
+  }
+
+  if (isLaravelR08AdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+    // Non-self arbitrary user admin checks are strictly scoped to the active Laravel session
+    return false;
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 
@@ -305,8 +373,12 @@ export async function requireAdminUser(
   }
 
   if (state.status === "inactive") {
-    const supabase = await createSupabaseServerClient();
-    await supabase.auth.signOut();
+    if (isLaravelR08AdapterEnabled() || isLaravelAuthAdapterEnabled()) {
+      await clearAllLaravelAuthCookies();
+    } else {
+      const supabase = await createSupabaseServerClient();
+      await supabase.auth.signOut();
+    }
     return redirect({
       href: `${ROUTES.auth.login}?error=account_deactivated`,
       locale,

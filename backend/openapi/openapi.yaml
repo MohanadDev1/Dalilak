@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Dalilak Platform API
-  version: 1.0.0-r07
+  version: 1.0.0-r08
   description: >
     Single versioned Laravel API contract for Dalilak web BFF and future Flutter clients.
-    Populated incrementally per recovery stage (R01 foundation + R02 auth/OTP/sessions/profile/avatar + R03 marketplace catalog/search/favorites + R04 provider onboarding, readiness, qualifications, services, portfolio, payment methods & KYC verification + R05 service orders, 8-state lifecycle, financial agreements, local transfer receipts, atomic payment gates & counterpart privacy projection + R06 order deliveries, revisions, server-authoritative deadlines & extensions, strictly 2-party ephemeral chat, Reverb realtime channel auth, verified post-completion reviews, bilingual recipient notifications & live customer/provider dashboards + R07 order disputes, private evidence vault, post-resolution appeals, confidential general safety reports, user Trust Center & progressive capability enforcement, and the 4 migrated scheduled jobs).
+    Populated incrementally per recovery stage (R01–R07 core platform + R08 granular hierarchical Admin Console RBAC covering overview stats, permission-scoped quick search, users & CSV export with immediate Sanctum revocation, super-admin exclusive roles, categories/subcategories, locations, providers & qualifications, services moderation, requests oversight with zero private chat access, disputes adjudication & safety reports triage, trust ledger & policy management, strictly read-only SQL-paginated payments oversight, reviews moderation, chunked system announcements, immutable audit logs & CSV export, and platform settings with auto-cancel preview/execute).
 servers:
   - url: http://127.0.0.1:8000
     description: Local isolated development backend
@@ -4023,6 +4023,617 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/admin/stats:
+    get:
+      operationId: adminGetStats
+      tags: [AdminConsole]
+      summary: Platform overview statistics & permission-scoped operational queue counters (`F-051`)
+      x-role: admin
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Authoritative platform statistics and permission-scoped counters }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+
+  /api/v1/admin/quick-search:
+    get:
+      operationId: adminQuickSearch
+      tags: [AdminConsole]
+      summary: Permission-scoped global admin quick search excluding private chat and favorites (`F-051`)
+      x-role: admin
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Permission-scoped navigation hits }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+
+  /api/v1/admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [AdminConsole]
+      summary: Paginated user directory or formula-safe CSV export (`format=csv`, `users:read`, `F-052`)
+      x-role: admin_users_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated users JSON or text/csv export }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+
+  /api/v1/admin/users/{id}:
+    get:
+      operationId: adminGetUserDetail
+      tags: [AdminConsole]
+      summary: Detailed user profile, provider summary, admin roles, and paginated audit logs (`users:read`, `F-052`)
+      x-role: admin_users_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: User detail snapshot }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { description: User not found }
+
+  /api/v1/admin/users/{id}/status:
+    patch:
+      operationId: adminUpdateUserStatus
+      tags: [AdminConsole]
+      summary: Suspend or reactivate account with mandatory audited reason, hierarchy enforcement, and immediate Sanctum token revocation (`users:manage`, `F-052`)
+      x-role: admin_users_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Account status updated and audit log recorded }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '409': { description: Last super admin protected or no status change }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/admin/roles:
+    get:
+      operationId: adminListRoles
+      tags: [AdminConsole]
+      summary: List explicit admin role assignments or search promotable users (`roles:manage`, super_admin exclusive, `F-053`)
+      x-role: super_admin
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Admin roles directory or promotable user candidates }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+    post:
+      operationId: adminAssignRole
+      tags: [AdminConsole]
+      summary: Assign explicit admin role and normalized permissions (`roles:manage`, super_admin exclusive, `F-053`)
+      x-role: super_admin
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Admin role assigned and logged }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+
+  /api/v1/admin/roles/{id}:
+    patch:
+      operationId: adminUpdateRole
+      tags: [AdminConsole]
+      summary: Update admin role/permissions or toggle active status enforcing last-super-admin protection (`roles:manage`, `F-053`)
+      x-role: super_admin
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Admin role updated }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '409': { description: Last active super administrator protected }
+
+  /api/v1/admin/categories:
+    get:
+      operationId: adminListCategories
+      tags: [AdminConsole]
+      summary: List categories and subcategories with live service/provider counts (`categories:read`, `F-054`)
+      x-role: admin_categories_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Categories overview }
+    post:
+      operationId: adminCreateCategory
+      tags: [AdminConsole]
+      summary: Create category (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Category created }
+
+  /api/v1/admin/categories/{id}:
+    patch:
+      operationId: adminUpdateCategory
+      tags: [AdminConsole]
+      summary: Update category fields or toggle active status (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Category updated }
+    delete:
+      operationId: adminDeleteCategory
+      tags: [AdminConsole]
+      summary: Atomically delete category when unreferenced or with target reassignment (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Category deleted }
+        '409': { description: Blocked because category has services, providers, or subcategories }
+
+  /api/v1/admin/categories/swap-order:
+    post:
+      operationId: adminSwapCategoryOrder
+      tags: [AdminConsole]
+      summary: Atomically swap display sort_order of two categories (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Category order swapped }
+
+  /api/v1/admin/categories/{id}/reassign-services:
+    post:
+      operationId: adminReassignCategoryServices
+      tags: [AdminConsole]
+      summary: Atomically reassign services and providers to another category (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Services and providers reassigned }
+
+  /api/v1/admin/subcategories:
+    post:
+      operationId: adminCreateSubcategory
+      tags: [AdminConsole]
+      summary: Create subcategory (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Subcategory created }
+
+  /api/v1/admin/subcategories/{id}:
+    patch:
+      operationId: adminUpdateSubcategory
+      tags: [AdminConsole]
+      summary: Update or toggle subcategory (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Subcategory updated }
+    delete:
+      operationId: adminDeleteSubcategory
+      tags: [AdminConsole]
+      summary: Delete unreferenced subcategory or reassign (`categories:manage`, `F-054`)
+      x-role: admin_categories_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Subcategory deleted }
+
+  /api/v1/admin/locations:
+    get:
+      operationId: adminListLocations
+      tags: [AdminConsole]
+      summary: List cities and districts (`locations:manage`, `F-055`)
+      x-role: admin_locations_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Locations list }
+    post:
+      operationId: adminCreateLocation
+      tags: [AdminConsole]
+      summary: Create city or district enforcing parent hierarchy (`locations:manage`, `F-055`)
+      x-role: admin_locations_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Location created }
+
+  /api/v1/admin/locations/{id}:
+    patch:
+      operationId: adminUpdateLocation
+      tags: [AdminConsole]
+      summary: Update or toggle location (`locations:manage`, `F-055`)
+      x-role: admin_locations_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Location updated }
+    delete:
+      operationId: adminDeleteLocation
+      tags: [AdminConsole]
+      summary: Delete unreferenced location or reassign atomically (`locations:manage`, `F-055`)
+      x-role: admin_locations_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Location deleted }
+
+  /api/v1/admin/locations/swap-order:
+    post:
+      operationId: adminSwapLocationOrder
+      tags: [AdminConsole]
+      summary: Atomically swap location display order (`locations:manage`, `F-055`)
+      x-role: admin_locations_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Location order swapped }
+
+  /api/v1/admin/providers:
+    get:
+      operationId: adminListProviders
+      tags: [AdminConsole]
+      summary: List providers or pending qualifications queue (`providers:read`, `F-056`)
+      x-role: admin_providers_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Providers or pending qualifications queue }
+
+  /api/v1/admin/providers/{id}:
+    get:
+      operationId: adminGetProviderDetail
+      tags: [AdminConsole]
+      summary: Provider detail including live readiness snapshot and qualifications (`providers:read`, `F-056`)
+      x-role: admin_providers_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Provider detail and readiness }
+
+  /api/v1/admin/providers/{id}/verification:
+    post:
+      operationId: adminReviewProviderVerification
+      tags: [AdminConsole]
+      summary: Review provider verification status (`providers:verify`, `F-056`)
+      x-role: admin_providers_verify
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Provider verification recorded }
+
+  /api/v1/admin/providers/{id}/publication:
+    patch:
+      operationId: adminSetProviderPublication
+      tags: [AdminConsole]
+      summary: Set provider publication status (`providers:manage`, `F-056`)
+      x-role: admin_providers_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Provider publication updated }
+
+  /api/v1/admin/providers/{id}/restrictions:
+    patch:
+      operationId: adminSetProviderRestrictions
+      tags: [AdminConsole]
+      summary: Set service creation/publication restrictions with mandatory audited reason (`providers:manage`, `F-056`)
+      x-role: admin_providers_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Provider service restrictions updated }
+
+  /api/v1/admin/qualifications/{id}/review:
+    post:
+      operationId: adminReviewQualification
+      tags: [AdminConsole]
+      summary: Verify or reject provider qualification (`providers:verify`, `F-056`)
+      x-role: admin_providers_verify
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Qualification review saved }
+
+  /api/v1/admin/services:
+    get:
+      operationId: adminListServices
+      tags: [AdminConsole]
+      summary: List services for moderation (`services:read`, `F-057`)
+      x-role: admin_services_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated services list }
+
+  /api/v1/admin/services/{id}:
+    get:
+      operationId: adminGetServiceDetail
+      tags: [AdminConsole]
+      summary: Service detail for moderation (`services:read`, `F-057`)
+      x-role: admin_services_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Service moderation detail }
+    delete:
+      operationId: adminDeleteService
+      tags: [AdminConsole]
+      summary: Audited admin service deletion (`services:manage`, `F-057`)
+      x-role: admin_services_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Service deleted }
+        '409': { description: Blocked by active or historical service requests }
+
+  /api/v1/admin/services/{id}/moderation:
+    post:
+      operationId: adminModerateService
+      tags: [AdminConsole]
+      summary: Deactivate, reactivate, or recategorize service enforcing composite (subcategory_id, category_id) (`services:manage`, `F-057`)
+      x-role: admin_services_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Service moderation completed }
+
+  /api/v1/admin/requests:
+    get:
+      operationId: adminListRequests
+      tags: [AdminConsole]
+      summary: List service requests for admin oversight excluding ephemeral private chat (`requests:read`, `F-058`)
+      x-role: admin_requests_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated requests oversight }
+
+  /api/v1/admin/requests/{id}:
+    get:
+      operationId: adminGetRequestDetail
+      tags: [AdminConsole]
+      summary: Detailed request oversight view with zero private chat access (`requests:read`, `F-058`)
+      x-role: admin_requests_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Request oversight detail }
+
+  /api/v1/admin/requests/{id}/force-cancel:
+    post:
+      operationId: adminForceCancelRequest
+      tags: [AdminConsole]
+      summary: Force cancel service request with mandatory reason and immutable audit log (`requests:manage`, `F-058`)
+      x-role: admin_requests_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Request force-cancelled }
+
+  /api/v1/admin/requests/{id}/evidence-hold:
+    patch:
+      operationId: adminSetRequestEvidenceHold
+      tags: [AdminConsole]
+      summary: Toggle evidence preservation hold on request (`requests:manage` or `disputes:manage`, `F-058`)
+      x-role: admin_requests_or_disputes_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Evidence hold updated }
+
+  /api/v1/admin/disputes:
+    get:
+      operationId: adminListDisputes
+      tags: [AdminConsole]
+      summary: List order dispute cases (`disputes:read` opt-in, `F-059`)
+      x-role: admin_disputes_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated dispute cases }
+
+  /api/v1/admin/disputes/{id}:
+    get:
+      operationId: adminGetDisputeDetail
+      tags: [AdminConsole]
+      summary: Dispute case detail, entries, and evidence (`disputes:read` opt-in, `F-059`)
+      x-role: admin_disputes_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Dispute case detail }
+    patch:
+      operationId: adminManageDispute
+      tags: [AdminConsole]
+      summary: Assign, reprioritize, request evidence, or add internal admin note (`disputes:manage` opt-in, `F-059`)
+      x-role: admin_disputes_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Dispute updated }
+
+  /api/v1/admin/disputes/{id}/resolve:
+    post:
+      operationId: adminResolveDispute
+      tags: [AdminConsole]
+      summary: Adjudicate and resolve dispute case (`disputes:resolve` opt-in + COI guard, `F-059`)
+      x-role: admin_disputes_resolve
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Dispute resolved }
+
+  /api/v1/admin/disputes/{id}/appeal-decision:
+    post:
+      operationId: adminDecideDisputeAppeal
+      tags: [AdminConsole]
+      summary: Decide post-resolution dispute appeal enforcing distinct reviewer (`disputes:resolve` opt-in, `F-059`)
+      x-role: admin_disputes_resolve
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Dispute appeal decided }
+
+  /api/v1/admin/safety-reports:
+    get:
+      operationId: adminListSafetyReports
+      tags: [AdminConsole]
+      summary: List confidential general safety reports (`reports:read` opt-in, `F-059`)
+      x-role: admin_reports_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated safety reports }
+
+  /api/v1/admin/safety-reports/{id}:
+    patch:
+      operationId: adminManageSafetyReport
+      tags: [AdminConsole]
+      summary: Triage, update, or close safety report with zero auto-penalties (`reports:manage` opt-in, `F-059`)
+      x-role: admin_reports_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Safety report updated }
+
+  /api/v1/admin/trust/ledger:
+    get:
+      operationId: adminListTrustLedger
+      tags: [AdminConsole]
+      summary: Paginated append-only trust violation ledger and queue summary (`trust:read` opt-in, `F-060`)
+      x-role: admin_trust_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Trust ledger page }
+    post:
+      operationId: adminRecordTrustViolation
+      tags: [AdminConsole]
+      summary: Record verified append-only trust violation entry (`trust:manage` opt-in, `F-060`)
+      x-role: admin_trust_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Violation recorded }
+
+  /api/v1/admin/trust/ledger/{id}/approve:
+    post:
+      operationId: adminApproveTrustViolation
+      tags: [AdminConsole]
+      summary: Dual-control approval for pending high-severity trust violation (`trust:approve` opt-in, `F-060`)
+      x-role: admin_trust_approve
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Violation approval decision recorded }
+
+  /api/v1/admin/trust/ledger/{id}/reverse:
+    post:
+      operationId: adminReverseTrustViolation
+      tags: [AdminConsole]
+      summary: Append negative reversal entry preserving immutable original row (`trust:manage` opt-in, `F-060`)
+      x-role: admin_trust_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Reversal appended }
+
+  /api/v1/admin/trust/ledger/{id}/appeal-decision:
+    post:
+      operationId: adminDecideTrustAppeal
+      tags: [AdminConsole]
+      summary: Decide trust violation appeal enforcing distinct reviewer (`trust:approve` opt-in, `F-060`)
+      x-role: admin_trust_approve
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Trust appeal decided }
+
+  /api/v1/admin/trust/policy:
+    get:
+      operationId: adminGetTrustPolicy
+      tags: [AdminConsole]
+      summary: Read progressive trust enforcement thresholds (`trust:read` opt-in, `F-060`)
+      x-role: admin_trust_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Trust policy }
+    put:
+      operationId: adminUpdateTrustPolicy
+      tags: [AdminConsole]
+      summary: Update progressive trust enforcement policy enforcing strictly increasing thresholds (`trust:approve` opt-in, `F-060`)
+      x-role: admin_trust_approve
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Trust policy updated }
+
+  /api/v1/admin/payments:
+    get:
+      operationId: adminListPayments
+      tags: [AdminConsole]
+      summary: Strictly read-only SQL-paginated payment receipts oversight with masked account identifiers (`payments:read`, `F-061`)
+      x-role: admin_payments_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated payment receipts and aggregate stats }
+
+  /api/v1/admin/payments/{id}:
+    get:
+      operationId: adminGetPaymentDetail
+      tags: [AdminConsole]
+      summary: Strictly read-only payment receipt detail, sibling receipts, payment gate, and audit logs (`payments:read`, `F-061`)
+      x-role: admin_payments_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Payment receipt detail }
+
+  /api/v1/admin/reviews:
+    get:
+      operationId: adminListReviews
+      tags: [AdminConsole]
+      summary: List reviews for moderation (`reviews:read`, `F-062`)
+      x-role: admin_reviews_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated reviews list }
+
+  /api/v1/admin/reviews/{id}/visibility:
+    patch:
+      operationId: adminSetReviewVisibility
+      tags: [AdminConsole]
+      summary: Hide or unhide review while preserving immutable rating, comment, and customer_id (`reviews:manage`, `F-062`)
+      x-role: admin_reviews_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Review visibility updated }
+
+  /api/v1/admin/reviews/{id}:
+    delete:
+      operationId: adminDeleteReview
+      tags: [AdminConsole]
+      summary: Audited admin review deletion refreshing provider aggregates (`reviews:manage`, `F-062`)
+      x-role: admin_reviews_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Review deleted }
+
+  /api/v1/admin/announcements:
+    get:
+      operationId: adminListAnnouncements
+      tags: [AdminConsole]
+      summary: List sent system announcements or search active target users (`settings:read`, `F-063`)
+      x-role: admin_settings_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Announcements history }
+    post:
+      operationId: adminSendAnnouncement
+      tags: [AdminConsole]
+      summary: Dispatch chunked broadcast or targeted system announcement with idempotency and audit log (`settings:manage`, `F-063`)
+      x-role: admin_settings_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Announcement dispatched }
+
+  /api/v1/admin/audit-logs:
+    get:
+      operationId: adminListAuditLogs
+      tags: [AdminConsole]
+      summary: Filtered read-only immutable admin activity logs or formula-safe CSV export (`format=csv`, `audit:read`, `F-064`)
+      x-role: admin_audit_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated audit logs JSON or text/csv export }
+
+  /api/v1/admin/settings:
+    get:
+      operationId: adminGetSettings
+      tags: [AdminConsole]
+      summary: Load complete platform settings workspace, audit history, and schema health (`settings:read`, `F-065`)
+      x-role: admin_settings_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Platform settings workspace }
+    put:
+      operationId: adminUpdateSetting
+      tags: [AdminConsole]
+      summary: Update validated allow-listed platform policy key with immutable audit log and cache invalidation (`settings:manage`, `F-065`)
+      x-role: admin_settings_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Setting updated }
+
+  /api/v1/admin/settings/auto-cancel/preview:
+    get:
+      operationId: adminPreviewAutoCancel
+      tags: [AdminConsole]
+      summary: Dry-run preview of expired pending requests eligible for auto-cancellation (`settings:read`, `F-065`)
+      x-role: admin_settings_read
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Dry-run auto-cancel preview }
+
+  /api/v1/admin/settings/auto-cancel/execute:
+    post:
+      operationId: adminExecuteAutoCancel
+      tags: [AdminConsole]
+      summary: Manually execute bounded concurrency-safe auto-cancellation batch sharing scheduler overlap lock (`settings:manage`, `F-065`)
+      x-role: admin_settings_manage
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Auto-cancellation batch summary }
+        '409': { description: Scheduler or manual batch already running }
 
 components:
   securitySchemes:

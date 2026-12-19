@@ -9,9 +9,13 @@ import {
   requireAdminPermission,
 } from "@/features/admin/lib/admin-permissions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type {
   ActionResult,
   AdminRole,
@@ -76,7 +80,7 @@ async function authorizeSuperAdminActor(locale: Locale): Promise<
 > {
   const t = await getTranslations({ locale, namespace: "AdminRoles" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -218,6 +222,28 @@ export async function listAdminRolesAction(
   }
 
   const t = await getTranslations({ locale, namespace: "AdminRoles" });
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ directory: unknown }>("/api/v1/admin/roles", {
+      method: "GET",
+      locale,
+    });
+    if (!res.ok) {
+      const code = parseAdminRoleRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code, message: mapRoleErrorMessage(code, t) },
+      };
+    }
+    const parsed = parseAdminRolesDirectoryPayload(res.data.directory);
+    if (!parsed) {
+      return {
+        success: false,
+        error: { code: ADMIN_ROLE_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: parsed };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -411,6 +437,24 @@ export async function searchPromotableUsersAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ candidates: unknown }>(
+      `/api/v1/admin/roles${buildAdminQueryString({
+        searchPromotable: parsed.data.search || "",
+        limit: parsed.data.limit,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      const code = parseAdminRoleRpcError(res.error.code, String(res.status));
+      return {
+        success: false,
+        error: { code, message: mapRoleErrorMessage(code, t) },
+      };
+    }
+    return { success: true, data: parsePromotableUsersPayload(res.data.candidates) };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
@@ -574,6 +618,32 @@ export async function assignAdminRoleAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ assignment: unknown }>("/api/v1/admin/roles", {
+      method: "POST",
+      body: {
+        targetUserId: parsed.data.targetUserId,
+        role: parsed.data.role,
+        permissions: policy.normalizedPermissions ?? [],
+        notes: parsed.data.notes ?? null,
+      },
+      locale,
+    });
+    if (!res.ok) {
+      const code = parseAdminRoleRpcError(res.error.code, String(res.status));
+      return { success: false, error: { code, message: mapRoleErrorMessage(code, t) } };
+    }
+    const mapped = mapMutationPayload(res.data.assignment);
+    if (!mapped) {
+      return {
+        success: false,
+        error: { code: ADMIN_ROLE_ERROR_CODES.SERVER_ERROR, message: t("feedback.serverError") },
+      };
+    }
+    revalidateAdminRolePaths(parsed.data.targetUserId);
+    return { success: true, data: mapped };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
@@ -672,6 +742,34 @@ export async function updateAdminRoleAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ assignment: unknown }>(
+      `/api/v1/admin/roles/${encodeURIComponent(parsed.data.targetUserId)}`,
+      {
+        method: "PATCH",
+        body: {
+          role: parsed.data.role,
+          permissions: policy.normalizedPermissions ?? [],
+          notes: parsed.data.notes ?? null,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const code = parseAdminRoleRpcError(res.error.code, String(res.status));
+      return { success: false, error: { code, message: mapRoleErrorMessage(code, t) } };
+    }
+    const mapped = mapMutationPayload(res.data.assignment);
+    if (!mapped) {
+      return {
+        success: false,
+        error: { code: ADMIN_ROLE_ERROR_CODES.SERVER_ERROR, message: t("feedback.serverError") },
+      };
+    }
+    revalidateAdminRolePaths(parsed.data.targetUserId);
+    return { success: true, data: mapped };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
@@ -766,6 +864,33 @@ export async function setAdminRoleStatusAction(
         message: mapRoleErrorMessage(policy.code, t),
       },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ assignment: unknown }>(
+      `/api/v1/admin/roles/${encodeURIComponent(parsed.data.targetUserId)}`,
+      {
+        method: "PATCH",
+        body: {
+          isActive: parsed.data.isActive,
+          reason: parsed.data.reason ?? null,
+        },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      const code = parseAdminRoleRpcError(res.error.code, String(res.status));
+      return { success: false, error: { code, message: mapRoleErrorMessage(code, t) } };
+    }
+    const mapped = mapMutationPayload(res.data.assignment);
+    if (!mapped) {
+      return {
+        success: false,
+        error: { code: ADMIN_ROLE_ERROR_CODES.SERVER_ERROR, message: t("feedback.serverError") },
+      };
+    }
+    revalidateAdminRolePaths(parsed.data.targetUserId);
+    return { success: true, data: mapped };
   }
 
   try {

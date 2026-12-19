@@ -9,9 +9,14 @@ import {
 } from "@/features/admin/lib/admin-permissions";
 import { resolveAuditEntityHref } from "@/features/admin/lib/admin-shell-helpers";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+  laravelAdminFetchCsv,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, AdminUserContext, Locale, ProfileRow } from "@/types";
 import {
   adminAuditFilterSchema,
@@ -72,7 +77,7 @@ async function authorizeAuditReader(locale: Locale): Promise<
 > {
   const t = await getTranslations({ locale, namespace: "AdminAuditLogs" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -273,6 +278,41 @@ export async function listAdminAuditLogsAction(
     parsed.data;
   const offset = (page - 1) * pageSize;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown; canInspectPayloads?: boolean }>(
+      `/api/v1/admin/audit-logs${buildAdminQueryString({
+        adminId: adminId && adminId !== "all" ? adminId : undefined,
+        actionType: actionType && actionType !== "all" ? actionType : undefined,
+        entityType: entityType && entityType !== "all" ? entityType : undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        search: search || undefined,
+        page,
+        pageSize,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { code: AUDIT_LOG_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    const mapped = parseAdminAuditListRpcPayload(
+      res.data.payload,
+      page,
+      pageSize,
+      res.data.canInspectPayloads ?? auth.canInspectPayloads,
+    );
+    if (!mapped) {
+      return {
+        success: false,
+        error: { code: AUDIT_LOG_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: mapped };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const rpcClient = supabase as unknown as RpcClient;
@@ -373,6 +413,37 @@ export async function exportAdminAuditLogsCsvAction(
 
   const { adminId, actionType, entityType, dateFrom, dateTo, search } =
     parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const csvRes = await laravelAdminFetchCsv(
+      `/api/v1/admin/audit-logs${buildAdminQueryString({
+        format: "csv",
+        adminId: adminId && adminId !== "all" ? adminId : undefined,
+        actionType: actionType && actionType !== "all" ? actionType : undefined,
+        entityType: entityType && entityType !== "all" ? entityType : undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        search: search || undefined,
+      })}`,
+      locale,
+    );
+    if (!csvRes.ok) {
+      return {
+        success: false,
+        error: { code: AUDIT_LOG_ERROR_CODES.SERVER_ERROR, message: t("csv.exportError") },
+      };
+    }
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    return {
+      success: true,
+      data: {
+        filename: `dalilak-audit-logs-${dateStamp}.csv`,
+        csvContent: csvRes.csv,
+        rowCount: csvRes.rowCount,
+        truncated: csvRes.truncated,
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();

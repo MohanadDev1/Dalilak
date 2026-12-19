@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Controllers\AdminAnnouncementsAuditSettingsController;
+use App\Http\Controllers\AdminCatalogProvidersServicesController;
 use App\Http\Controllers\AdminIdentityController;
+use App\Http\Controllers\AdminOrdersDisputesTrustPaymentsReviewsController;
+use App\Http\Controllers\AdminOverviewAndUsersController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BroadcastingAuthController;
 use App\Http\Controllers\CatalogController;
@@ -415,4 +419,217 @@ Route::prefix('v1')->group(function () {
     Route::get('/storage/dispute-evidence/{evidenceId}', [PublicStorageController::class, 'serveSignedDisputeEvidence'])
         ->middleware('throttle:identity-preview')
         ->name('storage.dispute-evidence.show');
+
+    // R08 Comprehensive Granular RBAC-Protected Admin Console API (`F-050`..`F-065`)
+    // Every endpoint enforces active session + explicit server-side permission middleware + PostgreSQL RPC/RLS RBAC.
+    // Strictly ZERO generic admin write endpoints and ZERO admin write endpoints on `payment_receipts`.
+    Route::prefix('admin')->middleware([RequireActiveSession::class])->group(function () {
+        // Group A: Overview, Quick Search, Users & Super-Admin Exclusive Roles (`F-050`..`F-053`)
+        Route::get('/stats', [AdminOverviewAndUsersController::class, 'stats'])
+            ->middleware('admin.permission')
+            ->name('admin.stats');
+        Route::get('/quick-search', [AdminOverviewAndUsersController::class, 'quickSearch'])
+            ->middleware('admin.permission')
+            ->name('admin.quick-search');
+
+        Route::get('/users', [AdminOverviewAndUsersController::class, 'listUsers'])
+            ->middleware('admin.permission:users:read')
+            ->name('admin.users.index');
+        Route::get('/users/{id}', [AdminOverviewAndUsersController::class, 'getUserDetail'])
+            ->middleware('admin.permission:users:read')
+            ->name('admin.users.show');
+        Route::patch('/users/{id}/status', [AdminOverviewAndUsersController::class, 'updateUserStatus'])
+            ->middleware(['admin.permission:users:manage', 'throttle:provider-write'])
+            ->name('admin.users.status');
+
+        Route::get('/roles', [AdminOverviewAndUsersController::class, 'listRoles'])
+            ->middleware('admin.permission:roles:manage')
+            ->name('admin.roles.index');
+        Route::post('/roles', [AdminOverviewAndUsersController::class, 'assignRole'])
+            ->middleware(['admin.permission:roles:manage', 'throttle:provider-write'])
+            ->name('admin.roles.store');
+        Route::patch('/roles/{id}', [AdminOverviewAndUsersController::class, 'updateRole'])
+            ->middleware(['admin.permission:roles:manage', 'throttle:provider-write'])
+            ->name('admin.roles.update');
+
+        // Group B: Categories & Subcategories, Locations, Providers & Qualifications, Services (`F-054`..`F-057`)
+        Route::get('/categories', [AdminCatalogProvidersServicesController::class, 'listCategories'])
+            ->middleware('admin.permission:categories:read')
+            ->name('admin.categories.index');
+        Route::post('/categories', [AdminCatalogProvidersServicesController::class, 'createCategory'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.categories.store');
+        Route::post('/categories/swap-order', [AdminCatalogProvidersServicesController::class, 'swapCategoryOrder'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.categories.swap-order');
+        Route::patch('/categories/{id}', [AdminCatalogProvidersServicesController::class, 'updateCategory'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.categories.update');
+        Route::delete('/categories/{id}', [AdminCatalogProvidersServicesController::class, 'deleteCategory'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.categories.destroy');
+        Route::post('/categories/{id}/reassign-services', [AdminCatalogProvidersServicesController::class, 'reassignCategoryServices'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.categories.reassign-services');
+
+        Route::post('/subcategories', [AdminCatalogProvidersServicesController::class, 'createSubcategory'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.subcategories.store');
+        Route::patch('/subcategories/{id}', [AdminCatalogProvidersServicesController::class, 'updateSubcategory'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.subcategories.update');
+        Route::delete('/subcategories/{id}', [AdminCatalogProvidersServicesController::class, 'deleteSubcategory'])
+            ->middleware(['admin.permission:categories:manage', 'throttle:provider-write'])
+            ->name('admin.subcategories.destroy');
+
+        Route::get('/locations', [AdminCatalogProvidersServicesController::class, 'listLocations'])
+            ->middleware('admin.permission:locations:manage')
+            ->name('admin.locations.index');
+        Route::post('/locations', [AdminCatalogProvidersServicesController::class, 'createLocation'])
+            ->middleware(['admin.permission:locations:manage', 'throttle:provider-write'])
+            ->name('admin.locations.store');
+        Route::post('/locations/swap-order', [AdminCatalogProvidersServicesController::class, 'swapLocationOrder'])
+            ->middleware(['admin.permission:locations:manage', 'throttle:provider-write'])
+            ->name('admin.locations.swap-order');
+        Route::patch('/locations/{id}', [AdminCatalogProvidersServicesController::class, 'updateLocation'])
+            ->middleware(['admin.permission:locations:manage', 'throttle:provider-write'])
+            ->name('admin.locations.update');
+        Route::delete('/locations/{id}', [AdminCatalogProvidersServicesController::class, 'deleteLocation'])
+            ->middleware(['admin.permission:locations:manage', 'throttle:provider-write'])
+            ->name('admin.locations.destroy');
+
+        Route::get('/providers', [AdminCatalogProvidersServicesController::class, 'listProviders'])
+            ->middleware('admin.permission:providers:read')
+            ->name('admin.providers.index');
+        Route::get('/providers/{id}', [AdminCatalogProvidersServicesController::class, 'getProviderDetail'])
+            ->middleware('admin.permission:providers:read')
+            ->name('admin.providers.show');
+        Route::post('/providers/{id}/verification', [AdminCatalogProvidersServicesController::class, 'reviewProviderVerification'])
+            ->middleware(['admin.permission:providers:verify', 'throttle:provider-write'])
+            ->name('admin.providers.verification');
+        Route::patch('/providers/{id}/publication', [AdminCatalogProvidersServicesController::class, 'setProviderPublication'])
+            ->middleware(['admin.permission:providers:manage', 'throttle:provider-write'])
+            ->name('admin.providers.publication');
+        Route::patch('/providers/{id}/restrictions', [AdminCatalogProvidersServicesController::class, 'setProviderRestrictions'])
+            ->middleware(['admin.permission:providers:manage', 'throttle:provider-write'])
+            ->name('admin.providers.restrictions');
+        Route::post('/qualifications/{id}/review', [AdminCatalogProvidersServicesController::class, 'reviewQualification'])
+            ->middleware(['admin.permission:providers:verify', 'throttle:provider-write'])
+            ->name('admin.qualifications.review');
+
+        Route::get('/services', [AdminCatalogProvidersServicesController::class, 'listServices'])
+            ->middleware('admin.permission:services:read')
+            ->name('admin.services.index');
+        Route::get('/services/{id}', [AdminCatalogProvidersServicesController::class, 'getServiceDetail'])
+            ->middleware('admin.permission:services:read')
+            ->name('admin.services.show');
+        Route::post('/services/{id}/moderation', [AdminCatalogProvidersServicesController::class, 'moderateService'])
+            ->middleware(['admin.permission:services:manage', 'throttle:provider-write'])
+            ->name('admin.services.moderation');
+        Route::delete('/services/{id}', [AdminCatalogProvidersServicesController::class, 'deleteService'])
+            ->middleware(['admin.permission:services:manage', 'throttle:provider-write'])
+            ->name('admin.services.destroy');
+
+        // Group C: Requests Oversight, Disputes, Safety Reports, Trust, Read-Only Payments & Reviews (`F-058`..`F-062`)
+        Route::get('/requests', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'listRequests'])
+            ->middleware('admin.permission:requests:read')
+            ->name('admin.requests.index');
+        Route::get('/requests/{id}', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'getRequestDetail'])
+            ->middleware('admin.permission:requests:read')
+            ->name('admin.requests.show');
+        Route::post('/requests/{id}/force-cancel', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'forceCancelRequest'])
+            ->middleware(['admin.permission:requests:manage', 'throttle:provider-write'])
+            ->name('admin.requests.force-cancel');
+        Route::patch('/requests/{id}/evidence-hold', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'setEvidenceHold'])
+            ->middleware(['admin.permission:requests:manage|disputes:manage', 'throttle:provider-write'])
+            ->name('admin.requests.evidence-hold');
+
+        Route::get('/disputes', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'listDisputes'])
+            ->middleware('admin.permission:disputes:read')
+            ->name('admin.disputes.index');
+        Route::get('/disputes/{id}', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'getDisputeDetail'])
+            ->middleware('admin.permission:disputes:read')
+            ->name('admin.disputes.show');
+        Route::patch('/disputes/{id}', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'manageDispute'])
+            ->middleware(['admin.permission:disputes:manage', 'throttle:provider-write'])
+            ->name('admin.disputes.manage');
+        Route::post('/disputes/{id}/resolve', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'resolveDispute'])
+            ->middleware(['admin.permission:disputes:resolve', 'throttle:provider-write'])
+            ->name('admin.disputes.resolve');
+        Route::post('/disputes/{id}/appeal-decision', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'decideDisputeAppeal'])
+            ->middleware(['admin.permission:disputes:resolve', 'throttle:provider-write'])
+            ->name('admin.disputes.appeal-decision');
+
+        Route::get('/safety-reports', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'listSafetyReports'])
+            ->middleware('admin.permission:reports:read')
+            ->name('admin.safety-reports.index');
+        Route::patch('/safety-reports/{id}', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'manageSafetyReport'])
+            ->middleware(['admin.permission:reports:manage', 'throttle:provider-write'])
+            ->name('admin.safety-reports.manage');
+
+        Route::get('/trust/ledger', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'listTrustLedger'])
+            ->middleware('admin.permission:trust:read')
+            ->name('admin.trust.ledger.index');
+        Route::post('/trust/ledger', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'recordTrustViolation'])
+            ->middleware(['admin.permission:trust:manage', 'throttle:provider-write'])
+            ->name('admin.trust.ledger.store');
+        Route::post('/trust/ledger/{id}/approve', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'approveTrustViolation'])
+            ->middleware(['admin.permission:trust:approve', 'throttle:provider-write'])
+            ->name('admin.trust.ledger.approve');
+        Route::post('/trust/ledger/{id}/reverse', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'reverseTrustViolation'])
+            ->middleware(['admin.permission:trust:manage', 'throttle:provider-write'])
+            ->name('admin.trust.ledger.reverse');
+        Route::post('/trust/ledger/{id}/appeal-decision', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'decideTrustAppeal'])
+            ->middleware(['admin.permission:trust:approve', 'throttle:provider-write'])
+            ->name('admin.trust.ledger.appeal-decision');
+        Route::get('/trust/policy', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'getTrustPolicy'])
+            ->middleware('admin.permission:trust:read')
+            ->name('admin.trust.policy.show');
+        Route::put('/trust/policy', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'updateTrustPolicy'])
+            ->middleware(['admin.permission:trust:approve', 'throttle:provider-write'])
+            ->name('admin.trust.policy.update');
+
+        // Strictly READ-ONLY payment oversight (ZERO admin write endpoints!)
+        Route::get('/payments', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'listPayments'])
+            ->middleware('admin.permission:payments:read')
+            ->name('admin.payments.index');
+        Route::get('/payments/{id}', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'getPaymentDetail'])
+            ->middleware('admin.permission:payments:read')
+            ->name('admin.payments.show');
+
+        Route::get('/reviews', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'listReviews'])
+            ->middleware('admin.permission:reviews:read')
+            ->name('admin.reviews.index');
+        Route::patch('/reviews/{id}/visibility', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'setReviewVisibility'])
+            ->middleware(['admin.permission:reviews:manage', 'throttle:provider-write'])
+            ->name('admin.reviews.visibility');
+        Route::delete('/reviews/{id}', [AdminOrdersDisputesTrustPaymentsReviewsController::class, 'deleteReview'])
+            ->middleware(['admin.permission:reviews:manage', 'throttle:provider-write'])
+            ->name('admin.reviews.destroy');
+
+        // Group D: Announcements, Immutable Audit Logs (+ CSV), Platform Settings & Auto-Cancel (`F-063`..`F-065`)
+        Route::get('/announcements', [AdminAnnouncementsAuditSettingsController::class, 'listAnnouncements'])
+            ->middleware('admin.permission:settings:read')
+            ->name('admin.announcements.index');
+        Route::post('/announcements', [AdminAnnouncementsAuditSettingsController::class, 'sendAnnouncement'])
+            ->middleware(['admin.permission:settings:manage', 'throttle:provider-write'])
+            ->name('admin.announcements.store');
+
+        Route::get('/audit-logs', [AdminAnnouncementsAuditSettingsController::class, 'listAuditLogs'])
+            ->middleware('admin.permission:audit:read')
+            ->name('admin.audit-logs.index');
+
+        Route::get('/settings', [AdminAnnouncementsAuditSettingsController::class, 'getSettings'])
+            ->middleware('admin.permission:settings:read')
+            ->name('admin.settings.show');
+        Route::put('/settings', [AdminAnnouncementsAuditSettingsController::class, 'updateSetting'])
+            ->middleware(['admin.permission:settings:manage', 'throttle:provider-write'])
+            ->name('admin.settings.update');
+        Route::get('/settings/auto-cancel/preview', [AdminAnnouncementsAuditSettingsController::class, 'previewAutoCancel'])
+            ->middleware('admin.permission:settings:read')
+            ->name('admin.settings.auto-cancel.preview');
+        Route::post('/settings/auto-cancel/execute', [AdminAnnouncementsAuditSettingsController::class, 'executeAutoCancel'])
+            ->middleware(['admin.permission:settings:manage', 'throttle:provider-write'])
+            ->name('admin.settings.auto-cancel.execute');
+    });
 });

@@ -2,8 +2,9 @@
 
 import { z } from "zod";
 
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { buildAdminQueryString, laravelAdminFetch } from "../lib/laravel-admin-client";
 import type {
   ActionResult,
   CategoryRow,
@@ -108,6 +109,23 @@ export async function adminQuickSearchAction(
       success: true,
       data: emptyResult,
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<AdminQuickSearchResult>(
+      `/api/v1/admin/quick-search${buildAdminQueryString({ q: parsed.data })}`,
+      { method: "GET" },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code: res.error.code || "SERVER_ERROR",
+          message: res.error.message || "Quick search failed.",
+        },
+      };
+    }
+    return { success: true, data: res.data ?? emptyResult };
   }
 
   if (!isSupabaseConfigured()) {

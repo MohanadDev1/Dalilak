@@ -14,9 +14,13 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale } from "@/types";
 import {
   ADMIN_REVIEWS_ERROR_CODES,
@@ -24,6 +28,7 @@ import {
   createDeleteReviewSchema,
   createHideReviewSchema,
   createUnhideReviewSchema,
+  mapAdminReviewListRpcPayload,
   parseAdminReviewRpcError,
   type AdminReviewErrorCode,
   type AdminReviewValidationMessages,
@@ -109,7 +114,7 @@ async function authorizeAdminReviewsActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminReviews" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -262,6 +267,42 @@ export async function listAdminReviewsAction(
     };
   }
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown }>(
+      `/api/v1/admin/reviews${buildAdminQueryString({
+        search: parsed.data.search || undefined,
+        rating: parsed.data.rating ?? undefined,
+        visibility: parsed.data.visibility,
+        providerId: parsed.data.providerId || undefined,
+        customerId: parsed.data.customerId || undefined,
+        page: parsed.data.page,
+        pageSize: parsed.data.pageSize,
+      })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      const code = parseAdminReviewRpcError(res.error.code);
+      const message = await resolveLocalizedErrorMessage(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    const mapped = mapAdminReviewListRpcPayload(
+      res.data.payload,
+      parsed.data.page,
+      parsed.data.pageSize,
+    );
+    if (!mapped) {
+      const message = await resolveLocalizedErrorMessage(
+        ADMIN_REVIEWS_ERROR_CODES.OPERATION_FAILED,
+        locale,
+      );
+      return {
+        success: false,
+        error: { code: ADMIN_REVIEWS_ERROR_CODES.OPERATION_FAILED, message },
+      };
+    }
+    return { success: true, data: mapped };
+  }
+
   const supabase = await createSupabaseServerClient();
   const queryRes = await queryAdminReviewsList(supabase, parsed.data);
 
@@ -311,6 +352,38 @@ export async function hideAdminReviewAction(
         message:
           parsed.error.issues[0]?.message ?? validationMessages.reasonRequired,
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/reviews/${encodeURIComponent(parsed.data.reviewId)}/visibility`,
+      { method: "PATCH", body: { isVisible: false, reason: parsed.data.reason }, locale },
+    );
+    if (!res.ok) {
+      const code = parseAdminReviewRpcError(res.error.code);
+      const message = await resolveLocalizedErrorMessage(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    const payload = res.data.result ?? {};
+    const providerSlug = typeof payload.provider_slug === "string" ? payload.provider_slug : null;
+    const serviceRequestId = typeof payload.service_request_id === "string" ? payload.service_request_id : null;
+    revalidateReviewModerationCaches(providerSlug, serviceRequestId);
+    return {
+      success: true,
+      data: {
+        reviewId: typeof payload.review_id === "string" ? payload.review_id : parsed.data.reviewId,
+        providerId: typeof payload.provider_id === "string" ? payload.provider_id : "",
+        providerSlug,
+        serviceRequestId,
+        isVisible: false,
+        moderatedBy: typeof payload.moderated_by === "string" ? payload.moderated_by : auth.adminUserId,
+        moderatedAt: typeof payload.moderated_at === "string" ? payload.moderated_at : new Date().toISOString(),
+        moderationReason: typeof payload.moderation_reason === "string" ? payload.moderation_reason : parsed.data.reason,
+        providerAverageRating: asNumber(payload.provider_average_rating, 0),
+        providerVisibleReviewsCount: asNumber(payload.provider_visible_reviews_count, 0),
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
       },
     };
   }
@@ -419,6 +492,38 @@ export async function unhideAdminReviewAction(
         message:
           parsed.error.issues[0]?.message ?? validationMessages.invalidId,
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/reviews/${encodeURIComponent(parsed.data.reviewId)}/visibility`,
+      { method: "PATCH", body: { isVisible: true, reason: parsed.data.reason ?? null }, locale },
+    );
+    if (!res.ok) {
+      const code = parseAdminReviewRpcError(res.error.code);
+      const message = await resolveLocalizedErrorMessage(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    const payload = res.data.result ?? {};
+    const providerSlug = typeof payload.provider_slug === "string" ? payload.provider_slug : null;
+    const serviceRequestId = typeof payload.service_request_id === "string" ? payload.service_request_id : null;
+    revalidateReviewModerationCaches(providerSlug, serviceRequestId);
+    return {
+      success: true,
+      data: {
+        reviewId: typeof payload.review_id === "string" ? payload.review_id : parsed.data.reviewId,
+        providerId: typeof payload.provider_id === "string" ? payload.provider_id : "",
+        providerSlug,
+        serviceRequestId,
+        isVisible: true,
+        moderatedBy: typeof payload.moderated_by === "string" ? payload.moderated_by : auth.adminUserId,
+        moderatedAt: typeof payload.moderated_at === "string" ? payload.moderated_at : new Date().toISOString(),
+        moderationReason: typeof payload.moderation_reason === "string" ? payload.moderation_reason : null,
+        providerAverageRating: asNumber(payload.provider_average_rating, 0),
+        providerVisibleReviewsCount: asNumber(payload.provider_visible_reviews_count, 0),
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
       },
     };
   }
@@ -534,6 +639,37 @@ export async function deleteAdminReviewAction(
         message:
           firstIssue?.message ?? validationMessages.confirmationRequired,
         fieldErrors: formatZodFieldErrors(parsed.error),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/reviews/${encodeURIComponent(parsed.data.reviewId)}${buildAdminQueryString({
+        reason: parsed.data.reason,
+      })}`,
+      { method: "DELETE", locale },
+    );
+    if (!res.ok) {
+      const code = parseAdminReviewRpcError(res.error.code);
+      const message = await resolveLocalizedErrorMessage(code, locale);
+      return { success: false, error: { code, message } };
+    }
+    const payload = res.data.result ?? {};
+    const providerSlug = typeof payload.provider_slug === "string" ? payload.provider_slug : null;
+    const serviceRequestId = typeof payload.service_request_id === "string" ? payload.service_request_id : null;
+    revalidateReviewModerationCaches(providerSlug, serviceRequestId);
+    return {
+      success: true,
+      data: {
+        reviewId: typeof payload.review_id === "string" ? payload.review_id : parsed.data.reviewId,
+        providerId: typeof payload.provider_id === "string" ? payload.provider_id : "",
+        providerSlug,
+        serviceRequestId,
+        deleted: true,
+        providerAverageRating: asNumber(payload.provider_average_rating, 0),
+        providerVisibleReviewsCount: asNumber(payload.provider_visible_reviews_count, 0),
+        auditLogId: typeof payload.audit_log_id === "string" ? payload.audit_log_id : null,
       },
     };
   }

@@ -1,6 +1,6 @@
 "use server";
 
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import type { ActionResult, AdminOverviewStats } from "@/types";
 import { getAuthorizedAdminContext } from "../lib/admin-permissions";
 import { getCachedAdminOverviewStats } from "../lib/admin-shell-queries";
@@ -16,7 +16,7 @@ export async function getAdminOverviewStatsAction(): Promise<
   ActionResult<AdminOverviewStats>
 > {
   try {
-    if (!isSupabaseConfigured()) {
+    if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
       return {
         success: false,
         error: {

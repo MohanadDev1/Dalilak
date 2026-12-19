@@ -423,7 +423,7 @@ describe("R07 Disputes, Safety Reports, Trust Center & Local Scheduler BFF", () 
     assert.ok(consolePhp.includes("timezone('UTC')"), "Scheduler must run explicitly in UTC");
 
     const openapi = fs.readFileSync(path.join(ROOT, "backend", "openapi", "openapi.yaml"), "utf8");
-    assert.ok(openapi.includes("version: 1.0.0-r07"), "OpenAPI spec must be bumped to 1.0.0-r07");
+    assert.match(openapi, /version:\s*1\.0\.0-r(0[7-9]|1\d)/, "OpenAPI spec must be at least 1.0.0-r07");
     for (const routePath of [
       "/api/v1/requests/{id}/disputes:",
       "/api/v1/disputes/{id}/responses:",

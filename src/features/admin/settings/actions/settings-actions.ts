@@ -14,10 +14,12 @@ import {
   env,
   getUpstashRedisConfig,
   isCronSecretConfigured,
+  isLaravelR08AdapterEnabled,
   isSupabaseConfigured,
 } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { laravelAdminFetch } from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, AdminUserContext, Database, Locale } from "@/types";
 import type { Json } from "@/types/database";
 import {
@@ -227,7 +229,7 @@ async function authorizeSettingsActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminSettings" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -384,9 +386,137 @@ async function loadRequestAutoCancelSnapshot(
   };
 }
 
+async function loadLaravelSettingsWorkspace(
+  canEdit: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<PlatformSettingsWorkspaceData> {
+  const res = await laravelAdminFetch<{
+    workspace: {
+      canEdit: boolean;
+      settings: Record<
+        string,
+        {
+          key: string;
+          value: unknown;
+          updatedBy: string | null;
+          updatedAt: string;
+        }
+      >;
+      autoCancelDays: number;
+      autoCancelEnabled: boolean;
+      pendingRequestsCount?: number;
+      currentlyExpiredPendingCount?: number;
+      auditLogs: Array<{
+        id: string;
+        settingKey: string;
+        previousValue: unknown;
+        newValue: unknown;
+        changedBy: string | null;
+        changedByName: string | null;
+        createdAt: string;
+      }>;
+      schemaHealth?: {
+        inspectable?: boolean;
+        applied_count?: number;
+        latest_version?: string | null;
+        latest_name?: string | null;
+      };
+    };
+  }>("/api/v1/admin/settings", { method: "GET", locale });
+
+  if (!res.ok || !res.data.workspace) {
+    throw new Error("LARAVEL_SETTINGS_LOAD_FAILED");
+  }
+
+  const ws = res.data.workspace;
+  const settingsMap = ws.settings ?? {};
+  const autoCancelEntry = settingsMap[REQUEST_AUTO_CANCEL_SETTING_KEY];
+  const parsedDays = autoCancelEntry
+    ? parseExpirationDaysFromSettingValue(autoCancelEntry.value)
+    : null;
+  const expirationDays = parsedDays ?? ws.autoCancelDays ?? DEFAULT_REQUEST_AUTO_CANCEL_DAYS;
+
+  const autoCancelAuditLogs: RequestAutoCancelPolicyAuditEntry[] = [];
+  for (const row of ws.auditLogs ?? []) {
+    if (row.settingKey !== REQUEST_AUTO_CANCEL_SETTING_KEY) continue;
+    const newDays = parseExpirationDaysFromSettingValue(row.newValue);
+    if (newDays === null) continue;
+    autoCancelAuditLogs.push({
+      id: row.id,
+      previousDays: parseExpirationDaysFromSettingValue(row.previousValue),
+      newDays,
+      changedById: row.changedBy,
+      changedByName: row.changedByName,
+      createdAt: row.createdAt,
+    });
+  }
+
+  const autoCancel: RequestAutoCancelPolicySnapshot = {
+    settingKey: REQUEST_AUTO_CANCEL_SETTING_KEY,
+    expirationDays,
+    defaultDays: DEFAULT_REQUEST_AUTO_CANCEL_DAYS,
+    minDays: MIN_REQUEST_AUTO_CANCEL_DAYS,
+    maxDays: MAX_REQUEST_AUTO_CANCEL_DAYS,
+    isDefaultFallback: parsedDays === null,
+    migrationPending: false,
+    canEdit: ws.canEdit ?? canEdit,
+    updatedAt: autoCancelEntry?.updatedAt ?? null,
+    updatedByName: autoCancelAuditLogs[0]?.changedByName ?? null,
+    cronSecretConfigured: isCronSecretConfigured(),
+    pendingRequestsCount: ws.pendingRequestsCount ?? 0,
+    currentlyExpiredPendingCount: ws.currentlyExpiredPendingCount ?? 0,
+    auditLogs: autoCancelAuditLogs,
+  };
+
+  const sh = ws.schemaHealth;
+  const systemHealth: SystemHealthSnapshot = {
+    emailMailer: { status: "configured", provider: "smtp" },
+    upstashRedis: { status: getUpstashRedisConfig() ? "configured" : "not_configured" },
+    cronSecret: { status: isCronSecretConfigured() ? "configured" : "not_configured" },
+    sentry: {
+      status:
+        isNonPlaceholderSecret(env.NEXT_PUBLIC_SENTRY_DSN) ||
+        isNonPlaceholderSecret(process.env.SENTRY_DSN)
+          ? "configured"
+          : "not_configured",
+    },
+    migrations:
+      sh?.inspectable === true
+        ? {
+            status: "available",
+            latestVersion: typeof sh.latest_version === "string" ? sh.latest_version : null,
+            latestName: typeof sh.latest_name === "string" ? sh.latest_name : null,
+            appliedCount: Number(sh.applied_count ?? 0) || 0,
+          }
+        : { status: "unavailable", latestVersion: null, latestName: null, appliedCount: 0 },
+  };
+
+  return {
+    autoCancel,
+    requestPolicy: parseRequestPolicyValue(settingsMap[REQUEST_POLICY_SETTING_KEY]?.value),
+    deadlinePolicy: parseTransactionDeadlinePolicyValue(
+      settingsMap[TRANSACTION_DEADLINE_POLICY_SETTING_KEY]?.value,
+    ),
+    localPaymentPolicy: parseLocalPaymentPolicyValue(
+      settingsMap[LOCAL_PAYMENT_POLICY_SETTING_KEY]?.value,
+    ),
+    operationsPolicy: parseOperationsPolicyValue(
+      settingsMap[OPERATIONS_POLICY_SETTING_KEY]?.value,
+    ),
+    lastAutoCancelRun: parseAutoCancelLastRunValue(
+      settingsMap[AUTO_CANCEL_LAST_RUN_SETTING_KEY]?.value,
+    ),
+    systemHealth,
+  };
+}
+
 async function loadPlatformSettingsWorkspace(
   canEdit: boolean,
 ): Promise<PlatformSettingsWorkspaceData> {
+  if (isLaravelR08AdapterEnabled()) {
+    return loadLaravelSettingsWorkspace(canEdit);
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const [autoCancel, extraSettingsRes, systemHealth] = await Promise.all([
@@ -486,7 +616,9 @@ export async function getRequestAutoCancelSettingsAction(
   }
 
   try {
-    const snapshot = await loadRequestAutoCancelSnapshot(auth.canEdit);
+    const snapshot = isLaravelR08AdapterEnabled()
+      ? (await loadLaravelSettingsWorkspace(auth.canEdit, locale)).autoCancel
+      : await loadRequestAutoCancelSnapshot(auth.canEdit);
     return {
       success: true,
       data: snapshot,
@@ -520,6 +652,36 @@ async function upsertSettingRow(params: {
     locale: params.locale,
     namespace: "AdminSettings",
   });
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ setting: unknown }>("/api/v1/admin/settings", {
+      method: "PUT",
+      body: { key: params.key, value: params.value },
+      locale: params.locale,
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        result: {
+          success: false,
+          error: {
+            code:
+              res.status === 403
+                ? SETTINGS_ERROR_CODES.FORBIDDEN
+                : res.status === 422
+                  ? SETTINGS_ERROR_CODES.VALIDATION_ERROR
+                  : SETTINGS_ERROR_CODES.SAVE_FAILED,
+            message:
+              res.status === 403
+                ? t("feedback.editPermissionDenied")
+                : t("feedback.saveError"),
+          },
+        },
+      };
+    }
+    return { ok: true };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const { error: upsertError } = await getPlatformSettingsTable(supabase).upsert(
@@ -634,7 +796,9 @@ export async function updateRequestAutoCancelDaysAction(
 
     revalidateSettingsPaths();
 
-    const updatedSnapshot = await loadRequestAutoCancelSnapshot(auth.canEdit);
+    const updatedSnapshot = isLaravelR08AdapterEnabled()
+      ? (await loadLaravelSettingsWorkspace(auth.canEdit, locale)).autoCancel
+      : await loadRequestAutoCancelSnapshot(auth.canEdit);
     return {
       success: true,
       data: updatedSnapshot,
@@ -736,16 +900,22 @@ export async function updateTransactionDeadlinePolicyAction(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const { data: existingRow } = await getPlatformSettingsTable(supabase)
-      .select("value")
-      .eq("key", TRANSACTION_DEADLINE_POLICY_SETTING_KEY)
-      .maybeSingle();
+    let nextPolicyVersion = 2;
+    if (isLaravelR08AdapterEnabled()) {
+      const ws = await loadLaravelSettingsWorkspace(auth.canEdit, locale);
+      nextPolicyVersion = ws.deadlinePolicy.policyVersion + 1;
+    } else {
+      const supabase = await createSupabaseServerClient();
+      const { data: existingRow } = await getPlatformSettingsTable(supabase)
+        .select("value")
+        .eq("key", TRANSACTION_DEADLINE_POLICY_SETTING_KEY)
+        .maybeSingle();
 
-    const currentPolicy = parseTransactionDeadlinePolicyValue(
-      (existingRow as { value?: unknown } | null)?.value,
-    );
-    const nextPolicyVersion = currentPolicy.policyVersion + 1;
+      const currentPolicy = parseTransactionDeadlinePolicyValue(
+        (existingRow as { value?: unknown } | null)?.value,
+      );
+      nextPolicyVersion = currentPolicy.policyVersion + 1;
+    }
 
     const upsert = await upsertSettingRow({
       key: TRANSACTION_DEADLINE_POLICY_SETTING_KEY,
@@ -918,6 +1088,27 @@ export async function previewAutoCancelExpiredRequestsAction(
   const auth = await authorizeSettingsActor(locale, false);
   if (!auth.ok) return auth.result;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ preview: unknown }>(
+      "/api/v1/admin/settings/auto-cancel/preview?limit=25",
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { code: SETTINGS_ERROR_CODES.LOAD_FAILED, message: t("manualRun.previewError") },
+      };
+    }
+    const parsed = parseAutoCancelDryRunPayload(res.data.preview);
+    if (!parsed) {
+      return {
+        success: false,
+        error: { code: SETTINGS_ERROR_CODES.LOAD_FAILED, message: t("manualRun.previewError") },
+      };
+    }
+    return { success: true, data: parsed };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc(
@@ -1038,6 +1229,53 @@ export async function executeAutoCancelExpiredRequestsAction(
         message: t("manualRun.confirmationRequired"),
       },
     };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      "/api/v1/admin/settings/auto-cancel/execute",
+      { method: "POST", body: { batchLimit: 200 }, locale },
+    );
+    if (!res.ok) {
+      if (res.error.code === "JOB_ALREADY_RUNNING" || res.error.code === "EXECUTION_IN_PROGRESS") {
+        return {
+          success: false,
+          error: { code: "EXECUTION_IN_PROGRESS", message: t("manualRun.inProgressError") },
+        };
+      }
+      if (res.error.code === "AUTO_CANCEL_DISABLED") {
+        return {
+          success: false,
+          error: { code: "AUTO_CANCEL_DISABLED", message: t("manualRun.disabledError") },
+        };
+      }
+      if (res.status === 403) {
+        return {
+          success: false,
+          error: { code: SETTINGS_ERROR_CODES.FORBIDDEN, message: t("feedback.editPermissionDenied") },
+        };
+      }
+      return {
+        success: false,
+        error: { code: SETTINGS_ERROR_CODES.SAVE_FAILED, message: t("manualRun.executeError") },
+      };
+    }
+    const payload = res.data.result ?? {};
+    const execution: AutoCancelExecuteResult = {
+      cancelledCount: Number(payload.cancelled_count ?? 0) || 0,
+      expirationDays: Number(payload.expiration_days ?? 30) || 30,
+      cutoffAt: String(payload.cutoff_at ?? ""),
+      hasMore: Boolean(payload.has_more),
+      lastRunAt: String(payload.last_run_at ?? new Date().toISOString()),
+      triggeredBy: String(payload.triggered_by ?? auth.admin.userId),
+      triggeredByName:
+        typeof payload.triggered_by_name === "string" ? payload.triggered_by_name : null,
+    };
+    revalidateSettingsPaths();
+    revalidatePath("/ar/admin/requests");
+    revalidatePath("/en/admin/requests");
+    const workspace = await loadLaravelSettingsWorkspace(auth.canEdit, locale);
+    return { success: true, data: { execution, workspace } };
   }
 
   try {

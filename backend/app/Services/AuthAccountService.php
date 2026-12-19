@@ -129,43 +129,15 @@ final class AuthAccountService
 
         $isAccountActive = $this->isAccountActive($state);
 
-        // Strict RBAC parity (`T-SEC-08`, `proxy.ts`):
-        // If ANY explicit `admin_roles` row exists and NONE are active, NEVER fall back
-        // to legacy `profiles.role === 'admin'`.
-        $hasAnyExplicitAdminRow = count($adminRoles) > 0;
-        $activeAdminRows = array_values(array_filter(
-            $adminRoles,
-            static fn ($row): bool => is_array($row) && ($row['is_active'] ?? false) === true,
-        ));
-        $hasActiveExplicitAdminRow = count($activeAdminRows) > 0;
-        $isLegacyProfileAdmin = ! $hasAnyExplicitAdminRow && (($profile['role'] ?? 'user') === 'admin');
-        $isAdmin = $isAccountActive && ($hasActiveExplicitAdminRow || $isLegacyProfileAdmin);
+        $assignment = $isAccountActive
+            ? \App\Support\AdminRbac::resolveAdminRoleAssignment(
+                $adminRoles,
+                is_string($profile['role'] ?? null) ? $profile['role'] : null,
+            )
+            : null;
+        $isAdmin = $assignment !== null;
 
         $effectiveRole = $isAdmin ? 'admin' : (string) ($profile['role'] ?? 'user');
-
-        $highestAdminRole = null;
-        $mergedPermissions = [];
-        if ($hasActiveExplicitAdminRow) {
-            $rank = ['support_admin' => 1, 'admin' => 2, 'super_admin' => 3];
-            $bestRank = 0;
-            foreach ($activeAdminRows as $row) {
-                $r = (string) ($row['role'] ?? 'support_admin');
-                if (($rank[$r] ?? 0) > $bestRank) {
-                    $bestRank = $rank[$r] ?? 0;
-                    $highestAdminRole = $r;
-                }
-                if (is_array($row['permissions'] ?? null)) {
-                    foreach ($row['permissions'] as $perm) {
-                        if (is_string($perm) && $perm !== '') {
-                            $mergedPermissions[$perm] = true;
-                        }
-                    }
-                }
-            }
-        } elseif ($isLegacyProfileAdmin) {
-            $highestAdminRole = 'super_admin';
-            $mergedPermissions['all'] = true;
-        }
 
         return [
             'userId' => (string) ($user['id'] ?? ''),
@@ -182,12 +154,15 @@ final class AuthAccountService
             'adminRoles' => array_map(static fn ($row): array => [
                 'id' => (string) ($row['id'] ?? ''),
                 'role' => (string) ($row['role'] ?? 'admin'),
+                'permissions' => is_array($row['permissions'] ?? null) ? array_values($row['permissions']) : [],
                 'is_active' => (bool) ($row['is_active'] ?? false),
             ], $adminRoles),
-            'adminRoleSummary' => $isAdmin ? [
-                'role' => $highestAdminRole,
-                'permissions' => array_keys($mergedPermissions),
+            'adminRoleSummary' => $assignment !== null ? [
+                'role' => $assignment['role'],
+                'permissions' => $assignment['permissions'],
                 'isActive' => true,
+                'isSuperAdmin' => $assignment['isSuperAdmin'],
+                'isLegacyProfileAdmin' => $assignment['isLegacyProfileAdmin'],
             ] : null,
         ];
     }

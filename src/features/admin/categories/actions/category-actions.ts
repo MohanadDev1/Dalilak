@@ -14,9 +14,13 @@ import {
   revalidatePublicCatalogTags,
 } from "@/lib/cache/public-cache";
 import { DEFAULT_LOCALE, ROUTES } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type {
   ActionResult,
   AdminCategoriesOverviewData,
@@ -105,7 +109,7 @@ async function authorizeAdminActor(
 > {
   const t = await getTranslations({ locale, namespace: "AdminCategories" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       ok: false,
       result: {
@@ -554,6 +558,26 @@ export async function getAdminCategoriesOverviewAction(
 
   const t = await getTranslations({ locale, namespace: "AdminCategories" });
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<AdminCategoriesOverviewData>(
+      "/api/v1/admin/categories",
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          code:
+            res.status === 403
+              ? CATEGORY_MANAGEMENT_ERROR_CODES.FORBIDDEN
+              : CATEGORY_MANAGEMENT_ERROR_CODES.SERVER_ERROR,
+          message: t("feedback.loadError"),
+        },
+      };
+    }
+    return { success: true, data: res.data };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 
@@ -785,6 +809,33 @@ export async function createAdminCategoryAction(
 
   const values = parsed.data;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ category: AdminCategoryRecord }>(
+      "/api/v1/admin/categories",
+      { method: "POST", body: values, locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "category",
+          t,
+        ),
+      };
+    }
+    revalidateCategoryAdminAndPublicPaths([res.data.category.slug]);
+    return {
+      success: true,
+      data: {
+        ...res.data.category,
+        servicesCount: res.data.category.servicesCount ?? 0,
+        providersCount: res.data.category.providersCount ?? 0,
+        subcategories: res.data.category.subcategories ?? [],
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
@@ -885,6 +936,33 @@ export async function updateAdminCategoryAction(
 
   const categoryId = parsedId.data;
   const values = parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ category: AdminCategoryRecord }>(
+      `/api/v1/admin/categories/${encodeURIComponent(categoryId)}`,
+      { method: "PATCH", body: values, locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "category",
+          t,
+        ),
+      };
+    }
+    revalidateCategoryAdminAndPublicPaths([res.data.category.slug]);
+    return {
+      success: true,
+      data: {
+        ...res.data.category,
+        servicesCount: res.data.category.servicesCount ?? 0,
+        providersCount: res.data.category.providersCount ?? 0,
+        subcategories: res.data.category.subcategories ?? [],
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -994,6 +1072,33 @@ export async function toggleCategoryActiveStatusAction(
 
   const { id: categoryId, isActive } = parsed.data;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ category: AdminCategoryRecord }>(
+      `/api/v1/admin/categories/${encodeURIComponent(categoryId)}`,
+      { method: "PATCH", body: { isActive }, locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "category",
+          t,
+        ),
+      };
+    }
+    revalidateCategoryAdminAndPublicPaths([res.data.category.slug]);
+    return {
+      success: true,
+      data: {
+        ...res.data.category,
+        servicesCount: res.data.category.servicesCount ?? 0,
+        providersCount: res.data.category.providersCount ?? 0,
+        subcategories: res.data.category.subcategories ?? [],
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 
@@ -1081,6 +1186,45 @@ export async function reassignCategoryServicesAction(
 
   const { sourceCategoryId, targetCategoryId, targetSubcategoryId } =
     parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/categories/${encodeURIComponent(sourceCategoryId)}/reassign-services`,
+      {
+        method: "POST",
+        body: { targetCategoryId, targetSubcategoryId: targetSubcategoryId ?? null },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "category",
+          t,
+        ),
+      };
+    }
+    const payload = res.data.result ?? {};
+    revalidateCategoryAdminAndPublicPaths([
+      typeof payload.source_slug === "string" ? payload.source_slug : "",
+      typeof payload.target_slug === "string" ? payload.target_slug : "",
+    ]);
+    return {
+      success: true,
+      data: {
+        sourceCategoryId: String(payload.source_category_id ?? sourceCategoryId),
+        targetCategoryId: String(payload.target_category_id ?? targetCategoryId),
+        targetSubcategoryId:
+          typeof payload.target_subcategory_id === "string"
+            ? payload.target_subcategory_id
+            : null,
+        reassignedServicesCount: toSafeCount(payload.reassigned_services_count),
+        reassignedProvidersCount: toSafeCount(payload.reassigned_providers_count),
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -1187,6 +1331,40 @@ export async function deleteAdminCategoryAction(
   const { categoryId, reassignToCategoryId, reassignToSubcategoryId } =
     parsed.data;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/categories/${encodeURIComponent(categoryId)}${buildAdminQueryString({
+        reassignToCategoryId: reassignToCategoryId ?? undefined,
+        reassignToSubcategoryId: reassignToSubcategoryId ?? undefined,
+      })}`,
+      { method: "DELETE", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "category",
+          t,
+        ),
+      };
+    }
+    const payload = res.data.result ?? {};
+    revalidateCategoryAdminAndPublicPaths([
+      typeof payload.deleted_slug === "string" ? payload.deleted_slug : "",
+      typeof payload.target_slug === "string" ? payload.target_slug : "",
+    ]);
+    return {
+      success: true,
+      data: {
+        deletedCategoryId: String(payload.deleted_category_id ?? categoryId),
+        reassignedServicesCount: toSafeCount(payload.reassigned_services_count),
+        reassignedProvidersCount: toSafeCount(payload.reassigned_providers_count),
+        deletedSubcategoriesCount: toSafeCount(payload.deleted_subcategories_count),
+      },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 
@@ -1283,6 +1461,41 @@ export async function swapAdminCategoryOrderAction(
   }
 
   const { firstCategoryId, secondCategoryId } = parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      "/api/v1/admin/categories/swap-order",
+      {
+        method: "POST",
+        body: { firstCategoryId, secondCategoryId },
+        locale,
+      },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "category",
+          t,
+        ),
+      };
+    }
+    const payload = res.data.result ?? {};
+    revalidateCategoryAdminAndPublicPaths([
+      typeof payload.first_slug === "string" ? payload.first_slug : "",
+      typeof payload.second_slug === "string" ? payload.second_slug : "",
+    ]);
+    return {
+      success: true,
+      data: {
+        firstCategoryId: String(payload.first_category_id ?? firstCategoryId),
+        firstSortOrder: toSafeCount(payload.first_sort_order),
+        secondCategoryId: String(payload.second_category_id ?? secondCategoryId),
+        secondSortOrder: toSafeCount(payload.second_sort_order),
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -1386,6 +1599,28 @@ export async function createAdminSubcategoryAction(
   }
 
   const values = parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ subcategory: AdminSubcategoryRecord }>(
+      "/api/v1/admin/subcategories",
+      { method: "POST", body: values, locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "subcategory",
+          t,
+        ),
+      };
+    }
+    revalidateCategoryAdminAndPublicPaths();
+    return {
+      success: true,
+      data: { ...res.data.subcategory, servicesCount: res.data.subcategory.servicesCount ?? 0 },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -1513,6 +1748,28 @@ export async function updateAdminSubcategoryAction(
 
   const subcategoryId = parsedId.data;
   const values = parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ subcategory: AdminSubcategoryRecord }>(
+      `/api/v1/admin/subcategories/${encodeURIComponent(subcategoryId)}`,
+      { method: "PATCH", body: values, locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "subcategory",
+          t,
+        ),
+      };
+    }
+    revalidateCategoryAdminAndPublicPaths();
+    return {
+      success: true,
+      data: { ...res.data.subcategory, servicesCount: res.data.subcategory.servicesCount ?? 0 },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -1681,6 +1938,28 @@ export async function toggleSubcategoryActiveStatusAction(
 
   const { id: subcategoryId, isActive } = parsed.data;
 
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ subcategory: AdminSubcategoryRecord }>(
+      `/api/v1/admin/subcategories/${encodeURIComponent(subcategoryId)}`,
+      { method: "PATCH", body: { isActive }, locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "subcategory",
+          t,
+        ),
+      };
+    }
+    revalidateCategoryAdminAndPublicPaths();
+    return {
+      success: true,
+      data: { ...res.data.subcategory, servicesCount: res.data.subcategory.servicesCount ?? 0 },
+    };
+  }
+
   try {
     const supabase = await createSupabaseServerClient();
 
@@ -1779,6 +2058,39 @@ export async function deleteAdminSubcategoryAction(
 
   const { subcategoryId, reassignToSubcategoryId, clearSubcategoryReference } =
     parsed.data;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ result: Record<string, unknown> }>(
+      `/api/v1/admin/subcategories/${encodeURIComponent(subcategoryId)}${buildAdminQueryString({
+        reassignToSubcategoryId: reassignToSubcategoryId ?? undefined,
+        clearSubcategoryReference: clearSubcategoryReference ? "true" : undefined,
+      })}`,
+      { method: "DELETE", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: mapCategoryRpcError(
+          { code: res.error.code, message: res.error.code },
+          "subcategory",
+          t,
+        ),
+      };
+    }
+    const payload = res.data.result ?? {};
+    revalidateCategoryAdminAndPublicPaths(
+      typeof payload.parent_slug === "string" && payload.parent_slug.length > 0
+        ? [payload.parent_slug]
+        : [],
+    );
+    return {
+      success: true,
+      data: {
+        deletedSubcategoryId: String(payload.deleted_subcategory_id ?? subcategoryId),
+        reassignedServicesCount: toSafeCount(payload.reassigned_services_count),
+      },
+    };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();

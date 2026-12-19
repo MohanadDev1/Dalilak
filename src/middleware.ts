@@ -52,7 +52,8 @@ function buildContentSecurityPolicy(nonce: string): string {
     isTruthyFlag(process.env.DALILAK_PROVIDER_ADAPTER_ENABLED) ||
     isTruthyFlag(process.env.DALILAK_REQUESTS_ADAPTER_ENABLED) ||
     isTruthyFlag(process.env.DALILAK_R06_ADAPTER_ENABLED) ||
-    isTruthyFlag(process.env.DALILAK_R07_ADAPTER_ENABLED);
+    isTruthyFlag(process.env.DALILAK_R07_ADAPTER_ENABLED) ||
+    isTruthyFlag(process.env.DALILAK_R08_ADAPTER_ENABLED);
   const laravelOrigins = laravelMediaEnabled
     ? parseOrigin(process.env.DALILAK_API_BASE_URL)
     : null;

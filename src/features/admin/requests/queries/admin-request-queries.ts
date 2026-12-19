@@ -6,7 +6,12 @@ import type {
   PaymentReceiptStatus,
   PaymentTimingOption,
 } from "@/features/payments/types";
+import { isLaravelR08AdapterEnabled } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type {
   CategoryRow,
   PaymentReceiptRow,
@@ -442,6 +447,42 @@ export async function queryAdminRequestsList(
   | { ok: true; data: AdminRequestListResult }
   | { ok: false; code: string }
 > {
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown }>(
+      `/api/v1/admin/requests${buildAdminQueryString({
+        search: filters.search || undefined,
+        status: filters.status,
+        expiryState: filters.expiryState,
+        customerId: filters.customerId || undefined,
+        providerId: filters.providerId || undefined,
+        dateFrom: toUtcStartOfDay(filters.dateFrom) || undefined,
+        dateTo: toUtcEndOfDay(filters.dateTo) || undefined,
+        page: filters.page,
+        pageSize: filters.pageSize,
+      })}`,
+      { method: "GET" },
+    );
+    if (!res.ok) {
+      const parsed = parseAdminRequestRpcError(res.error.code);
+      return {
+        ok: false,
+        code:
+          parsed.code === ADMIN_REQUESTS_ERROR_CODES.ACTION_FAILED
+            ? ADMIN_REQUESTS_ERROR_CODES.QUERY_FAILED
+            : parsed.code,
+      };
+    }
+    const parsedPayload = parseAdminRequestListRpcPayload(
+      res.data.payload,
+      filters.page,
+      filters.pageSize,
+    );
+    if (!parsedPayload) {
+      return { ok: false, code: ADMIN_REQUESTS_ERROR_CODES.QUERY_FAILED };
+    }
+    return { ok: true, data: parsedPayload };
+  }
+
   const supabase = await createSupabaseServerClient();
   const offset = (filters.page - 1) * filters.pageSize;
 
@@ -760,6 +801,27 @@ export async function queryAdminRequestDetail(
   | { ok: true; data: AdminRequestDetail }
   | { ok: false; code: string }
 > {
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ detail: unknown }>(
+      `/api/v1/admin/requests/${encodeURIComponent(requestId)}`,
+      { method: "GET" },
+    );
+    if (!res.ok) {
+      return {
+        ok: false,
+        code:
+          res.status === 404
+            ? ADMIN_REQUESTS_ERROR_CODES.NOT_FOUND
+            : ADMIN_REQUESTS_ERROR_CODES.QUERY_FAILED,
+      };
+    }
+    const parsedDetail = parseAdminRequestDetailRpcPayload(res.data.detail);
+    if (!parsedDetail) {
+      return { ok: false, code: ADMIN_REQUESTS_ERROR_CODES.QUERY_FAILED };
+    }
+    return { ok: true, data: parsedDetail };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const { data, error } = await supabase.rpc("admin_get_request_detail", {

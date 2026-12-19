@@ -9,9 +9,13 @@ import {
   requireAdminPermission,
 } from "@/features/admin/lib/admin-permissions";
 import { DEFAULT_LOCALE } from "@/lib/constants";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR08AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 import { isValidLocale } from "@/lib/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  buildAdminQueryString,
+  laravelAdminFetch,
+} from "@/features/admin/lib/laravel-admin-client";
 import type { ActionResult, Locale, ProfileRow } from "@/types";
 import {
   ANNOUNCEMENT_ERROR_CODES,
@@ -85,7 +89,7 @@ export async function listSystemAnnouncementsAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminAnnouncements" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: false,
       error: {
@@ -122,6 +126,32 @@ export async function listSystemAnnouncementsAction(
   const page = Number.isInteger(pageInput) && pageInput >= 1 ? pageInput : 1;
   const pageSize = ANNOUNCEMENTS_DEFAULT_PAGE_SIZE;
   const offset = (page - 1) * pageSize;
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ payload: unknown; canSend?: boolean }>(
+      `/api/v1/admin/announcements${buildAdminQueryString({ page, pageSize })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { code: ANNOUNCEMENT_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    const mapped = parseAnnouncementsHistoryPayload(
+      res.data.payload,
+      page,
+      pageSize,
+      res.data.canSend ?? canSend,
+    );
+    if (!mapped) {
+      return {
+        success: false,
+        error: { code: ANNOUNCEMENT_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: mapped };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -194,7 +224,7 @@ export async function searchAnnouncementTargetUsersAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminAnnouncements" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: false,
       error: {
@@ -219,6 +249,20 @@ export async function searchAnnouncementTargetUsersAction(
   }
 
   const queryText = searchInput.trim().slice(0, 80);
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ users: AnnouncementTargetUserOption[] }>(
+      `/api/v1/admin/announcements${buildAdminQueryString({ searchUsers: queryText })}`,
+      { method: "GET", locale },
+    );
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { code: ANNOUNCEMENT_ERROR_CODES.SERVER_ERROR, message: t("feedback.loadError") },
+      };
+    }
+    return { success: true, data: res.data.users ?? [] };
+  }
 
   try {
     const supabase = await createSupabaseServerClient();
@@ -281,7 +325,7 @@ export async function sendSystemAnnouncementAction(
   const locale = resolveSafeLocale(localeInput);
   const t = await getTranslations({ locale, namespace: "AdminAnnouncements" });
 
-  if (!isSupabaseConfigured()) {
+  if (!isLaravelR08AdapterEnabled() && !isSupabaseConfigured()) {
     return {
       success: false,
       error: {
@@ -318,6 +362,32 @@ export async function sendSystemAnnouncementAction(
       error: {
         code: ANNOUNCEMENT_ERROR_CODES.VALIDATION_ERROR,
         message: parsed.error.issues[0]?.message ?? t("feedback.validationError"),
+      },
+    };
+  }
+
+  if (isLaravelR08AdapterEnabled()) {
+    const res = await laravelAdminFetch<{ announcement: Record<string, unknown> }>(
+      "/api/v1/admin/announcements",
+      { method: "POST", body: parsed.data, locale },
+    );
+    if (!res.ok) {
+      const code = parseAnnouncementRpcError(res.error.code, String(res.status));
+      return { success: false, error: { code, message: mapAnnouncementError(code, t) } };
+    }
+    const record = res.data.announcement ?? {};
+    revalidatePath("/ar/admin/announcements");
+    revalidatePath("/en/admin/announcements");
+    revalidatePath("/ar/admin/audit-logs");
+    revalidatePath("/en/admin/audit-logs");
+    return {
+      success: true,
+      data: {
+        id: String(record.id ?? ""),
+        audience: (record.audience ?? parsed.data.audience) as AnnouncementAudience,
+        targetUserId: record.target_user_id ? String(record.target_user_id) : null,
+        recipientCount: Number(record.recipient_count ?? 0) || 0,
+        createdAt: String(record.created_at ?? new Date().toISOString()),
       },
     };
   }

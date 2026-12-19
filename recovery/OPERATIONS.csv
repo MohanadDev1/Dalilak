@@ -95,74 +95,74 @@ R07,POST,/safety-reports,authenticated,no,local-tested,"Submit general safety re
 R07,GET,/trust/me,authenticated,no,local-tested,"Get user's Trust Center (active points, restrictions, ledger history & appeal eligibility)"
 R07,POST,/trust/violations/{id}/appeal,authenticated_owner,no,local-tested,Submit appeal for a trust violation ledger entry
 R07,POST,/internal/scheduler/{job},system_cron,no,local-tested,Optional internal cron trigger protected by constant-time CRON_SECRET Bearer (mirrors Laravel Scheduler commands)
-R08,GET,/admin/stats,admin,no,proposed,Platform overview statistics
-R08,GET,/admin/quick-search,admin,no,proposed,Permission-scoped admin global search (excludes private chat & favorites)
-R08,GET,/admin/users,VERIFY,no,proposed,Paginated user directory & CSV export (`format=csv`)
-R08,GET,/admin/users/{id},VERIFY,no,proposed,"Detailed user profile, provider summary, admin roles, paginated audit logs"
-R08,PATCH,/admin/users/{id}/status,VERIFY,no,proposed,Suspend or reactivate user account (immediate Sanctum revocation + audit log; blocks self-suspension & enforces super_admin hierarchy)
-R08,GET,/admin/roles,VERIFY,no,proposed,List explicit admin role assignments & search promotable users
-R08,POST,/admin/roles,VERIFY,no,proposed,Assign admin role (super_admin exclusive)
-R08,PATCH,/admin/roles/{id},VERIFY,no,proposed,Update admin role/permissions or active status (enforces last-super-admin protection)
-R08,GET,/admin/categories,VERIFY,no,proposed,List categories & subcategories overview with counts
-R08,POST,/admin/categories,VERIFY,no,proposed,Create category (audited)
-R08,PATCH,/admin/categories/{id},VERIFY,no,proposed,Update category or toggle active status
-R08,DELETE,/admin/categories/{id},VERIFY,no,proposed,"Delete category (atomically blocked if services, providers, or subcategories exist)"
-R08,POST,/admin/categories/swap-order,VERIFY,no,proposed,Atomically swap display_order of two categories
-R08,POST,/admin/categories/{id}/reassign-services,VERIFY,no,proposed,Atomically reassign services/providers to another category
-R08,POST,/admin/subcategories,VERIFY,no,proposed,Create subcategory
-R08,PATCH,/admin/subcategories/{id},VERIFY,no,proposed,Update or toggle subcategory
-R08,DELETE,/admin/subcategories/{id},VERIFY,no,proposed,Delete unreferenced subcategory
-R08,GET,/admin/locations,VERIFY,no,proposed,List all cities and districts
-R08,POST,/admin/locations,VERIFY,no,proposed,Create city or district
-R08,PATCH,/admin/locations/{id},VERIFY,no,proposed,Update or toggle location
-R08,DELETE,/admin/locations/{id},VERIFY,no,proposed,Delete unreferenced location
-R08,POST,/admin/locations/swap-order,VERIFY,no,proposed,Atomically swap location display order
-R08,GET,/admin/providers,VERIFY,no,proposed,List providers & pending qualifications queue
-R08,GET,/admin/providers/{id},VERIFY,no,proposed,Provider detail including readiness snapshot & qualifications
-R08,POST,/admin/providers/{id}/verification,VERIFY,no,proposed,Review provider verification status
-R08,PATCH,/admin/providers/{id}/publication,VERIFY,no,proposed,Set provider publication status
-R08,PATCH,/admin/providers/{id}/restrictions,VERIFY,no,proposed,Set service creation/publication restrictions with reason & audit log
-R08,POST,/admin/qualifications/{id}/review,VERIFY,no,proposed,Verify or reject provider qualification
+R08,GET,/admin/stats,admin,no,local-tested,Platform overview statistics
+R08,GET,/admin/quick-search,admin,no,local-tested,Permission-scoped admin global search (excludes private chat & favorites)
+R08,GET,/admin/users,admin:users:read,no,local-tested,Paginated user directory & CSV export (`format=csv`)
+R08,GET,/admin/users/{id},admin:users:read,no,local-tested,"Detailed user profile, provider summary, admin roles, paginated audit logs"
+R08,PATCH,/admin/users/{id}/status,admin:users:manage,no,local-tested,Suspend or reactivate user account (immediate Sanctum revocation + audit log; blocks self-suspension & enforces super_admin hierarchy)
+R08,GET,/admin/roles,admin:roles:manage,no,local-tested,List explicit admin role assignments & search promotable users
+R08,POST,/admin/roles,admin:roles:manage,no,local-tested,Assign admin role (super_admin exclusive)
+R08,PATCH,/admin/roles/{id},admin:roles:manage,no,local-tested,Update admin role/permissions or active status (enforces last-super-admin protection)
+R08,GET,/admin/categories,admin:categories:read,no,local-tested,List categories & subcategories overview with counts
+R08,POST,/admin/categories,admin:categories:manage,no,local-tested,Create category (audited)
+R08,PATCH,/admin/categories/{id},admin:categories:manage,no,local-tested,Update category or toggle active status
+R08,DELETE,/admin/categories/{id},admin:categories:manage,no,local-tested,"Delete category (atomically blocked if services, providers, or subcategories exist)"
+R08,POST,/admin/categories/swap-order,admin:categories:manage,no,local-tested,Atomically swap display_order of two categories
+R08,POST,/admin/categories/{id}/reassign-services,admin:categories:manage,no,local-tested,Atomically reassign services/providers to another category
+R08,POST,/admin/subcategories,admin:categories:manage,no,local-tested,Create subcategory
+R08,PATCH,/admin/subcategories/{id},admin:categories:manage,no,local-tested,Update or toggle subcategory
+R08,DELETE,/admin/subcategories/{id},admin:categories:manage,no,local-tested,Delete unreferenced subcategory
+R08,GET,/admin/locations,admin:locations:read,no,local-tested,List all cities and districts
+R08,POST,/admin/locations,admin:locations:manage,no,local-tested,Create city or district
+R08,PATCH,/admin/locations/{id},admin:locations:manage,no,local-tested,Update or toggle location
+R08,DELETE,/admin/locations/{id},admin:locations:manage,no,local-tested,Delete unreferenced location
+R08,POST,/admin/locations/swap-order,admin:locations:manage,no,local-tested,Atomically swap location display order
+R08,GET,/admin/providers,admin:providers:read,no,local-tested,List providers & pending qualifications queue
+R08,GET,/admin/providers/{id},admin:providers:read,no,local-tested,Provider detail including readiness snapshot & qualifications
+R08,POST,/admin/providers/{id}/verification,admin:providers:verify,no,local-tested,Review provider verification status
+R08,PATCH,/admin/providers/{id}/publication,admin:providers:verify,no,local-tested,Set provider publication status
+R08,PATCH,/admin/providers/{id}/restrictions,admin:providers:verify,no,local-tested,Set service creation/publication restrictions with reason & audit log
+R08,POST,/admin/qualifications/{id}/review,admin:providers:verify,no,local-tested,Verify or reject provider qualification
 R04,GET,/admin/identity/submissions,admin_identity_reviewer,no,local-tested,List KYC identity submissions
 R04,GET,/admin/identity/submissions/{id},admin_identity_reviewer,no,local-tested,"Get KYC submission detail, screening report & audit trail"
 R04,POST,/admin/identity/submissions/{id}/assign,admin_identity_reviewer,no,local-tested,Assign KYC submission to reviewer
 R04,POST,/admin/identity/submissions/{id}/decide,admin_identity_reviewer,no,local-tested,"Approve, reject, or request resubmission on KYC submission"
 R04,POST,/admin/identity/screening/run,admin_identity_reviewer,no,local-tested,Trigger pending KYC screening batch manually from admin console
 R04,GET,/admin/identity/submissions/{submissionId}/documents/{documentId},admin_identity_reviewer,no,local-tested,Audited raw-byte private KYC image stream (writes immutable document_previewed log BEFORE reading bytes; CSP sandbox + no-store)
-R08,GET,/admin/services,VERIFY,no,proposed,List all services for moderation
-R08,GET,/admin/services/{id},VERIFY,no,proposed,Service detail for moderation
-R08,DELETE,/admin/services/{id},VERIFY,no,proposed,Admin delete service (audited)
-R08,POST,/admin/services/{id}/moderation,VERIFY,no,proposed,"Deactivate, reactivate, or recategorize service"
-R08,GET,/admin/requests,VERIFY,no,proposed,List requests & stats for admin oversight (excludes ephemeral chat)
-R08,GET,/admin/requests/{id},VERIFY,no,proposed,Detailed request oversight view (no private chat)
-R08,POST,/admin/requests/{id}/force-cancel,VERIFY,no,proposed,Force cancel service request with reason & audit trail
-R08,PATCH,/admin/requests/{id}/evidence-hold,VERIFY,no,proposed,Toggle evidence preservation hold on request
-R08,GET,/admin/disputes,VERIFY,no,proposed,List dispute cases
-R08,GET,/admin/disputes/{id},VERIFY,no,proposed,"Dispute case detail, entries & evidence"
-R08,PATCH,/admin/disputes/{id},VERIFY,no,proposed,Assign/update dispute case status & notes
-R08,POST,/admin/disputes/{id}/resolve,VERIFY,no,proposed,Adjudicate & resolve dispute case
-R08,POST,/admin/disputes/{id}/appeal-decision,VERIFY,no,proposed,Decide post-resolution dispute appeal
-R08,GET,/admin/safety-reports,VERIFY,no,proposed,List safety reports
-R08,PATCH,/admin/safety-reports/{id},VERIFY,no,proposed,Triage/update/close safety report
-R08,GET,/admin/trust/ledger,VERIFY,no,proposed,"Paginated trust violation ledger, queue summary & policy"
-R08,POST,/admin/trust/ledger,VERIFY,no,proposed,Record append-only trust violation entry
-R08,POST,/admin/trust/ledger/{id}/approve,VERIFY,no,proposed,Approve pending high-severity trust violation
-R08,POST,/admin/trust/ledger/{id}/reverse,VERIFY,no,proposed,Append reversal entry for violation (never deletes original row; anti-double-deduction)
-R08,POST,/admin/trust/ledger/{id}/appeal-decision,VERIFY,no,proposed,Decide trust violation appeal
-R08,GET,/admin/trust/policy,VERIFY,no,proposed,Read progressive trust enforcement thresholds
-R08,PUT,/admin/trust/policy,VERIFY,no,proposed,Update progressive trust enforcement policy (strictly increasing thresholds)
-R08,GET,/admin/payments,VERIFY,no,proposed,SQL-paginated read-only oversight of payment receipts
-R08,GET,/admin/payments/{id},VERIFY,no,proposed,Read-only payment receipt detail & audit logs
-R08,GET,/admin/reviews,VERIFY,no,proposed,List reviews for moderation
-R08,PATCH,/admin/reviews/{id}/visibility,VERIFY,no,proposed,Hide or unhide review (immutable rating/comment/customer_id invariant)
-R08,DELETE,/admin/reviews/{id},VERIFY,no,proposed,Delete review with audit log
-R08,GET,/admin/announcements,VERIFY,no,proposed,List sent system announcements
-R08,POST,/admin/announcements,VERIFY,no,proposed,Dispatch broadcast or targeted announcement (chunked Redis queue fan-out)
-R08,GET,/admin/audit-logs,VERIFY,no,proposed,Paginated immutable admin activity/audit/settings logs (`format=csv` supported)
-R08,GET,/admin/settings,VERIFY,no,proposed,Load complete platform settings workspace
-R08,PUT,/admin/settings,VERIFY,no,proposed,"Update specific platform policy key (`request_auto_cancel_days`, `request_policy`, `transaction_deadline_policy`, `local_payment_policy`, `operations_policy`)"
-R08,GET,/admin/settings/auto-cancel/preview,VERIFY,no,proposed,Dry-run preview of expired pending requests eligible for auto-cancellation
-R08,POST,/admin/settings/auto-cancel/execute,VERIFY,no,proposed,Manually execute bounded concurrency-safe auto-cancellation batch
+R08,GET,/admin/services,admin:services:read,no,local-tested,List all services for moderation
+R08,GET,/admin/services/{id},admin:services:read,no,local-tested,Service detail for moderation
+R08,DELETE,/admin/services/{id},admin:services:manage,no,local-tested,Admin delete service (audited)
+R08,POST,/admin/services/{id}/moderation,admin:services:manage,no,local-tested,"Deactivate, reactivate, or recategorize service"
+R08,GET,/admin/requests,admin:requests:read,no,local-tested,List requests & stats for admin oversight (excludes ephemeral chat)
+R08,GET,/admin/requests/{id},admin:requests:read,no,local-tested,Detailed request oversight view (no private chat)
+R08,POST,/admin/requests/{id}/force-cancel,admin:requests:manage,no,local-tested,Force cancel service request with reason & audit trail
+R08,PATCH,/admin/requests/{id}/evidence-hold,admin:disputes:manage,no,local-tested,Toggle evidence preservation hold on request
+R08,GET,/admin/disputes,admin:disputes:read,no,local-tested,List dispute cases
+R08,GET,/admin/disputes/{id},admin:disputes:read,no,local-tested,"Dispute case detail, entries & evidence"
+R08,PATCH,/admin/disputes/{id},admin:disputes:manage,no,local-tested,Assign/update dispute case status & notes
+R08,POST,/admin/disputes/{id}/resolve,admin:disputes:resolve,no,local-tested,Adjudicate & resolve dispute case
+R08,POST,/admin/disputes/{id}/appeal-decision,admin:disputes:resolve,no,local-tested,Decide post-resolution dispute appeal
+R08,GET,/admin/safety-reports,admin:reports:read,no,local-tested,List safety reports
+R08,PATCH,/admin/safety-reports/{id},admin:reports:manage,no,local-tested,Triage/update/close safety report
+R08,GET,/admin/trust/ledger,admin:trust:read,no,local-tested,"Paginated trust violation ledger, queue summary & policy"
+R08,POST,/admin/trust/ledger,admin:trust:manage,no,local-tested,Record append-only trust violation entry
+R08,POST,/admin/trust/ledger/{id}/approve,admin:trust:approve,no,local-tested,Approve pending high-severity trust violation
+R08,POST,/admin/trust/ledger/{id}/reverse,admin:trust:manage,no,local-tested,Append reversal entry for violation (never deletes original row; anti-double-deduction)
+R08,POST,/admin/trust/ledger/{id}/appeal-decision,admin:trust:approve,no,local-tested,Decide trust violation appeal
+R08,GET,/admin/trust/policy,admin:trust:read,no,local-tested,Read progressive trust enforcement thresholds
+R08,PUT,/admin/trust/policy,admin:trust:approve,no,local-tested,Update progressive trust enforcement policy (strictly increasing thresholds)
+R08,GET,/admin/payments,admin:payments:read,no,local-tested,SQL-paginated read-only oversight of payment receipts
+R08,GET,/admin/payments/{id},admin:payments:read,no,local-tested,Read-only payment receipt detail & audit logs
+R08,GET,/admin/reviews,admin:reviews:read,no,local-tested,List reviews for moderation
+R08,PATCH,/admin/reviews/{id}/visibility,admin:reviews:manage,no,local-tested,Hide or unhide review (immutable rating/comment/customer_id invariant)
+R08,DELETE,/admin/reviews/{id},admin:reviews:manage,no,local-tested,Delete review with audit log
+R08,GET,/admin/announcements,admin:settings:read,no,local-tested,List sent system announcements
+R08,POST,/admin/announcements,admin:settings:manage,no,local-tested,Dispatch broadcast or targeted announcement (chunked fan-out)
+R08,GET,/admin/audit-logs,admin:audit:read,no,local-tested,Paginated immutable admin activity/audit/settings logs (`format=csv` supported)
+R08,GET,/admin/settings,admin:settings:read,no,local-tested,Load complete platform settings workspace
+R08,PUT,/admin/settings,admin:settings:manage,no,local-tested,"Update specific platform policy key (`request_auto_cancel_days`, `request_policy`, `transaction_deadline_policy`, `local_payment_policy`, `operations_policy`)"
+R08,GET,/admin/settings/auto-cancel/preview,admin:settings:read,no,local-tested,Dry-run preview of expired pending requests eligible for auto-cancellation
+R08,POST,/admin/settings/auto-cancel/execute,admin:settings:manage,no,local-tested,Manually execute bounded concurrency-safe auto-cancellation batch
 R09,POST,/ai/customer/chat,public_or_authenticated,no,proposed,"AI Customer Assistant (7 read-only tools, max 3 rounds / 4 calls; JSON or x-ndjson stream)"
 R09,GET,/ai/customer/conversations,authenticated,no,proposed,Intentionally disabled conversation persistence list (returns empty list / baseline parity)
 R09,GET,/ai/customer/conversations/{id},authenticated,no,proposed,Intentionally disabled single conversation lookup (404 parity)
