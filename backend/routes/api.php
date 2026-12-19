@@ -5,6 +5,7 @@ use App\Http\Controllers\AdminCatalogProvidersServicesController;
 use App\Http\Controllers\AdminIdentityController;
 use App\Http\Controllers\AdminOrdersDisputesTrustPaymentsReviewsController;
 use App\Http\Controllers\AdminOverviewAndUsersController;
+use App\Http\Controllers\AiController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BroadcastingAuthController;
 use App\Http\Controllers\CatalogController;
@@ -631,5 +632,36 @@ Route::prefix('v1')->group(function () {
         Route::post('/settings/auto-cancel/execute', [AdminAnnouncementsAuditSettingsController::class, 'executeAutoCancel'])
             ->middleware(['admin.permission:settings:manage', 'throttle:provider-write'])
             ->name('admin.settings.auto-cancel.execute');
+    });
+
+    // R09 Server-Only OpenRouter AI Ecosystem (`F-066`..`F-069`)
+    Route::prefix('ai')->group(function () {
+        // Public-or-authenticated endpoints (optional Sanctum Bearer validated inside AiController; per-feature rate limits enforced)
+        Route::post('/customer/chat', [AiController::class, 'customerChat'])
+            ->name('ai.customer.chat');
+        Route::post('/recommendations', [AiController::class, 'recommend'])
+            ->name('ai.recommendations');
+
+        // Authenticated disabled transcript persistence stubs (`T-AI-04`)
+        Route::middleware([RequireActiveSession::class])->group(function () {
+            Route::get('/customer/conversations', [AiController::class, 'listConversations'])
+                ->name('ai.customer.conversations.index');
+            Route::get('/customer/conversations/{id}', [AiController::class, 'showConversation'])
+                ->name('ai.customer.conversations.show');
+            Route::delete('/customer/conversations/{id}', [AiController::class, 'deleteConversation'])
+                ->name('ai.customer.conversations.destroy');
+
+            // 5 Provider Writing & Operations Assistant endpoints (`F-068`)
+            Route::post('/provider/service-draft', [AiController::class, 'serviceDraft'])
+                ->name('ai.provider.service-draft');
+            Route::post('/provider/category-check', [AiController::class, 'categoryCheck'])
+                ->name('ai.provider.category-check');
+            Route::post('/provider/refine-description', [AiController::class, 'refineDescription'])
+                ->name('ai.provider.refine-description');
+            Route::post('/provider/profile-improve', [AiController::class, 'profileImprove'])
+                ->name('ai.provider.profile-improve');
+            Route::post('/provider/suggest-reply', [AiController::class, 'suggestReply'])
+                ->name('ai.provider.suggest-reply');
+        });
     });
 });

@@ -259,7 +259,7 @@ describe("R08 Admin Console, Hierarchical RBAC & Platform Settings BFF", () => {
     const openapi = fs.readFileSync(openapiPath, "utf8");
     const routes = fs.readFileSync(routesPath, "utf8");
 
-    assert.match(openapi, /version:\s*1\.0\.0-r08/);
+    assert.match(openapi, /version:\s*1\.0\.0-r(0[89]|1\d)/);
 
     const requiredOpenApiPaths = [
       "/api/v1/admin/stats:",

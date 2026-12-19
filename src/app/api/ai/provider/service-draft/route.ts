@@ -5,14 +5,14 @@ import { generateProviderServiceDraft } from "@/features/ai/provider/service";
 import { handleProviderAiRoute } from "@/features/ai/server/provider-route-helper";
 import { getCurrentAuthUser } from "@/features/authentication/queries";
 import { getAuthoritativeProviderReadinessForUser } from "@/features/providers/server/readiness-server";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isLaravelR09AdapterEnabled, isSupabaseConfigured } from "@/lib/env";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, private",
 } as const;
 
 export async function POST(request: NextRequest) {
-  if (isSupabaseConfigured()) {
+  if (!isLaravelR09AdapterEnabled() && isSupabaseConfigured()) {
     const user = await getCurrentAuthUser();
     if (user) {
       const readiness = await getAuthoritativeProviderReadinessForUser(user.id);

@@ -1,11 +1,20 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { listUserCustomerConversations } from "@/features/ai/customer/service";
 import { resolveOptionalAiUser } from "@/features/ai/server/auth-guard";
 import { buildAiErrorResponse } from "@/features/ai/server/http-response";
+import { proxyAiRequestToLaravel } from "@/features/ai/server/laravel-ai-proxy";
 import { AiServiceError } from "@/lib/ai";
+import { isLaravelR09AdapterEnabled } from "@/lib/env";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  if (isLaravelR09AdapterEnabled()) {
+    return proxyAiRequestToLaravel({
+      request,
+      apiPath: "/api/v1/ai/customer/conversations",
+      method: "GET",
+    });
+  }
   try {
     const actor = await resolveOptionalAiUser();
     if (!actor) {

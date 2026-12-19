@@ -246,6 +246,7 @@ export function DescriptionRefineToolbar({
   const [result, setResult] = React.useState<DescriptionRefineResult | null>(
     null,
   );
+  const [editableRefinedText, setEditableRefinedText] = React.useState("");
   const [internalPreviousValue, setInternalPreviousValue] = React.useState<
     string | null
   >(null);
@@ -303,11 +304,13 @@ export function DescriptionRefineToolbar({
       return;
     }
 
+    const clampedRefined = res.data.refinedText
+      ? clampWritingTextToLimit(res.data.refinedText, effectiveMaxChars)
+      : "";
+    setEditableRefinedText(clampedRefined);
     setResult({
       ...res.data,
-      refinedText: res.data.refinedText
-        ? clampWritingTextToLimit(res.data.refinedText, effectiveMaxChars)
-        : "",
+      refinedText: clampedRefined,
     });
   };
 
@@ -395,10 +398,12 @@ export function DescriptionRefineToolbar({
   };
 
   const handleApplyRefined = () => {
-    if (!result?.refinedText) return;
-    const clamped = clampWritingTextToLimit(result.refinedText, effectiveMaxChars);
+    const candidateText = editableRefinedText.trim() || result?.refinedText || "";
+    if (!candidateText) return;
+    const clamped = clampWritingTextToLimit(candidateText, effectiveMaxChars);
     setInternalPreviousValue(currentDescription);
     onApplyDescription(clamped);
+    setEditableRefinedText("");
     setResult(null);
   };
 
@@ -709,12 +714,17 @@ export function DescriptionRefineToolbar({
                 <span className="text-[11px] font-semibold text-brand-text block">
                   {tAi("provider.refine.afterLabel")}
                 </span>
-                <p
+                <textarea
+                  value={editableRefinedText}
+                  onChange={(e) => setEditableRefinedText(e.target.value)}
+                  maxLength={effectiveMaxChars}
+                  rows={5}
+                  disabled={Boolean(activeAction) || disabled}
                   dir={result.targetLanguage === "ar" ? "rtl" : "ltr"}
-                  className="whitespace-pre-line text-foreground leading-relaxed max-h-56 overflow-y-auto"
-                >
-                  {result.refinedText}
-                </p>
+                  aria-label={tAi("provider.refine.afterLabel")}
+                  data-ai-writing-editable-preview="true"
+                  className="w-full resize-y rounded-md border border-border/70 bg-background/80 p-2 text-xs text-foreground leading-relaxed focus:outline-none focus:ring-2 focus:ring-brand/40"
+                />
               </div>
             </div>
           )}

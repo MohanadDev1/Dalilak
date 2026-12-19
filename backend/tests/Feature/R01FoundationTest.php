@@ -464,6 +464,7 @@ final class R01FoundationTest extends TestCase
             'app_private.token_patterns',
             'public.get_public_provider_contact',
             'public.get_public_provider_trust_metrics',
+            'public.get_recommendation_signals',
             'public.search_marketplace',
         ];
         $unexpected = array_values(array_diff($actualAllowed, $auditedPublicAllowList));

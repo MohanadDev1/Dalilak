@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
+use App\Support\Ai\AiTransportInterface;
+use App\Support\Ai\OpenRouterHttpTransport;
 use App\Support\TrustedClientIp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(AiTransportInterface::class, OpenRouterHttpTransport::class);
     }
 
     /**

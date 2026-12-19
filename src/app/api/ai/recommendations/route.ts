@@ -4,6 +4,7 @@ import { z } from "zod";
 import { executeAiRecommendations } from "@/features/ai/recommendations/queries";
 import { resolveOptionalAiUser } from "@/features/ai/server/auth-guard";
 import { buildAiErrorResponse } from "@/features/ai/server/http-response";
+import { proxyAiRequestToLaravel } from "@/features/ai/server/laravel-ai-proxy";
 import { recordAiUsageLog } from "@/features/ai/server/usage-logger";
 import {
   AiServiceError,
@@ -12,6 +13,7 @@ import {
   detectPromptInjection,
   sanitizeAiUserInput,
 } from "@/lib/ai";
+import { isLaravelR09AdapterEnabled } from "@/lib/env";
 import { verifySameOriginJsonApiRequest } from "@/lib/security/same-origin";
 import type { Locale } from "@/types";
 
@@ -64,6 +66,16 @@ export async function POST(request: NextRequest) {
     (rawBody as { locale?: unknown }).locale === "en"
       ? "en"
       : "ar";
+
+  if (isLaravelR09AdapterEnabled()) {
+    return proxyAiRequestToLaravel({
+      request,
+      apiPath: "/api/v1/ai/recommendations",
+      method: "POST",
+      body: rawBody,
+      locale,
+    });
+  }
 
   let rateLimitHeaders: Record<string, string> = {};
   try {

@@ -163,13 +163,13 @@ R08,GET,/admin/settings,admin:settings:read,no,local-tested,Load complete platfo
 R08,PUT,/admin/settings,admin:settings:manage,no,local-tested,"Update specific platform policy key (`request_auto_cancel_days`, `request_policy`, `transaction_deadline_policy`, `local_payment_policy`, `operations_policy`)"
 R08,GET,/admin/settings/auto-cancel/preview,admin:settings:read,no,local-tested,Dry-run preview of expired pending requests eligible for auto-cancellation
 R08,POST,/admin/settings/auto-cancel/execute,admin:settings:manage,no,local-tested,Manually execute bounded concurrency-safe auto-cancellation batch
-R09,POST,/ai/customer/chat,public_or_authenticated,no,proposed,"AI Customer Assistant (7 read-only tools, max 3 rounds / 4 calls; JSON or x-ndjson stream)"
-R09,GET,/ai/customer/conversations,authenticated,no,proposed,Intentionally disabled conversation persistence list (returns empty list / baseline parity)
-R09,GET,/ai/customer/conversations/{id},authenticated,no,proposed,Intentionally disabled single conversation lookup (404 parity)
-R09,DELETE,/ai/customer/conversations/{id},authenticated,no,proposed,Intentionally disabled single conversation delete (parity)
-R09,POST,/ai/recommendations,public_or_authenticated,no,proposed,AI recommendation candidate scoring & optional OpenRouter re-ranking
-R09,POST,/ai/provider/service-draft,provider,no,proposed,Provider AI service listing draft generator
-R09,POST,/ai/provider/category-check,provider,no,proposed,Provider AI category/subcategory taxonomy matcher
-R09,POST,/ai/provider/refine-description,provider,no,proposed,Contextual AI writing assistant (UX10) for provider bio/service/portfolio descriptions
-R09,POST,/ai/provider/profile-improve,provider,no,proposed,Provider AI profile improvement suggestions
-R09,POST,/ai/provider/suggest-reply,provider,no,proposed,Provider AI customer inquiry reply suggestion
+R09,POST,/ai/customer/chat,public_or_authenticated,no,local-tested,"AI Customer Assistant (7 read-only tools, max 3 rounds / 4 calls; JSON or x-ndjson stream)"
+R09,GET,/ai/customer/conversations,authenticated,no,local-tested,Intentionally disabled conversation persistence list (returns empty list / baseline parity)
+R09,GET,/ai/customer/conversations/{id},authenticated,no,local-tested,Intentionally disabled single conversation lookup (404 parity)
+R09,DELETE,/ai/customer/conversations/{id},authenticated,no,local-tested,Intentionally disabled single conversation delete (parity)
+R09,POST,/ai/recommendations,public_or_authenticated,no,local-tested,AI recommendation candidate scoring & optional OpenRouter re-ranking
+R09,POST,/ai/provider/service-draft,provider,no,local-tested,Provider AI service listing draft generator
+R09,POST,/ai/provider/category-check,provider,no,local-tested,Provider AI category/subcategory taxonomy matcher
+R09,POST,/ai/provider/refine-description,provider,no,local-tested,Contextual AI writing assistant (UX10) for provider bio/service/portfolio descriptions
+R09,POST,/ai/provider/profile-improve,provider,no,local-tested,Provider AI profile improvement suggestions
+R09,POST,/ai/provider/suggest-reply,provider,no,local-tested,Provider AI customer inquiry reply suggestion

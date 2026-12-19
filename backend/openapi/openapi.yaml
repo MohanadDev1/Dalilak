@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Dalilak Platform API
-  version: 1.0.0-r08
+  version: 1.0.0-r09
   description: >
     Single versioned Laravel API contract for Dalilak web BFF and future Flutter clients.
-    Populated incrementally per recovery stage (R01–R07 core platform + R08 granular hierarchical Admin Console RBAC covering overview stats, permission-scoped quick search, users & CSV export with immediate Sanctum revocation, super-admin exclusive roles, categories/subcategories, locations, providers & qualifications, services moderation, requests oversight with zero private chat access, disputes adjudication & safety reports triage, trust ledger & policy management, strictly read-only SQL-paginated payments oversight, reviews moderation, chunked system announcements, immutable audit logs & CSV export, and platform settings with auto-cancel preview/execute).
+    Populated incrementally per recovery stage (R01–R08 core platform & Admin Console RBAC + R09 server-only OpenRouter-compatible AI Ecosystem: LLM-first Customer Assistant with NDJSON streaming & 7 read-only catalog tools, disabled transcript persistence stubs, 5 Provider Writing & Operations Assistant endpoints, and PostgreSQL-grounded Recommendation Re-Ranking Engine).
 servers:
   - url: http://127.0.0.1:8000
     description: Local isolated development backend
@@ -53,6 +53,8 @@ tags:
     description: Recipient-scoped bilingual AR/EN notifications and unread count management
   - name: Dashboards
     description: Customer and provider live dashboard aggregations in minimal round-trips
+  - name: AI
+    description: Server-only OpenRouter-compatible Customer Assistant (NDJSON + 7 read-only tools), 5 Provider Writing Assistant endpoints, and PostgreSQL-grounded Recommendation Re-Ranking Engine (never exposes API keys to clients)
 paths:
   /api/v1/health/live:
     get:
@@ -4634,6 +4636,191 @@ paths:
       responses:
         '200': { description: Auto-cancellation batch summary }
         '409': { description: Scheduler or manual batch already running }
+
+  /api/v1/ai/customer/chat:
+    post:
+      operationId: aiCustomerChat
+      tags: [AI]
+      summary: LLM-first AI Customer Assistant with 7 read-only marketplace tools, multi-turn history, and JSON or NDJSON streaming (`F-067`)
+      x-role: public_or_authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale: { type: string, enum: [ar, en], default: ar }
+                message: { type: string, maxLength: 800 }
+                action: { type: string, enum: [message, update_slots, new_topic], default: message }
+                stream: { type: boolean, default: false }
+                sessionId: { type: string }
+                history: { type: array, maxItems: 12, items: { type: object } }
+                context: { type: object }
+                currentSlots: { type: object }
+      responses:
+        '200':
+          description: Grounded assistant turn response (JSON when stream=false, or NDJSON event stream with X-Accel-Buffering no when stream=true)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessEnvelope'
+            application/x-ndjson:
+              schema:
+                type: string
+                description: Newline-delimited JSON objects with type in [status, delta, done, error]
+        '400': { description: Invalid input, input too long, or prompt injection blocked }
+        '403': { description: Suspended authenticated account forbidden }
+        '429': { description: Per-feature or upstream AI rate limit exceeded (includes Retry-After) }
+        '502': { description: Tool execution or structured model output failure }
+        '503': { description: AI_NOT_CONFIGURED, AI_BUDGET_EXCEEDED, AI_DATABASE_ERROR, or upstream outage }
+        '504': { description: AI_TIMEOUT }
+
+  /api/v1/ai/customer/conversations:
+    get:
+      operationId: aiListCustomerConversations
+      tags: [AI]
+      summary: Intentionally disabled transcript persistence list stub returning empty conversations array (`F-067`, `T-AI-04`)
+      x-role: authenticated
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Empty conversations list }
+        '401': { description: Authentication required }
+
+  /api/v1/ai/customer/conversations/{id}:
+    get:
+      operationId: aiGetCustomerConversation
+      tags: [AI]
+      summary: Intentionally disabled single transcript lookup stub returning 404 (`F-067`, `T-AI-04`)
+      x-role: authenticated
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '400': { description: Invalid UUID }
+        '401': { description: Authentication required }
+        '404': { description: Conversation not found (persistence disabled) }
+    delete:
+      operationId: aiDeleteCustomerConversation
+      tags: [AI]
+      summary: Intentionally disabled single transcript deletion stub (`F-067`, `T-AI-04`)
+      x-role: authenticated
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Returns deleted=false cleanly }
+        '400': { description: Invalid UUID }
+        '401': { description: Authentication required }
+
+  /api/v1/ai/recommendations:
+    post:
+      operationId: aiRecommendations
+      tags: [AI]
+      summary: PostgreSQL-grounded 10-factor Bayesian recommendation scoring with optional OpenRouter re-ranking & deterministic fallback when AI key absent (`F-069`)
+      x-role: public_or_authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale: { type: string, enum: [ar, en], default: ar }
+                queryText: { type: string, maxLength: 300 }
+                categorySlug: { type: [string, 'null'] }
+                subcategorySlug: { type: [string, 'null'] }
+                keywords: { type: array, items: { type: string }, maxItems: 10 }
+                deliveryType: { type: [string, 'null'], enum: [in_person, remote, both, null] }
+                city: { type: [string, 'null'] }
+                area: { type: [string, 'null'] }
+                maxBudget: { type: [number, 'null'] }
+                currencyCode: { type: [string, 'null'], enum: [YER, USD, SAR, null] }
+                limit: { type: integer, minimum: 1, maximum: 20 }
+      responses:
+        '200': { description: Ranked real published marketplace candidates (never fabricated) }
+        '400': { description: Invalid input or prompt injection blocked }
+        '429': { description: Rate limit exceeded }
+        '503': { description: AI_DATABASE_ERROR (never masks DB failures as empty results) }
+
+  /api/v1/ai/provider/service-draft:
+    post:
+      operationId: aiProviderServiceDraft
+      tags: [AI]
+      summary: Generate truthful bilingual service listing draft grounded in real DB taxonomy; enforces ProviderReadinessService canCreateService (`F-068`)
+      x-role: provider
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Structured service draft suggestion }
+        '400': { description: Validation or prompt injection error }
+        '401': { description: Authentication required }
+        '403': { description: PROVIDER_NOT_ELIGIBLE (includes blockingReasons) or forbidden }
+        '429': { description: Rate limit exceeded }
+        '503': { description: AI_NOT_CONFIGURED or AI_BUDGET_EXCEEDED }
+
+  /api/v1/ai/provider/category-check:
+    post:
+      operationId: aiProviderCategoryCheck
+      tags: [AI]
+      summary: Detect category mismatch against active PostgreSQL categories and subcategories (`F-068`)
+      x-role: provider
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Category mismatch evaluation }
+        '400': { description: Validation or prompt injection error }
+        '401': { description: Authentication required }
+        '403': { description: Provider profile required }
+        '429': { description: Rate limit exceeded }
+        '503': { description: AI_NOT_CONFIGURED or AI_BUDGET_EXCEEDED }
+
+  /api/v1/ai/provider/refine-description:
+    post:
+      operationId: aiProviderRefineDescription
+      tags: [AI]
+      summary: Contextual AI writing assistant (UX10) for service_description, profile_bio, experience_summary, and portfolio_description (`F-068`)
+      x-role: authenticated
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Refined text clamped within field limits + highlights/titles }
+        '400': { description: Insufficient context, validation, or prompt injection error }
+        '401': { description: Authentication required }
+        '429': { description: Rate limit exceeded }
+        '503': { description: AI_NOT_CONFIGURED or AI_BUDGET_EXCEEDED }
+
+  /api/v1/ai/provider/profile-improve:
+    post:
+      operationId: aiProviderProfileImprove
+      tags: [AI]
+      summary: Anti-hallucination provider profile improvement suggestions (`F-068`)
+      x-role: authenticated
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Structured profile suggestions }
+        '400': { description: Validation or prompt injection error }
+        '401': { description: Authentication required }
+        '429': { description: Rate limit exceeded }
+        '503': { description: AI_NOT_CONFIGURED or AI_BUDGET_EXCEEDED }
+
+  /api/v1/ai/provider/suggest-reply:
+    post:
+      operationId: aiProviderSuggestReply
+      tags: [AI]
+      summary: Grounded customer inquiry reply suggestion enforcing strict RLS ownership of requestId and serviceId (`F-068`)
+      x-role: provider
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Grounded reply suggestion }
+        '400': { description: Validation or prompt injection error }
+        '401': { description: Authentication required }
+        '403': { description: Provider profile required or IDOR ownership check failed }
+        '429': { description: Rate limit exceeded }
+        '503': { description: AI_NOT_CONFIGURED or AI_BUDGET_EXCEEDED }
 
 components:
   securitySchemes:

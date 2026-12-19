@@ -9,6 +9,7 @@ import {
   checkAiFeatureRateLimit,
   type AiFeatureName,
 } from "@/lib/ai";
+import { isLaravelR09AdapterEnabled } from "@/lib/env";
 import { verifySameOriginJsonApiRequest } from "@/lib/security/same-origin";
 import type { Locale } from "@/types";
 import {
@@ -16,7 +17,16 @@ import {
   type AuthenticatedAiActor,
 } from "./auth-guard";
 import { buildAiErrorResponse } from "./http-response";
+import { proxyAiRequestToLaravel } from "./laravel-ai-proxy";
 import { recordAiUsageLog } from "./usage-logger";
+
+const PROVIDER_AI_LARAVEL_PATHS: Partial<Record<AiFeatureName, string>> = {
+  service_draft: "/api/v1/ai/provider/service-draft",
+  category_check: "/api/v1/ai/provider/category-check",
+  description_refine: "/api/v1/ai/provider/refine-description",
+  profile_improve: "/api/v1/ai/provider/profile-improve",
+  reply_suggest: "/api/v1/ai/provider/suggest-reply",
+};
 
 function resolveRequestLocale(rawBody: unknown): Locale {
   if (
@@ -65,6 +75,19 @@ export async function handleProviderAiRoute<TInput, TResult>(params: {
   }
 
   const locale = resolveRequestLocale(rawBody);
+
+  if (isLaravelR09AdapterEnabled()) {
+    const laravelPath = PROVIDER_AI_LARAVEL_PATHS[params.feature];
+    if (laravelPath) {
+      return (await proxyAiRequestToLaravel({
+        request: params.request,
+        apiPath: laravelPath,
+        method: "POST",
+        body: rawBody,
+        locale,
+      })) as NextResponse;
+    }
+  }
 
   let rateLimitHeaders: Record<string, string> = {};
   try {

@@ -7,12 +7,14 @@ import {
   buildAiErrorResponse,
   getLocalizedAiErrorMessage,
 } from "@/features/ai/server/http-response";
+import { proxyAiRequestToLaravel } from "@/features/ai/server/laravel-ai-proxy";
 import { recordAiUsageLog } from "@/features/ai/server/usage-logger";
 import {
   AiServiceError,
   buildAiRateLimitHeaders,
   checkAiFeatureRateLimit,
 } from "@/lib/ai";
+import { isLaravelR09AdapterEnabled } from "@/lib/env";
 import { verifySameOriginJsonApiRequest } from "@/lib/security/same-origin";
 import type { Locale } from "@/types";
 
@@ -53,6 +55,23 @@ export async function POST(request: NextRequest) {
     (rawBody as { locale?: unknown }).locale === "en"
       ? "en"
       : "ar";
+
+  if (isLaravelR09AdapterEnabled()) {
+    const isStreaming = Boolean(
+      rawBody &&
+        typeof rawBody === "object" &&
+        "stream" in rawBody &&
+        (rawBody as { stream?: unknown }).stream === true,
+    );
+    return proxyAiRequestToLaravel({
+      request,
+      apiPath: "/api/v1/ai/customer/chat",
+      method: "POST",
+      body: rawBody,
+      locale,
+      isStreaming,
+    });
+  }
 
   let rateLimitHeaders: Record<string, string> = {};
   try {

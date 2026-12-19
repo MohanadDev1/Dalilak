@@ -638,6 +638,7 @@ export interface LaravelApiEnvConfig {
   r06AdapterEnabled: boolean;
   r07AdapterEnabled: boolean;
   r08AdapterEnabled: boolean;
+  r09AdapterEnabled: boolean;
   internalHealthToken: string | null;
 }
 
@@ -732,6 +733,11 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     false,
   );
 
+  const r09AdapterEnabled = parseStrictBooleanEnv(
+    process.env.DALILAK_R09_ADAPTER_ENABLED,
+    false,
+  );
+
   const rawToken = (process.env.DALILAK_INTERNAL_HEALTH_TOKEN ?? "").trim();
   const internalHealthToken =
     rawToken.length >= 16 && !PLACEHOLDER_VALUES.has(rawToken.toLowerCase())
@@ -750,6 +756,7 @@ export function getLaravelApiConfig(): LaravelApiEnvConfig {
     r06AdapterEnabled,
     r07AdapterEnabled,
     r08AdapterEnabled,
+    r09AdapterEnabled,
     internalHealthToken,
   };
 }
@@ -815,6 +822,13 @@ export function isLaravelR08AdapterEnabled(): boolean {
     return false;
   }
   return getLaravelApiConfig().r08AdapterEnabled;
+}
+
+export function isLaravelR09AdapterEnabled(): boolean {
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return getLaravelApiConfig().r09AdapterEnabled;
 }
 
 export function isAuthBackendConfigured(): boolean {
